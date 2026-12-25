@@ -15,8 +15,7 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 
 | Page | When |
 |---|---|
-| [`I29_TRIALS.md`](guides/I29_TRIALS.md) | **To try something on the i29:** the commands, what must be seen. In French, with a phone: [`FICHE_ESSAIS_I29.md`](guides/FICHE_ESSAIS_I29.md) |
-| [`TRIAL_15_SWITCHES.md`](guides/TRIAL_15_SWITCHES.md) | The switches of image 15, one at a time, then the accelerations: order, rules, results |
+| [`I29_TRIALS.md`](guides/I29_TRIALS.md) | **To try something on the i29, or to install an image:** the rules, the commands, what must be seen. In French, with a phone: [`FICHE_ESSAIS_I29.md`](guides/FICHE_ESSAIS_I29.md) |
 | [`FIRST_FLASH_6.12.md`](guides/FIRST_FLASH_6.12.md) | To install 6.12 on an i29 that still has Tenda's system |
 | [`UART_RAM_BOOT.md`](guides/UART_RAM_BOOT.md) | With the serial console: a start from RAM, the rescue, the way back. The evening in French: [`FICHE_SEANCE_SERIE.md`](guides/FICHE_SEANCE_SERIE.md) |
 | [`ANTIBRICK_DESIGN.md`](guides/ANTIBRICK_DESIGN.md) | The boot guard, the rescue system, `i29-flash`, the layout of the flash |
@@ -43,10 +42,9 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 | **Wi-Fi** | |
 | [The driver](../research/kernel-6.12/wave600-gen6b/README.md) | Each patch, where it is proven, the known limits |
 | [`WIFI_APP_FATAL_ANALYSIS.md`](reference/WIFI_APP_FATAL_ANALYSIS.md) | The crashes of the Wi-Fi firmware, their causes, [the rules for a VAP](reference/WIFI_APP_FATAL_ANALYSIS.md#the-rules-for-a-vap) |
-| [`TENDA_WIFI_COMMANDS.md`](reference/TENDA_WIFI_COMMANDS.md) | The commands of the firmware: what Tenda sends, what we send. **Read a line there before you send a new one** |
+| [`TENDA_WIFI_COMMANDS.md`](reference/TENDA_WIFI_COMMANDS.md) | The commands of the firmware: what Tenda sends, what we send; what each access point announces. **Read a line there before you send a new one** |
 | [`WAV600_GEN6B_STUDY.md`](reference/WAV600_GEN6B_STUDY.md) | The chip and its firmware interface |
 | [`WIFI_LOCAL_DOWNLOAD_6.12.md`](reference/WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow downloads: **the plan for full speed on both bands**, the causes in order, the statistics of the firmware |
-| [`WIFI_6.12_PARITY.md`](reference/WIFI_6.12_PARITY.md) | What the Wi-Fi must do before a release; what we announce and Tenda does not |
 | [`STEERING_6.12.md`](reference/STEERING_6.12.md) | Band steering |
 | **`/pro/` and Home Assistant** | |
 | [`PRO_UI_AUDIT_6.12.md`](reference/PRO_UI_AUDIT_6.12.md) | What each control of `/pro/` really does, and how it was proven |
@@ -56,6 +54,6 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 ## The other folders
 
 - [`../research/kernel-6.12/`](../research/kernel-6.12/README.md): **the system itself**, in spite of its name: device tree, patches, boot guard, build.
-- [`upstream/`](upstream/UPSTREAMING.md): what can be offered to OpenWrt, and the rules to follow. [Patches ready](upstream/patches/README.md), [state for the port's maintainers](upstream/OPENWRT_STATUS_2026-12-20.md), [a draft for `usteer`](upstream/usteer-dialog-token.md).
+- [`upstream/`](upstream/UPSTREAMING.md): what can be offered to OpenWrt, and the rules to follow. [Patches ready](upstream/patches/README.md), [a draft for `usteer`](upstream/usteer-dialog-token.md).
 - [`history/`](history/README.md): what is past. **Nothing there is a task or a state.**
-- [`raw/`](raw/2026-12-14/README.md): readings of Tenda's system. [`screenshots/`](screenshots): `/pro/`. [`demo/`](demo): the false i29 of the online demo and of the CI. [`ha-blueprints/`](ha-blueprints): the alerts for Home Assistant.
+- [`raw/`](raw/2026-12-14/README.md): readings of Tenda's system. [`screenshots/`](screenshots): `/pro/`. [`demo/`](demo): the false i29 of the online demo and of the CI. [`ha-blueprints/`](ha-blueprints): the alerts for Home Assistant. [`grafana/`](grafana): the dashboard.

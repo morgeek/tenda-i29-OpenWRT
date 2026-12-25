@@ -291,7 +291,7 @@ Then `reboot`, or cut the power: the system of the flash is back.
 **Not needed after a RAM start**, which changes nothing. It is here because the serial console makes it possible, without a clip, as long as U-Boot is intact.
 It **erases the settings** (`/overlay`): the Pro stack for Tenda's 4.9 system (branch `legacy`, no longer developed) is installed again afterwards from the backup.
 
-**Use your unlocked Tenda image** (made by `build_final.py`, the one the Pro stack was installed on), not the plain factory file: the plain one has a root password nobody knows, no telnet and no SSH, so nobody could log in, even in the serial
+**Use your unlocked Tenda image** (made by `tools/tenda_unlock.py`, the one the Pro stack was installed on), not the plain factory file: the plain one has a root password nobody knows, no telnet and no SSH, so nobody could log in, even in the serial
 console. On the Mac, cut it in two and serve both (`i29_prepare_install.py` does it too):
 
 ```sh

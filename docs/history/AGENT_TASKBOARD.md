@@ -24,7 +24,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Start here (lead, 2026-12-21)
 
-**Direction (maintainer, 2026-12-21):** all development and validation work on Linux 4.9 is discontinued. The 4.9 stack is a feature reference only; do not open or resume 4.9 tasks. Wi-Fi feature scope and acceptance are in [`WIFI_6.12_PARITY.md`](../reference/WIFI_6.12_PARITY.md); the Linux 6.12 release gate is in [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), with results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
+**Direction (maintainer, 2026-12-21):** all development and validation work on Linux 4.9 is discontinued. The 4.9 stack is a feature reference only; do not open or resume 4.9 tasks. Wi-Fi feature scope and acceptance are in [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md); the Linux 6.12 release gate is in [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), with results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 **Current state:** the bench i29 runs Linux `6.12.112` behind the boot guard. Its installed build and manual changes, the release-gate results, and open defects are recorded in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The ordered next steps are in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); maintainer milestones are in [`ROADMAP.md`](ROADMAP.md).
 

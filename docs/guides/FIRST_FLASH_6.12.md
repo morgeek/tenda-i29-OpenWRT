@@ -5,11 +5,11 @@ State: 2026-12-24 (**11/13 validated**: conditions 1 to 5 and 7 to 12; 2 still o
 > **Installed on 2026-12-20** with `i29-install` behind the boot guard, image from CI run `50650866680`
 > ([HW_FINDINGS §20](../reference/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)), when 9 of the
 > 13 conditions below held: 8 was confirmed afterwards, on the installed system, and 12 on 2026-12-23; 6 and 13 are still open. No written
-> decision to waive the rule of section 1 was found (audit of 2026-12-21). Six CI images were installed since with `sysupgrade` through the guard,
-> the last one on 2026-12-24 ([`STATUS.md`](../STATUS.md)). This page now applies to another i29 still on
+> decision to waive the rule of section 1 was found (audit of 2026-12-21). CI images were installed since with `sysupgrade` through the guard
+> ([`STATUS.md`](../STATUS.md)). This page now applies to another i29 still on
 > Tenda's layout; on this one, a new system goes in by the guard's paths (`sysupgrade` of a `tenda_i29-guard` image, or
-> `i29-flash` from the rescue system). **The Wi-Fi files of image 14 are in `/overlay` only (C1).** `sysupgrade` keeps them with the settings. For `i29-flash`, take an image
-> completed by `tools/i29_wifi_fw.py image` ([commands](I29_TRIALS.md#the-next-image)): otherwise the i29 comes back without Wi-Fi. From image 13 or older, `sysupgrade` does not keep them either.
+> `i29-flash` from the rescue system). **Up to image 14, the Wi-Fi files are in `/overlay` only (C1):** `sysupgrade` keeps them with the settings. For `i29-flash`, take an image
+> completed by `tools/i29_wifi_fw.py image` ([commands](I29_TRIALS.md#to-install-an-image)): otherwise the i29 comes back without Wi-Fi. From image 13 or older, `sysupgrade` does not keep them either.
 
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
 
@@ -20,7 +20,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | # | Condition | How to know | Seen on |
 |---|---|---|---|
 | 1 | A full backup says `READY`, and a second copy is on another device | `tools/hwtest/full_backup.sh` | 2026-12-20: local copy `READY` (`mtd0..mtd8` ×2 + SHA-256 + `/overlay` + `/etc`, kept off-Git in private backup folder); **2nd copy on NAS verified `11/11` SHA-256 OK (2026-12-20)** |
-| 2 | You have the unlocked Tenda image, and its root password | `build_final.py`; the password opened a session once | 2026-12-20: unlocked image `US_i29V1.0in_V1.0.0.8_telnet_b256.bin` present locally (`11,063,360 B`), root password confirmed by maintainer (kept off-Git) |
+| 2 | You have the unlocked Tenda image, and its root password | `tools/tenda_unlock.py`; the password opened a session once | 2026-12-20: unlocked image `US_i29V1.0in_V1.0.0.8_telnet_b256.bin` present locally (`11,063,360 B`), root password confirmed by maintainer (kept off-Git) |
 | 3 | The serial console works **both ways**: the boot log is readable, ESC gives U-Boot's prompt | [Bench, part B](../history/BENCH_TESTS_2026-12-19.md) | 2026-12-20: verified on `J1` (`115200 8N1`, Pico 2 debugprobe): full U-Boot/Linux boot log, `i29 login:`, `ESC` → `GRX500 #`, `version` & `md.l` ([findings](../reference/HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)) |
 | 4 | U-Boot receives a whole file over LAN1 without an error | `tftp` of the RAM image, or `tenda_restore.py rehearse` | 2026-12-18, `rehearse` of the 10.96 MB factory file: every piece counted by U-Boot, 5.2 s of 15; the last piece is held back by design, so nothing was written ([results](../history/BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) |
 | 5 | **The way back was really done once**: `run update_kernel` with Tenda's own kernel, then a normal start. Same kernel as today, settings kept | Section 2 | 2026-12-20: `run update_kernel` transferred exact `mtd5.bin` / `UNLOCKED.bin[0x40..+2MiB]` (`2,097,152 B`, SHA-256 `8eff75e281ad...`, `2.4 MiB/s`), `Erased: OK`, `Written: OK`; `reset` booted Tenda `4.9.206` back cleanly with `jffs2 overlay` intact |
@@ -54,7 +54,7 @@ Unzip the artifact `xrx500-6.12-i29-trim-research` of the chosen run in a folder
 python3 tools/i29_prepare_install.py ARTIFACT_FOLDER FACTORY.bin UNLOCKED.bin ~/i29-install
 ```
 
-`FACTORY.bin` is Tenda's own file. `UNLOCKED.bin` is the image made from it by `build_final.py`, with **a root password you know**: it is the one that comes back if needed. The plain factory system has a password nobody knows.
+`FACTORY.bin` is Tenda's own file. `UNLOCKED.bin` is the image made from it by `tools/tenda_unlock.py`, with **a root password you know**: it is the one that comes back if needed. The plain factory system has a password nobody knows.
 
 It checks everything, puts the i29's Wi-Fi firmware in the image, prepares the way back, and prints the two commands of steps 4 and 5 with their SHA-256. It needs squashfs-tools. On a computer without them, with Docker:
 
