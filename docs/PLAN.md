@@ -48,14 +48,14 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | S4 | P0 | **D14, the network stop:** the reading after the night, then a day at `short_path` 3 with somebody near the i29. Then only decide on `short_path` | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
 | W1 | P0 | **D11:** a restart of the Wi-Fi chip in the middle of a reload | E12 |
 | W2 | P0 | **D7:** ping clients before and after each change of driver; if it comes back, [what to read](STATUS.md#if-d7-comes-back) | E10 |
-| W3 | P1 | **D13, slow 2.4 GHz:** the statistics of the firmware, never read yet | E43, then E74 with image 15 |
+| W3 | P1 | **D13, slow 2.4 GHz:** the statistics of the firmware, never read yet. **E74 done on 2026-12-25 (§45): RTS/CTS and the rates are not the cause next to the i29**; a phone far away was not tried. | E43, then E74 with image 15 |
 | W5, W6 | P1 | Several networks per radio with real devices: DHCP, isolation of the guests on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
 | W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
 | W10 | P1 | WPA2/WPA3: counts of association, renewal of the group key | E6 |
 | W16 | P3 | Are silent devices sent away? Not seen in five and a half hours of the day, nor from 23:42 to 07:50 (§43) | E75 |
 | S0, S8 | P1 | The matrix of speeds, against Tenda's figures | E5 |
 | S13 | P1 | Slow download from the cable to 5 GHz, 122 to 154 Mb/s: [the minute that settles it](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | E4 |
-| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night | E14 |
+| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night. **Yes, 940 Mb/s (2026-12-25, §45).** Left: `right_auto`. | E14 |
 | S2 | P1 | GRO off | E13 |
 | S4b | P1 | Load spread over the CPUs: one phone lost 7 % over the Wi-Fi ([checks](reference/PACKET_STEERING_6.12.md#checks-on-the-i29)) | E5 |
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
@@ -80,10 +80,10 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | W7 | P1 | Country, scan, then the radar channels (`0032` to `0034`, `0041`). `/pro/` opens the country once parts 1 and 2 pass; the radar channels only on the maintainer's word: no trial at home shows that a real radar is heard | E66 |
 | W14 | P2 | A scan that comes back to the networks, a power that counts at once | E73 |
 | W15 | P2 | The announcement of Tenda's driver: a phone far away, **before** (done, §44) and after | E69 |
-| W3 | P1 | RTS/CTS and no fast drop of the rates (`0042`, `0043`), off | E74 |
-| A9 | P1 | One copy of a group frame for each client, `dc_mcast_fair`, off | E44 |
+| W3 | P1 | RTS/CTS and no fast drop of the rates (`0042`, `0043`), off. **Tried 2026-12-25: no gain, stay off (§45).** | E74 |
+| A9 | P1 | One copy of a group frame for each client, `dc_mcast_fair`, off. **Tried 2026-12-25: nothing was lost without it, stays off (§45).** | E44 |
 | S12 | P2 | The count of what `lan0` sends | E51 |
-| S14 | P1 | `shortcut` 1 between the cables, off. Mode 2 waits for D14 | E68 |
+| S14 | P1 | `shortcut` 1 between the cables, off. Mode 2 waits for D14. **Tried 2026-12-25: 583 to 654 Mb/s instead of 341 to 400 (§45).** Left: an hour, a night. | E68 |
 | A12, C1 | P1 | Last of all: the factory reset, and the first sign-in on a system that has no settings yet | E70 |
 
 ### On the i29, with image 16
