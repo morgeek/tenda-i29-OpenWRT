@@ -55,7 +55,7 @@ First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](g
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
-| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Entities and commands not looked at in Home Assistant |
+| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). The commands: not tried one by one |
 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
 
 ## Open defects
