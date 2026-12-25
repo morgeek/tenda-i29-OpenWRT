@@ -153,6 +153,7 @@ Nobody starts one of these before image 17 has passed.
 | F2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6 | — |
 | F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
 | F4, F6, F7 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
+| F8 | *Connection Watch* that acts, as Tenda's uplink check: Wi-Fi off, or a restart, when neither address answers. Off by default, and never a restart in a loop. Today it only warns ([comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt)) | On a virtual machine, then a line in `I29_TRIALS.md` |
 | W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
 | S9 | [What the hardware could do next](reference/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): channel load, presence by room, priorities by the chip, beam forming, 160 MHz | Ask before you start one |
 
