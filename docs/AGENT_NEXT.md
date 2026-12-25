@@ -26,7 +26,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `dev`.** T183 (`0053`, `0054`) and T184 (Linux 6.12.122, pull request 126) are merged too. Taken: T185 (G5), T186 (S16, trial E81), T187 (W21, trial E82, Wi-Fi patch `0055`), T188 (a test of the CI). Next free numbers: T189, Wi-Fi patch `0056`, packet path patch `0025`, trial E83, lines W22 and S17.
+**Start from `dev`.** T183 (`0053`, `0054`) and T184 (Linux 6.12.122, pull request 126) are merged too. T185 (a build that anybody can repeat) is merged. Taken: T186 (S16, trial E81), T187 (W21, trial E82, Wi-Fi patch `0055`), T188 (a test of the CI). Next free numbers: T189, Wi-Fi patch `0056`, packet path patch `0025`, trial E83, lines W22 and S17.
 
 ## Your next task
 

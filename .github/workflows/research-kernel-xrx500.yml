@@ -555,6 +555,13 @@ jobs:
             awk '{printf "| `%s` | %.1f |\n", $2, $1 / 1024}' "$RUNNER_TEMP/pkgsizes"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: The checksums of the images, readable without a login (T185, to compare with a build made elsewhere)
+        run: |
+          cd "$RUNNER_TEMP/images"
+          sums=$(cat SHA256SUMS rescue/SHA256SUMS)
+          [ "$(printf '%s\n' "$sums" | grep -c -E '^[0-9a-f]{64}  ')" -ge 4 ] || { echo "::error::the checksums of the images are missing"; exit 1; }
+          echo "::notice title=SHA-256 of the images::$(printf '%s\n' "$sums" | sed ':a;N;$!ba;s/\n/%0A/g')"
+
       - name: Upload what was seen, without the images (a gate has failed)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
