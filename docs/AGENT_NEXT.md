@@ -13,7 +13,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. Access point only.
 - **Where it stands:** it runs on the maintainer's i29 every day (image 14). Once, the whole network stopped (D14); once, the Wi-Fi firmware crashed (D15, corrected, not installed yet). **Nothing counts more than these two.**
-- **What waits:** most of what is written waits for a trial on the i29, not for more code. Image 15 is closed. The image after it holds T170 to T181.
+- **What waits:** most of what is written waits for a trial on the i29, not for more code. Image 15 is closed. Image 16, the last one with something new, holds T170 to T184.
 
 | You want | Read |
 |---|---|
@@ -26,7 +26,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `dev`.** T183 (`0053`, `0054`) is merged too. Next free numbers: T184, Wi-Fi patch `0055`, packet path patch `0025`, trial E80, line W20.
+**Start from `dev`.** T183 (`0053`, `0054`) and T184 (Linux 6.12.122, pull request 126) are merged too. Next free numbers: T185, Wi-Fi patch `0055`, packet path patch `0025`, trial E81, line W20.
 
 ## Your next task
 
