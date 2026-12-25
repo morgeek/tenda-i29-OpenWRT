@@ -121,6 +121,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 |---|---|---|---|
 | G5 | P1 | **Reproducible build** (R14), what is left of it: build one commit with `tools/build_like_ci.py` and compare it with the checksums that the CI gives (T190). [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) | The image of the CI is the one that is built here |
 | A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the installation and recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
+| A48 | P1 | The guest assistant of `/pro/` answers `ok` but leaves the network on the home when a VLAN number is given and the VLAN engine is off; with the engine on, a number missing from its list has no way out ([the cases](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network)) | The page refuses it with the reason, or sets both; a test in `settings612_it.sh` that fails on the code of today |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
 | B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |
 | W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only | A written opinion: the gain, and what a device that sees 2.4 GHz only would lose |
@@ -150,7 +151,7 @@ Nobody starts one of these before image 17 has passed.
 | ID | What | Done when |
 |---|---|---|
 | F1 | [Roaming between two i29](reference/FEATURES_6.12_PLAN.md#f1-fast-roaming-between-access-points-80211r-k-v), then 802.11r. Between the bands of one i29 it works | Two virtual access points |
-| F2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6 | — |
+| F2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6. Asked again on 2026-12-25; the maintainer chooses between a filter in the i29 (proposed) and a VLAN | With real devices: Home Assistant and the broker answer, nothing else of the home does |
 | F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
 | F4, F6, F7 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
 | W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
