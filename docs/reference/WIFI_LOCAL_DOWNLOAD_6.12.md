@@ -1,4 +1,4 @@
-# Slow local download over the Wi-Fi: the causes in order, and the minute that settles it
+# Slow downloads over the Wi-Fi: the plan, the causes in order, and the minute that settles it
 
 2026-12-24, task T154; it replaces the page of 2026-12-22. Read in the code and tried in a model on a PC. **Nothing here ran on the i29, except the measures quoted from the [hardware log](HW_FINDINGS_2026-12-20.md).**
 
@@ -7,7 +7,130 @@
 - A computer on the cable sends 105 to 156 Mb/s to a phone on 5 GHz. The Internet sends up to 326 or 359 to the same phone.
 - **The two tests are not alike.** Google's test is one connection with BBR, which does not slow down when a frame is lost. Ours was four connections with `cubic`, which slows down at each loss.
 - **First suspect, not proven: about 1 frame in 200 is lost after the output queue of the i29,** in the Wi-Fi chip or in the air. In the model that alone gives 116 to 132 Mb/s with our test and 208 to 289 with BBR.
+- **The work to do, for both bands: [the plan](#the-plan-full-speed-on-both-bands-without-loss).** Its first suspect, found on 2026-12-25, is inside cause 1 below: the chip is told to keep 32 frames, where Intel says 8192.
 - **One minute settles it**, with a phone and a Linux computer on the cable: [the reading](#the-readings-that-settle-it). It changes no setting and cuts nothing.
+
+## The plan: full speed on both bands, without loss
+
+2026-12-25, for the agent who takes line W21 of the [plan](../PLAN.md). It gives the order of work and the reasons; the state of each step stays in `PLAN.md`. **Read in the code, nothing here was tried on the i29.**
+
+**In short:** the first thing to correct is probably one number. Our driver tells the Wi-Fi firmware to keep **32** transmit frames for both bands together; Intel's driver says **8192**. The firmware does use that number. Read the statistics first, then change it, in steps and behind a switch.
+
+### What "done" means
+
+Client with two antennas, 2 m from the i29, no other heavy traffic. The first two columns are measured; the ceilings and targets are calculated, to be corrected by what Tenda's system gives on the same bench if it is ever measured there.
+
+| | Down today | Up today | Rate of the radio | Target, down and up |
+|---|---|---|---|---|
+| 5 GHz, 80 MHz, from the cable | 73 to 156 Mb/s | 188 to 419 | 1201 Mb/s | **550 or more**; first step: as fast as up |
+| 5 GHz, from the Internet | 302 to 353 | 229 to 339 | the same | Tenda's 439 to 550, or the limit of the line, to be measured by cable the same day |
+| 2.4 GHz, 20 MHz, from the cable | 35 to 45 | 96 to 102 | 287 Mb/s | **140 or more**; first step: as fast as up |
+
+"Without loss or degradation", all of it, with the setting that is kept:
+
+- TCP: at most 0.1 % of the segments sent again near the i29 (today about 2.5 % on 5 GHz and 5 to 6 % on 2.4 GHz, calculated from §43).
+- UDP at 80 % of the TCP rate: at most 0.1 % lost, none out of order.
+- `lost` in `fw_stats` and every column of `fw_drops` that is not `flush`, `rekey`, `set_key` or `disconnect`: no growth.
+- Ping to the client during the download: median below 20 ms, 99 in 100 below 50 ms. A longer queue must not buy speed with delay.
+- Both bands at once: each keeps at least 80 % of its rate alone. Uploads and cables lose nothing.
+- A phone far away (E69) is not slower than before.
+- 24 h without `APP_FATAL`, without a kernel warning, and with as many free packet buffers at the end as at the start.
+
+### The bench, the same for every step
+
+- Linux server on the cable, Mac and phone at a marked place, same channel and width, screen on, charging. `iperf3`, 4 connections, 30 s, down then up; then 1 connection; then UDP.
+- **Three runs with the setting, three without, three with again.** Give each figure and the median. 2.4 GHz repeats to within 2 Mb/s: judge there first. 5 GHz varies by 30 %: a gain below that proves nothing (§43).
+- Beside each series: `frame_losses.sh`, `fw_stats` and `fw_drops` before and after, `iw dev <interface> station dump`, the load of each CPU, the segments sent again.
+- One change at a time, `right_auto`, `short_path` and `shortcut` in the same state throughout, written with the result.
+- Measure Tenda's system on this bench only if the maintainer offers an i29 that runs it. Never install it back for that.
+
+### The lead: 32 frames announced instead of 8192
+
+**What we send.** `wave600_gen6b.c`, message `DATA_PATH_INIT` (0x0408), field `numOfAllocatedTxHds` at offset 76: the pool of the chip (20480), cut down to `tx_in.entries`, which `grx500-datapath.c` sets to 32. That 32 is the length of the ring between the switch and the Wi-Fi chip, not the number of frames the chip may hold. The [README of the driver](../../research/kernel-6.12/wave600-gen6b/README.md) already lists this field as a guess.
+
+**What Intel sends.** `min(tx_bufs, pool of the chip)`, with `tx_bufs` = 0x2000, "Max Tx Bufs requested by Peripheral for prefetching in TXIN" (public driver, `hw_mmb.c`, `mtlk_df_user.c`, `mtlk_dcdp.h`, branch `ugw_8.4.2`). Tenda's module has the same `min`; its value of `tx_bufs` was not found.
+
+**What the firmware does with it** (6.1.1.72, read in its code; only its own effect on the speed is not known):
+
+- It makes its list of free transmit descriptors with exactly that many, 32 bytes each. It stops (assert) above 20480.
+- It gives an eighth of the number to the hardware as a threshold, and compares the free descriptors with it.
+- It derives four limits, the number divided by 256, 512 and 1024, then 0. They serve when free descriptors are short (deduced from the comparison above):
+
+| Announced | Threshold | Limits | |
+|---|---|---|---|
+| **32 (ours)** | 4 | **0, 0, 0**, 0 | |
+| 512 | 64 | 2, 1, 0, 0 | |
+| 1024 | 128 | 4, 2, 1, 0 | The smallest with no limit rounded to 0 |
+| 2048 | 256 | 8, 4, 2, 0 | |
+| 8192 (Intel) | 1024 | 32, 16, 8, 0 | |
+
+So at most 32 frames are inside the chip for **all** clients of **both** bands, waiting, on the air or waiting to be sent again.
+
+**For:** it touches downloads only, on both bands, near the i29, with the CPU idle: this is what D13 and S13 look like. It also leaves the chip little to put in one aggregate (Wi-Fi 6 allows 256).
+
+**Against, or not explained:** 32 frames of 1500 bytes last 1.3 ms at 287 Mb/s, so the number alone would still allow well over 45 Mb/s on 2.4 GHz. The limits at 0 could do the rest, but what the chip does with a limit of 0 was not read. A pool that is too small holds frames back and should fill queue 36, where no loss was seen beyond the margin of the reading. **It is the first suspect, not the proven cause.**
+
+### The steps
+
+**1. Read, on the i29, with image 15, before any change.** [E4 and E43](../guides/I29_TRIALS.md), never run yet: the minute of `local_download.py`, then `fw_stats` and `fw_drops` during a download, on 2.4 GHz then on 5 GHz. Keep four numbers per band: `mpdu_in_ppdu` divided by `ppdu`, `retried` out of `mpdu`, `lost`, and what grows in `fw_drops`.
+
+| It shows | Then |
+|---|---|
+| Few frames per aggregate (below about 16), few retried | Fits the lead: step 2 |
+| Losses in `fw_drops`, any reason | Step 2 first; if they stay, that reason is the subject |
+| More than 1 in 10 `retried` near the i29, `mcs` low | The air or the rate: step 5 before the others |
+| Losses at queue 36 | Step 3 with step 2: a longer queue without a larger pool only moves the wait |
+| Nothing lost, large aggregates | The lead is wrong. Say so, and look at the sender (cause 4 below) |
+
+**2. Announce more frames.** Without the router first, patch `0055`:
+
+- A module parameter of the driver, `tx_frames`: 0 = as today, else 32 to 8192, never above the pool of the chip. Read when the chip starts. Off by default.
+- **The trap: these frames are packet buffers, and the switch has 9216 of the ordinary size for everything, cables included.** What the chip holds must come back when it stops, restarts or crashes. Intel's driver walks the pool and gives them back (`wave_mmb_build_pdpool_return_list`); **no equivalent was found in ours**. With 32 such a loss is not seen; with 2048, about four restarts could stop the whole network, which looks like D14. Write the return first, or prove that the restart of the chip already does it.
+- Count the free ordinary buffers in a file that can be read during a trial. Below a floor to be chosen (2048 proposed), the trial stops.
+- On the false firmware: it holds as many frames as announced, and it is restarted ten times under load. The free buffers come back to the same number each time. The test is red without the return.
+- Then on the i29, trial **E82**: 1024, then 2048, then 8192 only if 2048 gains over 1024 and the free buffers allow it. Keep **the smallest number that gives the full speed**: the others only add delay.
+
+If 1024 changes neither the speed nor `mpdu_in_ppdu` on 2.4 GHz, the lead is wrong: put it back to 0 and go on.
+
+**3. The queue before the chip.** Queue 36 takes 32 frames for both bands; `echo "36 256"` in [`queues`](HARDWARE_MAX_6.12.md#output-queues-32-buffers), `echo default` puts it back. Alone, then with step 2. Watch the ping under load.
+If one band slows the other down, the cure is a queue for each band, to be studied then.
+
+**4. The size of the aggregates.** Our `TS_VAP_CONFIGURE` (0x044c) asks for a window of 64 frames. The code calls that Tenda's value, but `1 1 64` is only in Tenda's certification profile. Intel's driver sends nothing by default, and the firmware keeps its own. Allowed: 2 to 256, 0 changes nothing.
+
+- Read back first, with the *get* form of each message, what the firmware uses: window, `MSDU_IN_AMSDU` (0x044d), `MAX_MPDU_LENGTH` (0x0452), `TXOP` (0x045c). We send neither of the middle two; neither do Tenda's scripts.
+- Then a parameter for the window: 64, not sent, 256. Useful on 5 GHz if step 1 or 2 shows aggregates that stop at 64. It cannot explain 2.4 GHz.
+- `0036` stays: several kinds of traffic in one frame stop this firmware (D15).
+
+**5. The rate and the power,** if frames are retried in the air.
+
+- `mode bw nss mcs` of `fw_stats` next to the i29: two streams and a high MCS are expected. If not, compare power, antennas and calibration with Tenda's.
+- The power limits for Wi-Fi 6, 802.11n and 802.11a/g are derived by a guess of ours (README, "Not done / to verify"). Compare with Tenda's message, field by field.
+- `STA_ADD` leaves at 0 fields that Intel fills: listen interval, 20/40 coexistence, U-APSD queues, operating mode, beam forming.
+- The WMM values are fixed in the driver; those of `hostapd` are ignored. Compare them with Tenda's.
+- 2.4 GHz only: count the neighbours (`load%`, noise). Another channel is a trial of ten minutes that needs no code.
+- The far phone, for `protection` and `fast_drop`: they bring nothing near the i29 (§45), they were made for that case.
+
+**6. The processor,** once the radio gives more. Today it is at 25 % or less during the downloads. At 500 Mb/s it may become the limit: then `right_auto` without its listening (S16), `shortcut` 1, and `short_path` 3 only once D14 is explained and with the maintainer's word on the day.
+
+**7. More than Tenda,** last, each with the maintainer's word: 160 MHz on 5 GHz (needs the radar channels, W7 and E66; most phones do not use it) and beam forming ([smallest trial](HARDWARE_READINGS_2026-12-22.md)). Neither is needed for the targets above.
+
+### Rules
+
+- Steps 1 and 3 need no new image. **Steps 2 and 4 need code, and image 16 is the last one with something new:** step 2 is to be ready for it, off by default.
+- Stop at once, and put the setting back, on: an `APP_FATAL`, a kernel warning, a client that no longer passes traffic, free buffers that do not come back, a cable slower than before. Note the line and the time.
+- Before a trial that restarts the Wi-Fi: nobody in a call, no other trial running, the maintainer told. Setting back = parameter at 0 and a restart of the i29.
+- Never the command 0x047a. One request of statistics at a time. The limits of the country (power, channels, radar, clear channel) are not a way to go faster.
+- No file of Tenda or Intel firmware in git, nor a listing of its code. Names, offsets and our own description only.
+- A setting becomes the default after its trial, 24 h, and both bands tried, not before. Each patch does one thing, with its source and its licence, so that it can be offered.
+
+### Already out
+
+| | Why |
+|---|---|
+| The processor | 25 % or less during downloads, `cpu0` at 11 to 24 % with the Mac (§43, §46) |
+| RTS/CTS, no fast drop of the rates | No gain near the i29 on 2.4 GHz (E74, §45) |
+| `dc_mcast_fair` | No gain (§45) |
+| The cable and its socket | Same rate from LAN0 and LAN1 |
 
 ## What was measured on the i29
 
@@ -109,7 +232,7 @@ To have the transmit rate and the retries in `iw dev <interface> station dump` t
 
 ## What could be changed, once the cause is known
 
-Nothing before the reading: each of these is a guess until then.
+Nothing before the reading: each of these is a guess until then. The order, the limits and the way back: [the plan](#the-plan-full-speed-on-both-bands-without-loss).
 
 - **Lost in the air:** a lower rate, power or antennas. The firmware chooses the rate alone.
 - **Lost in the chip:** the settings of its queues, which the driver leaves as the firmware has them.

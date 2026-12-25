@@ -290,6 +290,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E78** | With the image that holds T172: the copy that does not first read what it overwrites, below. Nothing is cut | The CPUs work less for the same traffic, and no frame is damaged | S15 |
 | **E79** | With the image that holds T183, **after E43**: the signal of a phone that walks away while it downloads, below. Nothing is cut | It falls and comes back within some seconds | W19, T163 |
 | **E80** | With the image that holds T184: Linux 6.12.122 in place of 6.12.112, below. Nothing is cut | The same readings and the same speeds as before the installation, then 24 h without a line of the kernel | T184 |
+| **E82** | With the image that holds patch `0055` (not written yet), **after E4 and E43**: the Wi-Fi chip may keep 1024 frames, then 2048, instead of 32, below. The i29 restarts at each change | 2.4 GHz first: more than 45 Mb/s down, with larger aggregates and fewer segments sent again. The free buffers come back | W21, D13, S13 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -485,6 +486,14 @@ date; sleep 60; date                                       # one minute on a wat
 4. E2 for 24 h, every switch off.
 
 A speed that falls by more than a tenth, three times out of three: go back to the image before, measure again, and tell us both figures. If the new kernel does not start at all, the rescue system comes by itself after three starts.
+
+**E82.** Not before the patch exists: its pull request gives the exact commands, tried on the false firmware. What it must hold, with the bench and the stop rules of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss):
+
+1. `tx_frames` at 0: three downloads and three uploads per band, with `fw_stats`, `fw_drops`, the free buffers and a ping to the client.
+2. The same at 1024, then again at 0, then at 2048. One restart of the i29 for each, five minutes of calm after it.
+3. With the number that is kept: both bands at once, UDP, a phone far away (E69), the speeds between the cables.
+4. Three restarts of the Wi-Fi chip under load (`recoveries.sh`): the free buffers come back to the same number each time. If not, back to 0.
+5. 24 h with E2 beside it.
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.

@@ -45,7 +45,7 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 | [`WIFI_APP_FATAL_ANALYSIS.md`](reference/WIFI_APP_FATAL_ANALYSIS.md) | The crashes of the Wi-Fi firmware, their causes, [the rules for a VAP](reference/WIFI_APP_FATAL_ANALYSIS.md#the-rules-for-a-vap) |
 | [`TENDA_WIFI_COMMANDS.md`](reference/TENDA_WIFI_COMMANDS.md) | The commands of the firmware: what Tenda sends, what we send. **Read a line there before you send a new one** |
 | [`WAV600_GEN6B_STUDY.md`](reference/WAV600_GEN6B_STUDY.md) | The chip and its firmware interface |
-| [`WIFI_LOCAL_DOWNLOAD_6.12.md`](reference/WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow downloads: the causes in order, the statistics of the firmware |
+| [`WIFI_LOCAL_DOWNLOAD_6.12.md`](reference/WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow downloads: **the plan for full speed on both bands**, the causes in order, the statistics of the firmware |
 | [`WIFI_6.12_PARITY.md`](reference/WIFI_6.12_PARITY.md) | What the Wi-Fi must do before a release; what we announce and Tenda does not |
 | [`STEERING_6.12.md`](reference/STEERING_6.12.md) | Band steering |
 | **`/pro/` and Home Assistant** | |
