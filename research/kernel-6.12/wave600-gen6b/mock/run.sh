@@ -28,12 +28,31 @@ for name in sys.argv[2:]:
     print(src[m.start():src.index("\n}\n", m.start()) + 3])
 PY
 }
-extract "$DATAPATH" grx500_dcdp_rx_netdev grx500_dcdp_bind_netdev grx500_dcdp_unbind_netdev \
-	grx500_dcdp_reset_port > "$M/dcdp_extract.h"
+extract "$DATAPATH" grx500_dcdp_rx_netdev grx500_dcdp_bind_netdev grx500_dcdp_unbind_netdev grx500_cbm_frame_base \
+	grx500_dcdp_reset_dqm_cpu_port grx500_dcdp_frames_out grx500_dcdp_frames_free grx500_dcdp_mark_free grx500_dcdp_mark_back \
+	grx500_dcdp_frames_back grx500_dcdp_reset_port > "$M/dcdp_extract.h"
+# and so do its registers and its pools of frames
+python3 - "$DATAPATH" > "$M/regs_extract.h" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+print("\n".join(re.findall(r"^#define GRX500_\w+[ \t].*[^\\\n]$", src, re.M)))
+for start in ("enum grx500_datapath_resource {", "enum grx500_pool_id {", "static const resource_size_t grx500_pool_size[] = {",
+              "static const resource_size_t grx500_pool_alignment[] = {"):
+    print(src[src.index(start):src.index("};\n", src.index(start)) + 2])
+PY
 extract "$(dirname "$DATAPATH")/../../../arch/mips/lantiq/grx500/dma.c" dma_chan_on ltq_dma_chan_on dma_chan_off \
 	dma_chan_desc_hw_cfg dma_chan_reset ltq_dma_chan_reset dma_chan_irq_enable dma_chan_irq_disable \
 	dma_chan_open ltq_dma_chan_open dma_chan_close ltq_dma_chan_close > "$M/dma_extract.h"
 extract "$DRV/wave600_ipc.c" wave600_ipc_free_slot > "$M/ipc_extract.h"
+# What wave600_ipc.c does with the last words of the firmware: its own lines, in a function
+python3 - "$DRV/wave600_ipc.c" > "$M/event_extract.h" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+start = src.index("{\n", src.index("} else if (msg_id == WAVE600_MC_MAN_MAC_EVENT_IND) {"))
+print("static void wave600_mac_event(struct wave600_dev *wdev, const u8 *bounce, u32 bounce_len)\n{\n"
+      "\tconst struct wave600_umi_msg_hdr *ind_hdr = (const void *)bounce;\n\n\t" +
+      src[start:src.index("} else if (msg_id == WAVE600_MC_MAN_CLASS3_ERROR_IND) {", start)] + "}\n}")
+PY
 extract "$DRV/wave600_stats.c" wave600_gen6b_chip_temp wave600_hwmon_read wave600_hwmon_visible > "$M/hwmon_extract.h"
 # What wave600_pci.c does when the probe fails after the start of the firmware: its own lines, in a function
 python3 - "$DRV/wave600_pci.c" > "$M/probe_extract.h" <<'PY'

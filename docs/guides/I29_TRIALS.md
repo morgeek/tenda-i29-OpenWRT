@@ -39,6 +39,7 @@ No address, network name or key in what is published.
 | Restart of the Wi-Fi chip | By itself many times, asked for once; never with a reload in the middle | E12, then E61 |
 | Statistics of the Wi-Fi firmware, bytes received from a device | In the image, never read | E43 |
 | Room for the group frames | Nothing is lost with 14 devices (§40). The cure is not in the image | E44 |
+| More frames in the Wi-Fi chip (`tx_frames`), and back in the switch when it restarts | Nothing, not in image 15 | E82 |
 | Protection of the data by RTS/CTS, no fast drop of the rates (both as Tenda's) | Nothing, not in image 14 | E74 |
 | **Cables and packet path** | | |
 | Speed of a socket lowered | Nothing | E11 |
@@ -290,7 +291,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E78** | With the image that holds T172: the copy that does not first read what it overwrites, below. Nothing is cut | The CPUs work less for the same traffic, and no frame is damaged | S15 |
 | **E79** | With the image that holds T183, **after E43**: the signal of a phone that walks away while it downloads, below. Nothing is cut | It falls and comes back within some seconds | W19, T163 |
 | **E80** | With the image that holds T184: Linux 6.12.122 in place of 6.12.112, below. Nothing is cut | The same readings and the same speeds as before the installation, then 24 h without a line of the kernel | T184 |
-| **E82** | With the image that holds patch `0055` (not written yet), **after E4 and E43**: the Wi-Fi chip may keep 1024 frames, then 2048, instead of 32, below. The i29 restarts at each change | 2.4 GHz first: more than 45 Mb/s down, with larger aggregates and fewer segments sent again. The free buffers come back | W21, D13, S13 |
+| **E82** | With the image that holds T187, **after E4 and E43**: the Wi-Fi chip may keep 1024 frames, then 2048, instead of 32, below. The Wi-Fi is cut for about 5 s at each change | 2.4 GHz first: more than 45 Mb/s down, with larger aggregates and fewer segments sent again. The free buffers come back | W21, D13, S13 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -488,13 +489,25 @@ date; sleep 60; date                                       # one minute on a wat
 
 A speed that falls by more than a tenth, three times out of three: go back to the image before, measure again, and tell us both figures. If the new kernel does not start at all, the rescue system comes by itself after three starts.
 
-**E82.** Not before the patch exists: its pull request gives the exact commands, tried on the false firmware. What it must hold, with the bench and the stop rules of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss):
+**E82.** The bench and the stop rules are those of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
 
-1. `tx_frames` at 0: three downloads and three uploads per band, with `fw_stats`, `fw_drops`, the free buffers and a ping to the client.
-2. The same at 1024, then again at 0, then at 2048. One restart of the i29 for each, five minutes of calm after it.
-3. With the number that is kept: both bands at once, UDP, a phone far away (E69), the speeds between the cables.
-4. Three restarts of the Wi-Fi chip under load (`recoveries.sh`): the free buffers come back to the same number each time. If not, back to 0.
-5. 24 h with E2 beside it.
+```sh
+P=/sys/module/wave600_wifi/parameters/tx_frames
+for T in /sys/bus/pci/devices/*/recovery_trigger; do :; done
+frames() { grep ^tx_frames ${T%/*}/dc_diag; }
+again() { t=$(cut -d. -f1 /proc/uptime); echo $1 > $P; echo 1 > $T; sleep 60; dmesg | awk -F '[][ .]+' -v t=$t '$2 >= t && /asked to stop|MAC_EVENT|of the chip are|may hold|RECOVERY COMPLETED/'; frames; }
+frames                                                     # A. param=0 told=32
+again 32; again 32                                         # B. told=32. The first may cost up to 64 buffers, as every restart until now. The second none: free + held the same, within 20, and lost=0. Else stop, and tell us
+again 1024                                                 # C. told=1024
+again 32                                                   # B again
+again 2048                                                 # D. told=2048
+again 0                                                    # as before the trial. A restart of the i29 does the same
+```
+
+At each letter from B on, five minutes of calm, then three downloads and three uploads on each band with `fw_stats`, `fw_drops`, `frames` and a ping to the client beside them. During a download, `held` says how many frames the chip has: if it never goes above 100 with 1024 allowed, the number was not the limit.
+Each `again` makes the chip stop on purpose: the line `FW MAC_EVENT_IND ... core=2 line/cause=830` right after `asked to stop` is that, not a fault. Any other assertion is one. **Stop, and `again 0`,** if `lost` is above 0, if `free` + `held` falls from one letter to the next, or if `free` stays under 2048 when nothing runs.
+
+Then, with the smallest number that gives the full speed: both bands at once, UDP, a phone far away (E69), the speeds between the cables; three restarts during a download (`recoveries.sh 3`, as in E12), after which `buffers` is what it was; 24 h with E2 beside it.
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
@@ -508,7 +521,7 @@ On one image, unchanged, once D14 is explained. They are the [release criteria](
 | # | What | How | Line |
 |---|---|---|---|
 | **E60** | 24 h on 2.4 GHz, 24 h on 5 GHz, 24 h on both | E2 with `86400`, and a device that downloads on the band | R5, G3 |
-| **E61** | 100 restarts of the Wi-Fi chip | E12 with `100`: two hours at most. `buffers` must not fall round after round (A28) | R8, G4 |
+| **E61** | 100 restarts of the Wi-Fi chip | E12 with `100`: two hours at most, with `tx_frames` at 32 or the number that E82 has kept: at 0, each restart loses up to 64 of 9215 buffers (A28). `buffers` must not fall round after round | R8, G4 |
 | **E62** | 12 h of `iperf3` between the cables, then to the Wi-Fi | `iperf3 -c SERVER -t 43200`, with E2 beside it | R11, G4 |
 | **E63** | 30 cold starts | Below | R1, G2 |
 | **E64** | An hour with both bands and the cables loaded | E2 with `3600 60`: under 100 °C | G1, R13 |
@@ -563,4 +576,5 @@ simulated chip with the whole image, with the driver of image 14 and with the ne
 E78: the commands of step 9 and `net_bench.sh` in QEMU, on the files of the real driver.
 E79: with BusyBox and the real driver on the false firmware, with shorter waits and the two paths of that test, while the signal of a client fell by 1 dB every half second.
 E80: on the virtual machine with the whole image and its kernel 6.12.122; that machine has one processor, not four.
+E82: with OpenWrt's BusyBox and the real driver on the false firmware, with waits of 8 s and the paths of that test. The number 830 was read in the firmware of the i29; the false one gives 0.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

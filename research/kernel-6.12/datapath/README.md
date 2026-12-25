@@ -1,4 +1,4 @@
-# Lighter packet path (T95, T96, T98, T99, T100, T152, T172)
+# Lighter packet path (T95, T96, T98, T99, T100, T152, T172, T187)
 
 Study, order and router test: [`docs/reference/HARDWARE_MAX_6.12.md`](../../../docs/reference/HARDWARE_MAX_6.12.md).
 
@@ -32,6 +32,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0022` | `shortcut`: a frame from one cable to the other skips the network stack, once the bridge has shown the way ([how](../../../docs/reference/HARDWARE_MAX_6.12.md#between-two-cables-past-the-network-stack)) |
 | `0023` | With more than 32 Wi-Fi clients on both bands together, `dc_mcast_fair` is always on: with 32 copies the last ones would have none. Below nothing changes. Goes with [`0048`](../wave600-gen6b/README.md) of the Wi-Fi driver |
 | `0024` | `copy_prepare`: a copy no longer reads from the memory what it is about to overwrite. 1 for sent frames, 2 for received ones too ([why](../../../docs/reference/HARDWARE_MAX_6.12.md#a-copy-that-does-not-read-what-it-overwrites)) |
+| `0025` | `tx_frames`, a parameter of the Wi-Fi driver: how many frames the chip may hold to send, for both bands. 32 up to now, 8192 with Intel's driver ([why](../../../docs/reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss)). A chip that stops gives them back to the switch, which lost up to 64 at each restart (A28). **Six files of the Wi-Fi driver**, and `grx500-datapath.c`. It is here and not in `wave600-gen6b/` because 24 patches between the two would have to change |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014`, `0022` and `0024` have
 [their own steps](../../../docs/reference/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says

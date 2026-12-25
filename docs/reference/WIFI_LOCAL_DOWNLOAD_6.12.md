@@ -82,13 +82,16 @@ So at most 32 frames are inside the chip for **all** clients of **both** bands, 
 | Losses at queue 36 | Step 3 with step 2: a longer queue without a larger pool only moves the wait |
 | Nothing lost, large aggregates | The lead is wrong. Say so, and look at the sender (cause 4 below) |
 
-**2. Announce more frames.** Without the router first, patch `0055`:
+**2. Announce more frames.** Written, off by default, tried on the false firmware only (T187, [`datapath/0025`](../../research/kernel-6.12/datapath/README.md)):
 
-- A module parameter of the driver, `tx_frames`: 0 = as today, else 32 to 8192, never above the pool of the chip. Read when the chip starts. Off by default.
-- **The trap: these frames are packet buffers, and the switch has 9216 of the ordinary size for everything, cables included.** What the chip holds must come back when it stops, restarts or crashes. Intel's driver walks the pool and gives them back (`wave_mmb_build_pdpool_return_list`); **no equivalent was found in ours**. With 32 such a loss is not seen; with 2048, about four restarts could stop the whole network, which looks like D14. Write the return first, or prove that the restart of the chip already does it.
-- Count the free ordinary buffers in a file that can be read during a trial. Below a floor to be chosen (2048 proposed), the trial stops.
-- On the false firmware: it holds as many frames as announced, and it is restarted ten times under load. The free buffers come back to the same number each time. The test is red without the return.
-- Then on the i29, trial **E82**: 1024, then 2048, then 8192 only if 2048 gains over 1024 and the free buffers allow it. Keep **the smallest number that gives the full speed**: the others only add delay.
+- `tx_frames`, a parameter of the Wi-Fi driver: 0 = as before, else 32 to 8192. The chip is told when it starts, so a restart of the chip is enough. A restart of the i29 puts 0 back.
+- **These frames are packet buffers, and the switch has 9215 of the ordinary size for everything, cables included.** The driver tells the chip fewer if fewer than 2048 would stay free.
+- **What the chip holds comes back when it stops.** Up to now each restart lost up to 64 buffers (A28). The memory of the chip still says which ones it has, and its last words where to start reading: this is what Intel's driver does. A buffer given back twice would be used by two frames at once: if anything contradicts, none goes back, the log says how many are lost, and the next start asks for less.
+- A chip that is restarted by hand, or that no longer answers, has said nothing. The driver first makes it stop by an assertion of its own, through a word that the firmware looks at each time it wakes up, and waits up to 2 s. Only a chip that hangs for good keeps its buffers, until the i29 restarts.
+- `grep tx_frames` in `dc_diag` shows what was asked, told, held, free, given back and lost.
+- Then on the i29, trial [**E82**](../guides/I29_TRIALS.md#the-next-image): 1024, then 2048, then 8192 only if 2048 gains over 1024 and the free buffers allow it. Keep **the smallest number that gives the full speed**: the others only add delay. 2048 frames of 1500 bytes are 80 ms at 300 Mb/s: watch the ping.
+
+What only the i29 can say: the speed, and that the counters of the real switch agree with the memory of the real chip. With `tx_frames` at 32, the number of today, the first restart already tells it.
 
 If 1024 changes neither the speed nor `mpdu_in_ppdu` on 2.4 GHz, the lead is wrong: put it back to 0 and go on.
 

@@ -44,7 +44,11 @@ def state():
     KASAN keeps what was freed for a while, up to a megabyte for each processor: shrink makes it let go, or it would count.
     """
     sh("echo 3 > /proc/sys/vm/drop_caches; for f in /sys/kernel/slab/*/shrink; do echo 1 > $f; done")
-    return {"mapped": number(DMA + "nr_total_entries") - number(DMA + "num_free_entries"), "slab": memory()[1], "available": memory()[0]}
+    if DC == "1":
+        cmd("load 0")
+        cmd("sent 9216")
+    return {"mapped": number(DMA + "nr_total_entries") - number(DMA + "num_free_entries"), "slab": memory()[1], "available": memory()[0],
+            "frames": number(DBG + "frames_free")}
 
 
 def alive(radio):
@@ -55,6 +59,9 @@ def alive(radio):
 
 
 print(f"=== {TIMES} crashes of the firmware, with {2 * PER_BAND} clients")
+SWITCH = GEN6B == "1" and DC == "1"
+if SWITCH:  # from the next start of the firmware
+    set_param("tx_frames", 2048)
 check(open(DMA + "disabled").read().strip() == "N" and not number(DMA + "error_count"), "the kernel follows the DMA mappings")
 proc = start_hostapd(HEAD + OTHERS, FIVE_AX)
 ears = Listen(("wlan0", "wlan1"))
@@ -63,6 +70,9 @@ for nth in range(TIMES + 1):
     log()
     if nth:
         sh(f"dmesg -c >> /tmp/dmesg.all; echo '=== crash {nth}' > /dev/kmsg")
+        if SWITCH:
+            cmd(f"load {2000 + nth}")
+            cmd(f"sent {nth * 5}")
         cmd("crash")
         back = wait_said("RECOVERY COMPLETED", 60)
         if back is None or not all(on_air(name) for name in (*NAMES, "wlan1")):
@@ -83,6 +93,7 @@ for nth in range(TIMES + 1):
 last = state()
 check(not bad and nth == TIMES and violations() == 0, f"{nth} times: the networks, the {2 * PER_BAND} clients and a frame each way ({time.time() - begin:.0f} s)", (violations(), bad))
 check(first and last["mapped"] == first["mapped"], "as many DMA mappings as after the first five", (first, last))
+check(first and last["frames"] == first["frames"], "as many free frames in the switch" + (", with 2000 in the chip at each crash" if SWITCH else ""), (first, last))
 check(first and last["slab"] - first["slab"] < 2 * (TIMES - FIRST) + 300, "the kernel does not keep more memory", (first, last))
 print(f"  after {FIRST}: {first}\n  after {nth}: {last}")
 stop(proc)

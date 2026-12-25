@@ -108,7 +108,7 @@ the fields below, and the statistics.
 
 1. The values of fields that only exist in 8.4.2 are guesses:
    - card-config `pcie_cfg` (dual-PCI board!), known to differ from Tenda's; the master VAP fields are Tenda's since `0019`;
-   - `numOfAllocatedRx/TxHds` and `dataPathPort` in DATA_PATH_INIT;
+   - `numOfAllocatedRxHds` and `dataPathPort` in DATA_PATH_INIT. `numOfAllocatedTxHds` is known: the frames that the chip may hold ([`datapath/0025`](../datapath/README.md));
    - TXOP duration / max stations;
    - TPC limits derived for AX/N/AG.
 2. Same-size structures may still differ field by field. Only TS_VAP, STA_ADD (rssi) and SET_ANTENNAS

@@ -1930,6 +1930,100 @@ check(count(lines + log(), "^HELD ") == 1 and VISITOR in seen and LAPTOP not in 
       "its entry stays what it was until the frame has gone, even if another client comes at once", (lines, seen))
 stop(proc)
 
+if GEN6B == "1" and DC == "1":
+    print("=== the frames that the chip has when it stops (datapath/0025)")
+    proc = start_hostapd(HEAD)
+
+    def frames():
+        return {name: reading("frames_" + name) for name in ("free", "chip", "ring", "lost", "told")}
+
+    DEVICE = os.path.dirname(sh("find /sys/devices -name recovery_trigger")[1].strip())
+
+    def dc_diag():
+        """The same as the driver tells it in dc_diag"""
+        line = re.search("^tx_frames (.*)$", open(DEVICE + "/dc_diag").read(), re.M).group(1)
+        return {name: int(value) for name, value in (word.split("=") for word in line.split())}
+
+    def again(by_hand=False):
+        """A restart. The frames of before it, whether the network is back, and what the driver said of them."""
+        before = frames()
+        if by_hand:
+            with open(DEVICE + "/recovery_trigger", "w") as trigger:
+                trigger.write("1")
+        else:
+            cmd("crash")
+        back = wait_said("RECOVERY COMPLETED", 40)
+        text = sh("dmesg")[1]
+        return before, back is not None and on_air("wlan0"), re.findall(r"wave600_mock: (.*frames.*)", text[text.rindex("triggering hardware fault recovery"):])
+
+    start = frames()
+    cmd("load 100")
+    cmd("load 0")
+    had, back, words = again()
+    now = frames()
+    check((had["told"], had["chip"], had["ring"]) == (32, 32, 32) and back and not words and now["told"] == 32 and now["lost"] == start["lost"] + 64,
+          "without the parameter the chip has 32, and a restart loses them and those of the ring, as before", (start, had, now, words))
+
+    set_param("tx_frames", 2048)
+    again()
+    start, bad = frames(), []
+    knob("arrivals", 1)
+    for nth in range(10):
+        knob("pd_late", nth % 3 * 5)
+        cmd(f"load {(1000, 2058, 3000)[nth % 3]}")
+        cmd(f"sent {nth * 40}")
+        had, back, words = again()
+        cmd("load 0")
+        cmd("sent 9216")
+        now = frames()
+        if not back or had["chip"] < 600 or now != start or len(words) != 2 or "are back in the switch" not in words[0] or violations() != begun:
+            bad.append((nth, had, back, words, now))
+    knob("arrivals", 0)
+    knob("pd_late", 0)
+    check(start["told"] == 2048 and not bad, "tx_frames=2048, ten restarts with frames in the chip: the switch has all of them back, and each once", (start, bad[:2], len(bad)))
+
+    set_param("tx_frames", 8192)
+    told = []
+    for others in (300, 5000, 8000, 300):
+        cmd(f"others {others}")
+        had, back, words = again()
+        told.append((frames()["told"], frames()["free"], back))
+    check([one for one, _, _ in told] == [max(32, min(8192, free - 2048)) for _, free, _ in told] and told[2][0] == 32 and all(back for *_, back in told)
+          and violations() == begun, "tx_frames=8192: 2048 frames always stay for the rest of the machine", told)
+
+    set_param("tx_frames", 2048)
+    again()
+    start = frames()
+    cmd("load 2500")
+    cmd("load 0")
+    line = dc_diag()
+    check((line["param"], line["told"], line["held"], line["free"]) == (2048, 2048, 2080, frames()["free"]), "dc_diag says what the chip has", (line, frames()))
+    had, back, words = again(by_hand=True)
+    now = frames()
+    check(back and had["chip"] == 2048 and reading("stops") == 1 and now["lost"] == start["lost"] and dc_diag()["back"] == line["back"] + 2080 and "2080 frames of the chip are back" in " ".join(words)
+          and violations() == begun, "a restart by hand: the chip is asked to stop, and its frames are back too", (start, now, words, reading("stops")))
+    cmd("load 2500")
+    cmd("load 0")
+    cmd("hang")
+    begin = time.time()
+    had, back, words = again(by_hand=True)
+    now = frames()
+    check(back and had["chip"] == 2048 and reading("stops") == 1 and now["lost"] == start["lost"] + 2080 and dc_diag()["lost"] == line["lost"] + 2080 and "2080 frames of the chip are lost for the switch" in " ".join(words)
+          and violations() == begun, f"a firmware that hangs has no last words: they are lost, and the driver says so ({time.time() - begin:.0f} s)", (start, now, words))
+    for wrong, what in ((1, "a frame twice"), (2, "a free list without end"), (3, "something that is not a frame")):
+        knob("pd_bad", wrong)
+        start = frames()
+        cmd("load 1500")
+        had, back, words = again()
+        now = frames()
+        check(back and had["chip"] == 1500 and now["lost"] == start["lost"] + 1500 and "are lost" in words[0] and violations() == begun,
+              f"its memory says {what}: the driver gives back none", (start, had, now, words))
+    knob("pd_bad", 0)
+    set_param("tx_frames", 0)
+    again()
+    check(frames()["told"] == 32, "without the parameter again: 32", frames())
+    stop(proc)
+
 print("=== module removal with interfaces left")
 ears = None
 sh(f"iw phy {phy} interface add left type __ap && ip link set left up")
