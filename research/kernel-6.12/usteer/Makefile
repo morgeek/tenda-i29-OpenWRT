@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# net/usteer of the OpenWrt packages feed (093d5516), unchanged but for the release and the patch in patches/. Copied to
-# package/usteer/ by port/apply.sh: the CI does not fetch that feed.
+# net/usteer of the OpenWrt packages feed (093d5516), unchanged but for the release, PKG_ASLR_PIE_REGULAR (it listens on
+# the network) and the patch in patches/. Copied to package/usteer/ by port/apply.sh: the CI does not fetch that feed.
 
 include $(TOPDIR)/rules.mk
 
@@ -17,6 +17,7 @@ PKG_MAINTAINER:=David Bauer <mail@david-bauer.net>
 PKG_LICENSE:=GPL-2.0-only
 
 PKG_BUILD_DEPENDS:=libpcap
+PKG_ASLR_PIE_REGULAR:=1
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk

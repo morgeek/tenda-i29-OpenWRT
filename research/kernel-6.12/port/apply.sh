@@ -46,6 +46,11 @@ db=$port/package/network/services/dropbear/Config.in
 sed -i 's/default y if !SMALL_FLASH$/default y/' "$db"
 [ "$(grep -A2 'config DROPBEAR_ED25519$' "$db" | tail -n 1 | tr -d '\t ')" = defaulty ] || fail "dropbear: Ed25519 not enabled"
 ! grep -q SMALL_FLASH "$db" || fail "dropbear: small_flash still changes $(grep -c SMALL_FLASH "$db") options"
+# And it starts the programs that the network reaches (SSH, web, DNS, hostapd...) at the same address each time. OpenWrt's
+# usual choice instead, a random one (PIE); usteer, i29-mqttd and i29prod ask for it in their own Makefile (G9)
+cb=$port/config/Config-build.in
+sed -i '/^\t*default PKG_ASLR_PIE_NONE if ((SMALL_FLASH/d' "$cb"
+[ "$(grep -A1 'prompt "User space ASLR PIE compilation"$' "$cb" | tail -n 1 | tr -d '\t')" = "default PKG_ASLR_PIE_REGULAR" ] || fail "programs at a random address: not enabled"
 
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"

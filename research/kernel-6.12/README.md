@@ -88,8 +88,8 @@ What each part does to a 6.12 kernel:
 ## Kernel size
 
 [`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage under the limit of
-2,097,152 B: 1,934,791 B for image 14 (2026-12-24). `small_flash` also changes two things outside the kernel: it cuts the SSH server down to RSA keys (`port/apply.sh` gives the rest back) and
-builds the programs without PIE (G9 in [`PATH_TO_THE_GOAL.md`](../../docs/PATH_TO_THE_GOAL.md)). Check any kernel against the real boot loader (about 5 minutes, no router):
+2,097,152 B: 1,934,791 B for image 14 (2026-12-24). `small_flash` also changes two things outside the kernel: it cuts the SSH server down to RSA keys, and
+builds the programs at a fixed address. `port/apply.sh` gives both back ([below](#programs-at-a-random-address)). Check any kernel against the real boot loader (about 5 minutes, no router):
 `python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
 `calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
 ([what it proves](../../docs/KERNEL_START_EMULATION.md)).
@@ -105,6 +105,35 @@ builds the programs without PIE (G9 in [`PATH_TO_THE_GOAL.md`](../../docs/PATH_T
 
 Largest built-in parts left at that point: `net/` 2.2 MB, `kernel/` 1.7 MB, `drivers/` 1.0 MB, `fs/` 0.8 MB (uncompressed).
 For comparison, the factory kernel: 2,076,624 B, LZMA `lc1 lp2 pb2` with an 8 MiB dictionary, 7,054,367 B unpacked.
+
+### Programs at a random address
+
+G9, written on 2026-12-25 (T181). An attack on a program usually has to know where its code is. OpenWrt starts the programs that the network
+reaches at a random address (PIE), but not when `small_flash` is chosen: up to image 14 they always start at `0x00400000`. And the kernel put
+the libraries in one place out of 256 only, OpenWrt's default.
+
+- `port/apply.sh` gives back OpenWrt's usual choice: SSH, web server, DNS, DHCP, `hostapd`, `procd`, `ubus`, `rpcd`. Our own `i29-mqttd` and
+  `i29prod`, and `usteer`, which also listen to the network, ask for it in their Makefile.
+- `config-i29-trim`: one place out of 32,768, the most that a 32-bit MIPS kernel takes (`CONFIG_ARCH_MMAP_RND_BITS=15`).
+
+| Measured | Before | After |
+|---|---:|---:|
+| Places of the program, 60 starts of the SSH server | 1 | 60 |
+| Places of its libraries, 60 starts | 56 | 60 |
+| Root file system of the image | 4,183,172 B | 4,323,508 B (+140 KB, 3.4 %) |
+| `wpad` (`hostapd`), file | 1,835,445 B | 2,206,636 B |
+| Memory that the SSH server writes for itself | 272 kB | 332 kB |
+| Processor time of one SSH login, both ends | 100 % | 101.4 % |
+| Processor time of one page of 20 kB | 100 % | 100 % |
+
+The kernel changes by one constant. BusyBox stays at a fixed address, as in OpenWrt: every script starts it.
+**Proven** with the i29's own programs, built twice from the same sources: 240 starts on a simulated big-endian MIPS machine, and the whole
+simulated system of the CI. **Not on the i29.** There, with the image that holds it, two commands that change nothing:
+
+```sh
+cat /proc/sys/vm/mmap_rnd_bits                                        # 15; image 14 and older: 8
+for p in $(pidof dropbear uhttpd); do head -n 1 /proc/$p/maps; done   # none at 00400000
+```
 
 ### A faster loop than the CI
 
