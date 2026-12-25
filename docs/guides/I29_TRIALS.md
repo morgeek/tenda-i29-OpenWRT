@@ -52,6 +52,7 @@ No address, network name or key in what is published.
 | **System** | | |
 | Reset button: short press, held at power-on, 5 s | Nothing on 6.12 | E47, E48, E70 |
 | Factory reset, first sign-in without a password | Nothing | E70 |
+| A start confirmed without SSH | Nothing, not in image 15 | E83 |
 | Restore of the settings: from a file, from the copy outside `/overlay` | The copy is written, never read back | E8, E71, E72 |
 | Installation of an image from the page of `/pro/` | Always over SSH | E50 |
 | An image without the Wi-Fi files refused; the files kept by an upgrade | Nothing | E46 |
@@ -293,6 +294,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E80** | With the image that holds T184: Linux 6.12.122 in place of 6.12.112, below. Nothing is cut | The same readings and the same speeds as before the installation, then 24 h without a line of the kernel | T184 |
 | **E81** | With the image that holds T186: `right_auto` with its addresses that leave in turns, [on its page](../reference/HW_BRIDGE_OFFLOAD_6.12.md#with-the-turns-e81). Nothing is cut | No second under 800 Mb/s from cable to cable, less than 1 % lost by UDP at 600 Mb/s, then a night | S16, S6 |
 | **E82** | With the image that holds T187, **after E4 and E43**: the Wi-Fi chip may keep 1024 frames, then 2048, instead of 32, below. The Wi-Fi is cut for about 5 s at each change | 2.4 GHz first: more than 45 Mb/s down, with larger aggregates and fewer segments sent again. The free buffers come back | W21, D13, S13 |
+| **E83** | With the image that holds T189: the start confirmed without SSH, and the settings after the installation, below. Nothing is cut but SSH, for two minutes | `boot confirmed` twice, nothing about settings that wait | A43, A44, A47 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -510,6 +512,18 @@ Each `again` makes the chip stop on purpose: the line `FW MAC_EVENT_IND ... core
 
 Then, with the smallest number that gives the full speed: both bands at once, UDP, a phone far away (E69), the speeds between the cables; three restarts during a download (`recoveries.sh 3`, as in E12), after which `buffers` is what it was; 24 h with E2 beside it.
 
+**E83.** Ten minutes after the first start of the new image, from the computer. SSH stops for two minutes and comes back by itself; if it does not, restart the i29 (`/pro/` has the button). The Wi-Fi and the cables go on.
+The first `sleep` waits for the next round of the health guard: every five minutes, it starts SSH again when it finds it stopped.
+
+```sh
+ssh root@ROUTER 'i29-state version; i29-cfgbackup status'      # version 1, layout 1, twice (installed on 2026-12-20); a copy, and no line "could not be put back"
+ssh root@ROUTER '(sleep $((320 - $(date +%s) % 300)); /etc/init.d/dropbear stop; killall dropbear; /etc/init.d/i29-confirm start; sleep 130; /etc/init.d/dropbear start) >/dev/null 2>&1 </dev/null &'
+sleep 480; ssh root@ROUTER 'logread | grep -E "dropbear.*(Terminated|Not back)|i29-confirm"; i29-state status'
+# "boot confirmed" twice, the second between "Terminated by signal" and "Not backgrounding"; main system, 0 attempt(s) not confirmed
+```
+
+If the log says `boot not confirmed, neither SSH nor /pro/ answers`: nothing is broken, but do not switch SSH off for good, and tell us. A full `/overlay` and a copy that cannot be unpacked are not provoked on the i29: they were on the virtual machine.
+
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
 Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
@@ -545,7 +559,7 @@ Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it
 |---|---|---|---|
 | **E70** | Factory reset: 5 s on the button | The i29 comes back with default settings **and its Wi-Fi files**. `/pro/` asks for a password before anything else. Restart once more: the old settings are then out of the flash | A12, C1, U1 |
 | **E71** | The backup restored from `/pro/`, confirmed within 60 s, then a restart | The same networks, passwords and links as before. The administrator's password is the new one | U7 |
-| **E72** | From the rescue system of E48, the main system written again: `i29-flash IMAGE SHA256`, **without** `nosettings` | The settings come back by themselves, from the copy of E8. On 2026-12-20 it was done with `nosettings` | U7, A43 |
+| **E72** | From the rescue system of E48, the main system written again: `i29-flash IMAGE SHA256`, **without** `nosettings` | The settings come back by themselves, from the copy of E8. On 2026-12-20 it was done with `nosettings`. With T189, `i29-cfgbackup status` still shows the request in the first five minutes if the power was cut; if `/pro/` says "Settings not put back", choose there | U7, A43 |
 
 ## Not yet
 
@@ -579,4 +593,5 @@ E79: with BusyBox and the real driver on the false firmware, with shorter waits 
 E80: on the virtual machine with the whole image and its kernel 6.12.122; that machine has one processor, not four.
 E81: by `follow.sh` in QEMU, in front of the real bridge, without `iperf3`.
 E82: with OpenWrt's BusyBox and the real driver on the false firmware, with waits of 8 s and the paths of that test. The number 830 was read in the firmware of the i29; the false one gives 0.
+E83: on the virtual machine with the whole image, installed with the new guard and rescue system: it says version 2.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

@@ -1,6 +1,6 @@
 # Boot guard, rescue system and flash layout for the Linux 6.x image
 
-State: 2026-12-17, updated 2026-12-21. Written and tested off the router, then **run on the i29 on 2026-12-20**: the guard and `i29-install` installed 6.12 in flash (board `tenda,i29-guard`), the fallback (3 failed boots -> rescue system at 192.168.2.1) and `i29-flash` restoring the main system were proven, `i29-cfgbackup` ran, and the U-Boot TFTP way back (`run update_kernel`) and the watchdog reset worked ([`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)). **Not tested: the reset button held at power-on starting the rescue system.** The text below is the 2026-12-17 design and its tests. Code: [`research/kernel-6.12/antibrick/`](../../research/kernel-6.12/antibrick).
+State: 2026-12-17, updated 2026-12-25 (T189: the four corrections of the audit, simulated only). Written and tested off the router, then **run on the i29 on 2026-12-20**: the guard and `i29-install` installed 6.12 in flash (board `tenda,i29-guard`), the fallback (3 failed boots -> rescue system at 192.168.2.1) and `i29-flash` restoring the main system were proven, `i29-cfgbackup` ran, and the U-Boot TFTP way back (`run update_kernel`) and the watchdog reset worked ([`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)). **Not tested: the reset button held at power-on starting the rescue system.** The text below is the 2026-12-17 design and its tests. Code: [`research/kernel-6.12/antibrick/`](../../research/kernel-6.12/antibrick).
 
 ## The idea
 
@@ -33,12 +33,27 @@ start kernels. It contains no driver; it only reads the reset button and sets th
   because the Tenda recovery could then no longer write its own firmware.
 - **One pool without a gap.** The factory kernel puts `/overlay` at a fixed place, which wastes 1.25 MiB. The factory `res` partition is only another name for the end of its `/overlay`.
 - **The kernel may be up to 4 MiB**: the 2 MiB limit comes from U-Boot's fixed read, which now only concerns the guard.
+- **Two numbers** (T189, [`layout.h`](../../research/kernel-6.12/antibrick/layout.h)), in the names of the guard's and the rescue system's images: the **version** of these two programs, and the
+  **layout**, which only changes when an older guard or rescue system could no longer work with a newer main system. `i29-state version` reads them in the flash, and `i29-report` prints them.
+  An i29 installed before 2026-12-25 has no number: it is version 1, layout 1. `make_image.py`, `i29-install` and `i29-flash` refuse to mix two layouts.
+- **The guard and the rescue system of an installed i29 are never replaced**: a correction in them only reaches new installations. The main system brings its own `i29-cfgbackup`, `i29-state` and
+  `i29-confirm` with each image.
 
 | `/overlay` (estimate: kernel 1.9 MB, rootfs 4.6 MB, Wi-Fi firmware 0.5 MB, Pro stack 1.1 MB) | Size |
 |---|---:|
 | Factory firmware today | 3 MiB |
 | **This layout** | **about 4.1 MiB** (on the i29, 2026-12-20: 5.5 MiB free, with the Pro stack in the image) |
 | Same, without a rescue system in flash (the guard could still load one over TFTP) | about 7 MiB |
+
+### When a start counts as good
+
+The guard counts each start of the main system. Two minutes after it, `i29-confirm` says that this one is good, and the count begins again. Three in a row without that start the rescue system. It asks only for what is needed
+to repair the i29 from there:
+
+- **the settings can be written**, or `/overlay` is only full: files can still be deleted, and the log says so (T189);
+- **a way in:** SSH, or `/pro/` when SSH is off. The page must come from the web server and its program must answer (T189: until then, with SSH switched off, every third start ended in the rescue system).
+
+When it does not confirm, the log says why. No condition on the network: an unplugged cable is not a broken system. One read of the count that fails no longer erases it (T189): the main system starts, and this start is not counted.
 
 ## Settings backup (`cfgbackup`)
 
@@ -49,8 +64,16 @@ one is written leaves the other.
 - **Saved:** the main system checks every 10 minutes (service `i29-cfgbackup`) and writes only when the content of the settings
   changed. One write = one erase of one block; the flash takes 100,000 per block.
 - **Restored:** `i29-flash` in the rescue system marks the newest copy (bits written over the erased `0xff`, no erase). At the first
-  start of the new main system, `/etc/uci-defaults/10-i29-cfgbackup` unpacks it before the network starts, then marks it done.
+  start of the new main system, `/etc/uci-defaults/10-i29-cfgbackup` unpacks it before the network starts. The mark "done" comes with
+  the first save, five minutes later, once `/overlay` is on the flash (T189): after a power cut in the first minutes, or a first image that
+  does not work and a second one written over it, the settings come back again.
   `i29-flash <image> <sha256> nosettings` skips it. `firstboot` and `sysupgrade -n` ask nothing: defaults, and the copy stays.
+  In the five minutes after an installation, before the mark, they bring the settings back too: use `i29-factory-reset yes`, which erases the copy.
+- **When it cannot be unpacked** (T189): three tries, counted in the flash. Then `/pro/` and `i29-cfgbackup status` say
+  "Settings not put back after the installation", the health flag of Home Assistant changes, and nothing is written over that copy until somebody answers, in `/pro/` or over SSH:
+  `i29-cfgbackup retry` (once more, then a restart) or `i29-cfgbackup keep` (today's settings are the good ones).
+- **Limit on an i29 installed before 2026-12-25:** its rescue system does not know `keep`. If a first image has failed before its first save,
+  `nosettings` with the second one does not withdraw the request, and the settings come back.
 - **Erased:** by a factory reset, with the button, in `/pro/` or with `i29-factory-reset yes` over SSH. First both slots
   (`i29-cfgbackup forget`), and no new copy before the restart; if that fails, the reset goes on and says that the copy is still there.
   Then `/overlay`: OpenWrt's `firstboot` only deletes the files, and the old passwords and keys stay in the flash until JFFS2 needs the
@@ -117,13 +140,13 @@ Until then the rescue system would have started **deaf**, and the earlier tests 
 
 | Test | Result |
 |---|---|
-| [`test_guard.py`](../../research/kernel-6.12/antibrick/test_guard.py): the guard under the **real U-Boot**, emulated, with 128 MiB of RAM that repeats as on the board | 34 checks pass: damaged kernels, attempts, button, power cut at each flash write, full or garbage state sector, TFTP, real image sizes. Eight deliberate bugs: seven make it fail, the eighth only removes a second safety |
-| [`test_scripts.py`](../../research/kernel-6.12/antibrick/test_scripts.py): `i29-state` and `i29-flash` under BusyBox | Guard and Linux read 40 boot histories the same way; wrong images are refused before anything is written. Since T159 also the two that begin with the same bytes: a file of Tenda's and the complete image of `i29-install`. A rescue system installed before still writes these two, and the guard refuses them at the next start ([audit](../history/AUDIT_RESULT_2026-12.md), A45) |
+| [`test_guard.py`](../../research/kernel-6.12/antibrick/test_guard.py): the guard under the **real U-Boot**, emulated, with 128 MiB of RAM that repeats as on the board | 40 checks pass: damaged kernels, attempts, button, power cut at each flash write, full or garbage state sector, a read that fails, TFTP, real image sizes. Eight deliberate bugs: seven make it fail, the eighth only removes a second safety |
+| [`test_scripts.py`](../../research/kernel-6.12/antibrick/test_scripts.py): `i29-state`, `i29-confirm` and `i29-flash` under BusyBox | Guard and Linux read 40 boot histories the same way; a start is confirmed or not in nine cases (T189); wrong images are refused before anything is written. Since T159 also the two that begin with the same bytes: a file of Tenda's and the complete image of `i29-install`. A rescue system installed before still writes these two, and the guard refuses them at the next start ([audit](../history/AUDIT_RESULT_2026-12.md), A45) |
 | [`test_rescue_vm.py`](../../research/kernel-6.12/antibrick/test_rescue_vm.py): the rescue system on a virtual MIPS machine with NOR flash and JFFS2 (Linux 6.12) | Logins of the table above, writing an image, way back to main. Old files at the end of the flash do not come back after a reinstall, and do without the end marker. With every partition read-only, as in the trial from RAM: the tools are asked to write and erase, nothing changes. In the CI |
 | [`test_install.py`](../../research/kernel-6.12/antibrick/test_install.py): the code of the installer on a simulated factory flash, the power cut at 76 points outside the guard block, each result started by the real U-Boot | Something starts every time. Inside the guard block: nothing starts from the middle of the erase to the beginning of the write, as expected. Worn blocks and ten kinds of bad image too |
 | [`test_install_vm.py`](../../research/kernel-6.12/antibrick/test_install_vm.py): the real `i29-install` program on a virtual MIPS machine with the factory partitions, while programs write to `/overlay`; then killed ten times, twice in each phase | Complete: byte-identical, main starts. Killed: the factory or the rescue system starts, U-Boot and calibration never touched. Run by hand |
 | [`test_main_image.py`](../../research/kernel-6.12/antibrick/test_main_image.py) `--rescue`: the real `rescue.img` behind the guard, started by the real U-Boot, emulated | Starts byte-identical when the button is held and when the main system is damaged |
-| [`test_install_tenda_vm.py`](../../research/kernel-6.12/antibrick/test_install_tenda_vm.py), [`i29_upgrade_paths.py`](../../tests/vm/i29_upgrade_paths.py): the real installer among the services of Tenda's own system and of v4.2.0, then the installed 6.12 system started | Installed from both. The system starts, `/pro/` answers, settings and their copy survive a restart ([report](../history/SIMULATION_FINDINGS.md)). The last part runs in the CI |
+| [`test_install_tenda_vm.py`](../../research/kernel-6.12/antibrick/test_install_tenda_vm.py), [`i29_upgrade_paths.py`](../../tests/vm/i29_upgrade_paths.py): the real installer among the services of Tenda's own system and of v4.2.0, then the installed 6.12 system started | Installed from both. The system starts, `/pro/` answers, settings and their copy survive a restart ([report](../history/SIMULATION_FINDINGS.md)). The last part runs in the CI. Step `restore612` (T189), by hand: settings that come back after a power cut and after a second installation, a copy that cannot be unpacked, `/overlay` full, SSH off |
 | [`test_way_back.py`](../../research/kernel-6.12/antibrick/test_way_back.py): Tenda's kernel and root file system put back by the real U-Boot, through the serial console and through the Tenda listener | From 8 states, the cut inside the guard block included, and with the power cut during the way back itself: Tenda's kernel starts every time |
 | [`test_way_back_vm.py`](../../research/kernel-6.12/antibrick/test_way_back_vm.py): Tenda's `mount_root` and `firstboot` on what is left in the last 1 MiB | All the files and the password of the 6.12 system come back. `firstboot -y` removes them, from the normal system and from failsafe. By hand: it needs the factory file |
 
@@ -173,7 +196,7 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
   files too (T140, 1.5 MB in `/overlay`), unless the image has its own. Backups never hold them. With `-f`, the archive must have them.
   An image completed before 2026-12-23 has no mark. Without Wi-Fi on purpose:
   `sysupgrade -F`, over SSH only. `i29-flash` of the rescue system writes such an image all the same, and says so (T159, new installations only).
-- **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
+- **i29-confirm:** two minutes after a start, tells the guard that this system works ([on what condition](#when-a-start-counts-as-good)).
 - **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`
   and its add-ons. `dnsmasq` and `odhcpd` stay (maintainer, 2026-12-17): small, and needed for a router mode; their DHCP is off in
   access point mode. The research CI lists the packages of the main image by size in its summary, and fails if `ppp` comes back.
