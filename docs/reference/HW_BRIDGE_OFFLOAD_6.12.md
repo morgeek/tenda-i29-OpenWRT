@@ -153,7 +153,7 @@ check, that the sender's address is one of its stations, is skipped. It keeps gu
 
 **Checked in simulation** ([test](../../research/kernel-6.12/offload/README.md)): the whole driver file in front of the real bridge of Linux 6.12.122, under KASAN and lockdep, with real
 `ip`, `bridge` and `tc` commands. Each of the 14 causes that must empty the table does so, and is named. Devices that move, 200 more devices than usual, a switch that does not answer, and changes under traffic pass as well.
-With the turns five times faster than on the i29: a loud flow leaves the direct way for 76 ms at most, no frame is lost, the bridge forgets nobody who sends, and two devices that move without a word are found,
+With the turns five times faster than on the i29: a loud flow leaves the direct way for 80 ms at most, no frame is lost, the bridge forgets nobody who sends, and two devices that move without a word are found,
 one of which only sends to the loud flow's receiver. With `0003` alone and the same times, that flow is on the CPU for a whole second. The bugs put in on purpose are all found: 14 in `0003`, 4 in `0004`.
 
 ## Test on the i29

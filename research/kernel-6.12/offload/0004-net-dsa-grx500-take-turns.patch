@@ -25,7 +25,7 @@ What this costs: a device that seldom sends, and only to somebody who receives a
 Off by default, as right_auto is.
 
 Tested: research/kernel-6.12/offload/test/follow.sh, parts "turns" and "moves" (QEMU, KASAN, lockdep, the real bridge of
-6.12.122). A loud flow leaves the direct way for 76 ms at most, for a whole second with the driver of before and the same times.
+6.12.122). A loud flow leaves the direct way for 80 ms at most, for a whole second with the driver of before and the same times.
 Four drivers broken on purpose are found. Not on the i29.
 
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
