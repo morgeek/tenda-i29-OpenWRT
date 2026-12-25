@@ -4,7 +4,7 @@
 # Its own rules do not suit the i29: they keep eth0, which carries both sockets, on CPU 0, already busy with its
 # interrupt, and skip lan0 and lan1. The masks below make a line: CPU 0 copies the frame, CPU 1 checks and groups, CPUs 2
 # and 3 forward. Measured on the i29, NAS to LAN1: 430-438 Mb/s, against 298-378 with eth0=0 and lan0=lan1=e, the masks
-# of before (docs/HW_FINDINGS_2026-12-20.md, 30.8 and 30.9). What is left to check: docs/PACKET_STEERING_6.12.md.
+# of before (docs/reference/HW_FINDINGS_2026-12-20.md, 30.8 and 30.9). What is left to check: docs/reference/PACKET_STEERING_6.12.md.
 # $1 is network.@globals[0].packet_steering: empty by default; 0 switches everything off.
 # I29_SYSROOT prefixes /sys, I29_STEERING replaces OpenWrt's program (tests).
 net=${I29_SYSROOT:-}/sys/class/net

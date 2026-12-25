@@ -1,8 +1,8 @@
 # T22 — Full router dump: preservation, decoding and the M7 open questions
 
-> **History (2026-12-24):** the task is done, its result is [FULL_DUMP_ANALYSIS.md](FULL_DUMP_ANALYSIS.md). Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** the task is done, its result is [FULL_DUMP_ANALYSIS.md](FULL_DUMP_ANALYSIS.md). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
-Guide for an external agent. Board task **T22** in [`AGENT_TASKBOARD.md`](../AGENT_TASKBOARD.md) (rules of engagement apply).
+Guide for an external agent. Board task **T22** in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) (rules of engagement apply).
 
 The maintainer provides a **complete read-only dump** of a working Tenda i29 V1.0. The job has two
 goals:
@@ -12,8 +12,8 @@ goals:
    PAE offload): see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md). Q1–Q4 are already answered (§4).
 
 Read first: [`AGENTS.md`](../../AGENTS.md), [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md),
-[`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../FLASH_LAYOUT_AND_UBOOT_NOTES.md), [`HARDWARE_MAP.md`](../HARDWARE_MAP.md),
-[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md), [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5.
+[`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../reference/FLASH_LAYOUT_AND_UBOOT_NOTES.md), [`HARDWARE_MAP.md`](../reference/HARDWARE_MAP.md),
+[`UBOOT_RECOVERY_G2.md`](../guides/UBOOT_RECOVERY_G2.md), [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5.
 
 ---
 
@@ -124,13 +124,13 @@ Each answer needs **evidence** (offset, disassembly address, string, or command 
 | # | Question | Where to look |
 |---|---|---|
 | Q1 | **Answered.** `flash_flash` is a fixed 2 MiB `sf read` from `0x100000`; a larger kernel is truncated. Only confirm the value. | [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md) |
-| Q2 | **Answered.** Chip `0x0910` = B0 = `gen6b`, 8.4.2 firmware interface. | [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md) §2, §6 |
+| Q2 | **Answered.** Chip `0x0910` = B0 = `gen6b`, 8.4.2 firmware interface. | [`WAV600_GEN6B_STUDY.md`](../reference/WAV600_GEN6B_STUDY.md) §2, §6 |
 | Q3 | **Answered.** Yes: `PSD.bin` has the block `0x0910` / `0x61` / `E` (67 rows). | `KERNEL_FEASIBILITY_G1.md`, "`PSD.bin` check" |
 | Q4 | **Answered** (medium confidence). `.scd` files are logger databases, never loaded; the checksum is a shared-header fingerprint. | `WAV600_GEN6B_STUDY.md` Q3 |
 | Q5 | *(A first device tree exists: `research/kernel-6.12/grx500_tenda_i29.dts`, from `docs/raw/2026-12-14/i29.dts`. T22 checks it against the dump and lists what is wrong or missing.)* **The i29 DTS, as a list of facts:** partitions, SSC/SPI node, PCIe RC0/RC1 resets (`gpio-459`/`477`), switch L/R ports and PHY addresses, GPHY mux for the uplink socket, LEDs (`451`/`452`), reset `450`, watchdogs, reserved-memory (CBM, MPE, Wi-Fi). Diff it against the port's `grx500.dtsi` + `grx500_tplink_archer-ax50-v1.dts` at commit `04bbf10` (<https://github.com/mordesku/openwrt-tp-link-ax50>). | DTB from fdt / mtd5 (`dtc -I dtb -O dts`) |
 | Q6 | **The stock offload config:** which PPA/MPE/CBM modules and parameters load (`/etc/init.d`, `/etc/modules.d`, `ppa` scripts), the session table size, and Wi-Fi direct-path use. This is the baseline the 6.12 PAE offload must match. | mtd6 + overlay paths |
 | Q7 | **Is anything per-device stored outside mtd2–4 and mtd7?** Serial, MAC or keys in `res`, U-Boot, or anywhere else? | all regions |
-| Q8 | *(Mostly answered by the lead from the factory image, see `PACKAGE_MODERNIZATION_M6.md`. T22 only reports what the live dump **adds**: overlay packages and versions, and any differences from the factory image.)* **Package inventory for M6.** Give every package's name, version and `Source`. For every shared library in `/rom`, list the ELF consumers (`DT_NEEDED`) and mark which consumers are stock Intel/Tenda binaries. Output as a table in the report, which feeds [`PACKAGE_MODERNIZATION_M6.md`](../PACKAGE_MODERNIZATION_M6.md). | mtd6: `usr/lib/opkg/status`, `usr/lib/opkg/info/*.control`, `readelf -d` |
+| Q8 | *(Mostly answered by the lead from the factory image, see `PACKAGE_MODERNIZATION_M6.md`. T22 only reports what the live dump **adds**: overlay packages and versions, and any differences from the factory image.)* **Package inventory for M6.** Give every package's name, version and `Source`. For every shared library in `/rom`, list the ELF consumers (`DT_NEEDED`) and mark which consumers are stock Intel/Tenda binaries. Output as a table in the report, which feeds [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md). | mtd6: `usr/lib/opkg/status`, `usr/lib/opkg/info/*.control`, `readelf -d` |
 
 ## 5. Step 4: per-device data inventory and restore matrix
 

@@ -12,7 +12,7 @@ Side effect when ACKed: U-Boot stays in upgrade mode (no boot), ends in
 "Upgrade overtime" then LED on -> MANUAL POWER CYCLE required afterwards.
 
 U-Boot only listens on the LAN1 socket (eth0_4, internal L switch); the LAN0/PoE
-socket (eth1) is dead under U-Boot. See docs/UBOOT_RECOVERY_G2.md.
+socket (eth1) is dead under U-Boot. See docs/guides/UBOOT_RECOVERY_G2.md.
 
 Needs root or CAP_NET_RAW. Docker example:
   docker run --rm --name tenda-probe --network host --cap-add NET_RAW \\

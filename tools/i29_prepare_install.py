@@ -10,7 +10,7 @@ UNLOCKED   the unlocked Tenda image made from it by build_final.py, whose root p
 OUTPUT     a new folder, outside any git repository: it will hold vendor files. Never publish it
 
 It checks the checksums of the artifact, puts the i29's Wi-Fi firmware in the main image, joins guard, rescue and main systems, cuts the
-unlocked image for the serial way back, and prints the commands of docs/FIRST_FLASH_6.12.md with the right SHA-256.
+unlocked image for the serial way back, and prints the commands of docs/guides/FIRST_FLASH_6.12.md with the right SHA-256.
 Needs squashfs-tools 4.6 or later, as tools/i29_wifi_fw.py. Without it: the Docker command of that page.
 """
 import argparse
@@ -133,7 +133,7 @@ def main():
     print("""
 READY in %s (vendor files inside: never publish it)
 
-On the router, from /tmp, steps 4 and 5 of docs/FIRST_FLASH_6.12.md:
+On the router, from /tmp, steps 4 and 5 of docs/guides/FIRST_FLASH_6.12.md:
     /tmp/i29-install check /tmp/i29-full.img %s
     /tmp/i29-install write /tmp/i29-full.img %s ERASE""" % ((out,) + (digest(full),) * 2))
     return 0

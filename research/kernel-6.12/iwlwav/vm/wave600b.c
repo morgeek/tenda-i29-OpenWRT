@@ -4,7 +4,7 @@
  * the hardware. The firmware files are loaded by the driver and ignored here: what answers is fw_*() below.
  *
  * Register addresses: MaxLinear's headers (HwRegs/WAVE600B), computed by the compiler for the i29. Memory map, queue sizes, counter
- * addresses, boot strap and answer time: the i29's own boot log (docs/STOCK_WIFI_REFERENCE_2026-12-17.md).
+ * addresses, boot strap and answer time: the i29's own boot log (docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md).
  *
  * -device wave600b            the first PCIe link, with the chip behind it
  * -device wave600b,aux=on     the second link: chip identifier 0
@@ -252,7 +252,7 @@ static uint32_t va(WaveState *s, uint32_t at) { return s->i29 && at >= VA_MAN &&
 /*
  * Start of the chip (task W1). What the vendor driver does for this chip (MaxLinear, mtlk_ccr_pcieg6_a0_b0_common_src.h:
  * _mtlk_pcie_put_cpus_to_reset, _mtlk_pcie_release_cpus_reset; hw_mmb.c: mtlk_hw_mmb_start_card), and the order seen in the
- * i29's own boot log (docs/STOCK_WIFI_REFERENCE_2026-12-17.md): each MIPS_CTL write right after the secure unlock of its
+ * i29's own boot log (docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md): each MIPS_CTL write right after the secure unlock of its
  * processor (0xAAAA then 0x5555 at its SECURE_WRITE); lower 0, lower 1, then upper put in reset; the firmware copied; lower 0,
  * 20 ms, lower 1, 20 ms, then upper released. A driver that does otherwise gets what the real chip would most likely give:
  * an ignored write, or a firmware that never answers.
@@ -446,7 +446,7 @@ static void indicate(WaveState *s, unsigned radio, unsigned vap, unsigned id, co
 }
 
 /*
- * The detection of continuous interferers, as read in the i29's firmware 6.1.1.72 (docs/WIFI_APP_FATAL_ANALYSIS.md):
+ * The detection of continuous interferers, as read in the i29's firmware 6.1.1.72 (docs/reference/WIFI_APP_FATAL_ANALYSIS.md):
  * - the firmware numbers the VAPs of both radios together: 0 to 15 are radio 1 (lower processor 1), 16 to 31 radio 0 (lower
  *   processor 0);
  * - a lower processor sends its message for the "master VAP" that the driver wrote for it in the card configuration, then waits;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Tenda i29 V1.0 (GRX350, 128 MiB, 16 MiB SPI NOR) for the FRITZ!Box 6.18 port (grische/linux,
- * intel-mips-xrx500-v6.18): K6 of docs/FIRST_BOOT_ODDS_6.12.md, a second kernel to try FROM RAM ONLY if ours never
+ * intel-mips-xrx500-v6.18): K6 of docs/history/FIRST_BOOT_ODDS_6.12.md, a second kernel to try FROM RAM ONLY if ours never
  * starts. Translated from ../grx500_tenda_i29.dts to the names of xrx500.dtsi.
  *
  * What it can do on purpose: serial console, the two LEDs, the reset button, the LAN1 socket.
@@ -45,7 +45,7 @@
 		#size-cells = <1>;
 		ranges;
 
-		/* The i29's first stage parks the other processors here (docs/PORT_COMPARISON_6.18.md): mailbox at 0xa0000000,
+		/* The i29's first stage parks the other processors here (docs/history/PORT_COMPARISON_6.18.md): mailbox at 0xa0000000,
 		 * waiting loop at 0xa0001000, stacks 0xa0009000 to 0xa000f000. */
 		vmb_mailbox: vmb@20000000 {
 			reg = <0x20000000 0x1000>;

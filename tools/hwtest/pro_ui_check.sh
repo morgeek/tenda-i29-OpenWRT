@@ -1,5 +1,5 @@
 #!/bin/sh
-# Part A of docs/PRO_UI_AUDIT_6.12.md on the i29: the controls of /pro/ that cut nothing. Each one is set through ubus,
+# Part A of docs/reference/PRO_UI_AUDIT_6.12.md on the i29: the controls of /pro/ that cut nothing. Each one is set through ubus,
 # as the page does, then checked in the kernel or in the daemon that owns it, then put back.
 #   ssh root@ROUTER 'sh -s read'  < tools/hwtest/pro_ui_check.sh      reads only
 #   ssh root@ROUTER 'sh -s write' < tools/hwtest/pro_ui_check.sh      about 5 minutes

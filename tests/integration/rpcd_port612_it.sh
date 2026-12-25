@@ -371,7 +371,7 @@ check("startIperf3", load("startIperf3").ok == false, "iperf3 absent: says so")
 os.exit(bad == 0 and 0 or 1)
 LUA
 
-# ---- 2b. every control of /pro/ has an effect, or says no (docs/PRO_UI_AUDIT_6.12.md) ------------
+# ---- 2b. every control of /pro/ has an effect, or says no (docs/reference/PRO_UI_AUDIT_6.12.md) ------------
 echo "=== 2b. OpenWrt 25.12: a control acts or refuses, and shows what the system says"
 CPU=$SYS/sys/devices/system/cpu/cpu0/cpufreq
 R=""; L=""

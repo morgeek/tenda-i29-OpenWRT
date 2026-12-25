@@ -7,7 +7,7 @@
 - an output folder inside a git repository is refused;
 - net_bench.sh: figures of counters that rise at a known rate, and every switch put back, even after a kill -9;
 - frame_losses.sh: names each place where a false i29 loses frames, with and without the file "losses";
-- first_checks.sh, run_log.sh, recoveries.sh, cold_boots.sh (docs/I29_TRIALS.md): a healthy i29, then each fault;
+- first_checks.sh, run_log.sh, recoveries.sh, cold_boots.sh (docs/guides/I29_TRIALS.md): a healthy i29, then each fault;
 - safety: nothing in tools/hwtest writes flash, memory, or asks for a factory reset.
 """
 import os
@@ -205,7 +205,7 @@ def fl_checks():
 
 fl_checks()
 
-# ---- the tools of docs/I29_TRIALS.md: a false i29, whose clock is moved by a false "sleep"
+# ---- the tools of docs/guides/I29_TRIALS.md: a false i29, whose clock is moved by a false "sleep"
 def tt_write(root, files):
     for n, v in files.items():
         p = os.path.join(root, n)

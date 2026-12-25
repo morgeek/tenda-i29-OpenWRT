@@ -1,6 +1,6 @@
 #!/bin/sh
 # Try the /pro/ of a branch on the i29 (Linux 6.12) without installing it: the files are copied to /tmp and mounted over
-# the installed ones. A restart, or "stop", brings the installed version back. Plan: docs/PRO_UI_AUDIT_6.12.md.
+# the installed ones. A restart, or "stop", brings the installed version back. Plan: docs/reference/PRO_UI_AUDIT_6.12.md.
 #   on the computer:  sh tools/hwtest/pro_ui_trial.sh pack > /tmp/pro-trial.tar.gz
 #                     then copy that file and this script to /tmp on the router
 #   on the router:    sh /tmp/pro_ui_trial.sh start | status | stop

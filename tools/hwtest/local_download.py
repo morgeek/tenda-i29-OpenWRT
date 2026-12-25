@@ -5,7 +5,7 @@
 On a Linux computer wired to the i29:   sudo python3 local_download.py [port, 8000]
 Open the address it prints on the phone, 2 m from the i29, and press Start: less than a minute, five downloads.
 Without sudo the download with BBR is left out. No setting is changed, on the computer or on the i29, and
-the result holds no address. What it means: docs/WIFI_LOCAL_DOWNLOAD_6.12.md
+the result holds no address. What it means: docs/reference/WIFI_LOCAL_DOWNLOAD_6.12.md
 """
 import json
 import os

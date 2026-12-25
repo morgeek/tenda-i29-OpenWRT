@@ -428,7 +428,7 @@ static int __init offload_test_init(void)
 }
 module_init(offload_test_init);
 
-/* Between the two, run.sh types the commands of docs/HW_BRIDGE_OFFLOAD_6.12.md */
+/* Between the two, run.sh types the commands of docs/reference/HW_BRIDGE_OFFLOAD_6.12.md */
 static void __exit offload_test_exit(void)
 {
 #ifdef TEST_RIGHT_FDB

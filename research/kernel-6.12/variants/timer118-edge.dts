@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Variant: the second processor's GPTC timer interrupt (118) by edge, as all four at Tenda, instead of by level.
- * For a try that stops while the other processors start, or where CPU1 never ticks (docs/UART_RAM_BOOT.md). */
+ * For a try that stops while the other processors start, or where CPU1 never ticks (docs/guides/UART_RAM_BOOT.md). */
 #include "grx500_tenda_i29.dts"
 
 &gptc_system {

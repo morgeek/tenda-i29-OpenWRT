@@ -44,7 +44,7 @@ dmesg | grep -E "TEST |BUG|KASAN|WARNING|Call Trace|refcount|kmemleak:"
 poweroff -f
 I
 # The commands of the bench procedure, read from the page itself, with an address in place of <MAC>
-doc=$here/../../../../docs/HW_BRIDGE_OFFLOAD_6.12.md
+doc=$here/../../../../docs/reference/HW_BRIDGE_OFFLOAD_6.12.md
 sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/<MAC of PC[01]>/02:11:22:33:44:55/' > "$r/doc.sh"
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/offload.gz

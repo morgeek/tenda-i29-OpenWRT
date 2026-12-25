@@ -3,7 +3,7 @@
 
 The community wave600 driver (OpenWrt xrx500 port) uses the message numbering of the
 TP-Link AX50 firmware (iwlwav ugw-8.4.1 lineage). The i29 firmware (6.1.1.72, chip 0x0910) uses
-the ugw_8.4.2 numbering (docs/WAV600_GEN6B_STUDY.md section 6, confirmed in the stock mtlk.ko).
+the ugw_8.4.2 numbering (docs/reference/WAV600_GEN6B_STUDY.md section 6, confirmed in the stock mtlk.ko).
 
 This script maps every WAVE600_UM_* / WAVE600_MC_* macro of the driver to the index of the same
 message in the ugw_8.4.2 `_UMI_Msgs` enum, by name, and writes a C header with:

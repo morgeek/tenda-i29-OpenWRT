@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Is this i29 well? For the minutes after an installation or a restart, and before each trial of docs/I29_TRIALS.md.
+# Is this i29 well? For the minutes after an installation or a restart, and before each trial of docs/guides/I29_TRIALS.md.
 # Reads only, about 15 s. Prints no address, no network name and no key: the answer can go into the hardware log.
 #   ssh root@ROUTER 'sh -s' < tools/hwtest/first_checks.sh
 # PASS and FAIL are judged here. A line without a mark is for a person to judge. The last line counts the failures.

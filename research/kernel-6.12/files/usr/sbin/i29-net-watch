@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Does the packet hardware of the i29 still carry frames? On 2026-12-23 it stopped while Linux ran on, and only a restart
-# brought the network back (docs/NETWORK_STOP_2026-12-23.md).
+# brought the network back (docs/reference/NETWORK_STOP_2026-12-23.md).
 #   i29-net-watch           prints what tells where the frames are stuck, twice, 10 s apart. Only reads. Meant for the serial
 #                           console. On an older image, copy it to /tmp while the network works: sh /tmp/i29-net-watch
 #   i29-net-watch --check   every minute, from i29-health-guard.sh --led. An output queue towards a cable that is plugged in

@@ -83,7 +83,7 @@ dmesg | grep -E "TEST |RX checksum|BUG|KASAN|WARNING|Call Trace|refcount|kmemlea
 poweroff -f
 I
 # The commands of the bench procedure, read from the page itself
-doc=$here/../../../../docs/HARDWARE_MAX_6.12.md
+doc=$here/../../../../docs/reference/HARDWARE_MAX_6.12.md
 sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/; s/^\(sh .*frame_losses.sh\) [0-9]*/\1 2/; s/seq 200 239/seq 200 205/; s/br-lan/wlan9/' > "$r/doc.sh"	# this machine has two processors
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"

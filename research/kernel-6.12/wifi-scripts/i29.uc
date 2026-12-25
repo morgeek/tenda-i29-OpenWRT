@@ -11,7 +11,7 @@
 //    /pro/ only show real networks, and the first one really is on the air.
 // 3. Beacon protection off unless asked for, with the port's driver (wave600_wifi, plan A) only. OpenWrt turns it on with
 //    management frame protection (WPA3), but that driver neither announces it nor installs the beacon key: WPA3 phones then
-//    reject or drop the network (seen on the i29, docs/HW_FINDINGS_2026-12-20.md section 21). beacon_prot set in
+//    reject or drop the network (seen on the i29, docs/reference/HW_FINDINGS_2026-12-20.md section 21). beacon_prot set in
 //    /etc/config/wireless still wins. Not with MaxLinear's driver: there, on the simulated chip, the same change made a
 //    WPA2 network of the other radio refuse its client (2026-12-21, cause not found); it keeps OpenWrt's default.
 

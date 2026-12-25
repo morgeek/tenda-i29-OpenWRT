@@ -3,7 +3,7 @@
 # The rescue system, from its sources to two images, with a finished build of the Linux 6.12 port (its toolchain and its kernel):
 #
 #   rescue.img       for the flash, behind the boot guard: make_image.py puts it at 0x110000
-#   rescue-ram.bin   for a trial from RAM on a router that still runs the Tenda system (docs/UART_RAM_BOOT.md): same kernel, same
+#   rescue-ram.bin   for a trial from RAM on a router that still runs the Tenda system (docs/guides/UART_RAM_BOOT.md): same kernel, same
 #                    programs, but the device tree of the factory layout, in which every partition is read-only
 #
 #   sh rescue/build.sh <port checkout, built> <directory with the BusyBox tarball> <output directory>

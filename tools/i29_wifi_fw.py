@@ -2,10 +2,10 @@
 """Give a Linux 6.12 image of the CI the i29's own Wi-Fi firmware, taken from the factory image you already have.
 
     python3 tools/i29_wifi_fw.py check  FACTORY                          are the nine files there, and the expected ones?
-    python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi.cpio            for a start from RAM (docs/UART_RAM_BOOT.md)
+    python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi.cpio            for a start from RAM (docs/guides/UART_RAM_BOOT.md)
     python3 tools/i29_wifi_fw.py image  FACTORY SYSUPGRADE.bin OUT.bin   for the main image of the boot guard's layout
 
-Plan B, MaxLinear's driver instead of wave600_wifi, from RAM only (docs/WIFI_PLAN_B.md):
+Plan B, MaxLinear's driver instead of wave600_wifi, from RAM only (docs/history/WIFI_PLAN_B.md):
     python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi-b.cpio --maxlinear WAVE_FW_BIN --modules MODULES
 WAVE_FW_BIN: your clone of github.com/maxlinear/wave_fw_bin at tag wlan_7.2.300@r1044+a+233+a+37-78e07d (cloning it
 accepts MaxLinear's licence); MODULES: the folder made by research/kernel-6.12/iwlwav/build.sh from the same port as the

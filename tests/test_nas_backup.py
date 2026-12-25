@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NAS backup (docs/NAS_BACKUP.md): router exporter + NAS puller, without a router.
+"""NAS backup (docs/guides/NAS_BACKUP.md): router exporter + NAS puller, without a router.
 
 The router side (luci-app-i29-pro/usr/libexec/i29-cfgexport) runs on a fake root; ssh is a stub
 that runs it the way dropbear's forced command does. openssl, tar and gzip are the real ones.

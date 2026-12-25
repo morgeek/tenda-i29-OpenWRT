@@ -1,8 +1,8 @@
 # Plan B: MaxLinear's Wi-Fi driver on Linux 6.12, and the simulated chip
 
-Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`docs/history/WIFI_DRIVERS_VM_2026-12-18.md`](../../../docs/history/WIFI_DRIVERS_VM_2026-12-18.md).
+Why and what: [`docs/history/WIFI_PLAN_B.md`](../../../docs/history/WIFI_PLAN_B.md). Results: [`docs/history/WIFI_DRIVERS_VM_2026-12-18.md`](../../../docs/history/WIFI_DRIVERS_VM_2026-12-18.md).
 
-**Status 2026-12-21:** plan B is on hold; plan A (the port's `wave600_wifi` + `gen6b` patches) runs the i29's Wi-Fi. On the real chip plan B stops at `data_path_init` (message `0x0407`), [HWF §19](../../../docs/HW_FINDINGS_2026-12-20.md). What the simulated chip proved while the Research CI built both (until 2026-12-21; since then it runs plan A only): both drivers build, load, start the radios, bring up 4 networks and a simulated client joins each with WPA2, with no `BAD` message and no kernel warning. It does **not** prove that the real firmware answers the same way (it runs no firmware), nor throughput, RF behaviour or the real chip's data path; plan A's real-chip results are in [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md). The CI also caught an intermittent `NULL pointer dereference` in `wave600_dma_poll()` here (D4 there), corrected by `0011`.
+**Status 2026-12-21:** plan B is on hold; plan A (the port's `wave600_wifi` + `gen6b` patches) runs the i29's Wi-Fi. On the real chip plan B stops at `data_path_init` (message `0x0407`), [HWF §19](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What the simulated chip proved while the Research CI built both (until 2026-12-21; since then it runs plan A only): both drivers build, load, start the radios, bring up 4 networks and a simulated client joins each with WPA2, with no `BAD` message and no kernel warning. It does **not** prove that the real firmware answers the same way (it runs no firmware), nor throughput, RF behaviour or the real chip's data path; plan A's real-chip results are in [`docs/history/STABILITY_STATUS.md`](../../../docs/history/STABILITY_STATUS.md). The CI also caught an intermittent `NULL pointer dereference` in `wave600_dma_poll()` here (D4 there), corrected by `0011`.
 
 | File | What |
 |---|---|
@@ -24,7 +24,7 @@ Done once, on 2026-12-20 (result above); kept as the procedure if plan B is take
 2. MaxLinear's firmware, **on your computer, never in Git** (cloning it accepts MaxLinear's licence; the maintainer did on 2026-12-17):
    `git clone https://github.com/maxlinear/wave_fw_bin && git -C wave_fw_bin checkout 'wlan_7.2.300@r1044+a+233+a+37-78e07d'`
 3. `python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi-b.cpio --maxlinear wave_fw_bin --modules <folder of build.sh>`
-4. Same commands as for `i29-wifi.cpio` in [`docs/UART_RAM_BOOT.md`](../../../docs/UART_RAM_BOOT.md), with `i29-wifi-b.cpio`.
+4. Same commands as for `i29-wifi.cpio` in [`docs/guides/UART_RAM_BOOT.md`](../../../docs/guides/UART_RAM_BOOT.md), with `i29-wifi-b.cpio`.
 
 ## The virtual machine
 
@@ -64,7 +64,7 @@ air, radars looked for where they must not be or the reverse, the regulation cod
 A network of the i29 that announces more than Intel's driver for this chip, or that asks for no padding behind Wi-Fi 6 frames, is a `BAD` too (T166): here OpenWrt's own scripts and `hostapd` make the beacons from what the driver says.
 
 **A radar can come** (T169): `WAVE_RADAR_MS=n` makes one, n ms after the networks have started on a radar channel. The simulated firmware of the i29 reports it, as the real one, only if `ENABLE_RADAR_INDICATION` has asked for it, and a radar channel without that request is a `BAD`. The scenario of the CI uses no radar
-channel; typed on this system, trial [E66](../../../docs/I29_TRIALS.md#the-next-image) waits its minute on channel 52, and `hostapd` leaves the channel when the radar comes.
+channel; typed on this system, trial [E66](../../../docs/guides/I29_TRIALS.md#the-next-image) waits its minute on channel 52, and `hostapd` leaves the channel when the radar comes.
 
 **A client can stay and sleep, and the firmware can take its time** (T171). `WAVE_STAYS=1`: the simulated client does not leave the last network of `WAVE_STA`; every two seconds it sends an empty frame, which only the chip sees. As the real one, the chip notes it and answers `POLL_CLIENT` with that note. `WAVE_ANSWER_MS=n`: n ms for each request, one after the other. Neither is used by the scenario of the CI. Typed on this system: E76, with a limit of 30 s in place of five minutes.
 

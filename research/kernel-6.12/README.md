@@ -3,9 +3,9 @@
 File: `grx500_tenda_i29.dts`. Includes the port's `grx500.dtsi`; the SoC-level blocks
 (DMA, GSWIP, datapath, UMT, reserved memory) are copied from the AX50 dts because they live
 there, not in the dtsi. Source of truth for values: `docs/raw/2026-12-14/i29.dts` (stock 4.9 DT),
-`dmesg_boot_full.txt`, `docs/HARDWARE_MAP.md`.
+`dmesg_boot_full.txt`, `docs/reference/HARDWARE_MAP.md`.
 
-Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
+Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/reference/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
 with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no bindings check.
 
 ## Coverage
@@ -42,9 +42,9 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
    differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
-3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)).
+3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/history/UART_AND_PORTS_2026-12-16.md)).
    Ports 2-4 removed: both sockets work on the board without them (2026-12-20). A possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
-   AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
+   AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/reference/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
    vs the dtsi `lantiq/phy11g_ip_BE.bin`).
 4. **PCIe resets.** Pins taken from stock, polarity ACTIVE_LOW as stock `reset-gpios` flag 1. The AX50
    port uses the same pins so the driver semantic matches. The `wave600` driver takes the chip on its two RCs: both bands work on the board since 2026-12-20.
@@ -92,7 +92,7 @@ What each part does to a 6.12 kernel:
 builds the programs at a fixed address. `port/apply.sh` gives both back ([below](#programs-at-a-random-address)). Check any kernel against the real boot loader (about 5 minutes, no router):
 `python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
 `calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
-([what it proves](../../docs/KERNEL_START_EMULATION.md)).
+([what it proves](../../docs/reference/KERNEL_START_EMULATION.md)).
 
 ### What was measured (2026-12-15)
 
@@ -148,7 +148,7 @@ The CI needs about two hours. Locally, after one build of the toolchain (about 3
 
 ## Boot guard, rescue system and flash layout
 
-[`antibrick/`](antibrick), explained in [`docs/ANTIBRICK_DESIGN.md`](../../docs/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
+[`antibrick/`](antibrick), explained in [`docs/guides/ANTIBRICK_DESIGN.md`](../../docs/guides/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
 layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 MiB kernel limit.
 
 ## Building
@@ -174,7 +174,7 @@ the i29 trim). None of them writes the i29 flash. These images have no Wi-Fi fir
 port's is the AX50's, `apply.sh` takes it out): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
 an archive for a start from RAM. No rebuild. Names and checksums: [`firmware-i29.sha256`](wave600-gen6b/firmware-i29.sha256).
 
-RAM boot test over TFTP, with the serial console: [`docs/UART_RAM_BOOT.md`](../../docs/UART_RAM_BOOT.md). The CI types its commands into the real
+RAM boot test over TFTP, with the serial console: [`docs/guides/UART_RAM_BOOT.md`](../../docs/guides/UART_RAM_BOOT.md). The CI types its commands into the real
 U-Boot, in an emulator, with the image it has just built. In the `tenda_i29` device tree every flash partition is read-only.
 
 ## Pro stack on 6.12
@@ -185,7 +185,7 @@ OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, 
 `i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
 answer with the plugin's. The settings of /pro/ are translated for 25.12 and checked by OpenWrt's own
 programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
-([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
+([`STEERING_6.12.md`](../../docs/reference/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
 
 [`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/history/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
@@ -196,7 +196,7 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 | `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz. At 120 °C twice in a row on either, the Wi-Fi is switched off, and comes back below 100 °C. At 125 °C on the processor the kernel itself restarts the i29, without this program ([`soc/998`](soc/998-i29-grx500-critical-temperature.patch)) |
 | `usr/sbin/i29-wifi-schedule` | The Wi-Fi schedule of `/pro/`, also after a power cut |
 | `usr/sbin/i29-wifi-reload` | The only way `/pro/`, its guard, the schedule and the button reload the Wi-Fi: one reload at a time, never while the radios are starting |
-| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` on CPU 1, `lan0` and `lan1` on CPUs 2-3. These masks, set by hand on the i29: 430-438 Mb/s from the NAS to LAN1, against 298-378 with the former ones, and faster in both directions without a lost frame (HW_FINDINGS §30.8, §30.9). From this file since image 13: 397-416 Mb/s (§33.3, §33.4). Checks in [`PACKET_STEERING_6.12.md`](../../docs/PACKET_STEERING_6.12.md). `uci set network.@globals[0].packet_steering=0` switches it off |
+| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` on CPU 1, `lan0` and `lan1` on CPUs 2-3. These masks, set by hand on the i29: 430-438 Mb/s from the NAS to LAN1, against 298-378 with the former ones, and faster in both directions without a lost frame (HW_FINDINGS §30.8, §30.9). From this file since image 13: 397-416 Mb/s (§33.3, §33.4). Checks in [`PACKET_STEERING_6.12.md`](../../docs/reference/PACKET_STEERING_6.12.md). `uci set network.@globals[0].packet_steering=0` switches it off |
 
 **Network.** Set in [`port/apply.sh`](port/apply.sh): the guard image has both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1), address by DHCP, no `wan`;
 the RAM test image has `lan1` only. The plugin reads the ports as `lan0` and `lan1`.

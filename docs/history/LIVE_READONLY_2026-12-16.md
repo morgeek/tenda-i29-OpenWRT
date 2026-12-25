@@ -1,6 +1,6 @@
 # Live read-only tests on the i29, 2026-12-16 (second series)
 
-> **History (2026-12-24):** measured on Tenda's 4.9 system, before Linux 6.12 was installed. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** measured on Tenda's 4.9 system, before Linux 6.12 was installed. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Run over SSH on the maintainer's router (stock kernel 4.9.206, Pro stack installed) at 11:22–11:30 CET, with a second memory pass at
 13:13. They follow the first series of the day ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md)).
@@ -68,7 +68,7 @@ Two commands failed on both switches: `GSW_MULTICAST_TABLE_ENTRY_READ` (error -2
 | Versions | driver 6.1.0, hostapd 2.9, loaded firmware `FW_WLAN6.1.1.72_CAE_20201204` (`/etc/wave_components.ver` says `20200903`) |
 | Firmware recoveries | 0 |
 | **Networks per radio** | **8** (`#{ managed, AP } <= 8`, one channel). The base interface (`wlan0`, `wlan2`) uses one, which leaves 7 |
-| Base interface | `wlan0` and `wlan2` are configured as open networks (`wpa=0`) bridged to `br-lan`, with no client. [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md) describes a hidden master VAP in the vendor driver, which is probably this one. Passive scan from a Mac (10 scans, 13:30): neither base SSID is broadcast, although hostapd says `ignore_broadcast_ssid=0`, both ENABLED. **A client cannot join them**: the driver drops its frames, see [§8](#8-open-base-interfaces-passive-scan-1330) |
+| Base interface | `wlan0` and `wlan2` are configured as open networks (`wpa=0`) bridged to `br-lan`, with no client. [`WAV600_GEN6B_STUDY.md`](../reference/WAV600_GEN6B_STUDY.md) describes a hidden master VAP in the vendor driver, which is probably this one. Passive scan from a Mac (10 scans, 13:30): neither base SSID is broadcast, although hostapd says `ignore_broadcast_ssid=0`, both ENABLED. **A client cannot join them**: the driver drops its frames, see [§8](#8-open-base-interfaces-passive-scan-1330) |
 | Clients | `ap_max_num_sta=128` per radio; `max_num_sta` 64 on the 2.4 GHz network, 48 on the 5 GHz one |
 | **CSA** (channel change without disconnection) | **Yes**: driver flag `AP_CSA` |
 | **802.11v** (BSS transition) | **Yes**: `bss_transition=1` on every network |

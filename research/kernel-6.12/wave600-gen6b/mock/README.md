@@ -3,7 +3,7 @@
 Runs the real driver code without the chip. It shows what the driver asks the firmware and what it does with
 the frames. It does **not** show that the real firmware answers the same way.
 
-**What it proves today (CI):** the driver's logic with several SSIDs, WPA2 clients, a firmware crash and recovery, and module removal, under KASAN, lockdep and kmemleak, on a fake firmware. The real i29 has run the same driver (plan A) on both bands with real clients since 2026-12-20, but a second network was only on the air there for a moment, and no client has joined it ([`docs/STABILITY_STATUS.md`](../../../../docs/STABILITY_STATUS.md) F4). What it does **not** prove: the real firmware's replies, the DirectConnect broadcast/multicast path (D1 there), the firmware asserts seen on the board (D2), throughput or RF.
+**What it proves today (CI):** the driver's logic with several SSIDs, WPA2 clients, a firmware crash and recovery, and module removal, under KASAN, lockdep and kmemleak, on a fake firmware. The real i29 has run the same driver (plan A) on both bands with real clients since 2026-12-20, but a second network was only on the air there for a moment, and no client has joined it ([`docs/history/STABILITY_STATUS.md`](../../../../docs/history/STABILITY_STATUS.md) F4). What it does **not** prove: the real firmware's replies, the DirectConnect broadcast/multicast path (D1 there), the firmware asserts seen on the board (D2), throughput or RF.
 
 **DirectConnect frames:** the fake firmware reads DW0 of a frame sent through DirectConnect as the real one does (iwlwav ugw_8.4.2: group flag bit 13, VAP 12:8, group index or station ID): a group frame without the flag, or a unicast one with it, is a violation. That is how the broadcast blackout of the i29 shows here without patch `0010`. **Fixed CI finding:** the intermittent `NULL pointer dereference` in `wave600_dma_poll()` (D4) came from a diagnostic reading a ring that the fake firmware does not have; patch `0011`.
 
@@ -96,7 +96,7 @@ host rings. Pass `1:1` (gen6b:switch) at the end for one only.
   excludes KASAN. "No kernel complaint" in the earlier runs covers lockdep, list debugging and sleeping in atomic context only.
   `run.sh` now stops if KASAN is missing.
 - **`WARN_ON` was silent until 2026-12-22:** `tinyconfig` also leaves `CONFIG_BUG` out. `kernel.config` puts it back and `run.sh` stops without it.
-  The kernel then gave one warning, corrected by `0024` ([audit](../../../../docs/AUDIT_RESULT_2026-12.md), A7).
+  The kernel then gave one warning, corrected by `0024` ([audit](../../../../docs/history/AUDIT_RESULT_2026-12.md), A7).
 - **Crash:** runs [50628260012](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50628260012) (2026-12-20, before patches `0008` to `0014`) and
   [50911626282](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50911626282) stopped with "Segmentation fault". Repeated without KASAN:
   12 of 12 passed ([50913603462](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50913603462)), then 34 of 36

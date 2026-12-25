@@ -12,7 +12,7 @@
  *   reset button held, or asked by the main system     -> start the rescue system
  *   rescue image damaged too                           -> TFTP client and Tenda network recovery, for ever
  *
- * Tested with the real U-Boot in an emulator: test_guard.py. On the i29 since 2026-12-20 (docs/ANTIBRICK_DESIGN.md).
+ * Tested with the real U-Boot in an emulator: test_guard.py. On the i29 since 2026-12-20 (docs/guides/ANTIBRICK_DESIGN.md).
  */
 #include "layout.h"
 

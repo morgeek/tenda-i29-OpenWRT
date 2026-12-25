@@ -7,7 +7,7 @@
 
 The states come from the installer's own code (install/core.c): complete and used, or the power cut in each phase, the
 guard block included, where nothing starts any more. From each one, the two ways back are run by the real U-Boot, emulated:
-the serial console, with the commands of docs/UART_RAM_BOOT.md typed over TFTP, and the Tenda listener on LAN1.
+the serial console, with the commands of docs/guides/UART_RAM_BOOT.md typed over TFTP, and the Tenda listener on LAN1.
 Then the power is cut inside the way back itself, and the same commands are typed again.
 
 Does not prove: the board's serial line, its Ethernet driver and its flash. What Tenda's programs then make of the last 1 MiB,

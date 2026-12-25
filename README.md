@@ -2,12 +2,12 @@
 
 > i29 Pro is an independent project based on [OpenWrt](https://openwrt.org/). It is not affiliated with, produced by or endorsed by the OpenWrt project.
 
-> 🛟 **Guide en français : [récupérer un i29 par le port LAN1, sans console série](docs/RECUPERATION_LAN1.md)**.
+> 🛟 **Guide en français : [récupérer un i29 par le port LAN1, sans console série](docs/guides/RECUPERATION_LAN1.md)**.
 
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB of flash, 128 MiB of memory) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
 > [!WARNING]
-> **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STABILITY_STATUS.md#release-acceptance-gate-roadmap-5) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
+> **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/history/STABILITY_STATUS.md#release-acceptance-gate-roadmap-5) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
 
 ## State on 2026-12-24
 
@@ -18,31 +18,31 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | Wi-Fi 6 on both bands, WPA2 and WPA3 | 14 to 17 devices on 2.4 GHz and 2 to 7 on 5 GHz. A phone on 5 GHz: 268 Mb/s down, 289 up |
 | Both sockets at 1 Gb/s | About 400 Mb/s between them: every frame goes through the processor |
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
-| `/pro/`, Home Assistant link (MQTT), settings backup | Read and tried on the router; what was not tried is in the [audit of the page](docs/PRO_UI_AUDIT_6.12.md) |
+| `/pro/`, Home Assistant link (MQTT), settings backup | Read and tried on the router; what was not tried is in the [audit of the page](docs/reference/PRO_UI_AUDIT_6.12.md) |
 | Upgrade with `sysupgrade`, settings kept | Six times from 2026-12-22 to 24 |
 
 ### Known defects
 
 | Defect | Detail |
 |---|---|
-| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, on 2026-12-23, after 11 h 24 with the faster path for the cables. That path is off since. Cause not proven ([D14](docs/STABILITY_STATUS.md#open-defects), [analysis](docs/NETWORK_STOP_2026-12-23.md)) |
-| LAN0 loses its link for 10 to 14 seconds, several times a day, on the maintainer's i29 | Not the i29: the switch it is cabled to ([D12](docs/STABILITY_STATUS.md#open-defects)) |
+| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, on 2026-12-23, after 11 h 24 with the faster path for the cables. That path is off since. Cause not proven ([D14](docs/history/STABILITY_STATUS.md#open-defects), [analysis](docs/reference/NETWORK_STOP_2026-12-23.md)) |
+| LAN0 loses its link for 10 to 14 seconds, several times a day, on the maintainer's i29 | Not the i29: the switch it is cabled to ([D12](docs/history/STABILITY_STATUS.md#open-defects)) |
 | **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | A patch is on the router since 2026-12-23; the case has not come back to test it (D11) |
-| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once with the installed image, on 2026-12-24. The cause was found the same day and is corrected in the code; the correction is not on the router yet ([D15](docs/STABILITY_STATUS.md#open-defects)) |
+| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once with the installed image, on 2026-12-24. The cause was found the same day and is corrected in the code; the correction is not on the router yet ([D15](docs/history/STABILITY_STATUS.md#open-defects)) |
 | **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
 | Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
 | Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them since image 14; `uci` does not |
 | Faster path for the cables (`short_path` 3) | Off, and it stays off. Measured on the router: 720 to 900 Mb/s in place of 400, but the network stopped with it (D14) |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-24, 07:49, the i29 runs trial image 14 (`eaf5e5e`, on `dev`). Image 13 (`5c81b79`) before it lost its network after 13 h 25: [the stop](docs/NETWORK_STOP_2026-12-23.md) of 2026-12-23, whose cause is still open. `main` has the code of image 12, `6cdeea5`.
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-24, 07:49, the i29 runs trial image 14 (`eaf5e5e`, on `dev`). Image 13 (`5c81b79`) before it lost its network after 13 h 25: [the stop](docs/reference/NETWORK_STOP_2026-12-23.md) of 2026-12-23, whose cause is still open. `main` has the code of image 12, `6cdeea5`.
 
-What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md). What was never tried on the router has its commands ready: [`docs/I29_TRIALS.md`](docs/I29_TRIALS.md).
+What is left to do is in one list: [`docs/history/PATH_TO_THE_GOAL.md`](docs/history/PATH_TO_THE_GOAL.md). What was never tried on the router has its commands ready: [`docs/guides/I29_TRIALS.md`](docs/guides/I29_TRIALS.md).
 
 ## Install
 
 There is no download yet. An installation needs a serial console, a full backup and about two hours; it can leave the router unusable if a step is skipped.
 
-1. **From Tenda's system:** follow [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md), conditions included. It starts with an unlocked image of your own official firmware, made by [`build_final.py`](build_final.py), or the prebuilt one below.
+1. **From Tenda's system:** follow [`docs/guides/FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md), conditions included. It starts with an unlocked image of your own official firmware, made by [`build_final.py`](build_final.py), or the prebuilt one below.
 2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
 
 > [!IMPORTANT]
@@ -66,7 +66,7 @@ There is no download yet. An installation needs a serial console, a full backup 
 | `0x300000–0xCFFFFF` (10 MiB) | `rootfs`: SquashFS `/rom` (~8.75 MiB used) | Rebuilt SquashFS (`-b 262144`): Telnet unlock, or Pro packages baked in (`i29_pro.bin`) | `bootstate` 64 KiB @`0x400000` (boot-attempt journal) · `firmware` from `0x410000`: OpenWrt 6.12 kernel + rootfs + `/overlay` back to back (~11.8 MiB in total, sysupgrade) |
 | `0xD00000–0xFFFFFF` (3 MiB) | `rootfs_data`: JFFS2 `/overlay` at a fixed offset (`res` aliases its last 1 MiB) | Same; the Pro stack lives here (~1.1 MiB free) | End of `firmware` · `cfg` 2×64 KiB @`0xFE0000` (settings backup, `i29-cfgbackup`) |
 
-📌 The stock-based images keep Tenda's partition table as is: they flash through Tenda's own upgrade page and stay within what U-Boot's LAN1 recovery writes. The 6.12 layout ([`research/kernel-6.12/antibrick/layout.h`](research/kernel-6.12/antibrick/layout.h)) replaces everything above 1 MiB to make room for a rescue system and a bigger `/overlay`; it has been on the project's i29 since 2026-12-20. Details: [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md).
+📌 The stock-based images keep Tenda's partition table as is: they flash through Tenda's own upgrade page and stay within what U-Boot's LAN1 recovery writes. The 6.12 layout ([`research/kernel-6.12/antibrick/layout.h`](research/kernel-6.12/antibrick/layout.h)) replaces everything above 1 MiB to make room for a rescue system and a bigger `/overlay`; it has been on the project's i29 since 2026-12-20. Details: [`docs/history/HARDWARE_AND_ARCHITECTURE.md`](docs/history/HARDWARE_AND_ARCHITECTURE.md).
 
 ## Serial console
 
@@ -86,12 +86,12 @@ There is no download yet. An installation needs a serial console, a full backup 
 
 - **Where:** only **LAN1** (`eth0_4`, port 5 of the internal L switch). U-Boot never brings up the other switch, so **LAN0 (the PoE/DATA socket, `eth1`) stays deaf** under U-Boot: the injector stays there, for power only, and the PC gets its own cable in LAN1.
 - **When:** after the 5 s autoboot countdown, before the kernel is read. No reply comes unless the PC asks first: U-Boot sends nothing on its own.
-- **Protocol** (found by disassembly of the dumped U-Boot, [`docs/UBOOT_RECOVERY_G2.md`](docs/UBOOT_RECOVERY_G2.md#3-protocol-and-addressing--raw-ethernet-no-iptftphttp-high-confidence-on-the-layout)): Ethernet frames with EtherType **`0x5151`** (control) and **`0x5252`** (data), payload starting with `"TENDA_UPGRADE"`. The PC sends a type `1` request; U-Boot answers type **`0x0d`** and then accepts the image in 1 KiB pieces, each acknowledged, within a 15 s window. The image is the official Tenda `.bin` as it is; U-Boot writes it from `0x100000` up only when the piece marked "last" arrives.
+- **Protocol** (found by disassembly of the dumped U-Boot, [`docs/guides/UBOOT_RECOVERY_G2.md`](docs/guides/UBOOT_RECOVERY_G2.md#3-protocol-and-addressing--raw-ethernet-no-iptftphttp-high-confidence-on-the-layout)): Ethernet frames with EtherType **`0x5151`** (control) and **`0x5252`** (data), payload starting with `"TENDA_UPGRADE"`. The PC sends a type `1` request; U-Boot answers type **`0x0d`** and then accepts the image in 1 KiB pieces, each acknowledged, within a 15 s window. The image is the official Tenda `.bin` as it is; U-Boot writes it from `0x100000` up only when the piece marked "last" arrives.
 - **Why it is safe to try:** this path cannot write below `0x100000`, so `uboot`, its environment and `calibration` are out of its reach. A request alone, or a transfer that stops before the last piece, writes nothing; U-Boot then waits until the power is cut.
 
 ### What was proven on the board (2026-12-18)
 
-Bench session with the maintainer at the router, Mac with a USB-C Ethernet adapter in LAN1 ([`docs/BENCH_RESULTS_2026-12-18.md`](docs/BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)):
+Bench session with the maintainer at the router, Mac with a USB-C Ethernet adapter in LAN1 ([`docs/history/BENCH_RESULTS_2026-12-18.md`](docs/history/BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)):
 
 | Test | Result |
 |---|---|
@@ -136,21 +136,21 @@ The pages of the Linux 6.12 system on 2026-12-25, with made-up data (no personal
 
 ## Tenda's Linux 4.9 system
 
-The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is **no longer developed**. Its programs, packages and build scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy); its instructions stay here, in [`docs/PRO_STACK_4.9_README.md`](docs/PRO_STACK_4.9_README.md). These releases are not the 6.12 system described above.
+The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is **no longer developed**. Its programs, packages and build scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy); its instructions stay here, in [`docs/history/PRO_STACK_4.9_README.md`](docs/history/PRO_STACK_4.9_README.md). These releases are not the 6.12 system described above.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) | **What is proven, what is not**, and the open defects |
-| [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md) | **The list of all open work** |
-| [`docs/I29_TRIALS.md`](docs/I29_TRIALS.md) | **What has never run on the router**, with the commands and what to expect. In French, for a phone: [`docs/FICHE_ESSAIS_I29.md`](docs/FICHE_ESSAIS_I29.md) |
-| [`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md) | The measurements made on the router |
-| [`docs/ANTIBRICK_DESIGN.md`](docs/ANTIBRICK_DESIGN.md) | Boot guard and rescue system |
+| [`docs/history/STABILITY_STATUS.md`](docs/history/STABILITY_STATUS.md) | **What is proven, what is not**, and the open defects |
+| [`docs/history/PATH_TO_THE_GOAL.md`](docs/history/PATH_TO_THE_GOAL.md) | **The list of all open work** |
+| [`docs/guides/I29_TRIALS.md`](docs/guides/I29_TRIALS.md) | **What has never run on the router**, with the commands and what to expect. In French, for a phone: [`docs/guides/FICHE_ESSAIS_I29.md`](docs/guides/FICHE_ESSAIS_I29.md) |
+| [`docs/reference/HW_FINDINGS_2026-12-20.md`](docs/reference/HW_FINDINGS_2026-12-20.md) | The measurements made on the router |
+| [`docs/guides/ANTIBRICK_DESIGN.md`](docs/guides/ANTIBRICK_DESIGN.md) | Boot guard and rescue system |
 | [`research/kernel-6.12/README.md`](research/kernel-6.12/README.md) | How the 6.12 image is built, and its patches |
-| [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md), [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) | The hardware |
-| [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md) | Home Assistant, Prometheus, Grafana |
-| [`docs/UPSTREAMING.md`](docs/UPSTREAMING.md) | What can be offered to OpenWrt |
+| [`docs/history/HARDWARE_AND_ARCHITECTURE.md`](docs/history/HARDWARE_AND_ARCHITECTURE.md), [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) | The hardware |
+| [`docs/guides/HOME_ASSISTANT.md`](docs/guides/HOME_ASSISTANT.md) | Home Assistant, Prometheus, Grafana |
+| [`docs/upstream/UPSTREAMING.md`](docs/upstream/UPSTREAMING.md) | What can be offered to OpenWrt |
 | [`AGENTS.md`](AGENTS.md) | Rules for contributors |
 | [`docs/README.md`](docs/README.md) | Everything else |
 

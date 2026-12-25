@@ -190,7 +190,7 @@ static json_object *origin_obj(void)
 
 	add_s(o, "name", "i29-mqttd");
 	add_s(o, "sw_version", MQ_VERSION);
-	add_s(o, "support_url", "https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/MQTT_HOME_ASSISTANT_SPEC.md");
+	add_s(o, "support_url", "https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/guides/HOME_ASSISTANT.md");
 	return o;
 }
 

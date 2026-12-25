@@ -29,7 +29,7 @@ build fast "HZ / 10" "HZ / 20" & b2=$!
 wait $b1; wait $b2
 
 # The commands of the documentation, read from the page itself
-sed -n '/<!-- follow.sh: start -->/,/<!-- follow.sh: end -->/p' "$here/../../../../docs/HW_BRIDGE_OFFLOAD_6.12.md" |
+sed -n '/<!-- follow.sh: start -->/,/<!-- follow.sh: end -->/p' "$here/../../../../docs/reference/HW_BRIDGE_OFFLOAD_6.12.md" |
 	grep -vE '^(```|<!--)' > "$m/doc.sh" || true	# if there is none, the first machine says so
 
 for part in $parts; do

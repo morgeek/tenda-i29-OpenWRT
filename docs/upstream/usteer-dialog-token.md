@@ -1,7 +1,7 @@
 # Report for the usteer developers: not sent yet
 
 Written on 2026-12-17, for <https://github.com/openwrt/usteer/issues/new>. The maintainer decides whether to send it. Once it is, put the issue number in
-[`STEERING_6.12.md`](../STEERING_6.12.md). No earlier report was found; issue 27 is a different problem.
+[`STEERING_6.12.md`](../reference/STEERING_6.12.md). No earlier report was found; issue 27 is a different problem.
 
 **Title:** `band_steering: BTM requests use dialog token 0, wpa_supplicant drops them without an answer`
 
