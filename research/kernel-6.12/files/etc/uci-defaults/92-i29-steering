@@ -1,14 +1,29 @@
 #!/bin/sh
 # Band steering (usteer): disabled until switched on in /pro/, as it needs both bands under one SSID. When enabled,
 # local_mode keeps this single i29 from exchanging steering state with other access points.
-# Only the first start: this script runs again after each upgrade that keeps the settings. i29_lrssi_5 is only written
-# here and by /pro/: if it is there, the choice made in /pro/ stays.
-uci -q get usteer.@usteer[0] >/dev/null || exit 0
-uci -q get usteer.@usteer[0].i29_lrssi_5 >/dev/null && exit 0
-uci set usteer.@usteer[0].enabled='0'
-uci set usteer.@usteer[0].local_mode='1'
-uci set usteer.@usteer[0].band_steering_min_snr='-67'
-uci set usteer.@usteer[0].i29_lrssi_5='-75'
-uci set usteer.@usteer[0].signal_diff_threshold='7'
+# This script runs again after each upgrade that keeps the settings. i29_lrssi_5 is only written here and by /pro/: if it
+# is there, the choice made in /pro/ stays, but for the two values corrected below.
+S='usteer.@usteer[0]'
+uci -q get $S >/dev/null || exit 0
+if l5=$(uci -q get $S.i29_lrssi_5); then
+	# Until T197, "802.11v off" in /pro/ meant assoc_steering: devices refused on 5 GHz. They are invited instead.
+	if [ "$(uci -q get $S.assoc_steering)" = 1 ]; then
+		uci set $S.assoc_steering='0'
+		uci set $S.band_steering_interval='120000'
+		uci set $S.roam_trigger_snr="$l5"
+	fi
+	# The values proposed until T197, never switched on: devices went back and forth with them (hardware log, 41 and 42)
+	if [ "$(uci -q get $S.enabled) $(uci -q get $S.band_steering_min_snr) $l5" = "0 -67 -75" ]; then
+		uci set $S.band_steering_min_snr='-60'
+		uci set $S.i29_lrssi_5='-85'
+	fi
+	uci commit usteer
+	exit 0
+fi
+uci set $S.enabled='0'
+uci set $S.local_mode='1'
+uci set $S.band_steering_min_snr='-60'
+uci set $S.i29_lrssi_5='-85'
+uci set $S.signal_diff_threshold='7'
 uci commit usteer
 exit 0

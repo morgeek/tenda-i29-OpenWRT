@@ -92,7 +92,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E79 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
 | A43, A44 | P1 | A start confirmed without SSH, the settings after the installation (T189) | E83 |
-| T163 | P2 | Band steering, **after W19**: the thresholds (-60 dBm for 2.4 GHz, -85 for the "5 GHz threshold") were chosen with a signal that did not move (§43). Then the proposed values, the text of `/pro/`, and `usteer` that repeats a useless invitation every two minutes. With 802.11v off, `/pro/` lets `usteer` turn devices down on 5 GHz when 2.4 GHz hears them better ([read in its source](reference/STEERING_6.12.md#a-phone-that-refuses-the-invitations-do-not-refuse-it-in-return)): keep it? | E79 |
+| T163 | P2 | Band steering, **after W19**: the thresholds that `/pro/` now proposes (-60 dBm to invite from 2.4 to 5 GHz, -85 for "weak") were chosen with a signal that did not move (§43): a night with one that does. The texts, the values and 802.11v are corrected ([T197](reference/STEERING_6.12.md#how-pro-drives-it)) | E79 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. No device was sent away for nothing on image 14 (§43) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | S15 | P2 | `copy_prepare`, off | E78 |
@@ -154,6 +154,7 @@ Nobody starts one of these before image 17 has passed. **What Tenda's system did
 | F11 | How busy each channel is, measured by the driver (`dump_survey`) and shown in `/pro/`. The automatic channel (F4) needs it. The firmware can answer: [`0x40c`](reference/TENDA_WIFI_COMMANDS.md#the-35-commands-that-our-driver-did-not-know), [readings](reference/HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | Simulated, then a line in `I29_TRIALS.md` |
 | F12 | Router mode, **memory first:** what is free on the i29 with the house connected (17 to 24 MB until now), what a router adds (NAT, DHCP, DNS, firewall, connection table), what can be given back (the jumbo pool of 8 MiB, S7). Then the maintainer decides | Figures from a virtual machine and from the i29 |
 | F13 | WEP and TKIP, which Tenda's pages offered: can the driver and `hostapd` do them at all? If so, off by default with a warning, for they are broken | A written answer first |
+| W22 | The Wi-Fi driver looks a client up for each frame that goes through the processors, and waits for the memory (`sync`) once for each place of its table, up to 64 and often twice for a frame that it sends (`wave600_vif_find_sta`, read in the compiled code): compare the address first. What it costs is not measured | `net_bench.sh` before and after, on the i29 |
 | W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
 | S9 | [What the hardware could do next](reference/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): channel load, presence by room, priorities by the chip, beam forming, 160 MHz | Ask before you start one |
 

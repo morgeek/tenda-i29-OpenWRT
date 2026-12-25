@@ -1703,7 +1703,8 @@
         [['802.11r', st.dot11r], ['802.11k', st.dot11k]].forEach(function (x) {
           sb2.appendChild(ce('span', 'badge ' + (x[1] ? 'badge-neutral' : ''), x[0] + ': ' + (x[1] == null ? '-' : (x[1] ? 'ON' : 'OFF'))));
         });
-        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
+        sb2.appendChild(ce('span', 'badge', st.backend === 'usteer' ? '2.4 → 5 GHz: ≥ ' + st.lrssi_2 + ' dBm • 2.4 ↔ 5 GHz: < ' + st.lrssi_5 + ' dBm'
+          : '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
       }
       if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
       if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
@@ -4488,7 +4489,7 @@
       e.preventDefault();
       callApi('setBandSteering', {
         enable: $('steer-en').checked,
-        en_btm: $('steer-btm').checked,
+        en_btm: $('steer-btm').checked || !cap('btm_switch'),
         lrssi_5: Number($('steer-l5').value),
         lrssi_2: Number($('steer-l2').value),
         rssi_delta: Number($('steer-delta').value)
