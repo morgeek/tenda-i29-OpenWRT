@@ -114,7 +114,7 @@ python3 install/make_image.py guard.img rescue.img main-sysupgrade.bin i29-full.
 /tmp/i29-install write /tmp/i29-full.img <SHA-256> ERASE    # installs, then restarts
 ```
 
-**On another i29, not before the conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) hold** (backup off the router, way back done once, rescue system started from RAM on that board). Until then only `check` may run on the router. On the bench i29 the installation ran on 2026-12-20, with 9 of the 13 conditions met.
+**On another i29, not before the conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) hold** (backup off the router, way back done once, rescue system started from RAM on that board). Until then only `check` may run on the router. On the maintainer's i29 the installation ran on 2026-12-20, with 9 of the 13 conditions met ([record](../history/FIRST_INSTALLATION_2026-12-20.md)).
 
 ## Who can log in to the rescue system
 

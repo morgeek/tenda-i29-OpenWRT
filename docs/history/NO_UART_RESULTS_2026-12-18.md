@@ -90,7 +90,7 @@ the SoC code) depends on one IOCU or on the chip id's low bits.
 ## Left for the next session at the router
 
 - Test 4 (`i29-install check`): put the CI artifact, `FACTORY.bin` and `UNLOCKED.bin` on the Mac first
-  ([preparation](../guides/FIRST_FLASH_6.12.md#3-prepare-the-files-the-day-before)).
+  ([preparation](FIRST_INSTALLATION_2026-12-20.md#3-prepare-the-files-the-day-before)).
 - Tests 3 and 5 need hands and a cable on LAN1: weekend bench.
 - N7 status in [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) and T46 in the task board can be marked done by
   the lead.

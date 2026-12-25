@@ -37,6 +37,8 @@ In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_S
 
 ## 2. On the Mac
 
+**From the [installation guide](FIRST_FLASH_6.12.md):** the folder `tftp/` that you made holds these files already, under these names. Go to part 3.
+
 ```sh
 mkdir -p ~/i29-tftp && cp …-tenda_i29-initramfs-kernel.bin ~/i29-tftp/i29-ram.bin
 python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi.cpio      # for the second start
@@ -292,7 +294,7 @@ Then `reboot`, or cut the power: the system of the flash is back.
 It **erases the settings** (`/overlay`): the Pro stack for Tenda's 4.9 system (branch `legacy`, no longer developed) is installed again afterwards from the backup.
 
 **Use your unlocked Tenda image** (made by `tools/tenda_unlock.py`, the one the Pro stack was installed on), not the plain factory file: the plain one has a root password nobody knows, no telnet and no SSH, so nobody could log in, even in the serial
-console. On the Mac, cut it in two and serve both (`i29_prepare_install.py` does it too):
+console. On the Mac, cut it in two and serve both (`i29_prepare_install.py` does it: they are in its `tftp/`):
 
 ```sh
 dd if=UNLOCKED.bin of=~/i29-tftp/uImage bs=64 skip=1 count=32768      # 2 MiB from 0x40
@@ -348,4 +350,4 @@ Do not erase that area from U-Boot instead: with one digit missing, `sf erase` w
 | Same starting points, through the Tenda listener on LAN1 instead of the console | Tenda's kernel starts, same `firstboot` needed. Program: [`tools/tenda_restore.py`](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy) |
 
 Real U-Boot and real factory file, in an emulator ([`test_way_back.py`](../../research/kernel-6.12/antibrick/test_way_back.py), in the CI with a stand-in file); Tenda's own `mount_root` and `firstboot` on a
-virtual machine ([`test_way_back_vm.py`](../../research/kernel-6.12/antibrick/test_way_back_vm.py), by hand). **On the board, only `run update_kernel` with Tenda's own kernel** (2026-12-20, [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) condition 5); `update_rootfs` and the whole way back: never.
+virtual machine ([`test_way_back_vm.py`](../../research/kernel-6.12/antibrick/test_way_back_vm.py), by hand). **On the board, only `run update_kernel` with Tenda's own kernel** (2026-12-20, [condition 5](../history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go)); `update_rootfs` and the whole way back: never.

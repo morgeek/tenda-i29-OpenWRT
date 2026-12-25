@@ -715,7 +715,7 @@ Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 samp
 
 - **PHY driver.** Under 6.12, `lan0` (`1a000000.gswitch:01`) and `lan1` (`1c000000.gswitch:05`) both run on `Generic PHY`, polled, ID `0xd565a409`. Tenda's kernel used `Lantiq XWAY VR9 GPHY 11G v1.4` with an interrupt for `eth1`. `lan1` has the same generic
   driver and does not drop: a difference, not a proof.
-- **PHY firmware.** `phy11g_ip_BE.bin` in the image is byte for byte the "GPHY Firmware" of this router's U-Boot, minus its 64-byte header. Tenda's Linux then loaded `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`: not compared.
+- **PHY firmware.** `phy11g_ip_BE.bin` in the image is byte for byte the "GPHY Firmware" of this router's U-Boot, minus its 64-byte header. Tenda's Linux then loaded `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`: the same bytes too (compared on 2026-12-25 with the factory file, SHA-256 `d8269703…`). So each owner has it in Tenda's own firmware.
 - **Tenda's record is not comparable.** No unexplained drop in about 23 h up to 2026-12-18 19:32 (`carrier_changes` 3, all at boot), but at 100 Mb/s because of the old cable. No long record at 1 Gb/s.
 - **Next:** an image with the Lantiq PHY driver and a way to read EEE and the PHY registers. Another port of the switch is still worth a try: nothing was seen on the switch by the owner.
 

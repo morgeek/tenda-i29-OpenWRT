@@ -10,7 +10,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 
 1. **No proprietary firmware and no personal data in Git.** The repository is public.
    - **NEVER** commit original or rebuilt `.bin` firmware files, `.cfg` router config backups, SPI MTD dumps, private keys, or personal passwords. Keep all `.bin`/`.cfg` files outside the repo.
-   - The firmware files of Tenda, Intel and MaxLinear never go into Git or a published artifact; nor their message tables or disassembly listings: names, offsets, checksums and your own description only.
+   - The firmware files of Tenda, Intel and MaxLinear never go into Git or a published artifact, but for the microcode of the sockets in the images and the source archive of a release ([decision](docs/PLAN.md#decisions-in-force)); nor their message tables or disassembly listings: names, offsets, checksums and your own description only.
    - Never commit data that identifies one router or person: a MAC address in any form (also Wi-Fi BSSIDs and IPv6 link-local addresses), serial number, PIN, U-Boot environment (`mtd2`/`mtd3`), names of clients or networks. In fixtures use the made-up `58:d9:d5:00:00:NN`.
    - Tenda's U-Boot is no longer in the tree (maintainer, 2026-12-22). The tests that run it in an emulator need `python3 tools/uboot_dump.py` first ([`dumps/README.md`](dumps/README.md)). Never flash it back.
    - Only open-source scripts, documentation and our own code belong in Git.

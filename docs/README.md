@@ -16,7 +16,7 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 | Page | When |
 |---|---|
 | [`I29_TRIALS.md`](guides/I29_TRIALS.md) | **To try something on the i29, or to install an image:** the rules, the commands, what must be seen. In French, with a phone: [`FICHE_ESSAIS_I29.md`](guides/FICHE_ESSAIS_I29.md) |
-| [`FIRST_FLASH_6.12.md`](guides/FIRST_FLASH_6.12.md) | To install 6.12 on an i29 that still has Tenda's system |
+| [`FIRST_FLASH_6.12.md`](guides/FIRST_FLASH_6.12.md) | **To install i29 Pro on an i29 that still has Tenda's system:** from the files to the first start, for somebody who has never seen this project |
 | [`UART_RAM_BOOT.md`](guides/UART_RAM_BOOT.md) | With the serial console: a start from RAM, the rescue, the way back. The evening in French: [`FICHE_SEANCE_SERIE.md`](guides/FICHE_SEANCE_SERIE.md) |
 | [`ANTIBRICK_DESIGN.md`](guides/ANTIBRICK_DESIGN.md) | The boot guard, the rescue system, `i29-flash`, the layout of the flash |
 | [`RECUPERATION_LAN1.md`](guides/RECUPERATION_LAN1.md) | In French: Tenda's network recovery on LAN1, without a console. How it works inside: [`UBOOT_RECOVERY_G2.md`](guides/UBOOT_RECOVERY_G2.md) |
