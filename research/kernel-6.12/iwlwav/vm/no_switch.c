@@ -26,12 +26,5 @@ EXPORT_SYMBOL_GPL(grx500_dcdp_xmit);
 int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif_id, const struct sk_buff *skb, const u8 *dest) { return -ENODEV; }
 EXPORT_SYMBOL_GPL(grx500_dcdp_xmit_copy);
 
-/* nor sensors in this kernel */
-struct device *devm_hwmon_device_register_with_info(struct device *dev, const char *name, void *data, const void *chip, const void *groups);
-struct device *devm_hwmon_device_register_with_info(struct device *dev, const char *name, void *data, const void *chip, const void *groups)
-{
-	return ERR_PTR(-ENODEV);
-}
-EXPORT_SYMBOL_GPL(devm_hwmon_device_register_with_info);
 MODULE_DESCRIPTION("wave600_wifi without the GRX500 switch");
 MODULE_LICENSE("GPL");

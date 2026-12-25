@@ -7,6 +7,7 @@
  *   27 stop and write the counts, 28 start, 29 the hardware starts to work, 30 it has finished,
  *   25 and 26 around one access per line that the driver has just written back and invalidated,
  *   24 before two accesses that give the first and the last byte of the frame buffers,
+ *   21 before one write that stands for PrepareForStore: the line enters the caches without being read,
  *   22 from here on, another core of the i29 does the work; 23 the first one again (rx_spread). QEMU runs both in turn.
  * What the "hardware" executes is not counted. What it writes leaves the caches, as the frames that a DMA writes.
  *
@@ -39,7 +40,7 @@ static uint64_t now;
 static GHashTable *insns;
 static qemu_plugin_id_t id;
 static const char *out = "profile";
-static int device, on, armed, parts, syncing, ranging;
+static int device, on, armed, parts, syncing, ranging, preparing;
 static uint32_t pool, pool_end;
 static uint8_t *held;		/* per line of the frame buffers: 1 may be cached, 2 changed by the processor */
 static uint64_t faults[2];
@@ -131,6 +132,12 @@ static void mem(unsigned int cpu, qemu_plugin_meminfo_t info, uint64_t vaddr, vo
 		return;
 	if (qemu_plugin_mem_is_store(info))
 		touch(&l1d[!core], a, true);
+	if (preparing) {		/* takes the place of other lines, as any line that comes in, but nobody waits for it */
+		preparing = 0;
+		if (touch(&l1d[core], a, false))
+			touch(&l2, a, false);
+		return;
+	}
 	if (touch(&l1d[core], a, false)) {
 		in->n[core][3] += on;
 		in->n[core][4] += touch(&l2, a, false) && on;
@@ -183,6 +190,9 @@ static void mark(unsigned int cpu, void *p)
 		fprintf(f, "\n");
 		fclose(f);
 		break;
+	case 21:
+		preparing = 1;
+		break;
 	case 22:
 	case 23:
 		core = GPOINTER_TO_INT(p) == 22;
@@ -228,7 +238,7 @@ static void translate(qemu_plugin_id_t i, struct qemu_plugin_tb *tb)
 			qemu_plugin_register_vcpu_insn_exec_cb(q, run, QEMU_PLUGIN_CB_NO_REGS, in);
 			qemu_plugin_register_vcpu_mem_cb(q, mem, QEMU_PLUGIN_CB_NO_REGS, QEMU_PLUGIN_MEM_RW, in);
 		}
-		if (!(word & ~0x7c0u) && (word >> 6) >= 22 && (word >> 6) <= 30)
+		if (!(word & ~0x7c0u) && (word >> 6) >= 21 && (word >> 6) <= 30)
 			qemu_plugin_register_vcpu_insn_exec_cb(q, mark, QEMU_PLUGIN_CB_NO_REGS, GINT_TO_POINTER(word >> 6));
 	}
 }

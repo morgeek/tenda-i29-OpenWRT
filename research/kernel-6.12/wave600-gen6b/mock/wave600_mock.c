@@ -20,6 +20,7 @@
  *            radar <radio>                         a radar on the channel of this radio, see fw_radar()
  *            mix <radio> <sid>                     a Wi-Fi 6 client with several kinds of traffic to send, see cmd_mix()
  *            crash                                 firmware crash and recovery
+ *            hold <radio> <station> <ms>           the data path has found this client, and works with it for so long
  *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   stats_ms   the same for its statistics only (0: answer_ms)
@@ -32,8 +33,11 @@
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
  *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
+ *   crash_at  the firmware crashes at the n-th request from now on that is not the recovery's (1: the next one)
+ *   mute_beacon  so many times the firmware does not say that it has taken a new beacon
  *   fw_stats, fw_drops   what the sysfs files of these names give on the i29 (gen6b only)
  */
+#include <linux/crc32.h>
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/etherdevice.h>
@@ -70,7 +74,8 @@ MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash o
 #define BAR_SIZE	0x400000
 #define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
-#define MOCK_SIDS	64
+#define MOCK_SIDS	128	/* for each radio. The last one belongs to the log of the firmware */
+#define MOCK_SLOTS	2	/* requests that the firmware holds at once: boot log of the i29, "CHI MAN: Req=... (2 elements" */
 
 static struct wave600_dev *mdev;
 static struct platform_device *mpdev;
@@ -81,7 +86,8 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
+static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
@@ -111,14 +117,29 @@ static struct {
 		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
 		u8 tids;	/* most kinds of traffic (TIDs) in one frame that the beacon allows. 0: not a Wi-Fi 6 beacon */
 		u32 caps;	/* checksum of what the beacon announces */
+		/* The beacon that it sends, read again for each one, and the one that takes its place: see fw_beacon_time() */
+		struct mock_beacon { const u8 *at; u32 len, sum; } bcn, bcn_new;
 	} vap[16];
 	struct {
 		bool used, added;
+		bool active;	/* has sent something since the last question about it (POLL_CLIENT), if only an empty frame */
 		u8 vap;
 		u8 mac[ETH_ALEN];
 	} sta[MOCK_SIDS];
 } fw[2];
 static u32 rx_ptr, mrx_ptr, rx_bd, mrx_bd, tx_ptr, mtx_ptr, tx_done, mtx_done;
+
+/*
+ * The management frames that the chip has read and not given back. The knob "hold": 1, it keeps those for a station that it knows, as
+ * for one that sleeps, while the others leave; 2, all of them; 3, it never counts any. Each comes back in the next free place of the
+ * ring, with its own number, and must still be what it was: the chip reads the buffer when it sends the frame. A ring whose places are
+ * all taken looks empty, here too.
+ */
+static struct {
+	struct wave600_host_dsc hd;
+	u32 sum;
+} held[WAVE600_DMA_MGMT_RING_SIZE];
+static u32 hold, held_n, mtx_out;
 
 /*
  * Every group key given since the module was loaded, with the first frame counter that is still free. A crash does not empty it:
@@ -132,6 +153,7 @@ static struct {
 static int gtk_count;
 
 static void fw_collect(void);
+static void fw_crash(void);
 
 static __printf(1, 2) void ml(const char *fmt, ...)
 {
@@ -508,6 +530,70 @@ static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *
 
 static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
 
+/* The chip reads the buffer of a beacon each time that it sends it */
+static void fw_beacon_read(int r, u32 vap)
+{
+	const struct mock_beacon *b = &fw[r].vap[vap].bcn;
+
+	if (b->at && crc32_le(~0, b->at, b->len) != b->sum)
+		violation("the beacon of VAP %d.%u is on the air, and its buffer holds something else", r, vap);
+}
+
+/* The new beacon takes the place of the old one. Its mark is what follows dd 05 00 11 22: scenario.py puts it there */
+static void fw_beacon_take(int r, u32 vap)
+{
+	struct mock_beacon b = fw[r].vap[vap].bcn_new;
+	u32 i;
+
+	fw[r].vap[vap].bcn = b;
+	fw[r].vap[vap].bcn_new.at = NULL;
+	for (i = 0; i + 7 <= b.len && memcmp(b.at + i, "\xdd\x05\x00\x11\x22", 5); i++)
+		;
+	ml("ON_AIR %d.%u mark=%u\n", r, vap, i + 7 <= b.len ? get_unaligned_be16(b.at + i + 5) : 0);
+	if (mute_beacon)
+		mute_beacon--;
+	else
+		wave600_beacon_taken(&mdev->radios[r], vap);
+}
+
+/*
+ * When the next beacon is due, the firmware goes over to the new one, and says so (BEACON_TEMPLATE_WAS_SET). Until then it sends the old
+ * one. Read in the firmware of the i29 on 2026-12-24: for a VAP that is not active yet it says so at once.
+ */
+static void fw_beacon_time(struct work_struct *work)
+{
+	int r;
+	u32 v;
+
+	mutex_lock(&mock_lock);
+	for (r = 0; r < 2 && !READ_ONCE(fw_dead); r++)
+		for (v = 0; v < 16; v++) {
+			fw_beacon_read(r, v);
+			if (fw[r].vap[v].bcn_new.at)
+				fw_beacon_take(r, v);
+		}
+	mutex_unlock(&mock_lock);
+}
+static DECLARE_DELAYED_WORK(beacon_time, fw_beacon_time);
+
+static void fw_beacon_set(int r, u32 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
+{
+	struct mock_beacon *n = &fw[r].vap[vap].bcn_new;
+	u32 v;
+
+	for (v = 0; v < 16; v++)
+		if (fw[r].vap[v].bcn_new.at)
+			violation("a change of the beacon of VAP %d.%u, while the firmware has not taken that of VAP %d.%u", r, vap, r, v);
+	n->at = bcn;
+	n->len = le16_to_cpu(b->part1_len) + le16_to_cpu(b->part2_len) + le16_to_cpu(b->part3_len) + le16_to_cpu(b->part4_len) +
+		 le16_to_cpu(b->part5_len);
+	n->sum = crc32_le(~0, bcn, n->len);
+	if (fw[r].vap[vap].state == VAP_ACTIVE)
+		schedule_delayed_work(&beacon_time, HZ / 10);
+	else
+		fw_beacon_take(r, vap);
+}
+
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
 {
 	int i;
@@ -628,6 +714,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
 		fw_beacon_caps(r, vap, b, bcn);
 		fw[r].vap[vap].beacon = true;
+		fw_beacon_set(r, vap, b, bcn);
 		break;
 	}
 	case WAVE600_MC_MAN_SET_ANTENNAS_REQ:
@@ -669,7 +756,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		struct wave600_umi_request_sid *c = (void *)cfm;
 		int s = -1;
 
-		for (i = MOCK_SIDS - 1; i >= 0; i--) {
+		for (i = MOCK_SIDS - 2; i >= 0; i--) {
 			if (!fw[r].sta[i].used)
 				s = i;
 			else if (ether_addr_equal(fw[r].sta[i].mac, p))
@@ -680,7 +767,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			break;
 		}
 		fw[r].sta[s].used = true;
+		sids_out[r]++;
 		fw[r].sta[s].added = false;
+		fw[r].sta[s].active = false;
 		ether_addr_copy(fw[r].sta[s].mac, p);
 		c->sid = cpu_to_le16(s);
 		c->status = 0;
@@ -696,10 +785,27 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("STA_ADD sid %u with a signal of %d dBm: the firmware starts at its fastest rate", sid, a->rssi);
 		if (a->vap_id != vap || sid >= MOCK_SIDS || !fw[r].sta[sid].used)
 			violation("STA_ADD sid %u for VAP %u through VAP %u", sid, a->vap_id, vap);
-		else {
+		else if (refuse_sta) {
+			refuse_sta--;
+			((struct wave600_umi_sta_add *)cfm)->status = 1;
+		} else {
 			fw[r].sta[sid].added = true;
 			fw[r].sta[sid].vap = vap;
 		}
+		break;
+	}
+	case WAVE600_UM_MAN_POLL_CLIENT_REQ: {	/* i29's firmware 6.1.1.72 (upper processor, read on 2026-12-24) */
+		struct wave600_umi_poll_client *c = (void *)cfm;
+		u16 sid = p[0] | p[1] << 8;
+
+		if (sid >= MOCK_SIDS || !fw[r].sta[sid].added || !c || cfm_len < sizeof(*c)) {
+			violation("POLL_CLIENT for station %d.%u, which does not exist, or without room for the answer", r, sid);
+			break;
+		}
+		c->is_active = fw[r].sta[sid].active;
+		c->status = 0;
+		fw[r].sta[sid].active = false;
+		ml("POLL_CLIENT %d.%u sid=%u active=%u\n", r, vap, sid, c->is_active);
 		break;
 	}
 	case WAVE600_UM_MAN_SET_802_1X_FILTER_REQ: {
@@ -722,7 +828,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			ml("STA_REMOVE %d.%u sid=%u\n", r, vap, sid);
 			fw[r].sta[sid].added = false;
 		} else {
+			if (fw[r].sta[sid].added)
+				violation("the number of station %d.%u taken back before the station", r, sid);
 			fw[r].sta[sid].used = false;
+			sids_out[r]--;
 		}
 		break;
 	}
@@ -755,36 +864,43 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("REMOVE_VAP %d.%u\n", r, p[2]);
 		if (p[2] != vap || fw[r].vap[vap].state == VAP_ACTIVE)
 			violation("REMOVE_VAP %u for VAP %u, state %d", p[2], vap, fw[r].vap[vap].state);
+		fw_beacon_read(r, vap);
 		memset(&fw[r].vap[vap], 0, sizeof(fw[r].vap[vap]));
 		break;
 	}
 }
 
+#include "ipc_extract.h"
+
 /*
- * Wait for the answer the way wave600_ipc.c does: in a command slot, which the recovery aborts. A dead firmware
- * never answers. A firmware that restarts belongs to the recovery: a request of anybody else then reaches it half
- * configured, or lands between two requests of the recovery.
+ * Wait for the answer the way wave600_ipc.c does: in one of the two command slots of the i29's firmware, which the recovery
+ * aborts. A dead firmware never answers. A firmware that restarts belongs to the recovery: a request of anybody else then
+ * reaches it half configured, or lands between two requests of the recovery.
  */
 static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsigned long timeout_ms)
 {
 	struct wave600_ipc_cmd *cmd = NULL;
 	bool ours = current == READ_ONCE(wdev->recovery_task), dead, done;
-	int i, ret, pending = 0, r = radio_idx & 1;
+	int i, busy, ret, pending = 0, r = radio_idx & 1;
 	u32 slow = READ_ONCE(answer_ms);
 
 	spin_lock_irq(&wdev->ipc.lock);
+	wait_event_lock_irq_timeout(wdev->ipc_slot_wait, wave600_recovery_refuses(wdev) ||
+				    (cmd = wave600_ipc_free_slot(&wdev->ipc)), wdev->ipc.lock, msecs_to_jiffies(timeout_ms));
 	if (wave600_recovery_refuses(wdev)) {
 		spin_unlock_irq(&wdev->ipc.lock);
 		ml("REFUSED %04x\n", id);
 		return -ENETRESET;
 	}
-	for (i = 0; i < WAVE600_IPC_MAX_MAN_REQS && !cmd; i++)
-		if (!wdev->ipc.cmds[i].in_use)
-			cmd = &wdev->ipc.cmds[i];
 	if (!cmd) {
 		spin_unlock_irq(&wdev->ipc.lock);
+		ml("NO SLOT %04x\n", id);
 		return -EBUSY;
 	}
+	for (i = 0, busy = 1; i < WAVE600_IPC_MAX_MAN_REQS; i++)
+		busy += wdev->ipc.cmds[i].in_use;
+	if (busy > MOCK_SLOTS)
+		violation("message %04x is the one number %d that waits for its answer: the firmware has %d slots", id, busy, MOCK_SLOTS);
 	cmd->in_use = true;
 	cmd->status = -ETIMEDOUT;
 	init_completion(&cmd->done);
@@ -815,6 +931,11 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 		dead = true;
 	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
 		violation("request %04x from outside while the recovery restarts the firmware", id);
+	if (!ours && crash_at && !--crash_at) {
+		ml("CRASH at %04x\n", id);
+		dead = true;
+		fw_crash();
+	}
 	if (!ours)
 		WRITE_ONCE(waiting, 1 + (radio_idx & 1));
 	done = wait_for_completion_timeout(&cmd->done, msecs_to_jiffies(dead ? timeout_ms : slow));
@@ -824,6 +945,7 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 	spin_lock_irq(&wdev->ipc.lock);
 	cmd->in_use = false;
 	spin_unlock_irq(&wdev->ipc.lock);
+	wake_up(&wdev->ipc_slot_wait);
 	if (ret)
 		ml("NO ANSWER %04x: %d\n", id, ret);
 	/* as wave600_ipc.c does */
@@ -953,6 +1075,8 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	atomic_set(&ant_pending[1], 0);
 	stats_seq = 0;
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
+	held_n = mtx_out = 0;
+	memset(sids_out, 0, sizeof(sids_out));
 	rings_old = true;
 	mutex_unlock(&mock_lock);
 }
@@ -984,6 +1108,47 @@ static void ring_done(struct wave600_dma_ring *r, u32 n)
 	__raw_writel(n, r->out_status);
 }
 
+static u32 frame_sum(const struct wave600_host_dsc *hd)
+{
+	u32 info3 = le32_to_cpu(hd->info3);
+
+	return jhash(phys_to_virt(le32_to_cpu(hd->payload_addr) + FIELD_GET(W600_TX_OFFSET, info3)),
+		     FIELD_GET(W600_TX_LENGTH, info3), 0);
+}
+
+static void fw_mgmt_hold(struct wave600_dma_ring *r, const struct wave600_host_dsc *hd)
+{
+	if (hold == 3)
+		return;
+	if (held_n == r->size - 1) {
+		violation("more than %u management frames under way", held_n);
+		return;
+	}
+	held[held_n].hd = *hd;
+	held[held_n++].sum = frame_sum(hd);
+}
+
+static void fw_mgmt_back(struct wave600_dma_ring *r)
+{
+	u32 i, kept = 0;
+
+	for (i = 0; i < held_n; i++) {
+		struct wave600_host_dsc hd = held[i].hd;
+
+		if (hold == 2 || (hold && !(le32_to_cpu(hd.info0) & (W600_TX_MCF | W600_TX_UNKNOWN_SID)))) {
+			held[kept++] = held[i];
+			continue;
+		}
+		if (frame_sum(&hd) != held[i].sum)
+			violation("a management frame was replaced by another while the chip still held it");
+		hd.info3 |= cpu_to_le32(W600_TX_OWN);
+		r->descs[mtx_out] = hd;
+		mtx_out = (mtx_out + 1) % r->size;
+		mtx_done++;
+	}
+	held_n = kept;
+}
+
 /*
  * Read what the driver transmitted and check it, in order with the requests. The
  * descriptors go back to the driver in log_show().
@@ -1007,8 +1172,12 @@ static void fw_collect_ring(struct wave600_dma_ring *r, u32 *ptr, u32 *done, con
 			violation("frame for VAP %d.%u, which does not exist", radio, vap);
 		if (known && (sid >= MOCK_SIDS || !fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
 			violation("frame for station %u through VAP %d.%u", sid, radio, vap);
-		hd->info3 = cpu_to_le32(info3 | W600_TX_OWN);
 		*ptr = (*ptr + 1) % r->size;
+		if (r == &mdev->dma.mgmt_tx) {
+			fw_mgmt_hold(r, hd);
+			continue;
+		}
+		hd->info3 = cpu_to_le32(info3 | W600_TX_OWN);
 		++*done;
 	}
 }
@@ -1019,6 +1188,8 @@ static void fw_collect(void)
 		return;
 	fw_collect_ring(&mdev->dma.tx, &tx_ptr, &tx_done, "TX");
 	fw_collect_ring(&mdev->dma.mgmt_tx, &mtx_ptr, &mtx_done, "MTX");
+	if (mdev->dma.mgmt_tx.descs)
+		fw_mgmt_back(&mdev->dma.mgmt_tx);
 }
 
 static void fw_poll(void)
@@ -1048,6 +1219,13 @@ static void fw_metrics(u8 *buf, u32 len)
 	m[73] = rx_signal;
 }
 
+/* The chip notes every frame of a client, and hands over those that carry something */
+static void fw_heard(int r, u32 sid)
+{
+	if (sid < MOCK_SIDS)
+		WRITE_ONCE(fw[r].sta[sid].active, true);
+}
+
 static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
 {
 	struct wave600_dma *d = &mdev->dma;
@@ -1059,6 +1237,8 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 
 	if (len > 1500)
 		return -EINVAL;
+	if (!mgmt)
+		fw_heard(radio, sid);
 	if (eapol)
 		info0 |= FIELD_PREP(W600_TX_FRAMETYPE, W600_FRAME_TYPE_EAPOL) | FIELD_PREP(GENMASK(25, 24), 2);
 	memset(phys_to_virt(buf->dma), 0, len + 120);
@@ -1225,6 +1405,8 @@ static void dc_receive(u32 port, u16 subif, const u8 *frame, u32 len)
 	local_bh_disable();
 	ndev = grx500_dcdp_rx_netdev(g_grx500_dp, data, len + GRX500_PMAC_SIZE);
 	ml("DCRX %s\n", ndev ? ndev->name : "dropped");
+	if (ndev)
+		fw_heard(wave600_ndev_to_vif(ndev)->radio->radio_idx, subif & 0xff);
 	skb = ndev ? dev_alloc_skb(len + 2) : NULL;
 	if (skb) {
 		skb_reserve(skb, 2);
@@ -1336,6 +1518,51 @@ static int cmd_mix(const char *radio, const char *station)
 	return 0;
 }
 
+/* A frame without data: a sleeping client shows with it that it is still there. The driver never sees it */
+static int cmd_empty(const char *radio, const char *station)
+{
+	u8 r, sid;
+
+	if (kstrtou8(radio, 0, &r) || r > 1 || kstrtou8(station, 0, &sid) || sid >= MOCK_SIDS)
+		return -EINVAL;
+	fw_heard(r, sid);
+	return 0;
+}
+
+/* What the data path does with a client that it has found: the entry must not become the one of another client meanwhile */
+static int cmd_hold(const char *radio, const char *station, const char *time)
+{
+	struct wave600_station *sta;
+	struct wave600_vif *vif;
+	u8 r, sid, mac[ETH_ALEN];
+	u32 ms, i;
+
+	if (kstrtou8(radio, 0, &r) || r > 1 || kstrtou8(station, 0, &sid) || kstrtou32(time, 0, &ms))
+		return -EINVAL;
+	rcu_read_lock_bh();
+	for (i = 0; i < WAVE600_MAX_STATIONS; i++)
+		if (mdev->radios[r].stations[i].valid && mdev->radios[r].stations[i].sid == sid)
+			break;
+	if (i == WAVE600_MAX_STATIONS) {
+		rcu_read_unlock_bh();
+		return -ENOENT;
+	}
+	sta = &mdev->radios[r].stations[i];
+	vif = sta->vif;
+	ether_addr_copy(mac, sta->mac);
+	ml("HOLD %u sid=%u\n", r, sid);
+	while (ms--) {
+		mdelay(1);
+		if (READ_ONCE(sta->vif) != vif || READ_ONCE(sta->sid) != sid || !ether_addr_equal(sta->mac, mac)) {
+			violation("the entry of client %u.%u changes under the data path, which still sends to it", r, sid);
+			break;
+		}
+	}
+	rcu_read_unlock_bh();
+	ml("HELD %u sid=%u\n", r, sid);
+	return 0;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -1348,7 +1575,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	s = strim(b);
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
-	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix")) {
+	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
+	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1367,6 +1595,10 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_radar(tok[1]) ?: n;
 	else if (!strcmp(tok[0], "mix") && i == 3)
 		ret = cmd_mix(tok[1], tok[2]) ?: n;
+	else if (!strcmp(tok[0], "empty") && i == 3)
+		ret = cmd_empty(tok[1], tok[2]) ?: n;
+	else if (!strcmp(tok[0], "hold") && i == 4)
+		ret = cmd_hold(tok[1], tok[2], tok[3]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
@@ -1531,6 +1763,7 @@ static int __init mock_init(void)
 	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
 	INIT_DELAYED_WORK(&mdev->diag_work, diag_fn);
 	spin_lock_init(&mdev->ipc.lock);
+	mdev->ipc.man_req_num = MOCK_SLOTS;
 	mock_cal(&mdev->cal);
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
@@ -1594,6 +1827,16 @@ static int __init mock_init(void)
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
 	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
 	debugfs_create_u32("refuse_reports", 0600, mdir, &refuse_reports);
+	debugfs_create_u32("refuse_sta", 0600, mdir, &refuse_sta);
+	debugfs_create_u32("mute_beacon", 0600, mdir, &mute_beacon);
+	debugfs_create_u32("crash_at", 0600, mdir, &crash_at);
+	debugfs_create_u32("sids0", 0400, mdir, &sids_out[0]);
+	debugfs_create_u32("sids1", 0400, mdir, &sids_out[1]);
+	debugfs_create_u32("hold", 0600, mdir, &hold);
+	debugfs_create_u32("mgmt_waiting", 0400, mdir, &mdev->dma.mgmt_tx_waiting);
+	debugfs_create_u32("mgmt_full", 0400, mdir, &mdev->dma.mgmt_tx_full);
+	debugfs_create_u32("mgmt_lost", 0400, mdir, &mdev->dma.mgmt_tx_lost);
+	debugfs_create_u32("mgmt_unknown", 0400, mdir, &mdev->dma.mgmt_tx_unknown);
 	if (gen6b) {
 		debugfs_create_file("fw_stats", 0400, mdir, wave600_gen6b_stats_show, &fw_stats_fops);
 		debugfs_create_file("fw_drops", 0400, mdir, wave600_gen6b_drops_show, &fw_stats_fops);
@@ -1616,6 +1859,7 @@ static int __init mock_init(void)
 static void __exit mock_exit(void)
 {
 	debugfs_remove(mdir);
+	cancel_delayed_work_sync(&beacon_time);
 	/* remove order of wave600_pci.c */
 	wave600_recovery_cleanup(mdev);
 	cancel_delayed_work_sync(&mdev->telemetry_work);
@@ -1623,6 +1867,7 @@ static void __exit mock_exit(void)
 	wave600_dma_stop_netdev(mdev);
 	wave600_dma_cleanup(mdev);
 	wave600_cfg80211_cleanup(mdev);
+	cancel_delayed_work_sync(&beacon_time);
 	mock_free();
 }
 

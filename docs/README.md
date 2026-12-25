@@ -99,6 +99,6 @@ session records: [`history/`](history/README.md).
 
 ## Data
 
-[`raw/`](raw/2026-12-14/README.md) (Tenda's system, 2026-12-14), [`screenshots/`](screenshots) (`/pro/` on 2026-12-14),
+[`raw/`](raw/2026-12-14/README.md) (Tenda's system, 2026-12-14), [`screenshots/`](screenshots) (`/pro/`: `6.12-*` on 2026-12-25, `pro-*` on Tenda's Linux 4.9 on 2026-12-14),
 [`demo/`](demo) (the mock used by the online demo and the CI), [`ha-blueprints/`](ha-blueprints), [`upstream/`](upstream/patches/README.md)
 (a bug report for `usteer` and the first patches in OpenWrt's format, not sent yet).

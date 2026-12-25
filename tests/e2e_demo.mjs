@@ -594,7 +594,7 @@ async function main() {
     await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
-    assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
+    assert.equal(await o.getAttribute('#pssid-max', 'max'), '64', '6.12: not the number of devices that the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
     // Until W7: no radar channel, no 160 MHz, no other country, and the card says why
     assert.deepEqual(await o.locator('#rcfg-ch option').evaluateAll((e) => e.map((x) => x.value)), ['36', '40', '44', '48'], '6.12: radar channels offered');
@@ -623,6 +623,19 @@ async function main() {
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
+    await o.click('#wsub-tab-fleet');
+    assert(await o.isVisible('#nr-off') && !(await o.isVisible('#nr-steer')), '6.12: steering is off, the neighbours card says otherwise');
+    const steer = async (on) => {
+      await o.evaluate((v) => {
+        document.querySelector('#steer-en').checked = v;
+        document.querySelector('#steer-form button[type=submit]').click();
+      }, on);
+      await o.locator('#nr-steer').waitFor({ state: on ? 'visible' : 'hidden', timeout: 8000 });
+      assert.equal(await o.isVisible('#nr-off'), !on, '6.12: 802.11k said to be off while steering uses it');
+    };
+    await steer(true);
+    await steer(false);
     await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -636,6 +649,10 @@ async function main() {
     assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.click('.nav-btn[data-tab="system"]');
+    // Before a factory reset: the Wi-Fi files that were added to the image go too
+    await o.click('#ext-reset-btn');
+    assert(/tools\/i29_wifi_fw\.py/.test(await o.textContent('#confirm-body')), '6.12: nothing said about the Wi-Fi files before a reset');
+    await o.keyboard.press('Escape');
     // An image without the i29's Wi-Fi firmware: the page says so in the user's language, with the remedy
     await o.evaluate(() => {
       const before = window.fetch;
@@ -687,6 +704,40 @@ async function main() {
       await p.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
     };
     await silent(o, 'open this address instead: https://127.0.0.1/');
+    // The clock of the router: said when it is not the one of this computer, whose time zone the page can write as the router wants it
+    const clock = async (timezoneId, rule) => {
+      const zCtx = await browser.newContext({ timezoneId, viewport: { width: 1280, height: 900 } });
+      const z = await zCtx.newPage();
+      z.on('pageerror', (x) => pageErrs.push('clock: ' + x.message));
+      await z.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+      await z.waitForSelector('#app-shell:not([hidden])');
+      const hint = z.locator('#sys-form').locator('xpath=preceding-sibling::p[contains(@class, "tz-hint")]');
+      await z.click('.nav-btn[data-tab="system"]');
+      if (rule) {
+        await hint.waitFor({ state: 'visible', timeout: 5000 });
+        assert(/\d\d:\d\d.*\d\d:\d\d/.test(await hint.textContent()), `clock of ${timezoneId}: the two hours are missing`);
+      } else {
+        assert(!(await hint.isVisible()), 'clock: a difference is said where there is none');
+      }
+      await z.click('#sys-tz-btn');
+      assert.equal(await z.inputValue('#sys-tz'), rule || 'UTC0', `time zone of ${timezoneId}`);
+      if (timezoneId === 'America/St_Johns') {   // the demo takes this one
+        await z.click('#sys-form button[type=submit]');
+        await hint.waitFor({ state: 'hidden', timeout: 15000 });
+        // A restored backup: the page names what was not taken from it
+        await z.click('.nav-btn[data-tab="security"]');
+        await z.click('#ssub-tab-backup');
+        await z.setInputFiles('#restore-file', { name: 'i29.tar.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(400) });
+        await z.click('#restore-btn');
+        await z.click('#confirm-dialog[open] #confirm-ok-btn');
+        await z.locator('#toast-region', { hasText: '5 GHz 100 → 36' }).waitFor({ timeout: 5000 });
+      }
+      await zCtx.close();
+    };
+    await clock('UTC', '');
+    await clock('Europe/Paris', 'CET-1CEST,M3.5.0,M10.5.0/3');
+    await clock('America/St_Johns', '<-0330>3:30<-0230>,M3.2.0,M11.1.0');
+    await clock('Australia/Lord_Howe', '<+1030>-10:30<+11>-11,M10.1.0,M4.1.0');
     // The same over https (no server needed: the files are given by this test)
     const sCtx = await browser.newContext({ serviceWorkers: 'block' });
     const s = await sCtx.newPage();

@@ -183,6 +183,7 @@ static void soak_event(u32 level)
 	case 5:
 		tx_short_sync = r & 1;
 		rx_prefetch = r & 2;
+		copy_prepare = (r >> 2) % 3;
 		grx500_rx_csum_mode = r & 4 ? 2 : 0;
 		set_gro("eth0", r & 8);
 		break;

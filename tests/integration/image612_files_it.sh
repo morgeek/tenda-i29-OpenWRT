@@ -178,6 +178,19 @@ r ''; rm -f "$SYS/sys/class/hwmon/hwmon0/temp1_input"; s 80000; I29_THERMAL_BLIN
 [ "$(th) $(th)" = "- off - off" ] && [ "$(wl)" = "down " ] && [ "$(th)" = "- normal" ] && [ "$(wl)" = "down up " ] && ok "no radio sensor while off: back after a wait, never off for good" || ko "blind: $(wl)"
 unset I29_THERMAL_BLIND; rm -f /tmp/wifi.log; : > /tmp/wifi.off; r 125000; th >/dev/null; th >/dev/null
 [ -z "$(wl)" ] && [ "$(cat /tmp/i29-thermal.state)" != off ] && r 80000 && th >/dev/null && [ -z "$(wl)" ] && ok "Wi-Fi already switched off by its owner: not switched on afterwards" || ko "owner: $(wl)"
+# A reload under way (i29-wifi-reload holds its lock until the radios have settled): the Wi-Fi goes off after it
+rm -f /tmp/wifi.off /tmp/wifi.log; : > /tmp/logger.log; mkdir -p /var/lock
+( flock 9; : > /tmp/held; while [ -e /tmp/held ]; do sleep 1; done ) 9> /var/lock/i29-wifi-reload.lock & held=$!
+while [ ! -e /tmp/held ]; do sleep 1; done
+r 121000; th >/dev/null; th >/dev/null; [ "$(th)" = "121 capped" ] && [ -z "$(wl)" ] && [ "$(grep -c "it goes off afterwards" /tmp/logger.log)" = 1 ] && ok "121 C during a reload of the Wi-Fi: waits, says so once" || ko "during a reload: $(wl)"
+rm /tmp/held; wait $held
+[ "$(th)" = "121 off" ] && [ "$(wl)" = "down " ] && [ ! -e /tmp/i29-thermal.state.wait ] && ok "the reload is over: off" || ko "after the reload: $(wl)"
+flock -n /var/lock/i29-wifi-reload.lock true && ok "and the next reload may start" || ko "the guard keeps the lock"
+( flock 9; : > /tmp/held; while [ -e /tmp/held ]; do sleep 1; done ) 9> /var/lock/i29-wifi-reload.lock & held=$!
+while [ ! -e /tmp/held ]; do sleep 1; done
+rm -f /tmp/wifi.off /tmp/wifi.log; th >/dev/null; th >/dev/null; [ "$(th)" = "121 off" ] && [ -z "$(wl)" ] && ok "switched on again by a reload while hot: not stopped before it has ended" || ko "reload while hot: $(wl)"
+[ "$(th)" = "121 off" ] && [ "$(wl)" = "down " ] && ok "a reload that never ends: off all the same, after three checks" || ko "endless reload: $(wl)"
+rm /tmp/held; wait $held; r 80000; s 80000; th >/dev/null
 rm -f /tmp/wifi.off; echo 98000 > "$SYS/sys/class/hwmon/hwmon0/temp1_input"; r 104000; s 100000; th >/dev/null
 rm -rf "$SYS/sys/devices"
 [ "$(th)" = "104 normal" ] && ok "no CPU frequency in the kernel: nothing written" || ko "no cpufreq"

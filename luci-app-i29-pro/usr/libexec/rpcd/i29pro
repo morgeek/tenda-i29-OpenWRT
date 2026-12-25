@@ -13,9 +13,14 @@ end
 local O = {}
 
 local function writefile_atomic(path, val, mode)
-	local tmp = path .. ".tmp"
+	-- In /tmp two requests may write the same answer at once: a name for each (A38). In /etc O.change_lock makes them wait
+	local tmp = path .. ((path:sub(1, 5) == "/tmp/" and nixio.getpid) and "." .. nixio.getpid() or "") .. ".tmp"
+	local function failed()
+		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
+		return false
+	end
 	local f = io.open(tmp, "w")
-	if not f then return false end
+	if not f then return failed() end
 	-- Restrict permissions while the file is still empty, so a secret is never
 	-- briefly readable with the default umask (0644).
 	if mode then fs.chmod(tmp, mode) end
@@ -23,10 +28,15 @@ local function writefile_atomic(path, val, mode)
 	local _, cerr = f:close()
 	if werr or cerr then
 		fs.remove(tmp)
-		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
-		return false
+		return failed()
 	end
-	return os.rename(tmp, path) and true or false
+	return os.rename(tmp, path) and true or failed()
+end
+
+-- A setting that goes away with its file: a storage that takes nothing keeps it, and the browser hears that too
+function O.remove(path)
+	fs.remove(path)
+	if fs.stat(path) then O.write_failed = path end
 end
 
 local function exec_out(cmd)
@@ -754,8 +764,8 @@ function O.web_timeout()
 	return tonumber(readfile("/etc/i29pro_webtimeout") or "") or 0
 end
 
--- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, docs/WIFI_6.12_PARITY.md).
-O.MAX_STA = 32
+-- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, patch 0048; tests/test_wave600_pairs.py compares them).
+O.MAX_STA = 64
 
 -- What this image can really do. /pro/ hides the rest, and the methods refuse it: nothing may answer
 -- "OK" without an effect. Stock: nil, everything is offered as before.
@@ -790,6 +800,17 @@ function O.radio_refused(cac, cty)
 		end
 	end
 end
+-- Were the i29's own Wi-Fi files added to an image that does not hold them? They are then in /overlay only: a factory
+-- reset erases them, and no backup of the settings has them. Their names: the list that sysupgrade uses.
+function O.wifi_files_added()
+	if not fs.access("/rom/lib") then return false end
+	local names = (readfile("/lib/upgrade/platform.sh") or ""):match('I29_WIFI_FILES="([^"]*)"') or ""
+	for f in names:gmatch("%S+") do
+		if fs.access("/lib/firmware/" .. f .. ".bin") and not fs.access("/rom/lib/firmware/" .. f .. ".bin") then return true end
+	end
+	return false
+end
+
 function O.caps()
 	if IS_STOCK then return nil end
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
@@ -818,6 +839,7 @@ function O.caps()
 		cpufreq      = sysread("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ~= nil,
 		qos          = O.has_cmd("tc"),
 		button_reboot = true,
+		wifi_added   = O.wifi_files_added(), -- the page says it before a factory reset
 		max_clients  = O.MAX_STA
 	}
 end
@@ -841,6 +863,40 @@ function O.radio_plan(band, ch, ht)
 	if last >= 52 then cac = 60 end
 	if first <= 128 and last >= 120 then cac = 600 end
 	return w, cac
+end
+
+-- A backup may hold a channel or a country that /pro/ does not offer (B8, O.radio_refused), or a channel that keeps the band
+-- off (O.radio_plan). The rest of it is good: what the i29 uses now takes their place, in the unpacked copy, before anything
+-- is written. Returns what was replaced, for the page.
+function O.restore_fit(stage)
+	local there, out = "-c " .. stage .. "/etc/config -t " .. stage .. "/uci ", {}
+	local function get(r, from) return (exec_out("uci " .. (from or "") .. "-q get wireless." .. r):gsub("%s+", "")) end
+	local function fits(band, ch, ht)
+		local n = tonumber(ch) or 0
+		if band == "24g" then return n >= 1 and n <= 13 end
+		local w, cac = O.radio_plan(band, ch, ht)
+		return w ~= nil and cac == 0 and n >= 36
+	end
+	for r, d in pairs({ radio0 = { "24g", "1", "HE20" }, radio1 = { "5g", "36", "HE80" } }) do
+		local function put(opt, was, new)
+			exec_out("uci " .. there .. "set wireless." .. r .. "." .. opt .. "=" .. new)
+			out[#out + 1] = { radio = r, option = opt, from = was:gsub("[^%w]", ""):sub(1, 8), to = new }
+		end
+		if get(r, there) == "wifi-device" then
+			local ch, ht = get(r .. ".channel", there), get(r .. ".htmode", there)
+			if not fits(d[1], ch, ht) then
+				local c, h = get(r .. ".channel"), get(r .. ".htmode")
+				if not fits(d[1], c, h) or not h:match("^%u+%d+$") then c, h = d[2], d[3] end
+				put("channel", ch, c)
+				if h ~= ht then put("htmode", ht, h) end
+			end
+			local cty, cur = get(r .. ".country", there):upper(), get(r .. ".country"):upper()
+			if cur:match("^%u%u$") and cur ~= cty then put("country", cty, cur) end
+		end
+	end
+	if #out > 0 then exec_out("uci " .. there .. "commit wireless") end
+	os.execute("rm -rf " .. stage .. "/uci")
+	return out
 end
 
 -- The kernel takes a new scaling_min_freq from a work queue (cpufreq_notifier_min in drivers/cpufreq/cpufreq.c):
@@ -3105,6 +3161,7 @@ local function get_status()
 	if not IS_STOCK then
 		st.caps          = slow.caps
 		st.web_timeout_s = O.web_timeout()
+		st.utc_offset    = os.date("%z")	-- "+0100": the page compares it with its own clock
 	end
 	st.wifi_schedule = read_wifi_schedule()
 	st.known_macs    = read_known_macs()
@@ -3151,6 +3208,7 @@ end
 function O.rollback_cmd(tok)
 	return "" ..
 		"if [ \"$(cut -d\" \" -f2 /tmp/i29_rollback.exp 2>/dev/null)\" = \"" .. tok .. "\" ] && [ -f /etc/i29_rollback/armed ]; then " ..
+		O.FILES_BACK ..
 		"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
 		"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
 		"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
@@ -3174,7 +3232,35 @@ function O.rollback_cmd(tok)
 		"fi"
 end
 
-local function do_config_guard(action, secs)
+-- The way back of a restore covers all that the restore writes (A37), not only the settings that the guard always keeps:
+-- each file that the unpacked copy in "stage" would change, or the fact that it was not there. "+ file" or "- file" in the
+-- list, written last: a copy that is not whole is never used. What another change has already kept stays.
+function O.keep_files(dir, stage, rels)
+	local list = fs.readfile(dir .. "/list") or ""
+	local seen = {}
+	for rel in list:gmatch("[+-] ([^\n]+)") do seen[rel] = true end
+	for _, rel in ipairs(rels) do
+		local cfg = rel:match("^etc/config/([^/]+)$")
+		local now = fs.readfile("/" .. rel)
+		if not seen[rel] and now ~= fs.readfile(stage .. "/" .. rel) and not (cfg and fs.stat(dir .. "/cfg/" .. cfg)) then
+			if now then
+				local copy = dir .. "/files/" .. rel
+				os.execute(string.format("mkdir -p %s && cp -p /%s %s 2>/dev/null", copy:match("^(.*)/"), rel, copy))
+				if fs.readfile(copy) ~= now then return false end
+			end
+			list = list .. (now and "+ " or "- ") .. rel .. "\n"
+		end
+	end
+	return list == "" or writefile_atomic(dir .. "/list", list)
+end
+-- And back: shell commands, to put between single quotes. The same loop is in /etc/init.d/i29-rollback, for a power cut.
+O.FILES_BACK = "if [ -f /etc/i29_rollback/list ]; then " ..
+	"  while read -r s f; do case \"$s\" in +) cp -p \"/etc/i29_rollback/files/$f\" \"/$f\" ;; -) rm -f \"/$f\" ;; esac; done < /etc/i29_rollback/list; " ..
+	"  /etc/init.d/cron restart; [ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd restart; " ..
+	"fi 2>/dev/null; "
+
+-- stage, rels: for a restore, see O.keep_files
+local function do_config_guard(action, secs, stage, rels)
 	secs = math.floor(tonumber(secs) or 60)
 	local SNAP_DIR = "/etc/i29_rollback"
 	local ARM_FILE = SNAP_DIR .. "/armed"
@@ -3192,6 +3278,10 @@ local function do_config_guard(action, secs)
 	if action == "status" then
 		return read_rollback_status()
 	elseif action == "arm" then
+		-- Before the watcher of the other change is stopped: without room for the copy, that change keeps its way back
+		if rels and fs.stat(ARM_FILE) and not O.keep_files(SNAP_DIR, stage, rels) then
+			error("Config Guard snapshot failed (is /overlay full?): change not applied", 0)
+		end
 		kill_watcher()
 		fs.remove(EXP_FILE)
 		-- Preserve initial known-good snapshot if another unconfirmed change is already armed
@@ -3221,7 +3311,8 @@ local function do_config_guard(action, secs)
 					if e:match("^S%d+td_client_ip$") then td_en = "1\n" end
 				end
 			end
-			ok_snap = ok_snap and writefile_atomic(NEW .. "/dnsmasq_en", dns_en)
+			ok_snap = ok_snap and (not rels or O.keep_files(NEW, stage, rels))
+				and writefile_atomic(NEW .. "/dnsmasq_en", dns_en)
 				and writefile_atomic(NEW .. "/td_client_ip_en", td_en)
 				and writefile_atomic(NEW .. "/armed", "1\n")
 			if ok_snap then
@@ -3263,7 +3354,7 @@ local function do_config_guard(action, secs)
 			return { error = "No active config snapshot to restore" }
 		end
 		os.execute(
-			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
+			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" .. O.FILES_BACK ..
 			"cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
 			"[ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
 			"[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
@@ -3660,7 +3751,7 @@ local methods = {
 			local tok = tostring(args.token or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			local tok_path = "/etc/i29pro_metrics.token"
 			if tok == "" then
-				fs.remove(tok_path)
+				O.remove(tok_path)
 				fs.remove("/tmp/i29_slow.json")
 				return { ok = true, active = false }
 			end
@@ -4457,7 +4548,7 @@ local methods = {
 			local url = tostring(args.url or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			local wh_path = "/etc/i29pro_webhook.url"
 			if url == "" then
-				fs.remove(wh_path)
+				O.remove(wh_path)
 				return { ok = true, active = false }
 			end
 			if #url > 256 or url:match("[\r\n%z'\"]") or not url:match("^https?://[%w%.%-:/_%?&=%%#@+]+$") then
@@ -4483,7 +4574,7 @@ local methods = {
 			if #host < 1 or #host > 32 or not host:match("^[%w%-]+$") then
 				return { ok = false, error = "Invalid hostname (1-32 alphanumeric/hyphen chars)" }
 			end
-			if #tz < 1 or #tz > 48 or not tz:match("^[%w%-%+:,/%.]+$") then
+			if #tz < 1 or #tz > 48 or not tz:match("^[%w%-%+:,/%.<>]+$") then
 				return { ok = false, error = "Invalid POSIX timezone string" }
 			end
 			if lsz < 32 then lsz = 32 elseif lsz > 256 then lsz = 256 end
@@ -4898,7 +4989,7 @@ local methods = {
 			fs.remove("/tmp/i29_ids_seen.txt")
 			fs.remove("/tmp/i29_slow.json")
 			if act == "clear" then
-				fs.remove(km_path)
+				O.remove(km_path)
 				return { ok = true, known_macs = {} }
 			end
 			local cur_list = read_known_macs()
@@ -5005,7 +5096,7 @@ local methods = {
 			local function allowed_rel(p)
 				return restore_allowed_rel(p)
 			end
-			local count, total_bytes = 0, 0
+			local count, total_bytes, rels = 0, 0, {}
 			local MAX_ENTRIES, MAX_BYTES = 512, 2 * 1024 * 1024
 			for line in list_out:gmatch("[^\r\n]+") do
 				local ftype = line:sub(1, 1)
@@ -5042,6 +5133,7 @@ local methods = {
 						return { ok = false, error = "Unsafe path in archive: " .. entry }
 					end
 				end
+				if ftype == "-" then rels[#rels + 1] = entry end
 				count = count + 1
 			end
 			if count == 0 then
@@ -5055,6 +5147,8 @@ local methods = {
 				os.execute("rm -rf " .. stage)
 				return { ok = false, error = "This backup comes from the other system (Tenda's Linux 4.9 or the 6.12 image): its network and Wi-Fi settings would not work here" }
 			end
+
+			local fit = IS_STOCK and {} or O.restore_fit(stage)
 
 			-- Walk extracted staging tree safely (lstat == reg only, never follows symlinks)
 			local copied = 0
@@ -5101,7 +5195,7 @@ local methods = {
 
 			-- The staging tree holds every secret of the archive: never leave it behind,
 			-- including when the Config Guard refuses to arm (full /overlay).
-			local ok_g, err_g = pcall(do_config_guard, "arm")
+			local ok_g, err_g = pcall(do_config_guard, "arm", nil, stage, rels)
 			if not ok_g then
 				os.execute("rm -rf " .. stage)
 				error(err_g, 0)
@@ -5118,7 +5212,7 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload; "
 				.. "[ -x /etc/init.d/i29-mqttd ] && { /etc/init.d/i29-mqttd enable; /etc/init.d/i29-mqttd restart; }) >/dev/null 2>&1 </dev/null &")
-			return { ok = true, entries = copied, guard_armed = true }
+			return { ok = true, entries = copied, guard_armed = true, replaced = fit }
 		end
 	},
 	setHttpsRedirect = {
@@ -6457,7 +6551,7 @@ local methods = {
 				if not cur then return { ok = true, enabled = false } end
 				local ok, err = totp_check(cur, code, nil, sid)
 				if not ok then return { ok = false, clock_unset = clock, error = err } end
-				fs.remove(sec_path)
+				O.remove(sec_path)
 				fs.remove(pend_path)
 				totp_clear_sessions()
 				return { ok = true, enabled = false }
@@ -6522,7 +6616,7 @@ local methods = {
 				writefile_atomic(path, json.stringify(peers) or "[]", 600)
 			elseif act == "clear" then
 				peers = {}
-				fs.remove(path)
+				O.remove(path)
 			elseif act ~= "list" then
 				return { ok = false, error = "Invalid action (add/set_pin/delete/clear/list)" }
 			end
@@ -6577,11 +6671,12 @@ local methods = {
 				if not valid_rfc1918_ip(ip) then return { ok = false, error = "Invalid RFC1918 IPv4 address" } end
 				local seen = false
 				for _, x in ipairs(list) do if x == ip then seen = true break end end
-				if not seen and #list < 8 then list[#list + 1] = ip end
+				if not seen and #list >= 8 then return { ok = false, error = "Eight DHCP servers are known already: clear the list first" } end
+				if not seen then list[#list + 1] = ip end
 				writefile_atomic(path, table.concat(list, "\n") .. "\n", 600)
 			elseif act == "clear_allow" then
 				list = {}
-				fs.remove(path)
+				O.remove(path)
 			elseif act ~= "reset" then
 				return { ok = false, error = "Invalid action (trust_dhcp/clear_allow/reset)" }
 			end
@@ -7214,7 +7309,7 @@ methods.getExtendedStatus = {
 		local lb_raw = readfile("/etc/i29pro_loadbal.conf") or ""
 		local load_balance = {
 			enabled         = (lb_raw:match("enabled=(%d)") == "1"),
-			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or 32,
+			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or (IS_STOCK and 32 or O.MAX_STA),
 			kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
 		}
 		local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
@@ -7641,7 +7736,7 @@ methods.setLoadBalance = {
 	args = { enabled = "boolean", max_clients = "number", kick_below_rssi = "number" },
 	call = function(args)
 		local en = (args.enabled == true)
-		local mc = math.floor(tonumber(args.max_clients) or 32)
+		local mc = math.floor(tonumber(args.max_clients) or (IS_STOCK and 32 or O.MAX_STA))
 		local rssi = math.floor(tonumber(args.kick_below_rssi) or -82)
 		local top = IS_STOCK and 128 or O.MAX_STA
 		if mc < 1 or mc > top then return { ok = false, error = "Invalid max_clients (1-" .. top .. ")" } end

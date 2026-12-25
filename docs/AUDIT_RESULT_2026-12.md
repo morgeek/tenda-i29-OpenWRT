@@ -133,16 +133,17 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | Not a fault | A35: a Wi-Fi reload gives the radios their full power back, so they must be capped again. A29: 100 lines at most, about 5 KB of flash per command. Even at one command a minute, the flash would last far longer than the i29 |
 | Written by T147, off by default, for the next image | A9, A23 |
 | Closed by T160 (2026-12-24) | A14, A49 |
-| Open | A8, A21, A24 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46 (in part), A47, A48 (guard, upgrade); A52 and A53, never seen again and never done on the router |
+| Written by T148, T170, T174 and T179, for the next images, simulated | A8, A21, A24 to A27, A37, A38 |
+| Open | A28 (Wi-Fi driver); A30 (system files); A43, A44, A46 (in part), A47, A48 (guard, upgrade); A52 and A53, never seen again and never done on the router |
 
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|
-| A8 | `wave600_sta.c:425` | The answer to `STA_ADD` holds a status that the driver does not test. **Without effect on the i29:** its firmware 6.1.1.72 never refuses a client there. It writes 0 at byte 124, and 2 at byte 3 only for a wrong kind of WDS client, which we never ask for (*read in the firmware*). When it has no room left, the refusal comes one step before, from `REQUEST_SID` (34 at byte 8), and that one is obeyed | With W8: test byte 3, as Intel's driver does, and undo the client |
-| A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | None yet: `hostapd` sees the error of the start, but nothing starts it again |
+| A8 | `wave600_sta.c:425` | The answer to `STA_ADD` holds a status that the driver does not test. **Without effect on the i29:** its firmware 6.1.1.72 never refuses a client there. It writes 0 at byte 124, and 2 at byte 3 only for a wrong kind of WDS client, which we never ask for (*read in the firmware*). When it has no room left, the refusal comes one step before, from `REQUEST_SID` (34 at byte 8), and that one is obeyed | **Corrected** (T170, `0046`), simulated: byte 3 is tested, and the client is undone |
+| A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | **Corrected** (T174, `0050`), simulated: the restart brings it up with the others |
 | A22 | `wave600_pci.c:346` | Removing the module when the firmware is dead can use freed memory: the recovery is stopped before the last requests. Simulated: the kernel stops (page fault) after `rmmod`. Never done on the router | Patch `0026` (T112): no recovery can start once the removal has begun |
 | A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit: `dc_mcast_copies` (`0031`), 0 by default |
-| A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | RCU, or clear later |
-| A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | A bound |
+| A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | **Corrected** (T174, `0051`), simulated: the entry stays until the data path has finished with it |
+| A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | **Corrected** (T174, `0051`), simulated |
 | A26 | `wave600_cfg80211.c:257` | After a crash on a radar channel, the network comes back without listening again first. Not tried, as these channels are not used yet | **Corrected** (T148, `0034`), simulated: in Europe the network comes back, as the rules allow; elsewhere `hostapd` chooses again |
 | A27 | `wave600_umi.c:847` | A scan asks for radar detection on every channel; Intel's driver only does on radar channels | **Corrected** (T148, `0034`), simulated: none for a scan |
 | A28 | `grx500-datapath.c:4429` | Each recovery clears 32 places of the queue towards the Wi-Fi, without giving their buffers back: 0 to 32 lost each time, out of 9,216 (*deduced*) | Read `free_standard` (`cpu_cost`) before and after the 100 recoveries of R8 |
@@ -154,8 +155,8 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | A34 | `tools/i29-health-guard.sh:177` | The time of an alert is written before it is sent: if that fails, 30 minutes of silence | Write it after |
 | A35 | `files/usr/sbin/i29-thermal:161` | Above the limit, the antennas are set again every 10 s | Only after a change |
 | A36 | `i29pro:4840` | `/pro/` accepts a backup of 192 KiB, but the web server takes 64 KiB per request: above about 48 KiB the restore fails. Today's are about 9 KiB | Send it in pieces, or say so |
-| A37 | `i29pro:3045`, `:585` | The automatic way back after a restore covers fewer files than the restore | One list, that of `i29-cfgexport` |
-| A38 | `i29pro:12` | Two requests at once write the same `.tmp` file | One name per request |
+| A37 | `i29pro:3045`, `:585` | The automatic way back after a restore covers fewer files than the restore | **Corrected** (T179), tested in a container: the way back keeps each file that the backup would change |
+| A38 | `i29pro:12` | Two requests at once write the same `.tmp` file | **Corrected** (T179): one name per request in `/tmp`; in `/etc` they wait for one another since T149 |
 | A39 | `i29pro:3350` | A traceroute may last 90 s; `rpcd` stops it at 30 | `-q 1` |
 | A40 | `i29pro:5271`, `:5432` | A network mask with holes (`255.0.255.0`) is accepted | Check it |
 | A41 | `fw-upload:46`, `i29pro:7299` | A firmware sent to the page and not installed stays in RAM, up to 12 MB | Remove it after a while |
@@ -180,7 +181,7 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | Point | Answer | How it is known |
 |---|---|---|
 | **D7**, Wi-Fi path stuck until a reset | What a reload of the driver does **not** reset: queue 36 of the output manager and its contents. `grx500_dcdp_register_radio()` writes its settings again, but never empties it. **If it comes back, read `status` twice, 10 s apart, before any reload** ([below](#if-d7-comes-back)) | Read; the cause itself is not proven |
-| **D11**, does `0018` cover every path, can it hang a command? | No hang found: the order of the locks is sound, and a command waits at most for one recovery. It does not cover a recovery that fails (A2), a network that does not come back (A4) or a start that was cut (A21) | Read; A2 and A4 simulated |
+| **D11**, does `0018` cover every path, can it hang a command? | No hang found: the order of the locks is sound, and a command waits at most for one recovery. It does not cover a recovery that fails (A2), a network that does not come back (A4) or a start that was cut (A21, corrected since by `0050`) | Read; A2 and A4 simulated |
 | **`0019` + `0020`**, other requests in a wrong state? | None found among those the driver sends today. The temperature request (`0025`) is served whatever the radios do. The statistics request needs a network on the air: Intel's driver checks it first | Read in the firmware and in Intel's source |
 | **D1**, cost of the copies | With 30 clients, one group frame fills the queue (A9). The limit of 100 per second drops what lies above, except what networks need to work: a video stream in multicast (about 360 frames per second at 4 Mb/s) would lose most of it | Read, calculated |
 | **D12**, another difference with Tenda's system? | None found in the way the socket is started: the PHY's firmware is the same file, byte for byte (SHA-256 `d8269703…`), written to the same registers in the same order. Not the energy saving of Ethernet either: our switch driver turns it off at each start of a port. Tenda's PHY driver writes nothing more than the lights, the interrupt mask and the "multi-port" bit of PR 96. That one was tried on the i29 meanwhile: **two more drops in 40 minutes**. What is left is the line itself; `phy_line` (`agent/T115-line-quality`) reads its quality and which side loses the signal first, without cutting anything | Read in Tenda's module and kernel; measured (`agent/T69-live-findings-2026-12-21`, hardware log §31) |

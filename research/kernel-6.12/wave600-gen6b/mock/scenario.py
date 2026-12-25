@@ -636,9 +636,9 @@ check(rc == 0 and count(lines, r"^ADD_VAP 1\.0") == count(lines, "^ENABLE_RADIO 
 
 sh(STOP)
 rc, took, lines = crash_during(START)
-check(rc != 0 and took < 3 and not count(after_restart(lines), r"^(ADD_VAP|ENABLE_RADIO) 1"), "crash while the AP starts: the start fails at once", (rc, took, lines))
-rc, out = sh(START)
-check(rc == 0 and count(log(), r"^SET_BSS 1\.0$") == 1, "the next start works", (rc, out))
+asked = after_restart(lines)
+check(rc == 0 and took < 3 and [count(asked, rf"^{what}") for what in (r"ADD_VAP 1\.0", "ENABLE_RADIO 1", "BEACON 1", "SET_BSS 1")] == [1] * 4,
+      "crash while the AP starts: it says so at once, and the restarted firmware brings it up (0050)", (rc, took, lines))
 
 cmd("crash")
 time.sleep(0.3)  # the firmware is starting
@@ -1079,12 +1079,12 @@ check(refused != 0 and rc == 0 and count(lines, r"^REMOVE_VAP 1\.0$") == 2 and c
       "a channel that the firmware refuses: the start fails, and the next one works", (refused, out, rc, again, lines))
 sh(STOP)
 knob("lose_chan", 1)
-lost, out = sh(START)
+rc, out = sh(START)
 took = wait_said("RECOVERY COMPLETED", 40)
-rc, again = sh(START)
 lines = asked()
-check(lost != 0 and took is not None and rc == 0 and channels(after_restart(lines)) == [(0, 36)] and violations() == begun,
-      "a channel message without an answer: the firmware is started again, no second message before", (lost, out, took, rc, again, lines))
+again = after_restart(lines)
+check(rc == 0 and took is not None and channels(again) == [(0, 36)] and count(again, r"^SET_BSS 1\.0$") == 1 and violations() == begun,
+      "a channel message without an answer: the firmware is started again, no second message before, and the network with it (0050)", (rc, out, took, lines))
 
 if GEN6B == "1":
     AWAY = f"iw dev wlan1 scan trigger freq {WIDE}"
@@ -1269,8 +1269,10 @@ if GEN6B == "1":
     knob("refuse_reports", 1)
     rc, out = wait_on(RADAR_1)
     lines = asked()
-    check(rc != 0 and not channels(lines) and not any(count(old, "^RADAR_REPORTS") for _, old in history[:-1]) and violations() == begun,
-          "no radar channel if the firmware does not promise to report the radars, which nothing needs until there", (rc, out, lines))
+    # A long scan without a network that is given up on a channel with radars leaves the radio there: it may have asked
+    early = [old for _, old in history[:-1] if count(old, "^RADAR_REPORTS") and not any(52 <= chan <= 144 for _, chan in channels(old))]
+    check(rc != 0 and not channels(lines) and not early and violations() == begun,
+          "no radar channel if the firmware does not promise to report the radars, which nothing needs until there", (rc, out, lines, early))
 begin = time.time()
 rc, out = wait_on(RADAR_1)
 text = heard("CAC (finished|was aborted)")
@@ -1303,14 +1305,15 @@ rc, out = sh(ap("wlan1", FIVE, RADAR_2))
 check("CAC was aborted" in text and "5500 MHz: radar detected" in text and "CAC finished" not in text + later and rc != 0,
       "a radar during the wait: it ends, and the channel is closed", (text, later, rc, out, asked()))
 
-for where, chan, boot, least, what in ((RADAR_5, 144, 0, 7.6, "it starts again, for the whole time"), (RADAR_3, 116, 3000, 1.5, "its end during the restart does not count")):
+# Counted from the crash, so that a busy computer can only make it longer: a wait of 9 s, then a restart of 3 s and a wait of 3 s
+for where, chan, boot, least, what in ((RADAR_5, 144, 0, 8.9, "it starts again, for the whole time"), (RADAR_3, 116, 3000, 5.9, "its end during the restart does not count")):
     wait_on(where)
     time.sleep(1.5)
     knob("boot_ms", boot)
+    begin = time.time()
     cmd("crash")
     wait_said("RECOVERY COMPLETED", 40)
     knob("boot_ms", 0)
-    begin = time.time()
     text = heard("CAC (finished|was aborted)")
     took = time.time() - begin
     lines = after_restart(asked())
@@ -1470,6 +1473,374 @@ moves = [line.split(" sid")[0] for line in seen[0] if re.match("STA_ADD|STA_REMO
 check(moves == ["STA_ADD 0.0", "STA_REMOVE 1.0"], "a client that changes band: added on the new one, then removed from the old one", (moves, seen[0]))
 stop(proc)
 log()
+
+if GEN6B == "1":
+    print("=== a client that says nothing (0044)")
+    # hostapd looks after 12 s, then again up to 20 s later, and sends a silent client away 4 s after that
+    begun = violations()
+    proc = start_hostapd(HEAD + "ap_max_inactivity=12\n")
+    sids = {sta: sid_of(associate(0, HOME, sta, "Home", False), sta)[1] for sta in (PHONE, LAMP, LAPTOP)}
+    data = (b"\xff" * 6 + mac(LAPTOP) + b"\x88\xb5" + bytes(46)).hex()
+    begin, seen, gone = time.time(), [], None
+    while time.time() - begin < (60 if gone is None else 45):
+        cmd(f"empty 0 {sids[LAMP]}")  # it sleeps, and shows from time to time that it is there
+        cmd(f"{'dc 9' if DC == '1' else 'rx 0 0'} {sids[LAPTOP]} {data}")
+        time.sleep(2)
+        seen += log()
+        if gone is None and count(seen, rf"^STA_REMOVE 0\.0 sid={sids[PHONE]}$"):
+            gone = time.time() - begin
+    there = re.findall(r"Station (\S+)", sh("iw dev wlan0 station dump")[1])
+    check(gone is not None and PHONE not in there, "one that is gone is sent away", (sids, gone, there, seen))
+    check({LAMP, LAPTOP} <= set(there), "one that sleeps stays, like one that sends data: it sends empty frames, which only the chip sees", (sids, there, seen))
+    about = {int(sid) for sid in re.findall(r"^POLL_CLIENT 0\.0 sid=(\d+) ", "\n".join(seen), re.M)}
+    check(about == {sids[PHONE], sids[LAMP]}, "the chip is only asked about those that say nothing", (sids, about, seen))
+    log()
+    begin, reads, seen = time.time(), 0, []
+    while time.time() - begin < 16:
+        sh("iw dev wlan0 station dump")
+        reads += 1
+        seen += log()
+        if count(seen, rf"^POLL_CLIENT 0\.0 sid={sids[LAMP]} active=1$"):
+            begin, reads, seen = time.time(), 0, []  # it sleeps no more: from here on the chip has not heard it either
+    questions = count(seen, rf"^POLL_CLIENT 0\.0 sid={sids[LAMP]} ")
+    check(reads > 6 and 1 <= questions <= 2 and violations() == begun, f"and not at each reading: {reads} of them in 16 s", questions)
+    stop(proc)
+    log()
+
+    print("=== more requests than the firmware takes at once (0045)")
+
+    def asks(reader):
+        """The program has opened the file: its reading comes next."""
+        try:
+            return any(os.readlink(f"/proc/{reader.pid}/fd/{fd}").endswith("/temp1") for fd in os.listdir(f"/proc/{reader.pid}/fd"))
+        except OSError:
+            return False
+
+    def six_ask(meanwhile=lambda readers: None):
+        """Six programs that read the temperature at the same moment. What each of them gets, and how long it took."""
+        begin = time.time()
+        readers = [subprocess.Popen(["cat", DBG + "temp1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(6)]
+        meanwhile(readers)
+        got = [reader.communicate(timeout=60)[0].strip() for reader in readers]
+        return got, time.time() - begin
+
+    knob("answer_ms", 300)
+    got, took = six_ask()
+    check(got == ["77000"] * 6 and took >= 0.9 and violations() == begun, f"six readings of the temperature: each has its turn ({took:.1f} s)", got)
+    for how, what in (("crash", "a crash meanwhile: nobody goes on waiting"), ("hang", "a firmware that goes silent: nobody waits for ever")):
+        def meanwhile(readers):
+            end = time.time() + 2.5  # on a busy computer the last program starts late
+            while not all(map(asks, readers)) and time.time() < end:
+                time.sleep(0.02)
+            time.sleep(0.15)
+            cmd(how)
+            knob("answer_ms", 0)
+
+        knob("answer_ms", 3000)
+        got, took = six_ask(meanwhile)
+        back = wait_said("RECOVERY COMPLETED", 40)
+        check("77000" not in got and took < 9 and back is not None and violations() == begun, f"{what} ({took:.1f} s)", (got, back))
+        got, took = six_ask()
+        check(got == ["77000"] * 6 and violations() == begun, "and afterwards everything is as before", got)
+    log()
+
+print("=== 64 clients on each band (0046 to 0048)")
+MANY = 64
+crowd = {radio: [f"02:aa:00:0{radio + 1}:01:{n:02x}" for n in range(MANY)] for radio in (0, 1)}
+LATE = "02:aa:00:00:02:01"
+BANDS = {0: ("wlan0", HOME), 1: ("wlan1", FIVE)}
+
+
+def reading(name):
+    return int(open(DBG + name).read())
+
+
+def answers(lines, sta, kind="1000"):
+    """The status of each answer to this client: 1000 for an association, b000 for an authentication."""
+    frames = re.findall(rf"^MTX \d\.\d \S+ len=\d+ ({kind}\w{{4}}{mac(sta).hex()}\w+)", "\n".join(lines), re.M)
+    return [int.from_bytes(bytes.fromhex(frame)[26 if kind == "1000" else 28:][:2], "little") for frame in frames]
+
+
+def arrive_all(radio, stas):
+    """They all come at once: every authentication, then every association request."""
+    bssid, lines = BANDS[radio][1], []
+    rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
+    body = struct.pack("<HH", 0x0421, 10) + ie(0, b"Home") + rates
+    for frame, kind in ((mgmt(0xB0, bssid, "02:00:00:00:00:00", struct.pack("<HHH", 0, 1, 0)), "b000"), (mgmt(0x00, bssid, "02:00:00:00:00:00", body), "1000")):
+        for sta in stas:
+            cmd(f"rxm {radio} 0 " + (frame[:10] + mac(sta) + frame[16:]).hex())
+        waiting = {mac(sta).hex() for sta in stas}
+
+        def seen(new):
+            waiting.difference_update(re.findall(rf"^MTX {radio}\.0 \S+ len=\d+ {kind}\w{{4}}(\w{{12}})", "\n".join(new), re.M))
+            return not waiting
+        lines += until(seen, 60)
+    return lines
+
+
+def leave_all(radio, stas):
+    for sta in stas:
+        cmd(f"rxm {radio} 0 " + mgmt(0xC0, BANDS[radio][1], sta, struct.pack("<H", 3)).hex())
+    left = len(stas)
+    return until(lambda new: count(new, rf"^STA_REMOVE {radio}\.0 ") >= left, 60, 0.5)
+
+
+def listed(radio):
+    return set(re.findall(r"Station (\S+)", sh(f"iw dev {BANDS[radio][0]} station dump")[1]))
+
+
+begun = violations()
+check("Maximum associated stations in AP mode: 64" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
+proc = start_hostapd(HEAD, FIVE_AX)
+log()
+begin = time.time()
+for radio in (0, 1):
+    lines = arrive_all(radio, crowd[radio])
+    status = {sta: answers(lines, sta) for sta in crowd[radio]}
+    sids = {int(sid) for sid in re.findall(rf"^STA_ADD {radio}\.0 sid=(\d+) ", "\n".join(lines), re.M)}
+    check(all(got == [0] for got in status.values()) and len(sids) == MANY and listed(radio) == set(crowd[radio]) and reading(f"sids{radio}") == MANY,
+          f"{BANDS[radio][0]}: {MANY} clients, each with its own number", (status, sorted(sids), reading(f"sids{radio}")))
+print(f"  ({time.time() - begin:.0f} s for {2 * MANY} clients)")
+for radio in (0, 1):
+    lines = arrive_all(radio, [LATE])
+    check(answers(lines, LATE) == [17] and not count(lines, "^STA_") and reading(f"sids{radio}") == MANY and listed(radio) == set(crowd[radio]),
+          f"{BANDS[radio][0]}: one more is told that there is no room, and the firmware hears nothing of it", (answers(lines, LATE), lines))
+ears = Listen(("wlan0", "wlan1"))
+last = {radio: crowd[radio][-1] for radio in (0, 1)}
+if DC == "1":
+    def reached(radio):
+        """The clients that receive one group frame of this network, under their own address."""
+        return {line.split()[4][:12] for line in send(BANDS[radio][0], *ARP) if re.match(rf"DCTX {radio}\.0 sid", line)}
+
+    everyone = {radio: {mac(sta).hex() for sta in crowd[radio]} for radio in (0, 1)}
+    cmd("queue 0")
+    got = {radio: reached(radio) for radio in (0, 1)}
+    check(got == everyone, "a group frame for both bands: each of the 128 has it, in one queue of 144", {radio: len(everyone[radio] - got[radio]) for radio in got})
+    cmd("queue 0")
+    twice = [{radio: reached(radio) for radio in (0, 1)} for _ in range(2)]
+    cmd("queue 0")
+    missed = everyone[0] - twice[1][0]
+    check(len(missed) == 48 and not missed & (everyone[0] - reached(0)), "a second one at once does not fit: those that miss it are the first of the next", len(missed))
+    cmd("queue -1")
+else:
+    check(all(len(send(BANDS[radio][0], last[radio])) == 1 for radio in (0, 1)), "a frame for the last one goes to it")
+lines = leave_all(0, crowd[0][10:20]) + arrive_all(0, [LATE])
+check(answers(lines, LATE) == [0] and reading("sids0") == MANY - 9 and len(listed(0)) == MANY - 9, "ten leave, and the one that was refused has a place", (answers(lines, LATE), reading("sids0")))
+arrive_all(0, crowd[0][10:19])
+now = {0: listed(0), 1: listed(1)}
+check([len(now[radio]) for radio in (0, 1)] == [MANY, MANY], "full again", [len(now[radio]) for radio in (0, 1)])
+
+cmd("crash")
+back = wait_said("RECOVERY COMPLETED", 60)
+time.sleep(1)
+check(back is not None and not listed(0) and not listed(1) and reading("sids0") == reading("sids1") == 0, "a crash with every place taken", (back, said()))
+log()
+for radio in (0, 1):
+    lines = arrive_all(radio, sorted(now[radio]))
+    check(listed(radio) == now[radio] and reading(f"sids{radio}") == MANY, f"{BANDS[radio][0]}: all of them come back", (len(listed(radio)), lines[-5:]))
+for _ in range(3):
+    for radio in (0, 1):
+        leave_all(radio, sorted(now[radio])[:MANY // 2])
+        arrive_all(radio, sorted(now[radio])[:MANY // 2])
+full = [reading("sids0"), reading("sids1")]
+for radio in (0, 1):
+    leave_all(radio, sorted(now[radio]))
+check(full == [MANY, MANY] and [reading("sids0"), reading("sids1")] == [0, 0], "half of them leave and return three times, then all leave: every number is given back",
+      (full, reading("sids0"), reading("sids1")))
+
+knob("refuse_sta", 1)
+lines = arrive_all(0, [LATE])
+check(answers(lines, LATE) == [17] and reading("sids0") == 0 and not listed(0), "a client that the firmware refuses is refused, and its number given back (A8)", (answers(lines, LATE), reading("sids0"), listed(0)))
+lines = arrive_all(0, [LATE])
+check(answers(lines, LATE) == [0] and listed(0) == {LATE} and violations() == begun, "and accepted when it comes back", (answers(lines, LATE), listed(0)))
+
+
+def ask(times):
+    """So many probe requests of a neighbour: hostapd answers for each of its three networks. Returns how many answers left."""
+    frame, answer = mgmt(0x40, None, "02:cc:00:00:00:03", ie(0, b"") + ie(1, bytes([0x8C, 0x12]))).hex(), r"^MTX 0\.\d \S+ len=\d+ 5000"
+    for _ in range(times):
+        cmd("rxm 0 0 " + frame)
+    return count(until(lambda new: count(new, answer) >= 3 * times, 3), answer)
+
+
+stop(proc)
+log()
+
+print("=== management frames that wait in the chip (0047)")
+begun = violations()
+proc = start_hostapd(HEAD + OTHERS)
+log()
+state = {name: reading(name) for name in ("mgmt_full", "mgmt_lost", "mgmt_unknown")}
+
+
+def since():
+    return [reading(name) - state[name] for name in state]
+
+
+knob("hold", 1)
+arrive_all(0, [LATE])
+kept = reading("mgmt_waiting")
+sent = sum(ask(40) for _ in range(3))
+check(kept >= 1 and sent == 360, "a frame waits for a client that sleeps, 360 others leave meanwhile", (kept, sent))
+knob("hold", 0)
+log()
+log()
+check(violations() == begun and reading("mgmt_waiting") == 0 and since() == [0, 0, 0], "it leaves as it was written, and every buffer comes back",
+      (violations() - begun, reading("mgmt_waiting"), since()))
+knob("hold", 2)
+sent = ask(50)
+check(sent == 127 and since() == [23, 0, 0] and violations() == begun, "a chip that keeps all of them: 127 leave, the next 23 are refused", (sent, since()))
+knob("hold", 0)
+log()
+log()
+sent = ask(20)
+check(sent == 60 and reading("mgmt_waiting") == 0 and violations() == begun, "it goes on when they come back", (sent, reading("mgmt_waiting")))
+knob("hold", 3)
+sent = ask(50)
+time.sleep(10.5)
+leave_all(0, [LATE])
+lines = arrive_all(0, [LATE])
+again = [ask(40), ask(40)]
+check(sent == 127 and answers(lines, LATE) == [0] and again == [120, 120], "a chip that never gives one back: after ten seconds the frames leave again", (sent, answers(lines, LATE), again))
+knob("hold", 0)
+stop(proc)
+log()
+
+print("=== a beacon that changes (0049)")
+NETS = {"wlan0": 0, "wlan0-guest": 1, "wlan0-iot": 2}
+
+
+def told(name, *orders):
+    """Orders for hostapd, faster than hostapd_cli."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        if os.path.exists("/tmp/told"):
+            os.unlink("/tmp/told")
+        sock.bind("/tmp/told")
+        sock.connect(f"/run/hostapd/{name}")
+        sock.settimeout(30)
+        out = []
+        for order in orders:
+            sock.send(order.encode())
+            out.append(sock.recv(4096).decode().strip())
+    return out
+
+
+def change(name, mark):
+    """Another beacon for this network: the mark goes in an element of its own."""
+    return told(name, f"SET vendor_elements dd05001122{mark:04x}", "UPDATE_BEACON")
+
+
+def marks(lines, vap):
+    return [int(mark) for mark in re.findall(rf"^ON_AIR 0\.{vap} mark=(\d+)$", "\n".join(lines), re.M)]
+
+
+begun = violations()
+proc = start_hostapd(HEAD + re.sub(r"(?m)^(bss=.*)$", r"\1\nctrl_interface=/run/hostapd", OTHERS))
+time.sleep(0.5)
+log()
+begin = time.time()
+got = [change(name, mark) for mark in range(1, 11) for name in NETS]
+took = time.time() - begin
+lines = until(lambda new: all(marks(new, vap)[-1:] == [10] for vap in NETS.values()), 30)
+seen = [marks(lines, vap) for vap in NETS.values()]
+check(all(answer == ["OK", "OK"] for answer in got) and all(marked and marked[-1] == 10 and marked == sorted(set(marked)) for marked in seen) and violations() == begun,
+      f"30 changes on 3 networks in {took:.1f} s: one at a time, the last one of each is on the air, no buffer is used again too early", (got, seen, violations() - begun))
+knob("mute_beacon", 2)
+change("wlan0", 11)
+change("wlan0", 12)
+lines = until(lambda new: marks(new, 0)[-1:] == [12], 20)
+change("wlan0-iot", 13)
+lines += until(lambda new: marks(new, 2)[-1:] == [13], 20)
+check(marks(lines, 0) == [11, 12] and marks(lines, 2) == [13] and violations() == begun,
+      "a firmware that does not say that it has taken a beacon: the next change goes after a second", lines)
+knob("mute_beacon", 0)
+time.sleep(1.5)
+log()
+knob("mute_beacon", 1)
+change("wlan0-guest", 14)
+change("wlan0-guest", 15)
+cmd("crash")
+back = wait_said("RECOVERY COMPLETED", 40)
+lines = until(lambda new: marks(new, 1)[-1:] == [15], 20)
+check(back is not None and marks(after_restart(lines), 1) == [15] and marks(after_restart(lines), 0) == [12] and violations() == begun,
+      "a crash while a change waits: the restart brings the newest beacon", lines)
+time.sleep(1)
+log()
+change("wlan0", 16)
+lines = until(lambda new: marks(new, 0)[-1:] == [16], 20)
+check(marks(lines, 0) == [16] and violations() == begun, "and the changes go on", lines)
+knob("mute_beacon", 1)
+change("wlan0", 17)
+change("wlan0-iot", 18)
+stop(proc)
+lines = log()
+check(count(lines, r"^REMOVE_VAP 0\.[012]$") == 3 and violations() == begun, "a network that goes while its change waits", lines)
+
+print("=== a start cut by a crash, at each of its requests (0050)")
+begun = violations()
+country("FR")
+sh("ip link set wlan1 up")
+bad, cut = [], 0
+for nth in range(1, 60):
+    log()
+    knob("crash_at", nth)
+    rc, out = sh(START)
+    if int(open(DBG + "crash_at").read()):
+        knob("crash_at", 0)
+        sh(STOP)
+        if rc:
+            bad.append((nth, "without a crash", rc, out))
+        break
+    back = wait_said("RECOVERY COMPLETED", 40)
+    lines = log()
+    if rc or back is None or not on_air("wlan1") or [count(after_restart(lines), rf"^{what}") for what in (r"ADD_VAP 1\.0", "ENABLE_RADIO 1", "BEACON 1", "SET_BSS 1")] != [1] * 4:
+        bad.append((nth, rc, out, back, lines))
+    sh(STOP)
+    cut += 1
+check(cut >= 8 and not bad and violations() == begun, f"cut at each of its {cut} requests: the network is on the air after the restart", (cut, violations() - begun, bad))
+bad, cut = [], 0
+for nth in range(6, 60):  # the last ones are its group key
+    log()
+    knob("crash_at", nth)
+    proc = start_hostapd(HEAD + "wpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=home-password\n")
+    time.sleep(2)
+    if int(open(DBG + "crash_at").read()):  # it asks for less than that
+        knob("crash_at", 0)
+        stop(proc)
+        break
+    cut += 1
+    lines = until(lambda new: re.search(r"^SET_KEY 0\.0 (?s:.*)^SET_BSS 0\.0$|^SET_BSS 0\.0$(?s:.*)^SET_KEY 0\.0 ", "\n".join(after_restart(new)), re.M), 40, 1)
+    if count(lines, "^CRASH at ") != 1 or proc.poll() is not None or not on_air("wlan0"):
+        bad.append((nth, proc.poll(), on_air("wlan0"), [line.split(" key")[0] for line in lines if not line.startswith("MTX")]))
+    join(0, HOME, PHONE, "Home", "home-password")
+    if PHONE not in sh("iw dev wlan0 station dump")[1]:
+        bad.append((nth, "no client", log()[-6:]))
+    stop(proc)
+check(cut >= 3 and not bad and violations() == begun, f"with hostapd, {cut} times: its network comes with its group key, and a client joins it", bad)
+
+print("=== a change of channel with another beacon interval (0052)")
+proc = start_hostapd(HEAD + "beacon_int=200\n")
+log()
+rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")
+lines = until(lambda new: count(new, "^SET_CHAN 0 "), 20)
+check(count(lines, "^SET_CHAN 0 .* ms=1000 ") == 1 and violations() == begun, "five beacons of 200 ms: the firmware is told a second", (rc, out, lines))
+stop(proc)
+
+print("=== a client that leaves while a frame is sent to it (0051)")
+proc = start_hostapd(HEAD)
+sid = sid_of(associate(0, HOME, LAPTOP, "Home", False), LAPTOP)[1]
+log()
+path = subprocess.Popen(["sh", "-c", f"echo hold 0 {sid} 1500 > {DBG}cmd"])
+lines = until(lambda new: count(new, "^HOLD "), 20)
+cmd("rxm 0 0 " + mgmt(0xC0, HOME, LAPTOP, struct.pack("<H", 3)).hex())
+lines += until(lambda new: count(new, "^STA_REMOVE "), 20)
+lines += associate(0, HOME, VISITOR, "Home", False)
+path.wait(60)
+time.sleep(0.5)
+seen = sh("iw dev wlan0 station dump")[1]
+check(count(lines + log(), "^HELD ") == 1 and VISITOR in seen and LAPTOP not in seen and violations() == begun,
+      "its entry stays what it was until the frame has gone, even if another client comes at once", (lines, seen))
+stop(proc)
 
 print("=== module removal with interfaces left")
 ears = None

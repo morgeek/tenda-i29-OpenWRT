@@ -1,0 +1,414 @@
+wifi: wave600: a beacon that changes, one at a time, and its old buffer kept until the chip has left it
+
+The chip reads a beacon from the memory of the i29 each time that it sends it. When hostapd changes it (an old device joins or leaves, a
+setting), the firmware answers at once, but goes on with the old one until the next is due, about 100 ms later. The driver freed the old
+buffer at the answer: for that time the chip read a buffer that could already serve something else.
+
+Now the driver waits for the message by which the firmware says that it has taken the new beacon (BEACON_TEMPLATE_WAS_SET), then frees the old
+buffer. A change that comes meanwhile waits for its turn, one at a time for each band, as in Intel's driver; if there are several for one
+network, the last one goes. A firmware that says nothing for a second and two beacons does not block the next change. After a crash the newest beacon
+comes back.
+
+hostapd does not wait: it is told that the change is done, as Intel's driver does.
+
+Read in the code and in the firmware, never seen on the i29. The harm could be one wrong beacon after such a change.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0), beacon_manager.c. The original port keeps the old buffer until that message since
+c5be1b3 (M. Przybylski, https://github.com/mordesku/openwrt-tp-link-ax50, GPL-2.0), seen before this was written; no code taken. That a change
+waits for its turn is not in it.
+Proof: fake firmware (mock/) and simulated chip (iwlwav/vm), which read the old buffer again at each beacon: 30 changes on three
+networks at once, a firmware that says nothing, a crash and a stop while a change waits.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 92cc312..4df954c 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -141,6 +141,14 @@ struct wave600_efuse_afe {
+ 	bool valid;
+ };
+ 
++/* A beacon in a buffer that the firmware reads by itself */
++struct wave600_beacon {
++	void *buf;			/* NULL: none */
++	dma_addr_t dma;
++	size_t len;
++	struct wave600_umi_beacon_set req;
++};
++
+ /* One SSID: a firmware VAP and its network interface (wave600_vif.c) */
+ struct wave600_vif {
+ 	struct wave600_radio *radio;
+@@ -153,17 +161,22 @@ struct wave600_vif {
+ 	bool ap_started;
+ 	bool is_secure;
+ 
+-	/* Persistent AP beacon template buffer (DMA-mapped for ARC MAC beaconing) */
+-	void *beacon_buf;
+-	dma_addr_t beacon_dma;
+-	size_t beacon_len;
++	/*
++	 * After a change the firmware goes on with the old beacon, and reads it, until it says that
++	 * it has taken the new one. A change that comes meanwhile waits: one at a time for each
++	 * radio (vendor beacon_manager.c).
++	 */
++	struct wave600_beacon beacon;	/* the last one that the firmware got */
++	struct wave600_beacon beacon_old;	/* the one before */
++	struct wave600_beacon beacon_next;	/* waits for its turn */
++	bool beacon_sent;			/* the firmware has not taken it yet */
++	unsigned long beacon_time;		/* since then, in jiffies */
+ 
+ 	/* Preserved across recovery */
+ 	u16 beacon_interval;
+ 	u16 dtim_period;
+ 	u8 he_bss_color;
+ 	bool has_he_bss_color;
+-	struct wave600_umi_beacon_set beacon_set_params;
+ 
+ 	/* Group keys preserved across recovery (indices 0..3) */
+ 	struct {
+@@ -241,6 +254,8 @@ struct wave600_radio {
+ 	struct wiphy_delayed_work cac_work;
+ 	struct wiphy_work radar_work;
+ 	bool radar_heard;	/* set by the tasklet */
++	struct wiphy_delayed_work beacon_work;
++	unsigned long beacon_taken;	/* set by the tasklet: VAPs whose new beacon is sent */
+ 
+ 	/* Active/passive scan tracking, under the wiphy mutex */
+ 	struct cfg80211_scan_request *scan_req;
+@@ -447,6 +462,7 @@ void wave600_cfg80211_abort_scan(struct wave600_radio *radio);
+ int wave600_radio_settle(struct wave600_radio *radio);
+ void wave600_cfg80211_restore_dfs(struct wave600_radio *radio);
+ void wave600_cfg80211_radar(struct wave600_radio *radio);
++void wave600_beacon_taken(struct wave600_radio *radio, u32 vap_id);
+ void wave600_cfg80211_radar_report(struct wave600_radio *radio);
+ void wave600_diag_handlers_probe(struct wave600_dev *wdev);
+ int wave600_stats_init(struct wave600_dev *wdev);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index acc925d..f9980bf 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -307,7 +307,6 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ 	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct cfg80211_ap_settings settings;
+-	struct wave600_umi_beacon_set cfm;
+ 	bool is_5g = (radio->radio_idx == 1);
+ 	int ret;
+ 
+@@ -328,20 +327,10 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ 			return ret;
+ 	}
+ 
+-	if (vif->beacon_dma && vif->beacon_set_params.part1_len) {
+-		if (vif->beacon_buf && vif->beacon_len)
+-			dma_sync_single_for_device(wdev->dev, vif->beacon_dma,
+-						   vif->beacon_len, DMA_TO_DEVICE);
+-		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-					    WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ,
+-					    WAVE600_MC_MAN_SET_BEACON_TEMPLATE_CFM,
+-					    &vif->beacon_set_params, sizeof(vif->beacon_set_params),
+-					    &cfm, sizeof(cfm), 5000,
+-					    vif->vap_id);
+-		if (ret)
+-			dev_warn(wdev->dev, "Radio %u restore SET_BEACON_TEMPLATE failed: %d\n",
+-				 radio->radio_idx, ret);
+-	}
++	ret = wave600_beacon_restore(vif);
++	if (ret)
++		dev_warn(wdev->dev, "Radio %u restore SET_BEACON_TEMPLATE failed: %d\n",
++			 radio->radio_idx, ret);
+ 
+ 	memset(&settings, 0, sizeof(settings));
+ 	settings.beacon_interval = vif->beacon_interval;
+@@ -1600,6 +1589,7 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 	radio->antenna_mask = (radio_idx == 0) ? 0x05 : 0x0A;
+ 	wiphy_delayed_work_init(&radio->cac_work, wave600_cac_work);
+ 	wiphy_work_init(&radio->radar_work, wave600_radar_work);
++	wiphy_delayed_work_init(&radio->beacon_work, wave600_beacon_work);
+ 	wiphy_delayed_work_init(&radio->scan_work, wave600_scan_work);
+ 	wiphy_work_init(&radio->country_work, wave600_country_work);
+ 	radio->fw_region = -1;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+index 0a0c82d..d73d10f 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -284,6 +284,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			} else if (msg_id == WAVE600_MC_MAN_BEACON_TEMPLATE_WAS_SET_IND) {
+ 				dev_dbg(wdev->dev, "beacon template set ind (0x333e) on radio %u vap %u (slot %u)\n",
+ 					radio, vap, idx);
++				wave600_beacon_taken(&wdev->radios[radio == 1], vap);
+ 			} else if (msg_id == WAVE600_MC_MAN_CLASS3_ERROR_IND) {
+ 				dev_dbg(wdev->dev, "class 3 error ind (0x3304) on radio %u vap %u (slot %u)\n",
+ 					radio, vap, idx);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 1f1adba..39c1da8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1704,13 +1704,172 @@ int wave600_send_set_wmm_params(struct wave600_vif *vif)
+ 	return 0;
+ }
+ 
++static void wave600_beacon_free(struct wave600_dev *wdev, struct wave600_beacon *b)
++{
++	if (!b->buf)
++		return;
++	dma_unmap_single(wdev->dev, b->dma, b->len, DMA_TO_DEVICE);
++	kfree(b->buf);
++	memset(b, 0, sizeof(*b));
++}
++
++static bool wave600_beacon_busy(struct wave600_radio *radio)
++{
++	int i;
++
++	for (i = 0; i < WAVE600_MAX_VIFS; i++)
++		if (radio->vifs[i].beacon_sent)
++			return true;
++	return false;
++}
++
++/* The firmware is gone. Its chip may still read the beacons that it has: they stay */
++void wave600_beacon_forget(struct wave600_vif *vif)
++{
++	wave600_beacon_free(vif->radio->wdev, &vif->beacon_next);
++	vif->beacon_sent = false;
++}
++
++/* The firmware sends no beacon of this network any more */
++void wave600_vif_free_beacon(struct wave600_vif *vif)
++{
++	struct wave600_radio *radio = vif->radio;
++
++	wave600_beacon_forget(vif);
++	wave600_beacon_free(radio->wdev, &vif->beacon);
++	wave600_beacon_free(radio->wdev, &vif->beacon_old);
++	if (!wave600_beacon_busy(radio))
++		wiphy_delayed_work_cancel(radio->wiphy, &radio->beacon_work);
++}
++
++/* The firmware takes a new beacon when the next one is due: it has the time of two, and a second */
++static unsigned long wave600_beacon_wait(const struct wave600_vif *vif)
++{
++	return HZ + usecs_to_jiffies(2 * 1024 * vif->beacon_interval);
++}
++
++/* Give a beacon to the firmware. After an error it is still the caller's */
++static int wave600_beacon_push(struct wave600_vif *vif, struct wave600_beacon *b)
++{
++	struct wave600_radio *radio = vif->radio;
++	struct wave600_dev *wdev = radio->wdev;
++	struct wave600_umi_beacon_set cfm;
++	int ret;
++
++	clear_bit(vif->vap_id, &radio->beacon_taken);
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ,
++				    WAVE600_MC_MAN_SET_BEACON_TEMPLATE_CFM,
++				    &b->req, sizeof(b->req), &cfm, sizeof(cfm), 5000,
++				    vif->vap_id);
++	if (!ret && cfm.status != W600_UMI_OK) {
++		dev_err(wdev->dev, "Radio %u SET_BEACON_TEMPLATE: FW rejected (status=%u)\n",
++			radio->radio_idx, cfm.status);
++		ret = -EIO;
++	}
++	if (ret)
++		return ret;
++
++	wave600_beacon_free(wdev, &vif->beacon_old);
++	vif->beacon_old = vif->beacon;
++	vif->beacon = *b;
++	vif->beacon_sent = true;
++	vif->beacon_time = jiffies;
++	wiphy_delayed_work_queue(radio->wiphy, &radio->beacon_work, wave600_beacon_wait(vif) + 1);
++	return 0;
++}
++
++/* From the tasklet */
++void wave600_beacon_taken(struct wave600_radio *radio, u32 vap_id)
++{
++	if (vap_id >= WAVE600_MAX_VIFS || !READ_ONCE(radio->vifs[vap_id].ndev))
++		return;
++	set_bit(vap_id, &radio->beacon_taken);
++	wiphy_delayed_work_queue(radio->wiphy, &radio->beacon_work, 0);
++}
++
++/* A new beacon is on the air: the one before is free, and the next change can go */
++void wave600_beacon_work(struct wiphy *wiphy, struct wiphy_work *work)
++{
++	struct wave600_radio *radio = container_of(work, struct wave600_radio, beacon_work.work);
++	struct wave600_dev *wdev = radio->wdev;
++	unsigned long wait = 0;
++	int i;
++
++	/* Look again when the restart is over: a beacon given back may be taken before that */
++	if (atomic_read(&wdev->in_recovery)) {
++		wiphy_delayed_work_queue(wiphy, &radio->beacon_work, HZ);
++		return;
++	}
++	if (wdev->state != W600_STATE_RUNNING)
++		return;		/* wave600_beacon_restore() */
++
++	for (i = 0; i < WAVE600_MAX_VIFS; i++) {
++		struct wave600_vif *vif = &radio->vifs[i];
++
++		if (!vif->beacon_sent)
++			continue;
++		if (!test_and_clear_bit(vif->vap_id, &radio->beacon_taken) &&
++		    time_before(jiffies, vif->beacon_time + wave600_beacon_wait(vif)))
++			continue;
++		vif->beacon_sent = false;
++		wave600_beacon_free(wdev, &vif->beacon_old);
++	}
++
++	for (i = 0; i < WAVE600_MAX_VIFS && !wave600_beacon_busy(radio); i++) {
++		struct wave600_vif *vif = &radio->vifs[i];
++		struct wave600_beacon next = vif->beacon_next;
++
++		if (!next.buf)
++			continue;
++		memset(&vif->beacon_next, 0, sizeof(vif->beacon_next));
++		if (wave600_beacon_push(vif, &next)) {
++			dev_err(wdev->dev, "Radio %u VAP %u: a change of the beacon is lost\n",
++				radio->radio_idx, vif->vap_id);
++			wave600_beacon_free(wdev, &next);
++		}
++	}
++	/* A message about one network has stopped the timer of another */
++	for (i = 0; i < WAVE600_MAX_VIFS; i++)
++		if (radio->vifs[i].beacon_sent)
++			wait = max(wait, wave600_beacon_wait(&radio->vifs[i]));
++	if (wait)
++		wiphy_delayed_work_queue(wiphy, &radio->beacon_work, wait + 1);
++}
++
++/* After a restart of the firmware: the newest beacon. It reads none of the old ones */
++int wave600_beacon_restore(struct wave600_vif *vif)
++{
++	struct wave600_dev *wdev = vif->radio->wdev;
++	struct wave600_beacon b;
++	int ret;
++
++	wave600_beacon_free(wdev, &vif->beacon_old);
++	if (vif->beacon_next.buf) {
++		wave600_beacon_free(wdev, &vif->beacon);
++		vif->beacon = vif->beacon_next;
++		memset(&vif->beacon_next, 0, sizeof(vif->beacon_next));
++	}
++	vif->beacon_sent = false;
++	if (!vif->beacon.buf)
++		return 0;
++
++	b = vif->beacon;
++	memset(&vif->beacon, 0, sizeof(vif->beacon));
++	dma_sync_single_for_device(wdev->dev, b.dma, b.len, DMA_TO_DEVICE);
++	ret = wave600_beacon_push(vif, &b);
++	if (ret)
++		vif->beacon = b;	/* for the next restart */
++	return ret;
++}
++
+ int wave600_send_beacon(struct wave600_vif *vif,
+ 			const struct cfg80211_beacon_data *beacon)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_beacon_set p;
+-	struct wave600_umi_beacon_set cfm;
++	struct wave600_beacon new;
+ 	dma_addr_t dma;
+ 	u32 part1_len, part2_len, part3_len, part4_len, part5_len;
+ 	size_t total;
+@@ -1849,38 +2008,17 @@ int wave600_send_beacon(struct wave600_vif *vif,
+ 		radio->radio_idx, total, part1_len, part2_len, part3_len, part4_len, part5_len,
+ 		&dma);
+ 
+-	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-				    WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ,
+-				    WAVE600_MC_MAN_SET_BEACON_TEMPLATE_CFM,
+-				    &p, sizeof(p), &cfm, sizeof(cfm), 5000,
+-				    vif->vap_id);
+-	if (ret || cfm.status != W600_UMI_OK) {
+-		if (!ret) {
+-			dev_err(wdev->dev, "Radio %u SET_BEACON_TEMPLATE: FW rejected (status=%u)\n",
+-				radio->radio_idx, cfm.status);
+-			ret = -EIO;
+-		}
+-		dma_unmap_single(wdev->dev, dma, total, DMA_TO_DEVICE);
+-		kfree(buf);
+-		return ret;
+-	}
+-
+-	/*
+-	 * Keep the template buffer persistently mapped in host DDR: the FullMAC
+-	 * ARC firmware periodic beacon engine DMAs this buffer across PCIe
+-	 * on every beacon interval (~100ms). Free old buffer if reallocated.
+-	 */
+-	if (vif->beacon_buf) {
+-		dma_unmap_single(wdev->dev, vif->beacon_dma, vif->beacon_len,
+-				 DMA_TO_DEVICE);
+-		kfree(vif->beacon_buf);
++	new = (struct wave600_beacon){ .buf = buf, .dma = dma, .len = total, .req = p };
++	/* The first beacon of a network is not a change: nothing of it is on the air */
++	if (vif->ap_started && wave600_beacon_busy(radio)) {
++		wave600_beacon_free(wdev, &vif->beacon_next);
++		vif->beacon_next = new;
++		return 0;
+ 	}
+-	vif->beacon_buf = buf;
+-	vif->beacon_dma = dma;
+-	vif->beacon_len = total;
+-	vif->beacon_set_params = p;
+-
+-	return 0;
++	ret = wave600_beacon_push(vif, &new);
++	if (ret)
++		wave600_beacon_free(wdev, &new);
++	return ret;
+ }
+ 
+ int wave600_chandef_to_params(struct wave600_radio *radio,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 6dfcc81..0bd7c7c 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -107,6 +107,10 @@ int wave600_send_pre_activate(struct wave600_radio *radio);
+ int wave600_send_set_wmm_params(struct wave600_vif *vif);
+ int wave600_send_beacon(struct wave600_vif *vif,
+ 			const struct cfg80211_beacon_data *beacon);
++int wave600_beacon_restore(struct wave600_vif *vif);
++void wave600_beacon_work(struct wiphy *wiphy, struct wiphy_work *work);
++void wave600_beacon_forget(struct wave600_vif *vif);
++void wave600_vif_free_beacon(struct wave600_vif *vif);
+ int wave600_chandef_to_params(struct wave600_radio *radio,
+ 			      const struct cfg80211_chan_def *chandef,
+ 			      u8 *out_chan, u8 *out_width,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 2d6bb5d..36b7e82 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -250,17 +250,6 @@ err:
+ 	return ret;
+ }
+ 
+-static void wave600_vif_free_beacon(struct wave600_vif *vif)
+-{
+-	if (!vif->beacon_buf)
+-		return;
+-	dma_unmap_single(vif->radio->wdev->dev, vif->beacon_dma, vif->beacon_len, DMA_TO_DEVICE);
+-	kfree(vif->beacon_buf);
+-	vif->beacon_buf = NULL;
+-	vif->beacon_dma = 0;
+-	vif->beacon_len = 0;
+-}
+-
+ /*
+  * Take the VAP down. The radio is switched off with the last one only.
+  */
+@@ -284,6 +273,7 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 		memset(vif->group_keys, 0, sizeof(vif->group_keys));
+ 		vif->has_default_group_key = false;
+ 		vif->default_group_key_idx = 0;
++		wave600_beacon_forget(vif);
+ 		/* Another SSID may be back already, and the master VAP with it: adding that one twice is an assert too, 602/2/9 */
+ 		if (!wave600_radio_has_vap(radio)) {
+ 			radio->radio_enabled = false;

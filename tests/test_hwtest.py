@@ -418,7 +418,7 @@ NB_SWITCHES = {"module/grx500_datapath/parameters/rx_prefetch": "N", "module/grx
                "bus/platform/drivers/grx500-datapath/x/rx_spread": "cpus=0\ncpu1 frames=5 waiting=0 dropped=0",
                "bus/platform/drivers/grx500-datapath/x/shortcut": "mode=0 ways=0 open=0 frames=0 asked=0 changes=7",
                "class/net/lan0/queues/rx-0/rps_cpus": "e", "class/net/lan1/queues/rx-0/rps_cpus": "e",
-               "tc": "qdisc fq_codel 0: root refcnt 2"}
+               "tc": "qdisc fq_codel 0: root refcnt 2", "module/grx500_datapath/parameters/copy_prepare": "0"}
 
 
 def nb_put(root, name, text):
@@ -517,11 +517,12 @@ def nb_checks():
     clock.start()
     run = subprocess.Popen(NB[:-1] + ["-c", NB_CLOCK, "net_bench", NB[-1], "-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
     killed = []
-    back = ["N", "Y", "0", "0", "20 32", "0", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2"]
+    back = ["N", "Y", "0", "0", "20 32", "0", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2", "0"]
     # The switch of each case, and its value while the case runs
     cases = (("kill -9", "thread", 2, "1"), ("Ctrl-C", "light", 0, "Y"), ("kill -9", "queues", 4, "20 256"), ("kill -9", "resend", 5, "3"),
              ("Ctrl-C", "noqueue", 10, "qdisc noqueue 8001: root refcnt 2"), ("Ctrl-C", "spread", 6, "e"), ("kill -9", "resend+whole", 9, "0"),
-             ("kill -9", "cut", 7, "1"), ("Ctrl-C", "cutall", 7, "2"))
+             ("kill -9", "cut", 7, "1"), ("Ctrl-C", "cutall", 7, "2"),
+             ("Ctrl-C", "prepare", 11, "1"), ("kill -9", "cut+prepareall", 11, "2"))
     for how, case, where, value in cases:
         kroot, kenv = nb_root("nb-" + case)
         p = subprocess.Popen(NB + ["-t", "60", "-c", case], env=kenv, stderr=subprocess.DEVNULL, start_new_session=True)

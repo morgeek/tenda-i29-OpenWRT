@@ -63,18 +63,20 @@ Example at 600 MHz: 100 Mbit/s gives 768, thus `0xA0000300` in TBSTR1 and TBSTR2
 
 ## More than 32 clients
 
-**The limit is one constant in our driver** (`wave600.h:31`). The messages and the 8-bit fields allow 127 per band, as Tenda has; number 127 itself belongs to the firmware's log.
-64 fits in the same memory. 127 needs the tables moved and a search by hash.
+**Written on 2026-12-24** (T170): 64 for each band, patches [`0046` to `0048`](../research/kernel-6.12/wave600-gen6b/README.md) and [`datapath/0023`](../research/kernel-6.12/datapath/README.md). Simulated only; trial [E77](I29_TRIALS.md#the-next-image). Image 14 takes 32.
 
-| To do for 64 | Why |
+**The limit is one constant in our driver** (`WAVE600_MAX_STATIONS`). The messages and the 8-bit fields allow 127 per band, as Tenda has; number 127 itself belongs to the firmware's log.
+64 fits in the same memory: the structure of the driver takes 61,280 bytes of the 65,536 it already had. 127 needs the tables moved and a search by hash.
+
+| Done for 64 | Why |
 |---|---|
 | Two arrays of the recovery off the stack (`wave600_recovery.c:157`) | 896 bytes of stack. Done by `0026` (T112) |
-| Look for room before asking the firmware for a number; test the status of `STA_ADD` at byte 3 (`wave600_sta.c:425`) | Today client 33 is added, then removed. The status is always good on the i29 (audit A8), but Intel's driver tests it |
-| Refuse a management frame when its ring is full (`wave600_dma.c:919`, `:989`) | 128 places for both bands, never checked |
-| **Group frames: start again at the next client, and limit the copies, not the frames** (`wave600_dma.c:1204`) | The output queue holds 32. Beyond, always the same clients lose (audit A9). Written by T147, off by default: `dc_mcast_fair` and `dc_mcast_copies` |
-| Announce the limit to `hostapd` (`max_ap_assoc_sta`) | It then refuses client 65 by itself |
+| Look for room before asking the firmware for a number; test the status of `STA_ADD` at byte 3: `0046` | Client 33 was added, then removed. The status is always good on the i29 (audit A8), but Intel's driver tests it |
+| Refuse a management frame when all the buffers wait, and follow each one by its number: `0047` | 128 places for both bands, never checked. A frame that waited for a sleeping client could be replaced by another |
+| **Group frames: start again at the next client, and limit the copies, not the frames** (`wave600_dma.c:1204`) | The output queue holds 32. Beyond, always the same clients lose (audit A9). Written by T147, off by default: `dc_mcast_fair` and `dc_mcast_copies`. Always on above 32 clients since `datapath/0023` |
+| Announce the limit (`max_ap_assoc_sta`): `0048` | `iw phy` and `/pro/` show it. `hostapd` 2025.08.26 reads it but does not count with it: it asks the driver, whose refusal it passes on to client 65 (status 17) |
 
-**The simulator should show:** the full number of clients with different numbers; the next one refused without a message; a refused `STA_ADD` that gives its number back; as many numbers asked as given back after many cycles; every group frame
+**The simulator shows:** the full number of clients with different numbers; the next one refused without a message; a refused `STA_ADD` that gives its number back; as many numbers asked as given back after many cycles; every group frame
 received by all; a recovery with the table full.
 
 ## Channel load, noise, interferer

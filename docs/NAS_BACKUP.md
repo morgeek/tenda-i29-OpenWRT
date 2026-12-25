@@ -129,8 +129,13 @@ sh tools/nas/i29-nas-pull.sh decrypt i29-config-20261219-101500.tar.gz.p7m i29-b
 TOTP, tokens): delete it once restored.
 
 Once `/pro/` answers, **confirm within 60 s, then restart the i29**: the restore only reloads the network, the
-firewall, the web server and the Home Assistant link, the other settings are read at start-up. Without the confirmation, the main settings
-(network, Wi-Fi, firewall...) go back to what they were.
+firewall, the web server and the Home Assistant link, the other settings are read at start-up. Without the confirmation, **every file** that the
+restore has changed goes back to what it was, and those that it has added go away (T179; until image 14, only the main settings do: network, Wi-Fi,
+firewall...). The same after a power cut in these 60 s.
+
+**What is not taken from the backup** (T179): a channel or a width that `/pro/` does not offer (52 and above, 160 MHz, "auto") and another country than the
+one in use, because the Wi-Fi could stop. What the i29 uses now stays, the rest is restored, and the page says which values were left out. Until image 14 such a
+backup is restored as it is: put the channel back to 36, 40, 44 or 48 before you make it.
 
 ### What is saved
 
@@ -152,6 +157,19 @@ Not saved:
 
 A copy made since 2026-12-22 holds the HTTPS certificate, which an older i29 Pro refuses to restore: update it first.
 Copies made before lack the QoS, uplink watch and client balancing settings, the certificate and the router's SSH key.
+
+## The logs on the NAS
+
+The i29 keeps its log in memory. A restart erases it, and what led to the restart with it. Sent to the NAS line by line, it stays.
+
+1. On the NAS: the package **Log Center** (the one of the Package Center: the part that comes with DSM does not receive logs), then Log Receiving > Create. Format BSD (RFC 3164), protocol UDP, port 514 ([Synology's page](https://kb.synology.com/en-my/DSM/help/LogCenter/logcenter_server?version=7)).
+   If the firewall of the NAS is on, it must let the i29 in on this port.
+2. In `/pro/` > System: "Remote Syslog IP" is the address of the NAS, port 514, UDP. Save. An empty address stops it.
+3. Try it: a phone that joins the Wi-Fi gives a line of `hostapd` in Log Center.
+
+- **UDP, not TCP:** the i29 never waits for the NAS. A line is lost when the NAS is off, and the lines of a moment when the network of the i29 is stopped never arrive.
+- The lines go in clear on the local network. They hold the MAC addresses and the names of the devices.
+- Set the time zone first (`/pro/` > System), or the hours of the i29 and of the NAS differ.
 
 ## What is proven where
 

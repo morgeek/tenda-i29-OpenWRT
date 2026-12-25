@@ -38,6 +38,7 @@ static void sim_writel(u32 val, volatile void __iomem *addr);
 static void sim_sync(phys_addr_t addr, size_t size);
 static void sim_sync_cpu(phys_addr_t addr, size_t size);
 static void sim_prefetch(const void *p);
+static void sim_prepare(unsigned long line);
 static struct reserved_mem sim_rmem[2];
 static int sim_rmem_next;
 
@@ -71,6 +72,7 @@ static gro_result_t sim_gro_receive(struct napi_struct *napi, struct sk_buff *sk
 #define dma_sync_single_for_device(dev, addr, size, dir) sim_sync(addr, size)
 #define dma_sync_single_for_cpu(dev, addr, size, dir) sim_sync_cpu(addr, size)
 #define prefetch(p) sim_prefetch(p)
+#define grx500_prepare_line(line) sim_prepare(line)
 #define napi_alloc_skb(napi, len) sim_alloc_skb(napi, len)
 #define napi_gro_receive(napi, skb) sim_gro_receive(napi, skb)
 #define of_parse_phandle(np, name, i) (sim_rmem_next = (i), (struct device_node *)NULL + 1)
@@ -313,6 +315,14 @@ static void sim_prefetch(const void *p)
 		pf_outside++;
 }
 
+/* As the processor does it: the line is in the cache, and what it held is lost */
+static u32 prepared;
+static void sim_prepare(unsigned long line)
+{
+	prepared++;
+	memset((void *)line, 0xee, L1_CACHE_BYTES);
+}
+
 /* ---- the other modules of the port ---- */
 static u32 qmap_calls, qmap_bypass, bm_mask;
 int grx500_gswip_prepare_pmac(struct mii_bus *b, bool r) { return 0; }
@@ -508,6 +518,84 @@ static void test_copy(u8 *f)
 	CHECK(short_pf > 1000);
 	CHECK(!pf_outside);
 	CHECK(n_free == free);
+}
+
+/* The lines from end to end in @len bytes at @data */
+static u32 whole_lines(const void *data, u32 len)
+{
+	unsigned long from = ALIGN((unsigned long)data, L1_CACHE_BYTES), to = round_down((unsigned long)data + len, L1_CACHE_BYTES);
+
+	return to > from ? (to - from) / L1_CACHE_BYTES : 0;
+}
+
+/* copy_prepare: a frame is the same, nothing next to it changes, and each line that it fills is prepared once */
+static void test_prepare(u8 *f)
+{
+	u32 level, len, at, n, free = n_free, bad = 0, beside = 0, count = 0, lost = 0;
+	u8 *room = kmalloc(2048, GFP_KERNEL | __GFP_NOFAIL);
+
+	for (level = 0; level < 3; level++) {
+		copy_prepare = level;
+		/* The function alone: each length, from each place in a line */
+		for (at = 0; at < L1_CACHE_BYTES; at += level ? 1 : 7) {
+			for (len = 0; len <= 260; len++) {
+				memset(room, 0x5a, 512);
+				prepared = 0;
+				grx500_copy_prepare(room + 64 + at, len, 1);
+				count += prepared != (level ? whole_lines(room + 64 + at, len) : 0);
+				beside += memchr_inv(room, 0x5a, 64 + at) || memchr_inv(room + 64 + at + len, 0x5a, 512 - 64 - at - len);
+			}
+		}
+		/* Sent frames: what own() put in the buffer in front of and behind the frame stays */
+		for (n = 0; n < 160; n++) {
+			bool wifi = n & 1;
+			struct sk_buff *skb;
+			u32 want, had = tx_count;
+			u8 *buf = phys_to_virt(free_frames[n_free - 1]), *d;
+
+			/* The headers of the PMAC and of Ethernet, or the second alone */
+			len = (wifi ? 14 : 22) + (n < 100 ? n : n * 9);
+			want = max(len, wifi ? 60u : 68u);
+			skb = alloc_skb(len + 64, GFP_KERNEL | __GFP_NOFAIL);
+			d = skb_put(skb, len);
+			get_random_bytes(d, len);
+			put_unaligned_be32(0x80, d);
+			d[6] = 0x80;	/* PMAC port map: 15 */
+			d[7] = 0;
+			skb_get(skb);
+			prepared = 0;
+			if (wifi) {
+				grx500_dcdp_xmit(&dp->dcdp_ports[0], 0x123, skb);
+			} else {
+				local_bh_disable();
+				grx500_xmit(skb, wired);
+				local_bh_enable();
+			}
+			d = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7));
+			bad += tx_count != had + 1 || (tx_desc[3] & 0xffff) != want || memcmp(d, skb->data, len) || memchr_inv(d + len, 0, want - len);
+			beside += d < buf || d + want > buf + 2048 || memchr_inv(buf, 0xa5, d - buf) ||
+				  memchr_inv(d + want, 0xa5, buf + 2048 - d - want);
+			count += prepared != (level ? whole_lines(d, want) : 0);
+			sim_free(tx_desc[2] & ~2047u);
+			kfree_skb(skb);
+		}
+		/* Received frames */
+		for (len = 60; len <= 1600; len += len < 200 ? 1 : 37) {
+			get_random_bytes(f, len);
+			f[4] = f[12] = 0x88;
+			f[5] = f[13] = 0xb5;
+			prepared = 0;
+			lost += !receive(f, len, len & 1 ? 8 : 5, 0, 0, 0);
+			bad += !got || got->len + ETH_HLEN != len + (len & 1 ? 0 : 8) || memcmp(skb_mac_header(got) + (len & 1 ? 0 : 8), f, len);
+			count += level < 2 ? !!prepared : prepared + 1 < len / L1_CACHE_BYTES || prepared > (len + 8) / L1_CACHE_BYTES;
+		}
+	}
+	copy_prepare = 0;
+	kfree(room);
+	CHECK(!bad);
+	CHECK(!beside);
+	CHECK(!count);
+	CHECK(!lost && n_free == free);
 }
 
 static void test_csum(u8 *f)
@@ -1111,6 +1199,7 @@ static int sim_probe(struct platform_device *pdev)
 		TIMED(test_copy(f));
 		TIMED(test_csum(f));
 		TIMED(test_tx());
+		TIMED(test_prepare(f));
 		TIMED(test_queues(f, page));
 		TIMED(test_losses(f, page));
 		TIMED(test_group(page));

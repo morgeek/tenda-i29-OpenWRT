@@ -1,0 +1,53 @@
+wave600: fair copies of the group frames above 32 clients
+
+A group frame is copied for each client, and the queue towards the chip takes 32 at once, for both bands. With more clients the last ones
+never had any (audit A9). 0020 corrects that, off until it is tried on the i29 (dc_mcast_fair). Above 32 clients on both bands together it
+is now always on: the plain copies cannot work there. Below, nothing changes.
+
+Above needs 0048 of the Wi-Fi driver (64 clients for each band); without it the count stays possible with 32 on each.
+
+Proof: fake firmware (wave600-gen6b/mock): 128 clients, room for 144 copies. All have the first frame; those that miss the second are the
+first of the next.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -90,7 +90,17 @@ MODULE_PARM_DESC(dc_mcast_copies, "DirectConnect: most copies of group frames pe
+  */
+ static bool dc_mcast_fair;
+ module_param(dc_mcast_fair, bool, 0644);
+-MODULE_PARM_DESC(dc_mcast_fair, "DirectConnect: more room for the copies of group frames, and when it is full the next frame starts with the clients that had none (default 0)");
++MODULE_PARM_DESC(dc_mcast_fair, "DirectConnect: more room for the copies of group frames, and when it is full the next frame starts with the clients that had none (default 0; always so above 32 clients)");
++
++/* The copies that may wait without it: one frame for all the clients of both bands, one more and somebody has none */
++#define WAVE600_DC_PLAIN_COPIES		32
++
++static bool wave600_dc_mcast_fair(const struct wave600_dev *wdev)
++{
++	return READ_ONCE(dc_mcast_fair) ||
++	       READ_ONCE(wdev->radios[0].num_stations) + READ_ONCE(wdev->radios[1].num_stations) >
++	       WAVE600_DC_PLAIN_COPIES;
++}
+ 
+ /* UDP services that a client needs to join the network and to find devices on it */
+ static bool wave600_dc_udp_essential(const struct sk_buff *skb, unsigned int offset)
+@@ -190,16 +200,16 @@ static void wave600_dc_mcast_send(struct wave600_vif *vif, struct sk_buff *skb)
+ 	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dma *dma = &radio->wdev->dma;
+ 	struct net_device_stats *stats = &vif->ndev->stats;
+-	bool fair = READ_ONCE(dc_mcast_fair), full = false;
+-	u32 first = fair ? READ_ONCE(vif->mcast_first) : 0, i, n;
++	bool fair = wave600_dc_mcast_fair(radio->wdev), full = false;
++	u32 first = fair ? READ_ONCE(vif->mcast_first) : 0, end = READ_ONCE(radio->sta_end), i, n;
+ 	int r;
+ 
+-	for (n = 0; n < WAVE600_MAX_STATIONS; n++) {
++	for (n = 0; n < end; n++) {
+ 		struct wave600_station *sta;
+ 		struct sk_buff *copy;
+ 		u16 subif;
+ 
+-		i = (first + n) % WAVE600_MAX_STATIONS;
++		i = (first + n) % end;
+ 		sta = &radio->stations[i];
+ 		if (!smp_load_acquire(&sta->valid) ||
+ 		    sta->vif != vif || !sta->is_authorized)

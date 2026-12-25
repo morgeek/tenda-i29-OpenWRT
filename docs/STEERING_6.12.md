@@ -25,7 +25,7 @@ Status: the `/pro/` integration and patched `usteer` were tried in a full OpenWr
 - **Off by default.** The image includes `usteer`, but its UCI configuration starts with `enabled=0`, so the daemon does not run until `/pro/` enables band steering. `/pro/` sets `local_mode=1`; this keeps steering local to the i29 instead of exchanging peer state with other access points. When enabled, `usteer` may still bind UDP port 16720, but `local_mode` suppresses that peer exchange. The default and the first-start behavior are recorded in [`92-i29-steering`](../research/kernel-6.12/files/etc/uci-defaults/92-i29-steering) and [`wifi612_vm.py`](../tests/vm/wifi612_vm.py).
 - It switches 802.11v and 802.11k on in hostapd by itself, without stopping the Wi-Fi. This is why the image has the full hostapd (`wpad-mbedtls`).
 - Both bands need the same SSID name.
-- While it runs, `usteer` rebuilds hostapd's 802.11k neighbour lists from the local and learned BSS information. Do not assume manual `/pro/` neighbour entries survive while `usteer` is active.
+- While it runs, `usteer` rebuilds hostapd's 802.11k neighbour lists from the local and learned BSS information. The entries typed in `/pro/` do not reach the devices while `usteer` is active: the page says so (T176), keeps them, and they are used again within five minutes once steering is off.
 
 ## The patch
 

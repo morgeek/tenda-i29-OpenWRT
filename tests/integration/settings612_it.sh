@@ -118,8 +118,8 @@ cp /tmp/w0 /etc/config/wireless
 echo "=== main SSIDs"
 for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mgmt=SAE WPA-PSK WPA-PSK-SHA256|ieee80211w=1" "psk3-aes|wpa_key_mgmt=SAE|ieee80211w=2"; do
 	IFS='|' read -r enc mgmt mfp <<< "$e"
-	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":40,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
-	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=32
+	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":100,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
+	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=64
 	echo '{}' | lua "$PLUGIN" call getStatus > /tmp/st.json 2>/dev/null
 	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
 	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
@@ -259,6 +259,49 @@ call restoreBackup "{\"b64\":\"$B\"}"; good "own backup accepted"; confirm
 mv /etc/i29pro_platform /tmp/; call createBackup '{}'; B2=$(echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)'); mv /tmp/i29pro_platform /etc/
 call restoreBackup "{\"b64\":\"$B2\"}"; bad "backup of the stock system refused" "other system"
 R=$(echo "{\"b64\":\"$B\"}" | I29_PLATFORM=stock lua "$PLUGIN" call restoreBackup 2>&1); bad "and the other way round" "other system"
+
+echo "=== a backup with a channel or a country that the i29 does not take yet (B8)"
+# bk: restores the backup made of /tmp/bk; w: a setting of its Wi-Fi
+bk() { B=$(tar -C /tmp/bk -czf - etc | lua -e 'io.write((require"nixio".bin.b64encode(io.read("*a")):gsub("%s", "")))'); call restoreBackup "{\"b64\":\"$B\"}"; }
+w() { uci -c /tmp/bk/etc/config -t /tmp/bk.uci -q "$@"; }
+now() { echo "$(uci -q get wireless.$1.channel) $(uci -q get wireless.$1.htmode) $(uci -q get wireless.$1.country)"; }
+uci set wireless.radio0.channel=11; uci set wireless.radio1.channel=44; uci set wireless.radio1.htmode=HE80; uci set wireless.radio0.country=FR; uci set wireless.radio1.country=FR; uci commit wireless
+cp /etc/config/wireless /tmp/wl-now
+fresh() { rm -rf /tmp/bk; mkdir -p /tmp/bk/etc; cp -a /etc/config /etc/i29pro_platform /tmp/bk/etc/; w set wireless.radio1_0.ssid=Restored; w commit wireless; }
+back() { confirm; cp /tmp/wl-now /etc/config/wireless; }
+fresh; bk; good "nothing to replace"; [ "$(now radio0)/$(now radio1)" = "11 HE20 FR/44 HE80 FR" ] && ok "channels and country of the backup" || ko "$(now radio0)/$(now radio1)"
+case $R in *'"from"'*) ko "said replaced: $R" ;; *) ok "and nothing is said to be replaced" ;; esac; back
+n=0
+for c in "100 HE80" "36 HE160" "52 HE20" "auto HE80" "140 HE20" "149 HE80" "6 HE20"; do
+	fresh; w set wireless.radio1.channel="${c% *}"; w set wireless.radio1.htmode="${c#* }"; w commit wireless; bk
+	[ "$(now radio1) $(uci get wireless.radio1_0.ssid)" = "44 HE80 FR Restored" ] && case $R in *'"ok":true'*'"from":"'"${c% *}"'"'*) true ;; *) false ;; esac && n=$((n + 1)) || ko "5 GHz, $c: $(now radio1) $R"; back
+done
+[ $n = 7 ] && ok "7 channels and widths that the radio does not take: the one in use stays, the rest is restored, the page is told"
+fresh; w set wireless.radio0.channel=auto; w set wireless.radio0.country=DE; w set wireless.radio1.country=DE; w commit wireless; bk; good "another country, 2.4 GHz on auto"
+[ "$(now radio0)/$(now radio1)" = "11 HE20 FR/44 HE80 FR" ] && ok "country and channel in use stay" || ko "$(now radio0)/$(now radio1)"; back
+uci set wireless.radio1.channel=100; uci commit wireless; fresh; bk
+[ "$(now radio1)" = "36 HE80 FR" ] && ok "a radar channel in use too: 36" || ko "$(now radio1)"; back
+
+echo "=== the way back of a restore (A37)"
+state() { for f in /etc/config/i29mqtt /etc/i29pro_metrics.token /etc/crontabs/root /etc/hostapd.psk.t /etc/i29pro_webhook.url /etc/i29acme/key /etc/config/network /etc/config/wireless; do [ -e $f ] && ls -l $f | cut -c1-10 && cat $f || echo "no $f"; done; }
+printf 'old\n' > /etc/i29pro_metrics.token; chmod 600 /etc/i29pro_metrics.token; mkdir -p /etc/crontabs; echo '* * * * * old' > /etc/crontabs/root; rm -rf /etc/i29pro_webhook.url /etc/hostapd.psk.t /etc/i29acme
+printf "config mqtt 'main'\n\toption host 'old'\n" > /etc/config/i29mqtt; state > /tmp/before
+other() { fresh; mkdir -p /tmp/bk/etc/crontabs /tmp/bk/etc/i29acme; echo new > /tmp/bk/etc/i29pro_metrics.token; echo '* * * * * new' > /tmp/bk/etc/crontabs/root; echo key > /tmp/bk/etc/i29acme/key
+	echo new > /tmp/bk/etc/hostapd.psk.t; echo https://new.example > /tmp/bk/etc/i29pro_webhook.url; sed -i s/old/new/ /tmp/bk/etc/config/i29mqtt; }
+other; bk; good "restored"; state > /tmp/after; [ "$(grep -c new /tmp/after)$(grep -c '^no ' /tmp/after)" = 50 ] && ok "eight files, three of them new" || ko "$(cat /tmp/after)"
+call configGuard '{"action":"rollback"}'; good "nobody confirms: back"; sleep 2; state > /tmp/after
+cmp -s /tmp/before /tmp/after && ok "every file as before, the new ones gone" || ko "$(tr '\n' '|' < /tmp/after)"
+[ ! -e /etc/i29_rollback ] && ok "nothing left behind" || ko "$(find /etc/i29_rollback*)"
+other; bk; sh -c '. /dev/stdin; start' < "$SRC/luci-app-i29-pro/etc/init.d/i29-rollback"; state > /tmp/after
+cmp -s /tmp/before /tmp/after && ok "the same after a power cut in the 60 s" || ko "power cut: $(tr '\n' '|' < /tmp/after)"
+call setPrimarySsid '{"band":"5g","ssid":"first","encryption":"none","disabled":false}'; good "another change waits for its confirmation"
+other; bk; good "and a restore on top of it"; call configGuard '{"action":"rollback"}'; sleep 2; state > /tmp/after
+cmp -s /tmp/before /tmp/after && ok "back before both" || ko "two changes: $(tr '\n' '|' < /tmp/after)"
+call setPrimarySsid '{"band":"5g","ssid":"first","encryption":"none","disabled":false}'; state > /tmp/first; other; mkdir -p /etc/i29_rollback/files; mount -t tmpfs -o size=4k tmpfs /etc/i29_rollback/files; bk; umount /etc/i29_rollback/files
+state > /tmp/after; case $R in *'"ok":true'*|*'"entries"'*) false ;; *"/overlay full"*) cmp -s /tmp/first /tmp/after ;; *) false ;; esac && ok "no room for the copy: nothing is restored" || ko "no room: $R"
+[ -s /tmp/i29_rollback.exp ] && kill -0 "$(cat /tmp/i29_rollback.pid)" && ok "and the change that waits keeps its way back" || ko "the guard has let go"
+call configGuard '{"action":"rollback"}'; sleep 2; state > /tmp/after; cmp -s /tmp/before /tmp/after && ok "which still works" || ko "back: $(tr '\n' '|' < /tmp/after)"
+other; bk; confirm; state > /tmp/after; grep -q new /tmp/after && [ ! -e /etc/i29_rollback ] && ok "confirmed: the new files stay" || ko "confirmed: $(cat /tmp/after)"
 
 echo "=== band steering: usteer"
 uci -q get usteer.@usteer[0] >/dev/null && ok "usteer comes with the image" || ko "no usteer"

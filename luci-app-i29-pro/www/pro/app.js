@@ -330,7 +330,7 @@
     close.setAttribute('aria-label', 'Dismiss notification');
     close.addEventListener('click', function () { el.remove(); });
     el.appendChild(span); el.appendChild(close); reg.appendChild(el);
-    setTimeout(function () { if (el.parentNode) el.remove(); }, 4500);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, Math.max(4500, String(msg).length * 60)); // time to read it
   }
 
   function askConfirm(title, body, okLabel) {
@@ -1677,7 +1677,10 @@
         clearEl(sb2);
         sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), (st.backend || 'steerd') + ': ' + (st.enable ? 'ON' : 'OFF')));
         // Real state read from hostapd, not the steerd setting; '-' when the router cannot tell.
-        if ($('nr-off')) $('nr-off').hidden = st.dot11k !== false;
+        // usteer switches 802.11k on by itself, and writes hostapd's list of neighbours every second.
+        var usteerOn = st.backend === 'usteer' && !!st.enable;
+        if ($('nr-off')) $('nr-off').hidden = usteerOn || st.dot11k !== false;
+        if ($('nr-steer')) $('nr-steer').hidden = !usteerOn;
         [['802.11r', st.dot11r], ['802.11k', st.dot11k]].forEach(function (x) {
           sb2.appendChild(ce('span', 'badge ' + (x[1] ? 'badge-neutral' : ''), x[0] + ': ' + (x[1] == null ? '-' : (x[1] ? 'ON' : 'OFF'))));
         });
@@ -2802,6 +2805,61 @@
     });
   }
 
+  // The time zone of this computer as the router writes it (POSIX, "CET-1CEST,M3.5.0,M10.5.0/3"). Null when no rule
+  // of this form gives the changes of this year and of the next three.
+  function computerTz() {
+    var year = new Date().getFullYear(), HALF = 1800000;
+    var offset = function (at) { return -new Date(at).getTimezoneOffset(); };
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var hm = function (min) { var a = Math.abs(min), m = a % 60; return (min < 0 ? '-' : '') + Math.floor(a / 60) + (m ? ':' + pad(m) : ''); };
+    var name = function (at) {
+      var p = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(new Date(at)).filter(function (x) { return x.type === 'timeZoneName'; })[0];
+      var o = offset(at), a = Math.abs(o);
+      if (p && /^[A-Z]{3,5}$/.test(p.value)) return p.value;
+      return '<' + (o < 0 ? '-' : '+') + pad(Math.floor(a / 60)) + (a % 60 ? pad(a % 60) : '') + '>';
+    };
+    // [{ at, from, to }]: the changes of one year, to the half hour
+    var changes = function (y) {
+      var out = [], end = Date.UTC(y + 1, 0, 1), prev = offset(Date.UTC(y, 0, 1));
+      for (var at = Date.UTC(y, 0, 1); at < end; at += HALF) {
+        var now = offset(at);
+        if (now !== prev) { out.push({ at: at, from: prev, to: now }); prev = now; }
+      }
+      return out;
+    };
+    // Month, day of the week, minute of the day (by the clock before the change) and the weeks of the month it may be: 5 is the last
+    var rule = function (c) {
+      var d = new Date(c.at + c.from * 60000), day = d.getUTCDate(), w = Math.ceil(day / 7);
+      var last = day + 7 > new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      return { key: [d.getUTCMonth() + 1, d.getUTCDay(), d.getUTCHours() * 60 + d.getUTCMinutes()].join(), weeks: last ? (w < 5 ? [5, w] : [5]) : [w] };
+    };
+    var now = Date.now(), years = [0, 1, 2, 3].map(function (i) { return changes(year + i); });
+    if (years.every(function (c) { return !c.length; })) return name(now) + hm(-offset(now));
+    if (!years.every(function (c) { return c.length === 2 && c[0].from === c[1].to && c[0].to === c[1].from; })) return null;
+    var up = years.map(function (c) { return c[0].to > c[0].from ? c[0] : c[1]; }), down = years.map(function (c) { return c[0].to > c[0].from ? c[1] : c[0]; });
+    var text = function (list) {
+      var r = list.map(rule), weeks = r[0].weeks.filter(function (w) { return r.every(function (x) { return x.weeks.indexOf(w) >= 0; }); });
+      if (!weeks.length || r.some(function (x) { return x.key !== r[0].key; })) return null;
+      var k = r[0].key.split(',');
+      return ',M' + k[0] + '.' + weeks[0] + '.' + k[1] + (Number(k[2]) === 120 ? '' : '/' + hm(Number(k[2])));
+    };
+    var a = text(up), b = text(down), std = up[0].from, dst = up[0].to;
+    if (!a || !b) return null;
+    return name(down[0].at + 86400000) + hm(-std) + name(up[0].at + 86400000) + (dst === std + 60 ? '' : hm(-dst)) + a + b;
+  }
+
+  // The schedules and the logs follow the clock of the router: say it when its time zone is not the one of this computer
+  function renderClockHint(z) {
+    var m = /^([+-])(\d\d)(\d\d)$/.exec(z || ''), now = new Date();
+    var router = m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : null;
+    var differs = router !== null && router !== -now.getTimezoneOffset();
+    var hhmm = function (d) { return d.toISOString().slice(11, 16); };
+    document.querySelectorAll('.tz-hint').forEach(function (el) {
+      el.hidden = !differs;
+      if (differs) el.querySelector('span').textContent = t('tz_differs', { r: hhmm(new Date(now.getTime() + router * 60000)), c: hhmm(new Date(now.getTime() - now.getTimezoneOffset() * 60000)) });
+    });
+  }
+
   function renderSystemData(r) {
     state.systemData = r;
     var sm = $('sys-meta'); clearEl(sm);
@@ -3101,6 +3159,7 @@
     }
     state.lastData = Object.assign({}, state.lastData || {}, d);
     if (d.caps) applyCaps();
+    if (d.utc_offset) renderClockHint(d.utc_offset);
     if (d.security) { try { localStorage.setItem('i29_luci', cap('luci') ? '1' : '0'); } catch (e) {} }
     if (d.web_timeout_s != null) state.idleSec = Number(d.web_timeout_s) || 0;
     calcStaRates(state.lastData.stations || [], Date.now());
@@ -4035,6 +4094,14 @@
       });
   });
 
+  $('sys-tz-btn').addEventListener('click', function () {
+    var z = computerTz();
+    if (!z) { toast(t('tz_no_rule'), true); return; }
+    $('sys-tz').value = z;
+    $('sys-tz').focus();   // the status that comes every few seconds leaves the form alone
+    toast(t('tz_filled'));
+  });
+
   $('sys-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var sysPayload = {
@@ -4050,6 +4117,7 @@
     callApi('setSystemSettings', sysPayload).then(function (r) {
       toast(r.ok ? t('toast_sys_ok') : (r.error || t('failed')), !r.ok);
       loadSystemTab();
+      refreshAll(true);   // the clock of the router may have changed
     });
   });
 
@@ -4467,7 +4535,10 @@
           var bytes = new Uint8Array(fr.result), bin = '';
           for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
           callApi('restoreBackup', { b64: btoa(bin) }).then(function (r) {
-            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) : (r.error || t('failed')), !r.ok);
+            var kept = (Array.isArray(r.replaced) ? r.replaced : []).map(function (x) {
+              return (x.radio === 'radio1' ? '5 GHz' : '2.4 GHz') + ' ' + (x.from || '-') + ' → ' + x.to;
+            }).join(', ');
+            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) + (kept ? ' ' + t('toast_restore_fit', { what: kept }) : '') : (r.error || t('failed')), !r.ok);
             refreshAll(true);
           });
         };
@@ -5165,7 +5236,8 @@
   }
   if ($('ext-reset-btn')) {
     $('ext-reset-btn').addEventListener('click', function () {
-      askConfirm(t('ext_reset_btn'), t('fw_reset_ask'), t('ext_reset_btn')).then(function (yes) {
+      var added = state.lastData && state.lastData.caps && state.lastData.caps.wifi_added;
+      askConfirm(t('ext_reset_btn'), t('fw_reset_ask') + (added ? ' ' + t('fw_reset_wifi') : ''), t('ext_reset_btn')).then(function (yes) {
         if (!yes) return;
         callApi('factoryReset', { confirm: 'RESET_FACTORY' }).then(function (r) {
           toast(r.ok ? t(r.copy_kept ? 'fw_reset_copy_kept' : 'ok') : (r.error || t('failed')), !r.ok || !!r.copy_kept);
