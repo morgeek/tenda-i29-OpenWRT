@@ -383,6 +383,24 @@ jobs:
           sudo python3 -u i29/research/kernel-6.12/uci/test_full_storage.py \
             "$(ls -d port/build_dir/target-*/uci-2* | head -1)" "$(ls -d port/build_dir/target-*/libubox-* | tail -1)"
 
+      # Debian 13: check.sh needs QEMU 10. The programs of the port's compiler run there too
+      - name: Gate - the driver of the network loses, damages or overtakes no frame, and passwords cannot be tried without end (T196, B2)
+        run: |
+          docker build -t bench - <<'EOF'
+          FROM debian:trixie
+          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system-mips gcc libc6-dev libglib2.0-dev pkg-config cpio \
+            python3 make xz-utils cmake iproute2 curl ca-certificates
+          RUN v=$(qemu-system-mips --version | sed -n 's/.*version \([0-9.]*\).*/\1/p') && curl -fsS --retry 5 --retry-all-errors --create-dirs \
+            -o /qemu/qemu-plugin.h "https://gitlab.com/qemu-project/qemu/-/raw/v$v/include/qemu/qemu-plugin.h"
+          EOF
+          K=i29/research/kernel-6.12
+          docker run --rm --network none --cap-add NET_ADMIN --sysctl net.ipv6.conf.all.disable_ipv6=0 -v "$PWD:$PWD:ro" -w "$PWD" bench \
+            sh "$K/uhttpd/test_login_limit.sh" port 4 8
+          sh "$K/datapath/profile/kernel.sh" port "$RUNNER_TEMP/profile"
+          docker run --rm --network none -e QEMU=/qemu -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP/profile:$RUNNER_TEMP/profile" -w "$PWD" bench \
+            sh "$K/datapath/profile/check.sh" port "$RUNNER_TEMP/profile/linux-malta" -Os "$RUNNER_TEMP/profile/check"
+          sudo rm -rf "$RUNNER_TEMP/profile"
+
       - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)

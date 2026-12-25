@@ -80,3 +80,39 @@ jobs:
         run: |
           docker run --rm $([ ! -w /dev/kvm ] || echo --device /dev/kvm) -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" wave600-mock \
             sh /r/research/kernel-6.12/datapath/test/run.sh /port
+
+  # On a computer of its own: the job above already takes 52 minutes
+  follow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: i29
+          persist-credentials: false
+
+      - name: Fetch the port at the pinned commit and apply the driver patches
+        run: |
+          git init -q port && cd port
+          git remote add origin "$PORT_REPO"
+          git fetch -q --depth 1 origin "$PORT_SHA"
+          git checkout -q FETCH_HEAD
+          git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
+
+      # Some of them change the Wi-Fi driver too (0012, 0020): every test below runs on the code of the image
+      - name: Apply the patches of the packet path
+        run: |
+          for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
+            patch -d port -p1 -F0 -N -s < "$p"
+          done
+
+      - name: Build the test kernel, hostapd and the userland
+        run: docker build -t wave600-mock i29/research/kernel-6.12/wave600-gen6b/mock
+
+      - name: right_auto in front of the real bridge of Linux, in six virtual machines, three at a time (offload/test/follow.sh)
+        run: |
+          T=/r/research/kernel-6.12/offload/test
+          docker run --rm -v "$PWD/i29:/r:ro" -v kernel:/k wave600-mock sh "$T/kernel.sh" /k/linux
+          for parts in "doc rules flows" "turns moves changes"; do
+            docker run --rm -e PARTS="$parts" -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" -v kernel:/k:ro wave600-mock sh "$T/follow.sh" /port /k/linux
+          done

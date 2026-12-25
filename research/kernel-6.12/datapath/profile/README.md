@@ -49,7 +49,7 @@ You need the port, after `port/apply.sh` and built (its toolchain, kernel and ro
 
 Not a measurement: twelve ways through the bridge at each level of `short_path` and each value of `shortcut`: cable, Wi-Fi both ways, a frame sent to two ports, `tcpdump`, a filter, IPv6, VLAN tags, a bridge
 that filters VLANs, frames of a port without an interface, and a Wi-Fi client that takes nothing for a while. No frame may be lost, damaged, or overtake another one of its connection, and only those that may take
-the shortcut take it. Same needs, about 4 minutes with 4 machines at a time, 2 minutes with `JOBS=9`:
+the shortcut take it. Same needs, about 4 minutes with 4 machines at a time, 2 minutes with `JOBS=9`. The build of the image does it each time (T196):
 
 ```sh
 QEMU=$PWD/qemu sh research/kernel-6.12/datapath/profile/check.sh <port> <new folder>/linux-malta -Os out/check
