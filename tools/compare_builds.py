@@ -2,15 +2,19 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Compares two builds of the image, byte for byte, and names what differs (G5, criterion R14).
 
-  compare_builds.py A B        two folders bin/targets/lantiq/xrx500, or two image files
+  compare_builds.py A B                     two folders bin/targets/lantiq/xrx500, or two image files
+  compare_builds.py --ci COMMIT FOLDER...   the images in these folders, with the checksums that GitHub gives for its own
+                                            build of that commit: public, no login. It gives them once every gate has passed
 
 For an image that differs: which part (boot header, kernel, root filesystem, end of the file), then which files of the root
 filesystem (needs unsquashfs) or which place in the unpacked kernel. Exit 0: the images are the same. 1: they are not.
 Two things may differ without a fault, and are only reported: the package index, which each build signs with its own key,
 and sha256sums, which holds the checksum of that index. Neither is in an image.
 """
-import hashlib, lzma, os, re, shutil, stat, struct, subprocess, sys, tempfile
+import hashlib, json, lzma, os, re, shutil, stat, struct, subprocess, sys, tempfile, urllib.error, urllib.request
 
+API = os.environ.get("I29_API", "https://api.github.com/repos/morgeek/tenda-i29-OpenWRT")
+WORKFLOW, NOTICE = "research-kernel-xrx500.yml", "SHA-256 of the images"
 SIGNED = re.compile(r"(^|/)(packages\.adb|sha256sums)$")
 MAX = 12                                                        # differences printed for each part
 
@@ -121,7 +125,48 @@ def image(a, b):
         else:
             bytes_differ(x, y, n)
 
+def ci_sums(commit):
+    """name of a file -> SHA-256, from the notice of the CI for this commit, and the page of that build"""
+    def get(path):
+        with urllib.request.urlopen(API + path, timeout=30) as f:
+            return json.load(f)
+    r = subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(__file__)), "rev-parse", "-q", "--verify", commit + "^{commit}"], capture_output=True, text=True)
+    commit = r.stdout.strip() or commit
+    state = "GitHub has not built %s" % commit
+    try:
+        for run in get("/actions/runs?per_page=100&head_sha=" + commit)["workflow_runs"]:
+            if not run["path"].split("@")[0].endswith("/" + WORKFLOW):
+                continue
+            state = "the build of %s has no checksums (%s): %s" % (commit, run["conclusion"] or run["status"], run["html_url"])
+            for job in get("/actions/runs/%d/jobs" % run["id"])["jobs"]:
+                for a in get("/check-runs/%d/annotations?per_page=100" % job["id"]):
+                    if a["title"] == NOTICE:
+                        return {n: s for s, n in re.findall(r"^([0-9a-f]{64})  (\S+)$", a["message"], re.M)}, run["html_url"]
+    except (urllib.error.URLError, TimeoutError) as e:
+        state = "GitHub does not answer: %s" % e
+    sys.exit(state)
+
+def with_ci(commit, folders):
+    sums, page = ci_sums(commit)
+    here = {}
+    for p in folders:
+        for n, f in tree(p).items():
+            here.setdefault(os.path.basename(n), f)
+    print("GitHub's build: " + page)
+    bad = same = 0
+    for n in sorted(sums):
+        if n not in here:
+            print("  --   %s: not in the folders given" % n)
+            continue
+        mine = sha(read(here[n]))
+        same, bad = same + (mine == sums[n]), bad + (mine != sums[n])
+        print("  ok   %s  %s" % (n, mine[:20]) if mine == sums[n] else "  FAIL %s: %s here, %s on GitHub" % (n, mine[:20], sums[n][:20]))
+    print("%s: %d the same, %d different, %d not compared" % ("DIFFERENT" if bad else "SAME IMAGES" if same else "NOTHING COMPARED", same, bad, len(sums) - same - bad))
+    return 0 if same and not bad else 1
+
 def main():
+    if len(sys.argv) > 3 and sys.argv[1] == "--ci" and all(os.path.isdir(p) for p in sys.argv[3:]):
+        return with_ci(sys.argv[2], sys.argv[3:])
     if len(sys.argv) != 3 or not all(os.path.exists(p) for p in sys.argv[1:]):
         sys.exit(__doc__)
     a, b = sys.argv[1:]
