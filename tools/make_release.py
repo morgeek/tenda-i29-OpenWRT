@@ -179,8 +179,8 @@ def vendor(images, build, tree, sums, given):
 
 
 def history(port):
-    """The one commit that the port was cloned with, and its folders without what is in the files: OpenWrt reads there the date of its
-    packages and the version of base-files. Without it, an image built from the archive has other dates, so other bytes"""
+    """The one commit that a repository was cloned with, and its folders without what is in the files. OpenWrt reads there the date of
+    its packages and the version of base-files, and LuCI the version of its own: without it, an image has other bytes"""
     head = git(port, "rev-parse", "HEAD").decode().strip()
     trees = [head, git(port, "rev-parse", head + "^{tree}").decode().strip()]
     trees += [line.split("\t")[0].split()[2] for line in git(port, "ls-tree", "-r", "-d", "-t", head).decode().splitlines()]
@@ -212,10 +212,11 @@ def source(out, name, build, commit, given):
             for m in ours:
                 m.name = "%s/i29/%s" % (name, m.name)
                 add(m, ours.extractfile(m) if m.isfile() else None)
-        for n, d in sorted(history(port).items()):
-            m = tarfile.TarInfo("%s/port/.git/%s" % (name, n))
-            m.type, m.mode, m.size = (tarfile.DIRTYPE, 0o755, 0) if d is None else (tarfile.REGTYPE, 0o644, len(d))
-            add(m, io.BytesIO(d or b""))
+        for repo in ["."] + sorted("feeds/" + f for f in os.listdir(os.path.join(port, "feeds")) if os.path.isdir(os.path.join(port, "feeds", f, ".git"))):
+            for n, d in sorted(history(os.path.join(port, repo)).items()):
+                m = tarfile.TarInfo(os.path.normpath("%s/port/%s/.git/%s" % (name, repo, n)).replace(os.sep, "/"))
+                m.type, m.mode, m.size = (tarfile.DIRTYPE, 0o755, 0) if d is None else (tarfile.REGTYPE, 0o644, len(d))
+                add(m, io.BytesIO(d or b""))
         files = [f for f in git(port, "ls-files", "-coz", "--exclude-standard").decode().split("\0") if f]
         for folder in ("files", "package/feeds", "feeds", "dl"):
             for where, dirs, names in os.walk(os.path.join(port, folder)):
@@ -404,7 +405,7 @@ SOURCE = """# Source of {name}
 |---|---|
 | `i29/` | This project at commit [`{short}`]({github}/tree/{commit}): patches, drivers, page, tools, build scripts |
 | `port/` | The OpenWrt port at commit `{port}` with these patches applied, its settings (`.config`) and the package feeds, as they were built |
-| `port/.git/` | The date and the list of folders of that commit, nothing else: OpenWrt dates its packages with it |
+| `port/.git/`, `port/feeds/*/.git/` | The date and the lists of files of the commits used, nothing else: OpenWrt dates its packages with them |
 | `port/dl/` | The archives of every program, as their authors published them |
 
 ## Build the same image

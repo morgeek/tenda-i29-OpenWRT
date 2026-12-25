@@ -100,8 +100,9 @@ def build(top, packages=PACKAGES, info=INFO, root=None, ram=packed(CODE), rescue
     put(os.path.join(top, "b", CHIP), CODE)
     put(os.path.join(top, "b", os.path.dirname(os.path.dirname(CHIP)), "wifi_gen6.bin"), OTHER)
     commit(port)
-    for n, d in {".config": "CONFIG=y", "private-key.pem": "secret", "tmp/.packageinfo": info, "files/etc/ours": "1", "feeds/luci/a/a.lua": "a", "feeds/luci/.git/config": "g", "package/patched.patch": "p"}.items():
+    for n, d in {".config": "CONFIG=y", "private-key.pem": "secret", "tmp/.packageinfo": info, "files/etc/ours": "1", "feeds/luci/a/a.lua": "a", "feeds/luci/a/po/fr.po": "b", "package/patched.patch": "p"}.items():
         put(os.path.join(port, n), d)
+    commit(os.path.join(port, "feeds", "luci"))
     os.makedirs(os.path.join(port, "package", "feeds", "luci"))
     os.symlink("../../../feeds/luci/a", os.path.join(port, "package", "feeds", "luci", "a"))
     dl = {"linux-6.12.1.tar.xz": {"a.c": "/* Copyright of file a.c */", "COPYING": "Linux text"}, "foo-1.0.tar.xz": {"LICENSE": "Foo text"}, "musl-1.2.5.tar.xz": {"COPYRIGHT": "musl text"},
@@ -166,7 +167,7 @@ with tempfile.TemporaryDirectory() as t:
         with tarfile.open(p("good/out/%s-source.tar.gz" % name)) as tar:
             inside = {m.name.split("/", 1)[1]: m for m in tar}
         check("the source is whole", {"i29/ours.c", "port/.config", "port/COPYING", "port/package/patched.patch", "port/files/etc/ours", "port/feeds/luci/a/a.lua", "port/package/feeds/luci/a", "port/dl/linux-6.12.1.tar.xz"} <= set(inside), sorted(inside))
-        check("no key, no history of the feeds, no firmware in the source but the microcode of the sockets", [n for n in inside if ".pem" in n or "luci/.git/" in n or n.endswith((".fw", ".bin"))] == [CHIP], sorted(inside))
+        check("no key, no firmware in the source but the microcode of the sockets", [n for n in inside if ".pem" in n or n.endswith((".fw", ".bin"))] == [CHIP], sorted(inside))
         check("the licences say that it is not free", "One file is not free software" in page("LICENSES.md") and hashlib.sha256(CODE).hexdigest() in page("LICENSES.md"), page("LICENSES.md"))
         check("what is left out is named", "- `%s`" % CHIP not in page("SOURCE.md") and "wifi_gen6.bin`" in page("SOURCE.md") and "- `port/target/other.fw`" in page("SOURCE.md") and "DRAFT" not in page("SOURCE.md"), page("SOURCE.md"))
         with tarfile.open(p("good/out/%s-source.tar.gz" % name)) as tar:
@@ -174,11 +175,15 @@ with tempfile.TemporaryDirectory() as t:
         there, copy = p("good/b/port"), p("again/%s-source/port" % name)
 
         def asked(top, *q):
-            return subprocess.run(["git", "-C", os.path.join(top, "package", "base-files"), *q], capture_output=True, text=True, check=False).stdout
-        for q in (("log", "-1", "--format=%H %ct", "."), ("rev-list", "--count", "HEAD", ".")):
-            check("OpenWrt reads the same in the archive: git " + q[0], asked(copy, *q) == asked(there, *q) != "", asked(copy, *q) + asked(there, *q))
-        seen = subprocess.run(["git", "-C", copy, "for-each-ref"], capture_output=True, text=True, check=False)
-        check("git finds nothing wrong in it", seen.returncode == 0 and not seen.stderr, seen.stderr)
+            return subprocess.run(["git", "-C", top, *q], capture_output=True, text=True, check=False).stdout
+        for d, *q in (("package/base-files", "log", "-1", "--format=%H %ct", "."), ("package/base-files", "rev-list", "--count", "HEAD", "."),
+                      ("feeds/luci/a", "log", "-1", "--format=%ct %h", "--abbrev=7", "--", ".", ":(exclude)po"), ("feeds/luci/a", "log", "-1", "--format=%ct %h", "--abbrev=7", "--", "po")):
+            got = [asked(os.path.join(top, d), *q) for top in (copy, there)]
+            check("OpenWrt reads the same in the archive: git %s in %s %s" % (q[0], d, q[-1]), got[0] == got[1] != "", got)
+        for d in (copy, copy + "/feeds/luci"):
+            seen = subprocess.run(["git", "-C", d, "for-each-ref"], capture_output=True, text=True, check=False)
+            check("git finds nothing wrong in it", seen.returncode == 0 and not seen.stderr, seen.stderr)
+        check("two repositories, not one", asked(copy, "rev-parse", "HEAD") != asked(copy + "/feeds/luci", "rev-parse", "HEAD"))
         check("a package that is not in the commit has no date there, as in the build", subprocess.run(["git", "-C", copy, "log", "-1", "--format=%ct", "package/patched.patch"], capture_output=True, check=True).stdout == b"")
         check("the content of the files is not in it", subprocess.run(["git", "-C", copy, "cat-file", "-e", "HEAD:target/other.fw"], capture_output=True, check=False).returncode != 0
               and subprocess.run(["git", "-C", there, "cat-file", "-e", "HEAD:target/other.fw"], capture_output=True, check=False).returncode == 0)
