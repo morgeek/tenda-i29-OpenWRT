@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 18:45 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 19:25 (Paris).
 
 ## In one minute
 
@@ -26,11 +26,18 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `dev`.** Merged too: T183 to T189 (pull requests 126 to 128, and four merges). Next free numbers: T190, Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
+**Start from `dev`.** Merged too: T183 to T189 (pull requests 126 to 128, and four merges). Next free numbers: T191, Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
 
 ## Your next task
 
-**Agents without the router:** the first free line of [Without the router](PLAN.md#without-the-router) in the plan. A47 waits for the maintainer's word. A line is taken when a branch with its number exists on `origin`.
+**Agents without the router**, in this order. Image 16 is closed to anything new, and image 17 takes corrections only, so what makes a version for others comes first. The lines are in [the plan](PLAN.md#without-the-router):
+
+1. **G5**: one commit built here and by the CI, the same bytes (T190, taken).
+2. **A16, G7**: an image that others can install, with its source, its licences and its guides, and no file of Tenda's. The only P1 line that needs neither the router nor the maintainer.
+3. **A46**, then **B2**: the CI refuses an image that is too large, and runs the last tests that are still by hand.
+4. **W20**: the written opinion only.
+
+**A defect that a trial on the i29 shows goes before all of these.** A47 waits for the maintainer's word. F1 to F7, W11 and S9 are for after image 17: do not start them. A line is taken when a branch with its number exists on `origin`.
 
 **The session that has the router**, one change at a time:
 
