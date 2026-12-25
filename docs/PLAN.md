@@ -133,7 +133,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | B6 | P1 | The restart when a processor is stuck or at 125 °C, and the Wi-Fi off at 120 °C, are in the image and were tried on virtual machines. Provoked on the i29, the risk is for nothing: accept it as it is? |
 | A13 | P1 | Before images for others: Intel's microcode of the sockets (`phy11g_ip_BE.bin`) stays in the image. Without it no socket works |
 | A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
-| W12 | P2 | Is client/bridge mode out of scope? |
 
 | ID | Prio | To do |
 |---|---|---|
@@ -145,7 +144,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 ### After the release
 
-Nobody starts one of these before image 17 has passed.
+Nobody starts one of these before image 17 has passed. **The functions that Tenda's system or OpenWrt has and we lack are obligatory** ([decision](#decisions-in-force)): none of their lines leaves this list without its proof on the i29.
 
 | ID | What | Done when |
 |---|---|---|
@@ -154,6 +153,9 @@ Nobody starts one of these before image 17 has passed.
 | F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
 | F4, F6, F7 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
 | F8 | *Connection Watch* that acts, as Tenda's uplink check: Wi-Fi off, or a restart, when neither address answers. Off by default, and never a restart in a loop. Today it only warns ([comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt)) | On a virtual machine, then a line in `I29_TRIALS.md` |
+| W12 | Client mode: the i29 joins another access point. The Wi-Fi driver has no station mode today | Simulated, then a line in `I29_TRIALS.md` |
+| F9 | The switches of Tenda's pages that `/pro/` lacks or hides: network mode, WMM, MU-MIMO, OFDMA, air time, RTS threshold; the time set by hand; a read-only account. Each one must act, not only be shown | The same |
+| F10 | OpenWrt's packages on the i29: which ones install from its servers, and how to get a kernel module from our build. Then `bpf()`, against the size of the kernel | A page that says what installs, tried in a virtual machine |
 | W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
 | S9 | [What the hardware could do next](reference/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): channel load, presence by room, priorities by the chip, beam forming, 160 MHz | Ask before you start one |
 
@@ -162,6 +164,8 @@ Nobody starts one of these before image 17 has passed.
 Taken by the maintainer. The former ones, and those about 4.9: [history](history/ROADMAP.md#decisions-in-force).
 
 - **Linux 6.12 only** (2026-12-21). The 4.9 system is frozen on `legacy`; no i29 is left in service on it, nothing is corrected there.
+- **In the end, every function of Tenda's system and of OpenWrt must be there and really work: it is obligatory** (2026-12-25). Shown in `/pro/` or simulated is not enough. The list, with what is missing: [the comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt).
+  The order does not change: image 17 takes corrections only, the missing functions come after it. What was left out by an earlier decision (router mode, LuCI, WEP and TKIP, Tenda's cloud) stays out unless the maintainer takes it back.
 - **The i29 stays an access point** (2026-12-16): no router mode. LAN/WAN tests do not apply.
 - **`/pro/` is the page of the product**, not LuCI. Its second factor protects `/pro/` only, not SSH.
 - **Several networks per radio are not needed for the first release** (2026-12-23). One guest network is tried all the same, since `/pro/` offers it.

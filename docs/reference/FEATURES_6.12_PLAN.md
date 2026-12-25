@@ -25,7 +25,7 @@ State sources: [STATUS.md](../STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FIND
 
 ## Compared with Tenda's system and with OpenWrt
 
-Asked by the maintainer on 2026-12-25: do we have every function of both? **No.** Read only, nothing was run on the i29 for it. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](../history/STOCK_UI_PARITY.md), the code of this repository.
+Asked by the maintainer on 2026-12-25: do we have every function of both? **No, and in the end it is obligatory** ([decision](../PLAN.md#decisions-in-force)). Read only, nothing was run on the i29 for it. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](../history/STOCK_UI_PARITY.md), the code of this repository.
 What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never run there in [the trials](../guides/I29_TRIALS.md#what-has-never-run-there): neither is repeated here.
 
 **Tenda has it, we do not, or not fully**
@@ -37,10 +37,10 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 | Guest network that reaches the Internet only | A guest still sees the home network. [F2](#f2-isolated-iot-network) |
 | 127 clients for each band | 32, then 64 (W8) |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 302 to 353 (W21) |
-| Client mode: joins another access point | None, by choice so far (W12) |
+| Client mode: joins another access point | None (W12) |
 | SNMP | None (F7) |
 | Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | *Connection Watch* only warns (F8) |
-| Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time; the time set by hand; a read-only account | No control found in `/pro/`, or hidden. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) |
+| Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time; the time set by hand; a read-only account | No control found in `/pro/`, or hidden. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) (F9) |
 | WEP, TKIP, Tenda's cloud and its AC controller | Left out on purpose |
 
 **OpenWrt has it, we do not**
@@ -49,9 +49,10 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 |---|---|
 | Router mode, LuCI | Left out by [decision](../PLAN.md#decisions-in-force) |
 | Fast roaming 802.11r | Not started. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
-| Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver |
-| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. Other packages: no trial found |
-| Programs that need the `bpf()` call, USB, containers | Out of the kernel, for its size or for want of the hardware |
+| Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver (W12, F4, F9) |
+| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. Other packages: no trial found (F10) |
+| Programs that need the `bpf()` call | Out of the kernel, for its size (F10) |
+| USB, containers | Impossible or out of reach: no USB port on the board, 128 MiB of memory |
 
 **We have it, Tenda does not:** Linux 6.12, the boot guard with its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network. The last two were never tried on the i29.
 
@@ -193,4 +194,4 @@ received is not sent again. Tried with OpenWrt 25.12's own `uclient-fetch` (`tes
 
 ## Order of work
 
-In [the plan](../PLAN.md), nowhere else: what is tried now is in its stages 1 and 2; F1 to F4 and F6 to F8 come after the release.
+In [the plan](../PLAN.md), nowhere else: what is tried now is in its stages 1 and 2; F1 to F4, F6 to F10 and W12 come after the release.
