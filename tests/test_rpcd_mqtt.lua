@@ -216,7 +216,10 @@ r = M.setSettingsCopy.call({ action = "retry" })
 check(r.ok == false, "a copy that still cannot be put back is said")
 os.execute = answer
 files["/tmp/i29_restore.alert"] = "Settings not put back after the installation\n"
-check(has(M.getHealth.call().alerts, "Settings not put back after the installation") ~= nil, "among the health alerts while the copy waits")
+-- Tenda's system has no copy of the settings outside /overlay, so nothing to say about it
+local stock = os.getenv("I29_PLATFORM") == "stock"
+check((has(M.getHealth.call().alerts, "Settings not put back after the installation") ~= nil) == not stock,
+	stock and "never on Tenda's system" or "among the health alerts while the copy waits")
 files["/tmp/i29_restore.alert"] = nil
 check(has(M.getHealth.call().alerts, "Settings not put back") == nil, "and not after")
 
