@@ -178,6 +178,23 @@ def vendor(images, build, tree, sums, given):
     return found, having
 
 
+def history(port):
+    """The one commit that the port was cloned with, and its folders without what is in the files: OpenWrt reads there the date of its
+    packages and the version of base-files. Without it, an image built from the archive has other dates, so other bytes"""
+    head = git(port, "rev-parse", "HEAD").decode().strip()
+    trees = [head, git(port, "rev-parse", head + "^{tree}").decode().strip()]
+    trees += [line.split("\t")[0].split()[2] for line in git(port, "ls-tree", "-r", "-d", "-t", head).decode().splitlines()]
+    with tempfile.TemporaryDirectory() as t:
+        pack = subprocess.run(["git", "-c", "safe.directory=*", "-C", port, "pack-objects", "-q", "--stdout", "--no-reuse-delta", "--no-reuse-object", "--window=0", "--threads=1"],
+                              input="\n".join(sorted(set(trees))).encode(), capture_output=True, check=True).stdout
+        subprocess.run(["git", "init", "-q", "--bare", t], check=True)
+        subprocess.run(["git", "-C", t, "index-pack", "--stdin"], input=pack, stdout=subprocess.DEVNULL, check=True)
+        packs = os.path.join(t, "objects", "pack")
+        r = {"objects/pack/" + f: read(os.path.join(packs, f)) for f in sorted(os.listdir(packs)) if f.endswith((".pack", ".idx"))}
+    r.update({"HEAD": head.encode() + b"\n", "shallow": head.encode() + b"\n", "config": b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n", "description": b"One commit, without the content of its files (SOURCE.md)\n", "refs": None})
+    return r
+
+
 def source(out, name, build, commit, given):
     """the archive of the source. Same order, owner and date each time: made twice, it is the same file"""
     port, i29 = os.path.join(build, "port"), os.path.join(build, "i29")
@@ -195,6 +212,10 @@ def source(out, name, build, commit, given):
             for m in ours:
                 m.name = "%s/i29/%s" % (name, m.name)
                 add(m, ours.extractfile(m) if m.isfile() else None)
+        for n, d in sorted(history(port).items()):
+            m = tarfile.TarInfo("%s/port/.git/%s" % (name, n))
+            m.type, m.mode, m.size = (tarfile.DIRTYPE, 0o755, 0) if d is None else (tarfile.REGTYPE, 0o644, len(d))
+            add(m, io.BytesIO(d or b""))
         files = [f for f in git(port, "ls-files", "-coz", "--exclude-standard").decode().split("\0") if f]
         for folder in ("files", "package/feeds", "feeds", "dl"):
             for where, dirs, names in os.walk(os.path.join(port, folder)):
@@ -383,6 +404,7 @@ SOURCE = """# Source of {name}
 |---|---|
 | `i29/` | This project at commit [`{short}`]({github}/tree/{commit}): patches, drivers, page, tools, build scripts |
 | `port/` | The OpenWrt port at commit `{port}` with these patches applied, its settings (`.config`) and the package feeds, as they were built |
+| `port/.git/` | The date and the list of folders of that commit, nothing else: OpenWrt dates its packages with it |
 | `port/dl/` | The archives of every program, as their authors published them |
 
 ## Build the same image
@@ -395,7 +417,7 @@ python3 tools/build_like_ci.py ~/i29-build --commit {commit}
 python3 tools/compare_builds.py ~/i29-build/port/bin/targets/lantiq/xrx500/openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin ../{name}/openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin
 ```
 
-Without the network, from the archive alone:
+Without the network, from the archive alone. The images have the same bytes too:
 
 ```sh
 tar xf {name}-source.tar.gz && cd {name}-source

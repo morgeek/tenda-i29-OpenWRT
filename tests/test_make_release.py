@@ -166,9 +166,22 @@ with tempfile.TemporaryDirectory() as t:
         with tarfile.open(p("good/out/%s-source.tar.gz" % name)) as tar:
             inside = {m.name.split("/", 1)[1]: m for m in tar}
         check("the source is whole", {"i29/ours.c", "port/.config", "port/COPYING", "port/package/patched.patch", "port/files/etc/ours", "port/feeds/luci/a/a.lua", "port/package/feeds/luci/a", "port/dl/linux-6.12.1.tar.xz"} <= set(inside), sorted(inside))
-        check("no key, no history, no firmware in the source but the microcode of the sockets", [n for n in inside if ".pem" in n or "/.git/" in n or n.endswith((".fw", ".bin"))] == [CHIP], sorted(inside))
+        check("no key, no history of the feeds, no firmware in the source but the microcode of the sockets", [n for n in inside if ".pem" in n or "luci/.git/" in n or n.endswith((".fw", ".bin"))] == [CHIP], sorted(inside))
         check("the licences say that it is not free", "One file is not free software" in page("LICENSES.md") and hashlib.sha256(CODE).hexdigest() in page("LICENSES.md"), page("LICENSES.md"))
         check("what is left out is named", "- `%s`" % CHIP not in page("SOURCE.md") and "wifi_gen6.bin`" in page("SOURCE.md") and "- `port/target/other.fw`" in page("SOURCE.md") and "DRAFT" not in page("SOURCE.md"), page("SOURCE.md"))
+        with tarfile.open(p("good/out/%s-source.tar.gz" % name)) as tar:
+            tar.extractall(p("again"), filter="data")
+        there, copy = p("good/b/port"), p("again/%s-source/port" % name)
+
+        def asked(top, *q):
+            return subprocess.run(["git", "-C", os.path.join(top, "package", "base-files"), *q], capture_output=True, text=True, check=False).stdout
+        for q in (("log", "-1", "--format=%H %ct", "."), ("rev-list", "--count", "HEAD", ".")):
+            check("OpenWrt reads the same in the archive: git " + q[0], asked(copy, *q) == asked(there, *q) != "", asked(copy, *q) + asked(there, *q))
+        seen = subprocess.run(["git", "-C", copy, "for-each-ref"], capture_output=True, text=True, check=False)
+        check("git finds nothing wrong in it", seen.returncode == 0 and not seen.stderr, seen.stderr)
+        check("a package that is not in the commit has no date there, as in the build", subprocess.run(["git", "-C", copy, "log", "-1", "--format=%ct", "package/patched.patch"], capture_output=True, check=True).stdout == b"")
+        check("the content of the files is not in it", subprocess.run(["git", "-C", copy, "cat-file", "-e", "HEAD:target/other.fw"], capture_output=True, check=False).returncode != 0
+              and subprocess.run(["git", "-C", there, "cat-file", "-e", "HEAD:target/other.fw"], capture_output=True, check=False).returncode == 0)
         r = subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=p("good/out"), capture_output=True, text=True, check=False)
         check("the checksums are right", r.returncode == 0, r.stdout + r.stderr)
         check("only what others need is published", sorted(f for _, _, fs in os.walk(p("good/out/" + name)) for f in fs if f.endswith((".bin", ".img")))
