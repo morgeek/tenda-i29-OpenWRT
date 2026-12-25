@@ -140,7 +140,7 @@ for p in $(pidof dropbear uhttpd); do head -n 1 /proc/$p/maps; done   # none at 
 The CI needs about two hours. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
 
 1. Work in a Docker **volume**, not in a Windows folder: the build needs a case-sensitive file system.
-2. Run the workflow steps up to `make defconfig`, then `make tools/install toolchain/install target/linux/compile`.
+2. `python3 tools/build_like_ci.py FOLDER --until "Configure lantiq"`, then, in `FOLDER/port`, `make tools/install toolchain/install target/linux/compile`.
 3. After a change: `make target/linux/clean target/linux/compile`. Do not export `STAGING_DIR`, `ARCH` or `CROSS_COMPILE` around
    OpenWrt's own `make`: it stops without a message.
 4. Measure: `objcopy -O binary` the `vmlinux`, append the DTB, `lzma e -lc1 -lp2 -pb2`, add 64 bytes. It matches the CI within 300 bytes.
@@ -162,6 +162,35 @@ port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package
 The port follows OpenWrt 25.12.6. [`port/openwrt-update.sh`](port/openwrt-update.sh), called by `apply.sh`, brings the packages of the image that
 OpenWrt has corrected since then to 25.12.7, the web server first (a hole that needs no password), and the kernel from 6.12.112 to 6.12.122 (T184).
 Before the next kernel, read K7 in [`port/apply.sh`](port/apply.sh). The build stops on any other version.
+
+### The same bytes twice
+
+Two builds of one commit give the same images (T185). Anybody can build again the image that runs on an i29, and check that it holds nothing
+else. On Linux or in a container, as an ordinary user, with 25 GB free:
+
+```sh
+python3 tools/build_like_ci.py /build/one        # the steps of the CI, read from its workflow; the commit of this checkout
+python3 tools/compare_builds.py /build/one/port/bin/targets/lantiq/xrx500 /build/two/port/bin/targets/lantiq/xrx500
+```
+
+The second command names what differs, down to the file. An image completed by `tools/i29_wifi_fw.py` is another image: compare before that.
+
+| What differed | Now |
+|---|---|
+| The kernel named the user and the computer that built it | `i29@i29` |
+| Each build made a package key, and the image trusted it | Not in the image: only OpenWrt's own key is there |
+| The library that the kernel gives to programs (vDSO) kept a trace of the build folder: a fault of Linux on MIPS | [`soc/988`](soc/988-mips-vdso-no-build-folder-in-build-id.patch) |
+| Our packages, `mtd` and two of LuCI had the hour of the `git clone` | The date of the port's sources at most |
+| `iperf3` kept the length of the compiler's folder name | `libatomic.la` is not installed with the compiler |
+| 200 files kept the rights given by the `umask` of the computer: with `002`, `/etc` could be written by its group. The rescue system then refused every SSH key | `port/apply.sh` and `antibrick/rescue/build-root.sh` set them |
+| The rescue system held the hour and the time zone of its build | The date of the port's sources, in UTC |
+
+**Proven on 2026-12-25**, in containers of one computer. One build from nothing with `build_like_ci.py`; the other in another folder, by another user, with another
+computer name and time zone, some of its packages built again after a correction. The four images, the 73 packages, the kernel, the guard, `i29-install` and the three files of the rescue
+system have the same bytes, the last ones with a `umask` of `002` and of `027`. A build from nothing takes about 50 minutes with 8 processors.
+
+**Not compared:** an image of the CI with one built here, and two computers with another compiler of their own. The package index
+(`packages.adb`) still differs, signed by each build with its own key: it is not in an image.
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
   direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.

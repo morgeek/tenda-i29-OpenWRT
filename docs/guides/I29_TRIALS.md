@@ -479,6 +479,7 @@ If the signal follows, leave 2 for a day, with E2 beside it, before it becomes t
 uname -r; grep -c '^processor' /proc/cpuinfo               # 6.12.122 on the new one; 4
 grep -E 'MemAvailable|SUnreclaim' /proc/meminfo            # as before, within 2 MB
 dmesg | grep -c -E 'WARNING:|BUG:|Oops|rcu: INFO'          # 0
+ls /etc/apk/keys                                           # openwrt-25.12.pem alone (T185)
 date; sleep 60; date                                       # one minute on a watch too: the clock of the system is right
 ```
 

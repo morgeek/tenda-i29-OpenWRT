@@ -268,6 +268,10 @@ def main():
         for name, why, sec in pool.map(lambda n: run(out, n), CASES):
             print("  %s %-10s %3.0f s  %s" % ("FAIL" if why else "ok  ", name, sec, "; ".join(why)), flush=True)
             bad += bool(why)
+            if why and os.environ.get("GITHUB_ACTIONS"):	# the log of a run needs a login, an annotation does not
+                with open(os.path.join(out, name + ".txt"), encoding="utf-8") as fh:
+                    last = "\n".join([*why, *fh.read().splitlines()[-15:]])
+                print("::error title=protection, %s::%s" % (name, last.replace("%", "%25").replace("\n", "%0A")), flush=True)
     print("protection of the processor: " + ("%d FAILED" % bad if bad else "ALL OK"))
     return bad != 0
 

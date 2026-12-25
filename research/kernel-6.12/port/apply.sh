@@ -53,6 +53,32 @@ cb=$port/config/Config-build.in
 sed -i '/^\t*default PKG_ASLR_PIE_NONE if ((SMALL_FLASH/d' "$cb"
 [ "$(grep -A1 'prompt "User space ASLR PIE compilation"$' "$cb" | tail -n 1 | tr -d '\t')" = "default PKG_ASLR_PIE_REGULAR" ] || fail "programs at a random address: not enabled"
 
+# Two builds of one commit give the same bytes (G5, "The same bytes twice" in README.md, tools/compare_builds.py). What differed:
+# - the kernel's banner named the user and the computer that built it
+kc=$port/config/Config-kernel.in
+sed -i '/^config KERNEL_BUILD_\(USER\|DOMAIN\)$/,/^\thelp$/ s/^\tdefault ""$/\tdefault "i29"/' "$kc"
+[ "$(grep -c '^	default "i29"$' "$kc")" = 2 ] || fail "Config-kernel.in: the name of the builder is still in the kernel"
+# - each build made a new package key, and the image trusted it. The packages that an owner adds come from OpenWrt, signed with
+#   OpenWrt's own key, which stays
+bk=$port/package/base-files/Makefile
+sed -i '/^\t$(CP) $(BUILD_KEY_APK_PUB) $(1)\/etc\/apk\/keys\/$/d' "$bk"
+! grep -q BUILD_KEY_APK "$bk" || fail "base-files: the key of the build would still be in the image"
+# - the vDSO inside the kernel kept a trace of the folder of the build
+cp "$k/soc/988-mips-vdso-no-build-folder-in-build-id.patch" "$lantiq/patches-6.12/"
+# - a package whose sources are in a checkout took its date from there: the hour of the "git clone". Now the date of the port at most
+pd=$port/include/package-defaults.mk
+sed -i 's/^\t\tcut -d. -f1 | sort -n | tail -n1 > $(PKG_BUILD_DIR)\/version.date$/\t\tcut -d. -f1 | sort -n | (tail -n1; echo $(SOURCE_DATE_EPOCH)) | sort -n | head -n1 > $(PKG_BUILD_DIR)\/version.date/' "$pd"
+[ "$(grep -c 'echo $(SOURCE_DATE_EPOCH)) | sort -n | head -n1 > $(PKG_BUILD_DIR)/version.date$' "$pd")" = 1 ] || fail "package-defaults.mk: the date of the packages"
+sd=$port/scripts/get_source_date_epoch.sh
+sed -i 's/^try_version || try_git || try_hg || try_mtime /try_version || try_git || try_hg || { SOURCE=${TOPDIR:-.}; try_version; } || try_mtime /' "$sd"
+[ "$(grep -c '{ SOURCE=${TOPDIR:-.}; try_version; } || try_mtime ' "$sd")" = 1 ] || fail "get_source_date_epoch.sh: the date of the packages"
+# - iperf3 kept the length of the folder's name: libtool reads libatomic.la and puts the folder of the compiler in the program,
+#   which OpenWrt then writes over with as many X. Without that file, the library is found all the same
+gf=$port/toolchain/gcc/final/Makefile
+sed -i 's/^\t$(RM) $(TOOLCHAIN_DIR)\/lib\/libiberty.a$/& $(TOOLCHAIN_DIR)\/lib\/libatomic.la/' "$gf"
+[ "$(grep -c 'libatomic.la$' "$gf")" = 1 ] || fail "toolchain/gcc/final: libatomic.la would stay"
+# - and at the end of this script, the rights of the files
+
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
 cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"
@@ -179,5 +205,11 @@ if [ -d "$k/files" ]; then
 	mkdir -p "$port/files"
 	cp -a "$k/files/." "$port/files/"
 fi
+
+# The image keeps the rights of many of these files: not those that the umask of this computer gave to the checkout (G5)
+mkdir -p "$port/files"
+chmod -R u=rwX,go=rX "$port/package" "$lantiq" "$port/files"
+sed -i 's/^use strict;$/&\numask 022;/' "$port/scripts/feeds"		# nor to the feeds, which are fetched later
+[ "$(grep -c '^umask 022;$' "$port/scripts/feeds")" = 1 ] || fail "scripts/feeds: no umask"
 
 echo "port/apply.sh: tenda_i29 and tenda_i29-guard added to $port"
