@@ -22,7 +22,7 @@ One image that replaces the whole system of the i29 by Linux 6.12 (OpenWrt 25.12
 1. **The network must not stop** (D14). Image 14 is watched until 2026-12-25, 07:50; then the [readings of the page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order). Nothing restarts, reloads or cuts the Wi-Fi during a watch.
 2. **The figures of image 14** that image 15 is compared with ([list](guides/TRIAL_15_SWITCHES.md#before-the-installation-on-image-14)).
 3. **Image 15** (`0a441b0`, closed with T167), then its switches one at a time, then the accelerations ([order, rules, results](guides/TRIAL_15_SWITCHES.md)). An acceleration is on by default once its trial has passed, not before.
-4. **The image after it**, with T170 to T181 (pull requests 123 and 124).
+4. **The image after it**, with T170 to T181 (pull requests 123 and 124) and T183.
 5. **The long runs** on one image that does not change ([E60 to E65](guides/I29_TRIALS.md#the-long-runs)). A new image starts the count again.
 6. **The release**, on the maintainer's word.
 
@@ -58,7 +58,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
 | S11 | P3 | An hour at the slow clock, under traffic | E19 |
 | U1 | P1 | `/pro/`: what the [audit of the page](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". To correct: a client below the *weak signals* threshold is sent away every minute | E11, E18, E21 to E37, E47, E50 |
-| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). **Not confirmed yet:** one phone changed band 12 times in the night, at an unknown signal; the others did not move (§43). **The driver does not refresh the signal from the data a client sends (§43): T183 first.** Then its signal during a change, the proposed values and the text of `/pro/`; and `usteer` that repeats a useless invitation every two minutes | — |
+| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). **Not confirmed yet:** one phone changed band 12 times in the night, at an unknown signal; the others did not move (§43). **The driver did not refresh the signal from the data a client sends, and its average hardly went down (§43): W19 first.** Both thresholds were chosen with those values. Then its signal during a change, the proposed values and the text of `/pro/`; and `usteer` that repeats a useless invitation every two minutes | — |
 | N6 | P1 | Six wrong passwords from a phone: it has to wait, the Mac does not. A day with `0028`, clients of both bands still there | E27, E28 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
@@ -90,6 +90,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
+| W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E43, then E79 |
 | S15 | P2 | `copy_prepare`, off | E78 |
 | G9 | P2 | Programs at a random address: [two values to read](../research/kernel-6.12/README.md#programs-at-a-random-address) | — |
 | U4 | P2 | The time zone button of `/pro/`, then Save | By hand |
@@ -101,7 +102,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What | Done when |
 |---|---|---|---|
-| T183 | P1 | **The signal of a client stays that of its last management frame** (§43); `usteer`, `/pro/` and the health of a device decide on it. The statistics of the firmware hold a level for each client, already printed by `fw_stats` (`G6B_STA_PHY` in `0029`): give it to `sta->signal` and `signal_avg` at each reading, ignore 0 and -128, and leave a client that sent nothing as it is. Patch `0053`. It needs a periodic reading, which has never run on the i29 and crashes the firmware if it is done wrong: keep `stats_period` at 0 by default until E43 has passed, then propose a period | The simulated firmware changes the level of a client that sends data only, and `iw station dump` follows; red without the patch. Then E43 on the i29 |
 | G5 | P1 | **Reproducible build** of the whole image (R14) | Two builds of one commit give the same bytes, or each difference is explained |
 | A43, A44, A47, A48 | P1 | **Boot guard, before images for others** (lead). A43: a restore that fails at the first start is only in the log (`10-i29-cfgbackup.uci-defaults`): say it in `/pro/`, count the tries. A44: with SSH off or `/overlay` full, no start is confirmed and the third goes to the rescue (`i29-confirm.init`): accept another proof of life. A47: no version number in the rescue system. A48: one failed read of the counter of starts erases it (`guard.c`): skip the erase | Each case fails before and passes after, on the real U-Boot in the emulator |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |

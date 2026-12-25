@@ -165,7 +165,7 @@ After a stop of the network everybody is silent: such removals do not count. The
 
 **E43.** Beside the statistics, the bytes received from the phone (`0027`): after an upload of a known size, its line `rx bytes` must have risen by a little more than that size.
 
-**For T183**, once the first reading has passed without a restart of the firmware: walk away with the phone during a download, read `fw_stats` three times, 20 s apart, and `iw dev <interface> station dump` at the same moments. Expected: the two levels (`rssi`) of the phone fall in `fw_stats` and the signal of `iw` does not move. If those of `fw_stats` do not move either, T183 needs another source.
+**For W19**, once the first reading has passed without a restart of the firmware: walk away with the phone during a download, read `fw_stats` three times, 20 s apart, and `iw dev <interface> station dump` at the same moments. Expected: the two levels (`rssi`) of the phone fall in `fw_stats` and the signal of `iw` does not move. If those of `fw_stats` do not move either, `0053` needs another source.
 
 ```sh
 iw dev phy1-ap0 station dump | grep -E 'rx bytes|signal:'        # before the upload, then after
@@ -288,6 +288,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E76** | With the image that holds T171: a phone that sleeps for ten minutes, then eight readings of the temperature at once, below. Nothing is cut | The phone stays connected, and the i29 knows that it is there. Eight temperatures, no error | W16, W17 |
 | **E77** | With the image that holds T170: nothing is worse with a driver that takes 64 devices for each band, below. Nothing is cut | Every device of the house is there. `lost=0` and `unknown=0` after a day | W8, A8 |
 | **E78** | With the image that holds T172: the copy that does not first read what it overwrites, below. Nothing is cut | The CPUs work less for the same traffic, and no frame is damaged | S15 |
+| **E79** | With the image that holds T183, **after E43**: the signal of a phone that walks away while it downloads, below. Nothing is cut | It falls and comes back within some seconds | W19, T163 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -451,6 +452,22 @@ ssh root@ROUTER cat /tmp/net_bench.txt
 A frame that this damaged would be thrown away by the computer that receives it, and sent again: with `prepare` on, a copy of a large file from one computer to the other must give the same checksum, and
 `netstat -s | grep -i -E 'bad|checksum'` on the computer that receives must not rise. Then the same towards a phone on 5 GHz, where the copy is the same. Only then a day with the best value, somebody at home.
 
+**E79.** Only after E43: this asks the firmware for its statistics every two seconds, and the first reading must have passed. `sig` gives a number to each device in place of its address, then its signal and its average.
+
+```sh
+P=/sys/module/wave600_wifi/parameters; F=/sys/bus/pci/devices/0000:01:00.0
+sig() { for d in $(iw dev | awk '/Interface/ {print $2}'); do iw dev $d station dump | awk -v d=$d '/^Station/ {n++} $1 == "signal:" {s = $2} $1 == "signal" && $2 == "avg:" {print d, n, s, $3}'; done; }
+sig; cat $F/fw_stats > /dev/null; sleep 20; cat $F/fw_stats > /dev/null; echo; sig    # 1. the first reading is only a start: the second one gives the signals
+echo 2 > $P/stats_period; sleep 60; sig                                               # 2. from now on by themselves
+for i in $(seq 40); do date +%T; sig; sleep 3; done                                   # 3. two minutes, while the phone walks away and comes back
+dmesg | grep -c -E 'APP_FATAL|statistics: no answer'                                  # 4. 0
+echo 0 > $P/stats_period                                                              # the way back. A restart does the same
+```
+
+At 3, walk to the other end of the house with a phone that downloads, wait there for half a minute, and come back. Its signal must follow at once, its average within some twenty seconds. The devices that say nothing keep their figures.
+At 1, a device whose two figures are far from those of before had an old signal: note how many, they are what `usteer` was wrong about. At 4, above 0: back to 0 at once, and E43 again.
+If the signal follows, leave 2 for a day, with E2 beside it, before it becomes the default.
+
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
 Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
@@ -516,4 +533,5 @@ simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated 
 E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip; part 3 on the simulated chip with the whole image, once in peace and once with a radar made up after 40 s on channel 52. E74, E75 and E76: on that same system too; the simulated chip got the messages of E74, it has no speed to show, and its client slept for nearly three minutes with a limit of 30 s (E76), where its Wi-Fi chip always has 62 degrees. E77: there too, with 65 clients on each band. E67, and the last command of E69: on the
 simulated chip with the whole image, with the driver of image 14 and with the new one. E68: the commands of step 8 and `net_bench.sh` in QEMU, on the files of the real driver; the move from the cable to the Wi-Fi through the real bridge.
 E78: the commands of step 9 and `net_bench.sh` in QEMU, on the files of the real driver.
+E79: with BusyBox and the real driver on the false firmware, with shorter waits and the two paths of that test, while the signal of a client fell by 1 dB every half second.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).
