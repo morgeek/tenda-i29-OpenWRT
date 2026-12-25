@@ -6,7 +6,7 @@ The goal, the order, and **the only list of open work**. State: 2026-12-25. What
 
 One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install. The i29 is an access point; a router mode may come after the release (F12).
 
-**Seven objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. All seven are for image 17. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it.
+**Eight objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. The first seven are for image 17, the eighth comes after it. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it.
 
 | # | Objective | Reached when | Today | Lines |
 |---|---|---|---|---|
@@ -17,6 +17,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 | **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | Written, not tried: country and radar channels, power, 64 clients for each band (Tenda's 127), slow clock, heat | W7, W14, W8, S11, B6 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Some thirty functions only simulated | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
 | **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | Two builds here give the same bytes. No guide, no download | A16, G7, G5, A13, A15 |
+| **8** | **Every function that Tenda's system had, but its cloud and its controller, and the ones wanted from OpenWrt** (maintainer, 2026-12-25): 802.11r, client mode, channel load, RTS threshold; router mode if the memory allows it | Each line of [the comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt) is proven on the i29, or taken out by the maintainer | Not started for most | F1, F2, F4, F7, F8, F9, F11, F12, F13, W12 |
 
 ## The order
 
