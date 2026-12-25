@@ -40,7 +40,7 @@
   var txLimit = { tx24: 20, tx5: 23, live_24_dbm: 20, live_5_dbm: 23, eu_24_max: 20, eu_5_max: 23 };
   var health = {
     ok: !demoAlert,
-    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot', 'Settings in RAM only (/overlay not mounted)'] : [],
+    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot', 'Settings in RAM only (/overlay not mounted)', 'Settings not put back after the installation'] : [],
     checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: !demoAlert, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true }
   };
   var ndrRogueCount = demoAlert ? 1 : 0;
@@ -590,6 +590,10 @@
       if (m === 'getExtendedStatus') extra = { conntrack_count: 142, conntrack_max: 2048, conntrack: [{ proto: 'tcp', src: '192.168.1.10', dst: '1.1.1.1', dport: '443', state: 'ESTABLISHED' }], mounts: [{ dev: '/dev/mtdblock7', total_kb: 3072, used_kb: 1944, avail_kb: 1128, use_pct: '63%', mount: '/overlay' }], dhcp_pool: { enabled: true, start: 100, limit: 150, leasetime: '12h' }, wan_mac: '', port_forwards: [] };
       else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
       else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
+      else if (m === 'setSettingsCopy') {
+        health.alerts = health.alerts.filter(function (x) { return x.indexOf('not put back') === -1; });
+        extra = { ok: true, reboot: a.action === 'retry' };
+      }
       var body = extra !== null ? extra : respond(p[1], m, a);
       if (owrt) body = owrtAnswer(m, a, body);
       return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id || 1, result: [0, body] }), {

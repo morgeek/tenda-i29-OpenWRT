@@ -437,6 +437,12 @@ async function main() {
     await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Settings Not Kept' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
+    // The settings that could not be put back: two answers, and the message goes once one is given
+    const back = page.locator('#health-alerts-detail .alert-item', { hasText: 'Your Settings Did Not Come Back' });
+    assert.deepEqual(await back.locator('button').allTextContents(), ['Try again', 'Keep today’s settings'], 'Expected the two answers in the alert card');
+    await back.locator('button', { hasText: 'Keep' }).click();
+    await page.click('#confirm-ok-btn');
+    await back.waitFor({ state: 'detached', timeout: 10000 });
     await page.click('#health-explain-btn');
     await page.locator('#health-alerts-detail').waitFor({ state: 'hidden', timeout: 5000 });
     await page.click('#health-explain-btn');

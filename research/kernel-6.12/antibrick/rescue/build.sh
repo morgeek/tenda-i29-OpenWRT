@@ -77,7 +77,8 @@ k vmlinux
 "${cross}objcopy" -O binary -R .reginfo -R .notes -R .note -R .comment -R .mdebug -R .note.gnu.build-id -S vmlinux "$work/vmlinux.bin"
 
 # 3. One image per device tree
-for v in rescue.img:grx500_tenda_i29-guard:"i29 rescue system" rescue-ram.bin:grx500_tenda_i29:"i29 rescue, RAM trial"; do
+number() { sed -n "s/^#define $1[[:space:]]*\([0-9]*\)$/\1/p" "$here/../layout.h"; }
+for v in rescue.img:grx500_tenda_i29-guard:"i29 rescue system $(number BOOT_VERSION) layout $(number LAYOUT_VERSION)" rescue-ram.bin:grx500_tenda_i29:"i29 rescue, RAM trial"; do
 	name=${v%%:*} rest=${v#*:}
 	dts=arch/mips/boot/dts/lantiq
 	cp "$here/../../grx500_tenda_i29.dts" "$here/../grx500_tenda_i29-guard.dts" "$dts/"

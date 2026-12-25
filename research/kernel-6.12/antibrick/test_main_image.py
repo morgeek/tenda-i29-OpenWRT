@@ -82,6 +82,8 @@ print("  /overlay after a first installation: %d KiB (JFFS2, before compression)
 meta = metadata(MAIN)
 devices = ((meta or {}).get("supported_devices")) or []
 check(devices == ["tenda,i29-guard"], "sysupgrade metadata: supported_devices %s" % devices)
+compat_version = (meta or {}).get("compat_version", "1.0")
+check(compat_version == "%d.0" % g.L["LAYOUT_VERSION"], "made for layout %s of the flash, which sysupgrade and i29-flash compare" % compat_version)
 
 
 # --- 2. the device tree that Linux will use -----------------------------------------------------------------------
@@ -199,6 +201,7 @@ if RESCUE_IMG:
     with open(RESCUE_IMG, "rb") as fh:
         rescue = fh.read()
     mk.check_rescue(rescue)
+    check(mk.version(rescue) == (g.L["BOOT_VERSION"], g.L["LAYOUT_VERSION"]), "the rescue system says which one it is: %s" % rescue[32:64].rstrip(b"\0").decode())
 img = mk.build(g.GUARD, rescue, MAIN)
 stock = t.factory()
 with open(os.path.join(g.REPO, "dumps", "2026-12-14", "mtd1.bin"), "rb") as fh:

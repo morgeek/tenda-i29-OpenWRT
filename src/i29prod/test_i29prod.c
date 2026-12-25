@@ -130,6 +130,7 @@ static void test_scheduler_prom_and_health(void)
 	g.services.ucloud = false;
 	g.cron_clean = true;
 	unlink("/tmp/i29_wifi.alert");
+	unlink("/tmp/i29_restore.alert");
 	eval_health();
 	assert(g.health_ok && g.n_alerts == 0);
 
@@ -147,6 +148,16 @@ static void test_scheduler_prom_and_health(void)
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
 		unlink("/tmp/i29_wifi.alert");
+		eval_health();
+		assert(g.health_ok && g.n_alerts == 0);
+		/* Settings that could not be put back (i29-cfgbackup) are one too */
+		wf = fopen("/tmp/i29_restore.alert", "w");
+		assert(wf);
+		fputs("Settings not put back after the installation\n", wf);
+		fclose(wf);
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Settings not put back after the installation"));
+		unlink("/tmp/i29_restore.alert");
 		eval_health();
 		assert(g.health_ok && g.n_alerts == 0);
 		g_sysroot = "";

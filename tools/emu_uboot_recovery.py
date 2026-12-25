@@ -50,11 +50,11 @@ def make_env(variables, flag):
     return struct.pack(">I", zlib.crc32(body)) + bytes([flag]) + body
 
 
-def make_uimage(payload, corrupt=None):
+def make_uimage(payload, corrupt=None, name=b"synthetic"):
     comp = lzma.compress(payload, format=lzma.FORMAT_ALONE, filters=[{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 20}])
     comp = comp[:5] + struct.pack("<Q", len(payload)) + comp[13:]
     head = struct.pack(">IIIIIIIBBBB32s", 0x27051956, 0, 0, len(comp), 0xa0020000, 0xa0020000,
-                       zlib.crc32(comp), 5, 5, 2, 3, b"synthetic".ljust(32, b"\0"))
+                       zlib.crc32(comp), 5, 5, 2, 3, name.ljust(32, b"\0"))
     img = bytearray(head[:4] + struct.pack(">I", zlib.crc32(head)) + head[8:] + comp)
     if corrupt:
         img[{"magic": 0, "header": 9, "data": len(img) - 3}[corrupt]] ^= 0x55

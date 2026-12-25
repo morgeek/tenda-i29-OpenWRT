@@ -38,6 +38,8 @@ static u32 reloc;
 
 #define S(x)		((u32)(x))
 #define say(fmt, v)	ucall(jt[JT_PRINTF], S("guard: " fmt "\n"), S(v), 0, 0)
+#define TEXT_(x)	#x
+#define TEXT(x)		TEXT_(x)
 
 static int same(const u32 *code, const u32 *want, u32 words)
 {
@@ -193,15 +195,17 @@ static void start(const char *which, const char *why)	/* returns only if bootm r
 }
 
 /* ---- boot attempts ------------------------------------------------------------------------------------------------ */
-static u32 next_rec;	/* first free record, or the number of records when full */
+#define NOT_READ	(~0u)
+static u32 next_rec;	/* first free record, the number of records when full, or NOT_READ */
 
 static int rescue_wanted(const char **why)
 {
 	const u8 *s = (const u8 *)SCRATCH_RAM;
 	u32 fails = 0, asked = 0, i, n = STATE_SIZE / REC_SIZE;
 
-	next_rec = n;
-	if (sf("read", 1, SCRATCH_RAM, STATE_OFF, STATE_SIZE))
+	next_rec = NOT_READ;
+	if (sf("read", 1, SCRATCH_RAM, STATE_OFF, STATE_SIZE) &&
+	    sf("read", 1, SCRATCH_RAM, STATE_OFF, STATE_SIZE))	/* once more: it may only be a bad moment */
 		return 0;
 	for (next_rec = 0; next_rec < n; next_rec++, s += REC_SIZE) {
 		for (i = 0; i < REC_SIZE && s[i] == 0xff; i++)
@@ -235,6 +239,10 @@ static void note_attempt(void)
 	u8 *r = (u8 *)SCRATCH_RAM;
 	u32 i;
 
+	if (next_rec == NOT_READ) {	/* an erase or a write here would lose the failed starts already counted (A48) */
+		say("cannot read the attempts: this one is not counted", 0);
+		return;
+	}
 	if (next_rec >= STATE_SIZE / REC_SIZE) {	/* full: the system cleans it long before that */
 		sf("erase", 0, 0, STATE_OFF, STATE_SIZE);
 		next_rec = 0;
@@ -269,6 +277,7 @@ int guard_main(void)
 
 	if (!find_uboot())
 		return 1;	/* not the U-Boot this was written for: the installer must have refused it */
+	say("version " TEXT(BOOT_VERSION) ", layout " TEXT(LAYOUT_VERSION), 0);
 	leds(LED_GREEN);
 	run("sf probe 1 25000000");
 	rescue = rescue_wanted(&why);

@@ -33,7 +33,7 @@ def check(ok, what):
 tmp = tempfile.mkdtemp()
 bindir = os.path.join(tmp, "bin")
 os.mkdir(bindir)
-for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "tar", "gzip", "mkdir", "rm",
+for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "tail", "tar", "gzip", "mkdir", "rm",
           "find", "sort", "date", "sleep", "printf", "echo", "cp", "touch", "true", "false"):
     os.symlink(shutil.which("busybox"), os.path.join(bindir, a))
 os.symlink(shutil.which("flock"), os.path.join(bindir, "flock"))  # OpenWrt's BusyBox has it, not the one of Ubuntu
@@ -73,7 +73,9 @@ STATE = os.path.join(tmp, "state")
 CMDLINE = os.path.join(tmp, "cmdline")
 with open(CMDLINE, "w") as out:
     out.write("console=ttyLTQ0,115200 i29.boot=rescue i29.why=button\n")
-ENV = {"PATH": bindir, "TMPDIR": tmp, "I29_CFG_DEV": DEV, "I29_CFG_WRITE": "fake_write", "I29_CFG_ERASE": "fake_erase",
+MOUNTS = os.path.join(tmp, "mounts")    # /overlay is on the flash, except at the first start, before it is ready
+ALERT = os.path.join(tmp, "i29_restore.alert")
+ENV = {"PATH": bindir, "TMPDIR": tmp, "I29_PROC_MOUNTS": MOUNTS, "I29_CFG_DEV": DEV, "I29_CFG_WRITE": "fake_write", "I29_CFG_ERASE": "fake_erase",
        "I29_CFG_BACKUP": "backup", "I29_CFG_ROOT": OUT, "I29_STATE_DEV": STATE, "I29_STATE_ERASE": "erase", "I29_CMDLINE": CMDLINE}
 
 
@@ -114,6 +116,20 @@ def restored(path):
             return fh.read()
     except OSError:
         return None
+
+
+def overlay(on_flash):
+    with open(MOUNTS, "w") as fh:
+        fh.write("/dev/mtdblock6 /overlay jffs2 rw,noatime 0 0\noverlayfs:/overlay / overlay rw 0 0\n" if on_flash else
+                 "tmpfs /tmp/root tmpfs rw 0 0\noverlayfs:/tmp/root / overlay rw 0 0\n")
+
+
+def alert():
+    try:
+        with open(ALERT) as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
 
 
 def test_save():
@@ -183,19 +199,120 @@ def test_restore():
     rc, out = cfg("restore", "if-asked")
     check(rc == 0 and restored("config__network") == "mine\n" and restored("dropbear__authorized_keys") == "ssh-ed25519 AAAA me\n",
           "first start with a request: settings unpacked")
-    check(flash()[192:208] == b"D" * 16 and "restore asked" not in cfg("status")[1], "then marked as done")
+    check("restore asked" not in cfg("status")[1], "status does not announce it any more")
+    settings(config__network="mine\n", shadow="root:$1$mine:0:0:99999:7:::\n", dropbear__authorized_keys="ssh-ed25519 AAAA me\n")
+    rc, out = cfg("save")
+    check(rc == 0 and flash()[192:208] == b"D" * 16 and header(1)[1] == b"2" and restored(".i29-restored") is None,
+          "the first save, 5 minutes after the start: marked as done, and a clean copy starts")
     shutil.rmtree(OUT)
     os.makedirs(OUT)
     rc, out = cfg("restore", "if-asked")
     check(rc == 0 and restored("config__network") is None, "a later first start (factory reset) restores nothing")
-    settings(config__network="mine\n", shadow="root:$1$mine:0:0:99999:7:::\n", dropbear__authorized_keys="ssh-ed25519 AAAA me\n")
-    rc, out = cfg("save")
-    check(rc == 0 and header(1)[1] == b"2", "after a restore, the next save starts a clean copy")
     rc, out = cfg("restore")
     check(rc == 0 and restored("config__network") == "mine\n", "restore by hand")
     x = os.path.join(tmp, "x.tgz")
     rc, out = cfg("extract", x)
     check(rc == 0 and subprocess.run(["tar", "-tzf", x], capture_output=True, text=True).stdout.count("etc/") >= 3, "extract: a sysupgrade backup")
+
+
+def new_system():
+    """The first start of a main system written by i29-flash: nothing in it yet."""
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(OUT)
+
+
+def test_restore_fails():
+    print("=== the settings cannot be put back at the first start (A43)")
+    blank()
+    settings(config__network="mine\n", config__wireless="my Wi-Fi\n")
+    cfg("save")
+    cfg("request")
+    new_system()
+    with open(os.path.join(OUT, "etc"), "w") as fh:         # a file where the archive has a folder: tar cannot unpack
+        fh.write("in the way\n")
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 1 and flash()[128:192] == b"R" * 16 + b"F" * 48 and flash()[192:208] == b"\xff" * 16, "three tries, each one counted in the flash: " + out.splitlines()[-1])
+    check("not put back" in alert() and len(alert()) < 63, "/pro/ is told: " + alert())
+    check("retry" in cfg("status")[1] and "restore asked" not in cfg("status")[1], "so does status")
+    mine = flash()[:SLOT]
+    settings(config__network="made again by hand\n")
+    rc, out = cfg("save")
+    check(rc == 0 and header(1)[:2] == [b"I29CFG1", b"2"] and flash()[:SLOT] == mine, "copies are made again, beside the one that could not come back")
+    settings(config__network="made again by hand, twice\n")
+    rc, out = cfg("save")
+    check(rc == 0 and header(1)[1] == b"3" and flash()[:SLOT] == mine, "and never over it")
+    new_system()
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") is None, "a later first start (upgrade, factory reset) does not bring the old settings back by surprise")
+    os.remove(ALERT) if alert() else None
+    cfg("tell")
+    check("not put back" in alert(), "told again after each start, until somebody chooses")
+    rc, out = cfg("retry")
+    check(rc == 0 and restored("config__wireless") == "my Wi-Fi\n" and restored("config__network") == "mine\n" and not alert(), "retry, once the cause is gone: the settings are back, nothing more to tell")
+    check(cfg("retry")[0] == 1, "retry with nothing to put back: said")
+    settings(config__network="mine, again\n")
+    cfg("save")
+    check(header(0)[1] == b"4" and header(1)[1] == b"3", "and the two slots are used in turn again")
+
+    blank()
+    settings(config__network="mine\n")
+    cfg("save")
+    cfg("request")
+    new_system()
+    with open(os.path.join(OUT, "etc"), "w") as fh:
+        fh.write("in the way\n")
+    cfg("restore", "if-asked")
+    new_system()
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") is None, "nor does it when no copy was made since")
+    rc, out = cfg("request")
+    check(rc == 1 and "could not be put back" in out, "asked again by i29-flash for the same copy: refused, and said")
+    rc, out = cfg("keep")
+    settings(config__network="new\n")
+    cfg("save")
+    settings(config__network="newer\n")
+    cfg("save")
+    check(rc == 0 and not alert() and header(0)[1] == b"3" and header(1)[1] == b"2", "keep: today's settings are the good ones, the old copy may go")
+
+    print("=== a failure that does not last, and power cuts at the first start")
+    blank()
+    settings(config__network="mine\n")
+    cfg("save")
+    cfg("request")
+    new_system()
+    with open(os.path.join(bindir, "tar_once"), "w") as fh:
+        fh.write('#!/bin/sh\n[ -e "%s/seen" ] || { : > "%s/seen"; echo "tar: short read" >&2; exit 1; }\nexec tar "$@"\n' % (tmp, tmp))
+    os.chmod(os.path.join(bindir, "tar_once"), 0o755)
+    rc, out = cfg("restore", "if-asked", I29_CFG_TAR="tar_once")
+    check(rc == 0 and restored("config__network") == "mine\n" and flash()[144:176] == b"F" * 16 + b"\xff" * 16 and not alert() and "short read" in out,
+          "one bad try, then a good one: the settings are back")
+
+    print("=== the first start does not go to its end")
+    blank()
+    cfg("save")
+    cfg("request")
+    new_system()
+    overlay(False)
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") == "mine\n" and flash()[192:208] == b"\xff" * 16, "/overlay still in RAM: unpacked, not marked as done yet")
+    rc, out = cfg("save")
+    check(rc == 0 and flash()[SLOT:] == b"\xff" * SLOT and flash()[192] == 0xff, "no copy either, as long as they are in RAM only")
+    new_system()                                            # the power goes before /overlay is on the flash: all is lost
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") == "mine\n", "the power goes at that moment: the next start puts them back again")
+    overlay(True)                                           # this image does not work: three starts, the rescue system, a good image
+    rc, out = cfg("request")
+    new_system()
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") == "mine\n", "a bad image, then a good one before the first save: the settings are put back in the good one too")
+    with open(os.path.join(OUT, "etc", "config", "network"), "w") as fh:     # sysupgrade keeps the settings and the mark (keep.d)
+        fh.write("changed since\n")
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") == "changed since\n", "an upgrade that keeps the settings, before the first save: they are not overwritten")
+    rc, out = cfg("keep")
+    new_system()
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") is None, "keep, or i29-flash ... nosettings: asked for with the image before, not put back in this one")
 
 
 def test_limits():
@@ -295,6 +412,9 @@ def test_flash():
     cfg("save")
     rc, out = run("nosettings")
     check(rc == 0 and "default settings" in out and flash()[128:129] == b"\xff", "nosettings: no request")
+    run()
+    rc, out = run("nosettings")
+    check(rc == 0 and flash()[128] == ord("R") and flash()[192] == ord("D"), "nosettings after an image with settings: the request of before is withdrawn")
     check(run("other")[0] == 1, "a third argument other than nosettings: refused")
     rc, out = sh(os.path.join(HERE, "rescue", "i29-flash"), "erase", "yes", I29_PROC_MTD=mtd, I29_DEV=tmp, I29_ERASE="erase")
     check(rc == 0 and flash() == b"\xff" * SIZE and open(part, "rb").read() == b"\xff" * 0xbd0000, "erase yes: main system and copy blank")
@@ -302,9 +422,11 @@ def test_flash():
 
 if __name__ == "__main__":
     random.seed(3)
+    overlay(True)
     test_save()
     test_power_cut()
     test_restore()
+    test_restore_fails()
     test_limits()
     test_forget()
     test_flash()

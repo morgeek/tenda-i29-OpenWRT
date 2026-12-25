@@ -710,6 +710,7 @@
       { pat: 'i29-thermal', pfx: 'alt_therm_ow', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'band steering daemon', pfx: 'alt_steer_ow', tab: 'system', args: {} },
       { pat: 'settings in ram', pfx: 'alt_ram_only', tab: 'system', args: {} },
+      { pat: 'settings not put back', pfx: 'alt_restore', tab: 'system', args: {}, acts: ['retry', 'keep'] },
       { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },
       { pat: 'limittemperature', pfx: 'alt_therm_guard', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
@@ -727,7 +728,7 @@
         if (low.indexOf(rules[i].pat) !== -1) { hit = rules[i]; break; }
       }
       if (hit) {
-        items.push({ title: t(hit.pfx + '_t'), what: t(hit.pfx + '_w', hit.pfx === 'alt_uplink' ? { raw: raw } : hit.args), fix: t(hit.pfx + '_f'), tab: hit.tab, targetId: '' });
+        items.push({ title: t(hit.pfx + '_t'), what: t(hit.pfx + '_w', hit.pfx === 'alt_uplink' ? { raw: raw } : hit.args), fix: t(hit.pfx + '_f'), tab: hit.tab, targetId: '', acts: hit.acts });
       } else {
         items.push({ title: t('alt_generic_t'), what: t('alt_generic_w', { raw: raw }), fix: t('alt_generic_f'), tab: 'processes', targetId: '' });
       }
@@ -756,6 +757,18 @@
       });
     }
     return items;
+  }
+
+  // The two answers to "your settings did not come back" (i29-cfgbackup)
+  function settingsCopy(act) {
+    askConfirm(t('alt_restore_' + act), t('alt_restore_f'), t('alt_restore_' + act)).then(function (yes) {
+      if (!yes) return;
+      callApi('setSettingsCopy', { action: act }).then(function (r) {
+        if (!r.ok) { toast(r.error || t('alt_restore_err'), true); return; }
+        if (!r.reboot) { toast(t('ok')); return; }
+        callApi('rebootSystem').then(function () { toast(t('toast_reboot')); stopPolling(); });
+      });
+    });
   }
 
   function renderBanners(d) {
@@ -800,7 +813,13 @@
           }
         });
         card.appendChild(body);
-        card.appendChild(go);
+        (it.acts || []).forEach(function (act) {
+          var b = ce('button', 'btn btn-sm', t('alt_restore_' + act));
+          b.type = 'button';
+          b.addEventListener('click', function () { settingsCopy(act); });
+          card.appendChild(b);
+        });
+        if (!it.acts) card.appendChild(go);
         hDet.appendChild(card);
       });
     }

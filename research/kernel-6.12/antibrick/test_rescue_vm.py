@@ -114,7 +114,7 @@ def main():
         built = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rescue", "build.sh"), encoding="utf-8").read()
         want = re.search(r"dropbear-([\d.]+)\.tar", built)[1]
         check(("v" + want) in ssh("dropbear -V")[1], "the SSH server is the one that rescue/build.sh names: " + want)
-        rc, out = ssh("for t in i29-state i29-cfgbackup i29-flash flashcp flash_eraseall sha256sum tar wget tftp hexdump vi mount reboot scp; do command -v $t >/dev/null || echo MISSING $t; done")
+        rc, out = ssh("for t in i29-state i29-cfgbackup i29-flash flashcp flash_eraseall sha256sum tar grep tail tr sort wget tftp hexdump vi mount reboot scp; do command -v $t >/dev/null || echo MISSING $t; done")
         check(rc == 0 and "MISSING" not in out, "the repair tools are there " + out)
 
         image = struct.pack(">I", 0x27051956) + os.urandom(1_400_000) + b"hsqs" + os.urandom(300_000)

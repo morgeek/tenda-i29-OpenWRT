@@ -57,6 +57,20 @@ static int uimage_ok(const u8 *h, u32 room, u8 os, u8 type)
 	return install_crc32(copy, 64) == be32(h + 4) && install_crc32(h + 64, size) == be32(h + 24);
 }
 
+/* The number after " layout " in the name of the guard or of the rescue system; without one, as before 2026-12-25, it is 1 (A47) */
+static u32 layout_of(const u8 *h)
+{
+	u32 i, n = 0;
+
+	for (i = 32; i < 56 && !same(h + i, (const u8 *)" layout ", 8); i++)
+		;
+	if (i == 56)
+		return 1;
+	for (i += 8; i < 64 && h[i] >= '0' && h[i] <= '9'; i++)
+		n = n * 10 + h[i] - '0';
+	return n;
+}
+
 const char *install_check_image(const u8 *img, u32 len)
 {
 	const u8 *rescue = img + (RESCUE_OFF - IMG_BASE), *state = img + (STATE_OFF - IMG_BASE), *main = img + (MAIN_OFF - IMG_BASE);
@@ -68,6 +82,8 @@ const char *install_check_image(const u8 *img, u32 len)
 		return "no valid guard";
 	if (!uimage_ok(rescue, RESCUE_SIZE, 5, 2))
 		return "no valid rescue system";
+	if (layout_of(img) != LAYOUT_VERSION || layout_of(rescue) != LAYOUT_VERSION)
+		return "made for another layout of the flash: take the i29-install of the same release";
 	if (!blank(state, STATE_SIZE))
 		return "the boot records are not blank";
 	if (!uimage_ok(main, main_len < MAIN_KERNEL_MAX ? main_len : MAIN_KERNEL_MAX, 5, 2))

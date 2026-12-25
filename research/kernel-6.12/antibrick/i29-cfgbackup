@@ -9,6 +9,9 @@
 #   i29-cfgbackup request       restore the newest copy at the first start of a newly written main system (i29-flash does it)
 #   i29-cfgbackup restore [if-asked]
 #                               main system: unpack the newest copy over / (at the first start, when asked: uci-defaults)
+#   i29-cfgbackup retry         main system: put back the copy that could not be at the first start (three tries, then /pro/ says it)
+#   i29-cfgbackup keep          or no copy is to come back any more: today's settings are the good ones (i29-flash ... nosettings too)
+#   i29-cfgbackup tell          keeps the message of /pro/ about it (at each start)
 #   i29-cfgbackup extract FILE  the newest copy, a sysupgrade backup (.tar.gz), for the rescue system or a PC
 #   i29-cfgbackup erase yes     both slots, before going back to the Tenda firmware
 #   i29-cfgbackup forget        before a factory reset: both slots, and no new copy until the next start
@@ -17,18 +20,25 @@
 # Slot: 128 bytes of header "I29CFG1 <number> <length> <sha256 of the archive> <unix time>", a 64-byte field that the
 # rescue system sets to "R..." to ask for a restore, a 64-byte field that the main system sets to "D..." once it has
 # restored, then the archive at byte 256. Both fields are written over the erased 0xff of the flash: NOR can do that
-# without an erase, as i29-state does in bootstate. The guard never reads this partition.
+# without an erase, as i29-state does in bootstate. The guard never reads this partition. In the first field, 16 bytes "R",
+# then 16 bytes "F" for each try that failed: after the third the copy waits for "retry" or "keep", and nothing is written over it.
 DEV=${I29_CFG_DEV:-/dev/$(sed -n 's/^\(mtd[0-9]*\):.*"cfgbackup"$/\1/p' /proc/mtd 2>/dev/null)}
 WRITE=${I29_CFG_WRITE:-write_slot}
 ERASE=${I29_CFG_ERASE:-erase_all}
 BACKUP=${I29_CFG_BACKUP:-sysupgrade -b}
 ROOT=${I29_CFG_ROOT:-/}
+TAR=${I29_CFG_TAR:-tar}
+MOUNTS=${I29_PROC_MOUNTS:-/proc/mounts}
 SLOT=65536
 HEAD=256
 MAX=$((SLOT - HEAD))
 T=${TMPDIR:-/tmp}/i29-cfgbackup.$$
 LOCK=${TMPDIR:-/tmp}/i29-cfgbackup.lock
 OFF=${TMPDIR:-/tmp}/i29-cfgbackup.off	# in RAM: gone at the next start
+ALERT=${TMPDIR:-/tmp}/i29_restore.alert	# one line for i29prod and /pro/ while a copy waits
+BACK=${ROOT%/}/etc/.i29-restored	# number of the copy put back at the first start, until the next save
+TRIES=3
+WAITS=" 1 0 $TRIES"	# end of the line of a copy that waits: asked for, not done, three tries
 
 write_slot() { mtd -q -p "$(($1 * SLOT))" write "$2" cfgbackup; }	# erases the block, then writes it
 erase_all() { if command -v flash_eraseall >/dev/null 2>&1; then flash_eraseall -q "$DEV"; else mtd -q erase cfgbackup; fi; }
@@ -56,7 +66,7 @@ resetting() { [ -e "$OFF" ] && say "a factory reset is under way: not saved"; }
 
 slot() { dd if="$DEV" bs="$SLOT" skip="$1" count=1 2>/dev/null > "$T/s$1"; }
 
-# Prints "<number> <length> <sha256> <time> <asked> <done>" for a slot whose archive is complete, else nothing.
+# Prints "<number> <length> <sha256> <time> <asked> <done> <failed tries>" for a slot whose archive is complete, else nothing.
 check() {
 	k=$1
 	slot "$k"
@@ -69,15 +79,19 @@ check() {
 	[ "$(dd if="$T/s$k" bs="$HEAD" skip=1 2>/dev/null | head -c "$3" | sha256sum | cut -d' ' -f1)" = "$4" ] || return 0
 	a=$(dd if="$T/s$k" bs=1 skip=128 count=1 2>/dev/null)
 	d=$(dd if="$T/s$k" bs=1 skip=192 count=1 2>/dev/null)
-	echo "$2 $3 $4 $5 $([ "$a" = R ] && echo 1 || echo 0) $([ "$d" = D ] && echo 1 || echo 0)"
+	f=0
+	for o in 144 160 176; do [ "$(dd if="$T/s$k" bs=1 skip=$o count=1 2>/dev/null)" = F ] && f=$((f + 1)); done
+	echo "$2 $3 $4 $5 $([ "$a" = R ] && echo 1 || echo 0) $([ "$d" = D ] && echo 1 || echo 0) $f"
 }
 
-# Newest valid slot: "<slot> <number> <length> <sha256> <time> <asked> <done>", or nothing.
+# Newest valid slot: "<slot> <number> <length> <sha256> <time> <asked> <done> <failed tries>", or nothing. "newest END": only
+# among those whose line ends like that.
 newest() {
-	best=
+	end=$1 best=
 	for n in 0 1; do
 		c=$(check "$n")
 		[ -n "$c" ] || continue
+		case "$c" in *"$end") ;; *) continue ;; esac
 		# shellcheck disable=SC2086
 		set -- $c
 		[ -z "$best" ] || [ "$1" -gt "$(echo "$best" | cut -d' ' -f2)" ] && best="$n $c"
@@ -94,15 +108,33 @@ content_sum() {
 	(cd "$T/x" && find . -type f ! -name i29pro_audit.log | sort | while read -r f; do echo "$f $(sha256sum < "$f" | cut -d' ' -f1)"; done) | sha256sum | cut -d' ' -f1
 }
 
-# Marks a field of a slot (offset 128 or 192) with a letter, over the erased 0xff.
+# Marks a field of a slot (offset 128 to 192) with a letter, over the erased 0xff.
 mark() {
 	printf '%s' "$3$3$3$3$3$3$3$3$3$3$3$3$3$3$3$3" | dd of="$DEV" bs=1 seek=$(($1 * SLOT + $2)) conv=notrunc 2>/dev/null || die "cannot write $DEV"
 	[ "$(dd if="$DEV" bs=1 skip=$(($1 * SLOT + $2)) count=1 2>/dev/null)" = "$3" ] || die "mark not written"
 }
 
+date_of() { date -d "@$1" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$1"; }
+
+unpack() { payload "$1" "$2" > "$T/old.tgz" && $TAR -xzf "$T/old.tgz" -C "$ROOT" 2>&1; }	# <slot> <length>
+
+tell() { if [ -n "$(newest "$WAITS")" ]; then echo "Settings not put back after the installation" > "$ALERT"; else rm -f "$ALERT"; fi; }
+
+# The copy put back at the first start is only marked as done here, at the first save: /overlay is on the flash, and this system
+# lives. Before that, a power cut or three failed starts lose the settings, and the next first start must find the request again.
+settle() {
+	[ -s "$BACK" ] && grep -q ' /overlay ' "$MOUNTS" || return 0
+	cur=$(newest)
+	# shellcheck disable=SC2086
+	set -- $cur
+	[ "$2" = "$(cat "$BACK")" ] && [ "$6$7" = 10 ] && mark "$1" 192 D
+	rm -f "$BACK"
+}
+
 save() {
 	lock || die "another copy has not ended: not saved"
 	resetting && return 0
+	settle
 	$BACKUP "$T/new.tgz" >/dev/null 2>&1 && [ -s "$T/new.tgz" ] || die "the settings could not be gathered ($BACKUP)"
 	len=$(wc -c < "$T/new.tgz")
 	[ "$len" -le "$MAX" ] || die "settings of $len bytes: more than the $MAX of a slot, the previous copy is kept"
@@ -112,10 +144,12 @@ save() {
 		# shellcheck disable=SC2086
 		set -- $cur
 		# A restore asked by the rescue system and not done yet: the settings here are the fresh ones, not to keep.
-		[ "$6$7" = 10 ] && { say "a restore is pending: not saved"; return 0; }
+		[ "$6$7" = 10 ] && [ "$8" -lt "$TRIES" ] && { say "a restore is pending: not saved"; return 0; }
 		payload "$1" "$3" > "$T/old.tgz"
 		[ "$(content_sum "$T/old.tgz")" = "$(content_sum "$T/new.tgz")" ] && [ "$6" = 0 ] && return 0
 		num=$(($2 + 1)) to=$((1 - $1))
+		# Never over a copy that waits for "retry" or "keep", unless a newer one waits too
+		[ "$6$7$8" = "10$TRIES" ] || case "$(check "$to")" in *"$WAITS") to=$1 ;; esac
 	fi
 	{
 		printf '%-127s\n' "I29CFG1 $num $len $(sha256sum < "$T/new.tgz" | cut -d' ' -f1) $(date +%s)"
@@ -134,11 +168,45 @@ restore() {
 	[ -n "$cur" ] || { [ "$1" = if-asked ] && return 0; die "no copy of the settings"; }
 	# shellcheck disable=SC2086
 	set -- $cur "$1"
-	[ "$8" = if-asked ] && [ "$6$7" != 10 ] && return 0
-	payload "$1" "$3" > "$T/old.tgz"
-	tar -xzf "$T/old.tgz" -C "$ROOT" || die "the copy could not be unpacked"
-	[ "$6$7" = 10 ] && mark "$1" 192 D
-	say "settings restored: copy $2 of $(date -d "@$5" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$5")"
+	if [ "$9" = if-asked ]; then
+		[ "$6$7" = 10 ] && [ "$8" -lt "$TRIES" ] || return 0
+		[ "$(cat "$BACK" 2>/dev/null)" != "$2" ] || return 0	# done just before an upgrade that kept the settings (keep.d)
+		tries=$8
+		until e=$(unpack "$1" "$3"); do
+			mark "$1" $((144 + 16 * tries)) F
+			tries=$((tries + 1))
+			say "copy $2 could not be put back, try $tries of $TRIES: $e"
+			[ "$tries" -lt "$TRIES" ] || { tell; die "copy $2 waits: i29-cfgbackup retry, or keep"; }
+		done
+		echo "$2" > "$BACK" || mark "$1" 192 D
+	else
+		e=$(unpack "$1" "$3") || die "the copy could not be unpacked: $e"
+		[ "$6$7" = 10 ] && mark "$1" 192 D
+		tell
+	fi
+	say "settings restored: copy $2 of $(date_of "$5")"
+}
+
+# The two answers to the message of /pro/
+retry() {
+	lock || die "a copy has not ended: run the same command again"
+	cur=$(newest "$WAITS")
+	[ -n "$cur" ] || die "no copy waits to be put back"
+	# shellcheck disable=SC2086
+	set -- $cur
+	e=$(unpack "$1" "$3") || die "the copy could not be unpacked: $e"
+	mark "$1" 192 D
+	tell
+	say "settings restored: copy $2 of $(date_of "$5"). Restart the router"
+}
+
+keep() {
+	lock || die "a copy has not ended: run the same command again"
+	for k in 0 1; do
+		case "$(check "$k")" in *" 1 0 "?) mark "$k" 192 D ;; esac
+	done
+	tell
+	say "today's settings are kept: no older copy will be put back"
 }
 
 case "${1:-status}" in
@@ -147,11 +215,15 @@ case "${1:-status}" in
 		[ -n "$cur" ] || { echo "no copy of the settings"; exit 0; }
 		# shellcheck disable=SC2086
 		set -- $cur
-		echo "copy $2 of $(date -d "@$5" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$5"), $3 bytes, slot $1"
-		[ "$6$7" = 10 ] && echo "restore asked: at the first start of the main system"
+		echo "copy $2 of $(date_of "$5"), $3 bytes, slot $1"
+		[ "$6$7" = 10 ] && [ "$8" -lt "$TRIES" ] && [ ! -s "$BACK" ] && echo "restore asked: at the first start of the main system"
+		cur=$(newest "$WAITS")
+		# shellcheck disable=SC2086
+		[ -z "$cur" ] || { set -- $cur; echo "copy $2 of $(date_of "$5") could not be put back in $TRIES tries: i29-cfgbackup retry, or keep"; }
 		exit 0 ;;
 	save) save ;;
 	watch)
+		"$0" tell
 		sleep "${I29_CFG_FIRST:-300}"
 		while :; do "$0" save; sleep "${I29_CFG_PERIOD:-600}"; done ;;
 	request)
@@ -159,20 +231,25 @@ case "${1:-status}" in
 		[ -n "$cur" ] || die "no copy of the settings"
 		# shellcheck disable=SC2086
 		set -- $cur
+		[ "$6$7$8" = "10$TRIES" ] && die "copy $2 could not be put back in $TRIES tries: not asked again. In the main system: i29-cfgbackup retry"
 		[ "$6" = 1 ] || mark "$1" 128 R
 		say "copy $2 will be restored at the first start of the main system" ;;
 	restore) restore "$2" ;;
+	retry) retry ;;
+	keep) keep ;;
+	tell) tell ;;
 	extract)
 		[ -n "$2" ] || die "extract FILE"
 		cur=$(newest)
 		[ -n "$cur" ] || die "no copy of the settings"
 		# shellcheck disable=SC2086
 		set -- $cur "$2"
-		payload "$1" "$3" > "$8" || die "cannot write $8" ;;
+		payload "$1" "$3" > "$9" || die "cannot write $9" ;;
 	erase)
 		[ "$2" = yes ] || die "erase yes"
 		lock || die "a copy has not ended: run the same command again"
 		$ERASE "$DEV" >/dev/null || die "erase failed: run the same command again"
+		tell
 		say "both copies of the settings erased" ;;
 	forget)
 		: > "$OFF"	# before the lock: a copy that is being written ends first, the next one does not start
@@ -180,5 +257,5 @@ case "${1:-status}" in
 		$ERASE "$DEV" >/dev/null || die "erase failed: run the same command again"
 		[ -z "$(newest)" ] || die "the copy is still there after the erase"
 		say "both copies of the settings erased" ;;
-	*) die "status, save, watch, request, restore, extract, erase or forget" ;;
+	*) die "status, save, watch, request, restore, retry, keep, tell, extract, erase or forget" ;;
 esac
