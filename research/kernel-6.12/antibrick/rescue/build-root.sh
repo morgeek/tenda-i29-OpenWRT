@@ -5,6 +5,7 @@
 # The last one is the firmware of the Ethernet ports, from the port (base-files/lib/firmware/lantiq). Without it no socket works.
 # The output is a directory plus <output>.list, for CONFIG_INITRAMFS_SOURCE="<output> <output>.list".
 set -e
+umask 022	# whatever that of the caller: Dropbear refuses every key if a group may write /etc/dropbear (T185)
 fw=${5:?firmware of the Ethernet ports}
 here=$(cd "$(dirname "$0")" && pwd)
 out=$4

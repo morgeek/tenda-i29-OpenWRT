@@ -67,6 +67,8 @@ klen, load, entry, comp, root, used = split(MAIN)
 raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(MAIN[64:klen])
 print("  kernel uImage %d B, unpacks to %d B at %#x; SquashFS %d B at +%#x" % (klen, len(raw), load, used, root))
 check(comp == 3 and load == entry == 0xa0020000, "kernel: LZMA, loaded and started at 0xa0020000")
+banner = re.search(rb"Linux version \S+ \(([^)]*)\)", raw)
+check(banner is not None and banner.group(1) == b"i29@i29", "the kernel does not name the computer that built it: %s" % (banner and banner.group(1).decode()))
 check(klen <= L["MAIN_KERNEL_MAX"], "kernel: %d B, the guard reads at most %d" % (klen, L["MAIN_KERNEL_MAX"]))
 # U-Boot unpacks from IMAGE_RAM to the load address; the guard keeps its own data at SCRATCH_RAM.
 check((load & 0x1fffffff) + len(raw) <= (L["SCRATCH_RAM"] & 0x1fffffff), "unpacked kernel ends below the guard's scratch memory")
@@ -153,6 +155,12 @@ if listing is not None:
     for f in files[:2]:
         check("/" + f in names, "/" + f)
     check(any(re.fullmatch(r"/etc/rc\.d/S\d+i29-confirm", n) for n in names), "i29-confirm enabled at boot (/etc/rc.d)")
+    # What each build made different (T185, "The same bytes twice" in README.md)
+    keys = sorted(n for n in names if n.startswith("/etc/apk/keys/"))
+    check(keys == ["/etc/apk/keys/openwrt-25.12.pem"], "packages: OpenWrt's key is the only one trusted: %s" % keys)
+    rights = subprocess.run(["unsquashfs", "-lln", "-n", sq], check=True, capture_output=True, text=True).stdout
+    loose = [line.split("squashfs-root", 1)[1] for line in rights.splitlines() if re.match(r"[-d](.{4}w|.{7}w).*squashfs-root/", line)]
+    check(rights.count("squashfs-root/") > 500 and not loose, "no file or folder can be written by another user than root: %s" % loose[:5])
     check("/lib/modules" in {n[:12] for n in names} and any("wave600" in n for n in names), "Wi-Fi driver module (wave600)")
 
     def text(f):
