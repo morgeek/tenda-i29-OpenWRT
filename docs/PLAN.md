@@ -92,7 +92,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E79 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
 | A43, A44 | P1 | A start confirmed without SSH, the settings after the installation (T189) | E83 |
-| T163 | P2 | Band steering, **after W19**: the thresholds (-60 dBm for 2.4 GHz, -85 for the "5 GHz threshold") were chosen with a signal that did not move (§43). Then the proposed values, the text of `/pro/`, and `usteer` that repeats a useless invitation every two minutes | E79 |
+| T163 | P2 | Band steering, **after W19**: the thresholds (-60 dBm for 2.4 GHz, -85 for the "5 GHz threshold") were chosen with a signal that did not move (§43). Then the proposed values, the text of `/pro/`, and `usteer` that repeats a useless invitation every two minutes. With 802.11v off, `/pro/` lets `usteer` turn devices down on 5 GHz when 2.4 GHz hears them better ([read in its source](reference/STEERING_6.12.md#a-phone-that-refuses-the-invitations-do-not-refuse-it-in-return)): keep it? | E79 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. No device was sent away for nothing on image 14 (§43) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | S15 | P2 | `copy_prepare`, off | E78 |
@@ -118,12 +118,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 
 For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
-| ID | Prio | What | Done when |
-|---|---|---|---|
-| A54 | P1 | The guest assistant of `/pro/` answers `ok` but leaves the network on the home when a VLAN number is given and the VLAN engine is off; with the engine on, a number missing from its list has no way out ([the cases](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network)) | The page refuses it with the reason, or sets both; a test in `settings612_it.sh` that fails on the code of today |
-| A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
-| B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |
-| W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only | A written opinion: the gain, and what a device that sees 2.4 GHz only would lose |
+**Nothing is left here since T196 (2026-12-25).** What is missing is trials on the i29, the decisions below, and the corrections that the trials ask for: a line comes back here with each defect found.
 
 ### For the maintainer
 

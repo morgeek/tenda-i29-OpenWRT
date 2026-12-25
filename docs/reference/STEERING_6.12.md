@@ -37,3 +37,22 @@ The OpenWrt 25.12 package in this repository is pinned to source commit `1d6524c
 calls to hostapd without arguments were refused, and the extra keys of an SSID were in a file that hostapd may not read.
 
 **On the board:** the driver passes the 802.11v frames and the probe requests to `hostapd`; a client was invited, accepted and moved (§41).
+
+## A phone that refuses the invitations: do not refuse it in return
+
+Opinion asked by W20, written on 2026-12-25 (T196). Read in the source of `usteer` and in the hardware log, nothing tried. The case: a phone at 2 m, on 2.4 GHz, answered eight invitations with `status_code` 1, and
+was on 5 GHz 5 s after it had been refused on 2.4 GHz by hand ([§46](HW_FINDINGS_2026-12-20.md)).
+
+**Advice: do not write an automatic refusal.**
+
+- **The gain is one phone.** Of the 17 devices of the house, one is known to refuse with 1. Of the others that do not follow, two accept and never move, one answers 7 (no network that suits it): probably devices
+  without 5 GHz, for which a refusal brings nothing.
+- **The cost is a cut**, of about 5 s that time, for a device that has said no and may be in a call. How other phones take it is not known: one that counts a failed connection may stay away from the network.
+- **A device that sees 2.4 GHz only** would lose its network for as long as the refusal lasts. Only one condition protects it: it was *heard* on 5 GHz a moment ago. Without it, a printer or an ESP32 is cut off.
+- **`usteer` has decided the same:** when a device answers anything but 0, it cancels the disconnection that it had planned (`usteer_handle_bss_tm_response`).
+
+**`assoc_steering` is not a way round**, though it needs no code: it turns an association down when the other band heard the device better by more than the *Difference*, whichever band that is. 5 GHz often arrives 15 to 20 dB
+weaker here (§41), so it would mostly turn devices down **on 5 GHz**, and it has no limit of tries: `max_retry_band` only changes the message of the log. `/pro/` switches it on when 802.11v is off: to look at with T163.
+
+**What to do instead:** choose 5 GHz once on the phone itself, or forget the network there and join it again near the i29. If several phones do the same one day, the rule to try, off by default, would be: three answers 1 within ten
+minutes, heard on 5 GHz at -60 dBm or better in the last 30 s, already seen connected on 5 GHz, one refusal of 10 s at most, once a day for each device.

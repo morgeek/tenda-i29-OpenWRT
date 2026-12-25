@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""The limit on failed logins (100-ubus-limit-failed-logins.patch) against the real uhttpd, rpcd and procd of OpenWrt.
+"""The limit on failed logins (100-ubus-limit-failed-logins.patch) against the real uhttpd, rpcd and ubusd of OpenWrt.
 
-Runs in the network of an OpenWrt started by its own init, with the patched uhttpd and uhttpd_ubus.so in it and the root
-password "Right-Pass-1": README.md, "How it was tested". Clients are addresses of its loopback, 127.0.0.N and fd29::1 to fd29::30.
+Started by test_login_limit.sh, which compiles them and chooses the password "Right-Pass-1" of root. Clients are addresses of the
+loopback, 127.0.0.N and fd29::1 to fd29::30.
     python3 test_login_limit.py [WAIT FORGET]     seconds, for a build with shorter times than 60 and 900
 """
 import http.client
@@ -61,7 +61,7 @@ def main():
     t0 = time.time()
     r = codes("127.0.0.2", 1, "Right-Pass-1")
     check(r == [LIMIT], "nor is the right one, so that the answer says nothing", r)
-    r = code(post("127.0.0.2", call(sid, "system", "board", {})))
+    r = code(post("127.0.0.2", call(sid, "uci", "configs", {})))
     check(r == 0, "a session that is open goes on working from there", r)
     r = codes("127.0.0.3", 1, "Right-Pass-1")
     check(r == [0], "other addresses are not concerned", r)

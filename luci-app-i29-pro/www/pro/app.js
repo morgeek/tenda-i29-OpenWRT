@@ -3939,7 +3939,7 @@
     askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
       if (!yes) return;
       callApi('configureGuestSsid', { band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan }).then(function (r) {
-        toast(r.ok ? t('toast_guest_ok') : (r.error || t('failed')), !r.ok);
+        toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
         refreshAll(true);
       });
     });

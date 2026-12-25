@@ -76,8 +76,11 @@ check(MAIN[root:root + 4] == b"hsqs", "SquashFS on the first block after the ker
 end = (root + used + BLOCK - 1) // BLOCK * BLOCK
 check(MAIN[end:end + 4] == b"\xde\xad\xc0\xde", "end marker after the root file system: /overlay starts empty")
 part = mk.main_part(MAIN)
-check(len(part) <= L["MAIN_INSTALL_MAX"], "first installation: %d of %d KiB" % (len(part) // 1024, L["MAIN_INSTALL_MAX"] // 1024))
-overlay = L["CFG_OFF"] - L["MAIN_OFF"] - len(part) + BLOCK
+# An image of the CI has no Wi-Fi firmware yet: tools/i29_wifi_fw.py adds the nine files of the i29 on the owner's computer (512 KiB
+# in the SquashFS, measured on 2026-12-25). An image that is only just small enough here would be refused there (A46).
+wifi = 0 if b"i29_wifi_firmware" in MAIN else 10 * BLOCK
+check(len(part) + wifi <= L["MAIN_INSTALL_MAX"], "first installation: %d KiB, and %d for the Wi-Fi files to come, of %d" % (len(part) // 1024, wifi // 1024, L["MAIN_INSTALL_MAX"] // 1024))
+overlay = L["CFG_OFF"] - L["MAIN_OFF"] - len(part) - wifi + BLOCK
 print("  /overlay after a first installation: %d KiB (JFFS2, before compression)" % (overlay // 1024))
 meta = metadata(MAIN)
 devices = ((meta or {}).get("supported_devices")) or []

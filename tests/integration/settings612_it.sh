@@ -233,6 +233,11 @@ uci set dhcp.lan.ignore=0
 echo tenda,i29 > /tmp/sysinfo/board_name; uci delete dhcp.lan.ignore
 [ "$(ap91)" = "" ] && ok "left on in the RAM test image" || ko "RAM image"
 
+echo "=== a VLAN number for the guests while the VLANs are off (A54)"
+cp /etc/config/wireless /tmp/wl-before; cp /etc/config/network /tmp/net-before
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"vlanid":40}'; bad "refused: they would be on the home network" '"reason":"vlan_off"'
+cmp -s /etc/config/wireless /tmp/wl-before && cmp -s /etc/config/network /tmp/net-before && [ ! -e /etc/i29_rollback/armed ] && ok "nothing written" || ko "something was written"
+
 echo "=== VLANs: LAN0 trunk (untagged = 1), LAN1 in 20, guests in 30"
 cp /etc/config/network /tmp/net-before; cp /etc/config/wireless /tmp/wl-before
 call setQvlanConfig '{"enabled":true,"lan0_trunkflag":true,"lan0_vlanid":1,"lan1_trunkflag":false,"lan1_vlanid":20,"vlanlist":"1 20 30","mgr_vlan":1,"pvid":1,"ssid_vlans":{"radio1_1":30}}'; good "setQvlanConfig"
@@ -246,6 +251,8 @@ if [ -e /sys/class/net/br-lan/bridge/vlan_filtering ]; then
 	[ "$(col lan1)" = "20 PVID Egress Untagged" ] && ok "lan1: $(col lan1)" || ko "lan1: $(col lan1)"
 	ip -4 addr show br-lan.1 2>/dev/null | grep -q '192.168.77.3/24' && ok "the i29 answers on its management VLAN" || ko "br-lan.1: $(ip -4 addr)"
 else echo "  skipped: no VLAN-aware bridge in this kernel (bridge table NOT checked)"; fi
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"vlanid":40}'; good "the guests go to VLAN 40, which is not in the list"
+[ "$(uci get vlan.global.vlanlist) $(uci get wireless.radio1_1.network) $(uci get network.qvn_40.device) $(uci get network.qvi_40.ports)" = "1 20 30 40 qvn_40 br-lan.40 lan0:t" ] && ok "it joins the list, and LAN0 carries it" || ko "$(uci get vlan.global.vlanlist) $(uci show network | grep qv) $(uci show wireless.radio1_1 | grep -E 'network|vlan')"
 echo "=== the Config Guard puts it all back"
 call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
 cmp -s /etc/config/network /tmp/net-before && cmp -s /etc/config/wireless /tmp/wl-before && ok "network and Wi-Fi as before" || ko "not restored"
