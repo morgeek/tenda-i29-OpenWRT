@@ -1,0 +1,463 @@
+wave600: let the chip hold more frames to send, and get them back when it stops
+
+In DirectConnect mode the frames for the clients go from the switch to the chip without the CPU. DATA_PATH_INIT tells the firmware how many
+of them it may hold (numOfAllocatedTxHds). This driver said 32, the places of the ring between the two: for both bands and all clients,
+whatever they are waiting for. Intel's driver says 8192 (tx_bufs in mtlk_df_user.c), its ring has 32 places too. A Wi-Fi 6 transmission can
+take 256 frames for one client, so this may be what keeps the download below the upload on the i29 (W21).
+
+They are frames of the switch, which has 9215 for the whole machine. A chip that stops keeps those it had: up to now each restart lost up
+to 64, those of the ring included. With thousands the cables would stop with the first one. So this patch does both:
+
+- The parameter tx_frames, read at each start of the firmware: up to 8192, and never so many that fewer than 2048 stay free. 0, the
+  default, is as before.
+- With it, a stopped chip gives them back. Its memory has one descriptor for each frame it holds, and its last words (APP_FATAL) give the
+  head of the list of the free ones: the frames are in the others. The ring has the rest, and two counters of the switch say how many. A
+  frame given back twice would be used by two: so each must belong to the pool, come once and not be free, and the counters must agree. At
+  the first contradiction none goes back, and the next start asks for less.
+- A chip that is restarted by hand, or since it does not answer, has not said its last words. Its upper processor has a control word that
+  it looks at each time it wakes up: the driver sets bit 0, the chip stops by an assertion of its own and says them. The driver waits up
+  to 2 s, as Intel's. The frames of a chip that hangs for good are lost: the log says how many.
+- dc_diag says what was asked, told, held, given back and lost.
+
+Sources: iwlwav ugw_8.4.2 (GPL): _rcvry_process_mac_fatal() in fw_recovery.c, wave_mmb_build_pdpool_return_list() and
+_mtlk_mmb_cause_mac_assert() in hw_mmb.c, APP_FATAL in mhi_mac_event.h. Tenda's mtlk.ko has the same names. The registers of the switch: the vendor's CBM driver (GPL). That the i29's firmware
+6.1.1.72 gives this list in this place, and looks at this word, was read in the firmware itself.
+Proof: fake firmware with a model of the frames of the switch (mock/): ten restarts with up to 2080 frames held, others in use meanwhile,
+then a hundred: as many free frames as before. Restarts by hand too. Twelve drivers broken on purpose are found. Compiled for the i29 without a warning.
+Not on the i29: neither the speed, nor that the switch and the chip agree on these counters. Trial E82.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -146,6 +146,7 @@
+ #define GRX500_EQM_CPU_IRNEN	0x10028
+ #define GRX500_DQM_CTRL		0x0
+ #define GRX500_DQM_CPU_CFG	0x10000
++#define GRX500_DQM_CPU_CFG_DQREQ	BIT(0)	/* takes frames from its queue */
+ #define GRX500_DQM_CPU_DQPC	0x10004
+ #define GRX500_DQM_CPU_DPTR	0x10030
+ #define GRX500_DQM_CPU_BPRC	0x10034
+@@ -5060,6 +5061,152 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
+ 	wmb();
+ }
+ 
++/* Frames that the switch has given to this port and not had back: in the chip, and in the ring before it */
++u32 grx500_dcdp_frames_out(struct grx500_dcdp_port *port)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++	void __iomem *regs;
++	u32 back;
++
++	if (!dp || !port || !port->active)
++		return 0;
++	regs = dp->base[GRX500_DQM] + port->tmu_port * GRX500_CBM_CPU_PORT_STRIDE;
++	back = __raw_readl(regs + GRX500_DQM_CPU_BPRC);
++	rmb();	/* both grow meanwhile: in this order the difference is never below zero */
++	return __raw_readl(regs + GRX500_DQM_CPU_DQPC) - back;
++}
++EXPORT_SYMBOL_GPL(grx500_dcdp_frames_out);
++
++/* Ordinary frames that nobody has. All of them before the switch starts: it does so with the first opening of eth0 */
++u32 grx500_dcdp_frames_free(void)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++
++	if (!dp)
++		return 0;
++	if (!READ_ONCE(dp->started))
++		return grx500_pool_size[GRX500_STANDARD_POOL] / grx500_pool_alignment[GRX500_STANDARD_POOL] - 1;
++	return __raw_readl(dp->base[GRX500_FSQM0] + GRX500_FSQM_OFSC);
++}
++EXPORT_SYMBOL_GPL(grx500_dcdp_frames_free);
++
++/*
++ * Mark the free frames: the list from its head to the tail of now. Others take frames at the head and give them back
++ * behind this tail meanwhile. That spoils the walk only if a whole round of the list goes by, and then it does not end
++ * at this tail.
++ */
++static int grx500_dcdp_mark_free(struct grx500_datapath *dp, unsigned long *free, u32 frames)
++{
++	void __iomem *fsqm = dp->base[GRX500_FSQM0];
++	u32 ofsq, at, tail, n;
++
++	bitmap_zero(free, frames);
++	if (!__raw_readl(fsqm + GRX500_FSQM_OFSC))
++		return 0;
++	ofsq = __raw_readl(fsqm + GRX500_FSQM_OFSQ);
++	at = ofsq & 0x7fff;
++	tail = (ofsq >> 16) & 0x7fff;
++	for (n = 0; n < frames; n++) {
++		if (at >= frames || __test_and_set_bit(at, free))
++			return -EAGAIN;
++		if (at == tail)
++			return 0;
++		at = __raw_readl(fsqm + GRX500_FSQM_RAM + at * sizeof(u32)) & 0x7fff;
++	}
++	return -EAGAIN;
++}
++
++/* 1: this frame goes back, 0: it is free already */
++static int grx500_dcdp_mark_back(struct grx500_datapath *dp, const unsigned long *free, unsigned long *back, u32 addr)
++{
++	phys_addr_t frame;
++	u32 at;
++
++	if (grx500_cbm_frame_base(dp, addr, &frame) != GRX500_STANDARD_POOL)
++		return -ERANGE;
++	at = (frame - dp->pool_phys[GRX500_STANDARD_POOL]) / grx500_pool_alignment[GRX500_STANDARD_POOL];
++	if (test_bit(at, free))
++		return 0;
++	return __test_and_set_bit(at, back) ? -EEXIST : 1;
++}
++
++/*
++ * Give back to the switch what a chip that has stopped still had: the @n frames at @held, which it had read, and those
++ * that wait in the ring. The caller resets the port afterwards. A frame given back twice would be used by two at once:
++ * at the first contradiction none goes back, and they stay lost until the next start of the i29.
++ */
++int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n)
++{
++	const u32 frames = grx500_pool_size[GRX500_STANDARD_POOL] / grx500_pool_alignment[GRX500_STANDARD_POOL];
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++	unsigned long *free, *back;
++	u32 out, at, i, had = 0;
++	void __iomem *regs;
++	int ret, tries = 3;
++
++	if (!dp || !port)
++		return -ENODEV;
++	free = bitmap_alloc(frames, GFP_KERNEL);
++	back = bitmap_zalloc(frames, GFP_KERNEL);
++	if (!free || !back) {
++		ret = -ENOMEM;
++		goto out_free;
++	}
++
++	mutex_lock(&dp->dcdp_lock);
++	if (!port->active) {
++		ret = -ENODEV;
++		goto out_unlock;
++	}
++	/* No more frames from the queue. The port still takes those that come back */
++	regs = dp->base[GRX500_DQM] + port->tmu_port * GRX500_CBM_CPU_PORT_STRIDE;
++	__raw_writel(__raw_readl(regs + GRX500_DQM_CPU_CFG) & ~GRX500_DQM_CPU_CFG_DQREQ, regs + GRX500_DQM_CPU_CFG);
++	(void)__raw_readl(regs + GRX500_DQM_CPU_CFG);
++	udelay(10);	/* for the one under way */
++
++	do {
++		ret = grx500_dcdp_mark_free(dp, free, frames);
++	} while (ret && --tries);
++	if (ret)
++		goto out_unlock;
++	for (i = 0; i < n; i++) {
++		ret = grx500_dcdp_mark_back(dp, free, back, held[i]);
++		if (ret < 0)
++			goto out_unlock;
++		had += ret;
++	}
++	/* The others are the last ones that the port has written in its ring */
++	out = grx500_dcdp_frames_out(port);
++	if (out < had || out - had > port->tx_in.entries) {
++		ret = -EPROTO;
++		goto out_unlock;
++	}
++	at = (__raw_readl(regs + GRX500_DQM_CPU_DPTR) >> 16) & 0x1f;
++	for (i = 1; i <= out - had; i++) {
++		ret = grx500_dcdp_mark_back(dp, free, back,
++					    __raw_readl(regs + GRX500_DQM_CPU_DESC + ((at - i) & 0x1f) * 16 + 8));
++		if (ret <= 0) {
++			ret = ret ?: -EPROTO;
++			goto out_unlock;
++		}
++	}
++
++	/* Through the port of the chip: nobody else writes there now */
++	for_each_set_bit(i, back, frames)
++		__raw_writel(dp->pool_phys[GRX500_STANDARD_POOL] + i * grx500_pool_alignment[GRX500_STANDARD_POOL],
++			     regs + GRX500_DQM_CPU_PTR_RTN);
++	wmb();	/* before the caller resets the port */
++	ret = out;
++
++out_unlock:
++	mutex_unlock(&dp->dcdp_lock);
++out_free:
++	bitmap_free(back);
++	bitmap_free(free);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(grx500_dcdp_frames_back);
++
+ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
+ {
+ 	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -301,6 +301,13 @@ struct wave600_dev {
+ 	bool gen6b;
+ 	u32 chi_pd_max;		/* gen6b CHI PD pool: max number of PDs */
+ 	u32 chi_first_mgmt_rd;	/* gen6b: first management entry of the RD pool */
++	struct wave600_chi_pd_pool_gen6b chi_pd;	/* where the chip notes the frames it has to send */
++	/* DirectConnect: what the chip has been told it may hold, see wave600_dma_tx_frames_back() */
++	u32 tx_frames;		/* 0: as many as the ring, as without the parameter tx_frames */
++	bool first_free_known;	/* the chip has said so when it stopped */
++	u32 first_free_pd;
++	u32 tx_frames_back;	/* to the switch, over all restarts */
++	u32 tx_frames_lost;	/* the switch is without these until the i29 starts again */
+ 	u8 radio_idx;
+ 	bool aux;			/* parked dual-PCI AUX data endpoint */
+ 	char fw_version[128];
+@@ -412,6 +419,7 @@ static inline void wave600_chi_read(struct wave600_dev *wdev, void __iomem *shra
+ 	out->basic.rd_pool.num_mgt_rds = g.basic.rd_pool.num_mgt_rds;
+ 	out->basic.magic = g.basic.magic;
+ 	wdev->chi_pd_max = g.basic.pd_pool.max_num_pds;
++	wdev->chi_pd = g.basic.pd_pool;
+ 	wdev->chi_first_mgmt_rd = g.basic.rd_pool.first_mgt_rd_index;
+ 	out->calibr_ext = g.calibr_ext;
+ 	out->mips_control_ext = g.mips_control_ext;
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -47,6 +47,18 @@
+ #include "wave600_dma.h"
+ #include "wave600_sta.h"
+ 
++/*
++ * DirectConnect: how many frames the chip may hold to send. The i29's driver has always said 32, as many as the ring
++ * between the switch and the chip has places. That ring is only the way in: Intel's driver says 8192. With 32 for both
++ * bands and all their clients the chip has little to put in one transmission. They are frames of the switch, which has
++ * 9215 for the whole machine: WAVE600_TX_FRAMES_LEFT always stay for the others.
++ */
++#define WAVE600_TX_FRAMES_MOST	8192U
++#define WAVE600_TX_FRAMES_LEFT	2048U
++static uint tx_frames;
++module_param(tx_frames, uint, 0644);
++MODULE_PARM_DESC(tx_frames, "DirectConnect: most frames that the chip may hold to send, from its next start: up to 8192, and 2048 always stay for the cables (default 0: 32, the places of the ring)");
++
+ /*
+  * Group frames (broadcast, multicast) through DirectConnect carry the group flag of DW0 (W600_DC_MCF), as the vendor
+  * driver of the i29's generation sets it (iwlwav ugw_8.4.2, mtlk_df_user.c). Without it the firmware reads them as
+@@ -1520,12 +1532,123 @@ struct wave600_umi_data_path_init {
+ 	u8 reserved[3];
+ } __packed;
+ 
++static void wave600_dma_tx_frames_tell(struct wave600_dev *wdev)
++{
++	struct grx500_dcdp_port *port = wdev->dcdp_port;
++	u32 want = READ_ONCE(tx_frames), free;
++
++	wdev->tx_frames = 0;
++	wdev->first_free_known = false;
++	if (!want || !wdev->gen6b || !port || !port->active)
++		return;
++	free = grx500_dcdp_frames_free();
++	free -= min(free, WAVE600_TX_FRAMES_LEFT);
++	wdev->tx_frames = max(min3(want, free, min(wdev->chi_pd_max, WAVE600_TX_FRAMES_MOST)), port->tx_in.entries);
++	dev_info(wdev->dev, "the chip may hold %u frames to send (tx_frames=%u)\n", wdev->tx_frames, want);
++}
++
++/*
++ * The chip has stopped, and its memory still says which frames of the switch it had to send. It keeps one descriptor for
++ * each, in a pool, and gives the head of the list of the free ones with its last words: the frames are in the others.
++ * As Intel's driver does (iwlwav ugw_8.4.2, wave_mmb_build_pdpool_return_list()), and as Tenda's has with this firmware.
++ * Numbers and links count in words of 32 bits from the start of the pool.
++ */
++static int wave600_dma_tx_frames_held(struct wave600_dev *wdev, u32 told, u32 *held)
++{
++	const struct wave600_chi_pd_pool_gen6b *pd = &wdev->chi_pd;
++	void __iomem *pool = wdev->bar0 + pd->pool_base_addr + pd->data_pd_pool_offset;
++	u32 at = wdev->first_free_pd & pd->next_pd_ptr_mask, i, n;
++	unsigned long *free;
++
++	if (!pd->pd_size || (u64)pd->pool_base_addr + pd->data_pd_pool_offset + (u64)told * pd->pd_size > wdev->bar0_len)
++		return -ERANGE;
++	free = bitmap_zalloc(told, GFP_KERNEL);
++	if (!free)
++		return -ENOMEM;
++	while (at != pd->next_pd_ptr_mask) {
++		u32 off = at * sizeof(u32) - pd->data_pd_pool_offset;
++
++		i = off / pd->pd_size;
++		if (off % pd->pd_size || i >= told || __test_and_set_bit(i, free)) {
++			bitmap_free(free);
++			return -EPROTO;
++		}
++		at = __raw_readl(pool + off + pd->next_pd_ptr_offset) & pd->next_pd_ptr_mask;
++	}
++	n = 0;
++	for_each_clear_bit(i, free, told)
++		held[n++] = __raw_readl(pool + i * pd->pd_size + pd->payload_offset);
++	bitmap_free(free);
++	return n;
++}
++
++/* The control word of the upper processor, behind those of the two lower ones (vector area, extension 2) */
++#define WAVE600_FW_CORE_UM	2
++#define WAVE600_FW_CORE_STOP	BIT(0)
++
++/*
++ * A chip that is restarted by hand, or since it does not answer, has not said its last words. Its upper processor looks at this
++ * word each time it wakes up: with bit 0 it stops by an assertion of its own, and says them. One that hangs does not, so wait no
++ * longer than Intel's driver does (iwlwav ugw_8.4.2, wave_hw_mmb_cause_umac_assert()). Before its interrupts are masked.
++ */
++void wave600_dma_tx_frames_ask(struct wave600_dev *wdev)
++{
++	unsigned long end = jiffies + msecs_to_jiffies(2000);
++	u32 loc = wdev->chi.mips_control_ext.desc_location, at, val;
++
++	at = loc + WAVE600_SHARED_RAM_BASE + WAVE600_FW_CORE_UM * sizeof(u32);
++	if (!wdev->tx_frames || wdev->first_free_known || !wdev->ipc.irq_enabled || !loc || loc % 4 || loc > wdev->bar0_len ||
++	    at + sizeof(u32) > wdev->bar0_len)
++		return;
++	val = wave600_read32(wdev, at);
++	if (val == U32_MAX)	/* nobody there */
++		return;
++	dev_info(wdev->dev, "the chip is asked to stop, and which frames it has\n");
++	wave600_write32(wdev, at, val | WAVE600_FW_CORE_STOP);
++	mmiowb();
++	while (!READ_ONCE(wdev->first_free_known) && time_before(jiffies, end))
++		schedule_timeout_uninterruptible(1);
++}
++
++/* Before the chip is reset. Without its last words its frames are lost */
++void wave600_dma_tx_frames_back(struct wave600_dev *wdev)
++{
++	struct grx500_dcdp_port *port = wdev->dcdp_port;
++	u32 told = wdev->tx_frames, out;
++	int ret = -ENODATA;
++	u32 *held;
++
++	if (!told || !port)
++		return;
++	wdev->tx_frames = 0;
++	out = grx500_dcdp_frames_out(port);
++	if (!out)
++		return;
++	if (wdev->first_free_known) {
++		held = kvmalloc_array(told, sizeof(*held), GFP_KERNEL);
++		ret = held ? wave600_dma_tx_frames_held(wdev, told, held) : -ENOMEM;
++		if (ret >= 0)
++			ret = grx500_dcdp_frames_back(port, held, ret);
++		kvfree(held);
++	}
++	if (ret >= 0) {
++		wdev->tx_frames_back += ret;
++		dev_info(wdev->dev, "%d frames of the chip are back in the switch, which has %u free\n", ret,
++			 grx500_dcdp_frames_free());
++		return;
++	}
++	wdev->tx_frames_lost += out;
++	dev_warn(wdev->dev, "%u frames of the chip are lost for the switch (%d), which has %u free\n", out, ret,
++		 grx500_dcdp_frames_free());
++}
++
+ static int wave600_dma_data_path_init(struct wave600_dma *dma)
+ {
+ 	struct wave600_dev *wdev = dma->wdev;
+ 	struct wave600_umi_data_path_init p;
+ 	u32 hd_sz = sizeof(struct wave600_host_dsc);
+ 
++	wave600_dma_tx_frames_tell(wdev);
+ 	memset(&p, 0, sizeof(p));
+ 	/*
+ 	 * Software data path configuration (hw_mmb.c lines 7796-7808):
+@@ -1940,6 +2063,11 @@ static ssize_t dc_diag_show(struct device *dev, struct device_attribute *attr,
+ 	len += sysfs_emit_at(buf, len, "mgmt waiting=%u most=%u full=%u lost=%u unknown=%u\n",
+ 			     dma->mgmt_tx_waiting, dma->mgmt_tx_most, dma->mgmt_tx_full,
+ 			     dma->mgmt_tx_lost, dma->mgmt_tx_unknown);
++	if (wdev->dcdp_port)
++		len += sysfs_emit_at(buf, len, "tx_frames param=%u told=%u held=%u free=%u back=%u lost=%u\n",
++				     READ_ONCE(tx_frames), wdev->tx_frames ?: wdev->dcdp_port->tx_in.entries,
++				     grx500_dcdp_frames_out(wdev->dcdp_port), grx500_dcdp_frames_free(),
++				     wdev->tx_frames_back, wdev->tx_frames_lost);
+ 
+ 	if (wdev->dcdp_port) {
+ 		struct grx500_dcdp_port *p = wdev->dcdp_port;
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.h
+@@ -167,6 +167,8 @@ struct wave600_dma {
+ int wave600_dma_post_rx_pool(struct wave600_dev *wdev);
+ void wave600_dma_repost_rx_pool(struct wave600_dev *wdev);
+ void wave600_dma_reset_rings(struct wave600_dev *wdev);
++void wave600_dma_tx_frames_ask(struct wave600_dev *wdev);
++void wave600_dma_tx_frames_back(struct wave600_dev *wdev);
+ int wave600_dma_init(struct wave600_dev *wdev);
+ int wave600_dma_data_path_start(struct wave600_dev *wdev);
+ void wave600_dma_attach(struct wave600_dev *wdev);
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -191,6 +191,8 @@ int wave600_gen6b_adapt_req(struct wave600_dev *wdev, u16 logical_id,
+ 				 wdev->dcdp_port->rx_out.entries;
+ 			if (wdev->dcdp_port->tx_in.entries && (!tx_hds || wdev->dcdp_port->tx_in.entries < tx_hds))
+ 				tx_hds = wdev->dcdp_port->tx_in.entries;
++			if (wdev->tx_frames)	/* the parameter: more than the ring has places */
++				tx_hds = wdev->tx_frames;
+ 		}
+ 		put_unaligned_le16(rx_hds, out + 74);
+ 		put_unaligned_le16(tx_hds, out + 76);
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -324,7 +324,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			} else if (msg_id == WAVE600_MC_MAN_MAC_EVENT_IND) {
+ 				size_t plen = bounce_len - sizeof(*ind_hdr);
+ 
+-				if (plen >= sizeof(struct wave600_umi_mac_event)) {
++				if (plen >= offsetof(struct wave600_umi_mac_event, first_free_pd)) {
+ 					const struct wave600_umi_mac_event *ev =
+ 						(const void *)(bounce + sizeof(*ind_hdr));
+ 
+@@ -343,6 +343,10 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 					if (le32_to_cpu(ev->event_id) == 4 ||
+ 					    le32_to_cpu(ev->status_reg) == 0x01065404) {
+ 						dev_warn(wdev->dev, "fatal firmware assertion detected - triggering hardware recovery\n");
++						if (wdev->gen6b && le32_to_cpu(ev->event_id) == 4 && plen >= sizeof(*ev)) {
++							wdev->first_free_pd = le32_to_cpu(ev->first_free_pd);
++							wdev->first_free_known = true;
++						}
+ 						wave600_recovery_trigger(wdev, "FW MAC_EVENT_IND APP_FATAL");
+ 					}
+ 				}
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -188,7 +188,9 @@ struct wave600_umi_mac_event {
+ 	__le32 group_id;
+ 	__le32 origin_id;
+ 	__le32 fw_interface;
++	__le32 first_free_pd;	/* 8.4.2 and later: see wave600_dma_tx_frames_back() */
+ } __packed;
++static_assert(offsetof(struct wave600_umi_mac_event, first_free_pd) == 44);
+ 
+ /* Platform Specific Data load (vendor mhi_umi.h: sent before RF calibration) */
+ #define WAVE600_UM_MAN_HDK_ANT_CONFIG_REQ         WAVE600_UMI_MSG_MAN_REQ(0x7E) /* 0x047E */
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -8,6 +8,7 @@
+  * 1. Isolation:
+  *    - Mask host interrupts in MAC (HOST_IRQ_MASK = 0).
+  *    - Detach NAPI and stop all netdev TX queues.
++ *    - Give back to the switch the frames that the chip had to send.
+  *    - Abort pending IPC mailbox commands with -ENETRESET and refuse new ones.
+  *    - Wait for the cfg80211 operation in progress and hold the next ones.
+  *    - Flush uncompleted TX descriptors in the DMA ring.
+@@ -181,10 +182,12 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 	/* ------------------------------------------------------------------ */
+ 	/* 1. Isolation: mask IRQ, stop NAPI & netdev queues, abort IPC       */
+ 	/* ------------------------------------------------------------------ */
++	wave600_dma_tx_frames_ask(wdev);
+ 	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, 0);
+ 	mmiowb();
+ 	wdev->ipc.irq_enabled = false;
+ 	tasklet_kill(&wdev->ipc.tasklet);
++	wave600_dma_tx_frames_back(wdev);	/* its memory still says which */
+ 
+ 	/* Abort pending IPC mailbox commands */
+ 	spin_lock_irqsave(&wdev->ipc.lock, flags);
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -66,6 +66,9 @@ int grx500_dcdp_register_radio(u32 ep_id, struct net_device *dev,
+ 			       struct grx500_dcdp_port **out_port);
+ void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port);
+ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port);
++u32 grx500_dcdp_frames_out(struct grx500_dcdp_port *port);
++u32 grx500_dcdp_frames_free(void);
++int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n);
+ int grx500_dcdp_bind_netdev(struct grx500_dcdp_port *port,
+ 			    struct net_device *ndev,
+ 			    grx500_dcdp_get_subif_fn get_subif,

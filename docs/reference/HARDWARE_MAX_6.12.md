@@ -475,6 +475,7 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0021` | Counts [what `lan0` sends](#what-lan0-sends). Reads only | `losses`, `ethtool -S lan0`, always there |
 | `0022` shortcut | [Between two cables](#between-two-cables-past-the-network-stack), past the network stack | `shortcut` |
 | `0024` copy | [A copy that does not read what it overwrites](#a-copy-that-does-not-read-what-it-overwrites) | `copy_prepare` |
+| `0025` frames in the chip | [How many frames the Wi-Fi chip may hold to send](WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss), and their return when it restarts | `tx_frames` of the Wi-Fi driver, from the next start of the chip |
 
 `0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 

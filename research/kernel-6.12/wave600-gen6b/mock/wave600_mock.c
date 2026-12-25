@@ -23,6 +23,9 @@
  *            hold <radio> <station> <ms>           the data path has found this client, and works with it for so long
  *            level <sid> <a> <b> <c> <d>           what the four antennas measure from now on in the frames of this client, dBm
  *            hang                                  the firmware answers nothing any more, and says nothing
+ *            load <n>                              n frames wait in the switch for the chip, which takes as many as it may
+ *            sent <n>                              the chip gives n of its frames back, not in the order they came
+ *            others <n>                            the rest of the machine has n frames of the switch
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   stats_ms   the same for its statistics only (0: answer_ms)
  *   boot_ms    time it takes to start again after a crash
@@ -37,6 +40,12 @@
  *   crash_at  the firmware crashes at the n-th request from now on that is not the recovery's (1: the next one)
  *   mute_beacon  so many times the firmware does not say that it has taken a new beacon
  *   fw_stats, fw_drops   what the sysfs files of these names give on the i29 (gen6b only)
+ *   frames_free, frames_chip, frames_ring, frames_lost   of the switch: free, in the chip, in its ring, and those nobody gives back
+ *   frames_told  what the chip has been told that it may hold
+ *   stops      so many times the firmware has stopped because the driver asked
+ *   arrivals   1: while the chip is stopped, frames for it go on arriving in the switch
+ *   pd_late    so many frames are back in the switch when the chip stops, and their descriptors not yet in its free list
+ *   pd_bad     what its memory says when it stops is wrong: 1 a frame twice, 2 a free list without end, 3 not a frame of the switch
  */
 #include <linux/crc32.h>
 #include <linux/debugfs.h>
@@ -53,6 +62,7 @@
 #include <linux/unaligned.h>
 #include <linux/vmalloc.h>
 #include "wave600.h"
+#include "wave600_regs.h"
 #include "wave600_dma.h"
 #include "wave600_fw.h"
 #include "wave600_recovery.h"
@@ -75,6 +85,14 @@ MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash o
 #define BAR_SIZE	0x400000
 #define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
+#define PD_POOL		0x100000	/* see pd_start() */
+#define CONTROL		0x20000		/* in the shared memory: a word for each processor, see fw_look() */
+#define PD_FIRST	0x40		/* the first descriptor is not at the start of the pool: so nobody forgets to look */
+#define PD_SIZE		32
+#define PD_NEXT		8
+#define PD_PAYLOAD	24
+#define PD_NONE		0xffffff
+#define PD_MOST		20480
 /*
  * Station numbers. 2.4 GHz has 0 to 126 and 5 GHz 128 to 254: the firmware has one table for both, and 127 belongs to its log
  * (i29's firmware 6.1.1.72, upper processor, read on 2026-12-25)
@@ -160,6 +178,8 @@ static int gtk_count;
 
 static void fw_collect(void);
 static void fw_crash(void);
+static void pd_start(u32 told);
+static void pd_reset(void);
 
 static __printf(1, 2) void ml(const char *fmt, ...)
 {
@@ -988,8 +1008,11 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 	ret = fw_wait_answer(wdev, radio_idx, req_id, timeout_ms);
 	if (ret)
 		return ret;
-	if (req_id == WAVE600_UM_MAN_DATA_PATH_INIT_REQ)
+	if (req_id == WAVE600_UM_MAN_DATA_PATH_INIT_REQ) {
 		WRITE_ONCE(rings_old, false);
+		if (gen6b && dc)
+			pd_start(get_unaligned_le16(out + 76));
+	}
 	if (req_id == WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ && fail_wmm) {
 		fail_wmm--;
 		return -EIO;
@@ -1092,6 +1115,7 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	memset(sids_out, 0, sizeof(sids_out));
 	rings_old = true;
 	mutex_unlock(&mock_lock);
+	pd_reset();
 }
 
 int wave600_hw_init(struct wave600_dev *wdev)
@@ -1107,6 +1131,7 @@ int wave600_fw_load_and_boot(struct wave600_dev *wdev)
 		fail_boot--;
 		return -ETIMEDOUT;
 	}
+	memset_io(wdev->bar0 + WAVE600_SHARED_RAM_BASE + CONTROL, 0, 12);
 	WRITE_ONCE(fw_dead, false);
 	return 0;
 }
@@ -1328,18 +1353,286 @@ int ltq_dma_chan_close(u32 chan);
 /* Switch: the real grx500-datapath functions, extracted by run.sh      */
 /* ------------------------------------------------------------------ */
 
-#define GRX500_PMAC_SIZE 8
+#include "regs_extract.h"
 struct grx500_datapath {
 	struct grx500_dcdp_port dcdp_ports[GRX500_DCDP_MAX_RADIOS];
 	struct mutex dcdp_lock;
 	struct device *dev;
+	bool started;
+	void __iomem *base[GRX500_RESOURCE_COUNT];
+	phys_addr_t pool_phys[GRX500_POOL_COUNT];
+	resource_size_t pool_size[GRX500_POOL_COUNT];
 };
 static struct grx500_datapath *g_grx500_dp;
 static bool umt_enabled;
 
 static int grx500_umt_enable(u32 umt_id, u32 ep_id, bool enable) { umt_enabled = enable; return 0; }
-static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp, u32 tmu_port) { }
+
+/*
+ * The ordinary frames of the switch. The free ones are in a list: everybody takes from its head and gives back behind its tail, also
+ * while the driver reads it, see sw_read(). The port of the chip takes one for each frame of its queue, writes the address in a ring
+ * of 32 places and counts it (DQPC). The chip reads the ring while it has a free descriptor, keeps the address in it, and gives the
+ * frame back to the same port, which counts that too (BPRC). Who has each frame is noted here: one that comes back from somebody
+ * who does not have it is in use twice from then on.
+ */
+#define SW_PORT		4
+#define SW_FRAMES	9216		/* the last one is never used */
+#define SW_RING_SIZE	32
+enum sw_owner { SW_FREE, SW_RING, SW_CHIP, SW_OTHERS, SW_LOST, SW_OWNERS };
+static u8 sw_owner[SW_FRAMES];
+static u32 sw_has[SW_OWNERS];
+static u16 sw_others[SW_FRAMES];	/* what the rest of the machine has, the oldest at sw_old */
+static u32 sw_old, sw_queue, sw_reads, arrivals;
+static DEFINE_SPINLOCK(sw_lock);
+/* The chip's side. Descriptors are numbered as it does: words of 32 bits from the start of the pool */
+static u32 pd_told, pd_free_first, pd_free_last, pd_ring, pd_late, pd_bad;
+static DECLARE_BITMAP(pd_used, PD_MOST);
+
+static u32 sw_get(int res, u32 reg) { return __raw_readl(g_grx500_dp->base[res] + reg); }
+static void sw_set(int res, u32 reg, u32 val) { __raw_writel(val, g_grx500_dp->base[res] + reg); }
+#define SW_DQM(reg)	(SW_PORT * GRX500_CBM_CPU_PORT_STRIDE + (reg))
+
+static void sw_owned(u32 frame, u8 owner)
+{
+	sw_has[sw_owner[frame]]--;
+	sw_owner[frame] = owner;
+	sw_has[owner]++;
+}
+
+static u32 sw_take(u8 owner)
+{
+	u32 ofsq = sw_get(GRX500_FSQM0, GRX500_FSQM_OFSQ), frame = ofsq & 0x7fff;
+
+	if (frame >= SW_FRAMES - 1 || sw_owner[frame] != SW_FREE) {
+		violation("the switch hands out frame %u, which has an owner", frame);
+		return 0;
+	}
+	sw_set(GRX500_FSQM0, GRX500_FSQM_OFSQ, (ofsq & ~0x7fff) | sw_get(GRX500_FSQM0, GRX500_FSQM_RAM + frame * 4));
+	sw_set(GRX500_FSQM0, GRX500_FSQM_OFSC, sw_get(GRX500_FSQM0, GRX500_FSQM_OFSC) - 1);
+	sw_owned(frame, owner);
+	return frame;
+}
+
+static void sw_give(u32 frame)
+{
+	u32 ofsq = sw_get(GRX500_FSQM0, GRX500_FSQM_OFSQ);
+
+	sw_set(GRX500_FSQM0, GRX500_FSQM_RAM + frame * 4, 0x7fff);
+	sw_set(GRX500_FSQM0, GRX500_FSQM_RAM + (ofsq >> 16) * 4, frame);
+	sw_set(GRX500_FSQM0, GRX500_FSQM_OFSQ, (ofsq & 0x7fff) | frame << 16);
+	sw_set(GRX500_FSQM0, GRX500_FSQM_OFSC, sw_get(GRX500_FSQM0, GRX500_FSQM_OFSC) + 1);
+	sw_owned(frame, SW_FREE);
+}
+
+/* The rest of the machine: n frames in all, given back in the order they were taken */
+static void sw_others_have(u32 n)
+{
+	while (sw_has[SW_OTHERS] < n && sw_has[SW_FREE] > 1) {
+		u32 at = (sw_old + sw_has[SW_OTHERS]) % SW_FRAMES;
+
+		sw_others[at] = sw_take(SW_OTHERS);
+	}
+	while (sw_has[SW_OTHERS] > n) {
+		sw_give(sw_others[sw_old]);
+		sw_old = (sw_old + 1) % SW_FRAMES;
+	}
+}
+
+static void sw_back(u32 addr)
+{
+	u32 frame = (addr - (u32)g_grx500_dp->pool_phys[GRX500_STANDARD_POOL]) / 0x800;
+
+	if (frame >= SW_FRAMES - 1 || (sw_owner[frame] != SW_RING && sw_owner[frame] != SW_CHIP)) {
+		violation("frame %u (%08x) comes back to the switch from the chip, which does not have it (owner %d)", frame, addr,
+			  frame < SW_FRAMES ? sw_owner[frame] : -1);
+		return;
+	}
+	sw_give(frame);
+	sw_set(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_BPRC), sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_BPRC)) + 1);
+}
+
+static void __iomem *pd_at(u32 at) { return mdev->bar0 + PD_POOL + at * 4; }
+static u32 pd_number(u32 at) { return (at * 4 - PD_FIRST) / PD_SIZE; }
+
+/* The port and the chip, until none of them can go on */
+static void sw_run(void)
+{
+	for (;;) {
+		u32 given = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DQPC)), place, frame, at = pd_free_first;
+
+		if (!READ_ONCE(fw_dead) && pd_told && pd_ring != given && at != PD_NONE) {
+			u32 addr = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DESC) + pd_ring++ % SW_RING_SIZE * 16 + 8);
+
+			pd_free_first = __raw_readl(pd_at(at) + PD_NEXT) & PD_NONE;
+			__raw_writel(addr, pd_at(at) + PD_PAYLOAD);
+			__raw_writel(0xee123456, pd_at(at) + PD_NEXT);
+			__set_bit(pd_number(at), pd_used);
+			sw_owned((addr - (u32)g_grx500_dp->pool_phys[GRX500_STANDARD_POOL]) / 0x800, SW_CHIP);
+		} else if (sw_queue && (sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_CFG)) & 1) && given - pd_ring < SW_RING_SIZE &&
+			   sw_has[SW_FREE] > 1) {
+			place = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DPTR)) >> 16;
+			frame = sw_take(SW_RING);
+			sw_set(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DESC) + place * 16 + 8,
+			       g_grx500_dp->pool_phys[GRX500_STANDARD_POOL] + frame * 0x800 + 0xc0);
+			sw_set(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DPTR), (place + 1) % SW_RING_SIZE << 16 | 0x1f);
+			sw_set(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DQPC), given + 1);
+			sw_queue--;
+		} else {
+			return;
+		}
+	}
+}
+
+/* The machine goes on while the driver reads the list of the free frames */
+static u32 sw_read(const void __iomem *reg)
+{
+	unsigned long flags, ram = (unsigned long)(g_grx500_dp->base[GRX500_FSQM0] + GRX500_FSQM_RAM);
+	u32 val, others;
+
+	spin_lock_irqsave(&sw_lock, flags);
+	others = sw_has[SW_OTHERS];
+	if ((unsigned long)reg - ram < SW_FRAMES * 4 && !(++sw_reads % 8) && others) {
+		sw_others_have(others - 1);
+		sw_others_have(others);
+		sw_queue += arrivals;
+		sw_run();
+	}
+	val = __raw_readl(reg);
+	spin_unlock_irqrestore(&sw_lock, flags);
+	return val;
+}
+
+static void sw_write(u32 val, void __iomem *reg)
+{
+	unsigned long flags, at = (unsigned long)reg - (unsigned long)(g_grx500_dp->base[GRX500_DQM] + SW_DQM(0));
+	int i;
+
+	spin_lock_irqsave(&sw_lock, flags);
+	if (at == GRX500_DQM_CPU_PTR_RTN) {
+		sw_back(val);
+	} else {
+		__raw_writel(val, reg);
+		if (at == GRX500_DQM_CPU_DPTR) {	/* the port starts again: nobody knows any more what the chip had */
+			for (i = 0; i < SW_FRAMES; i++)
+				if (sw_owner[i] == SW_RING || sw_owner[i] == SW_CHIP)
+					sw_owned(i, SW_LOST);
+			pd_ring = 0;
+		}
+		if (at == GRX500_DQM_CPU_CFG)
+			sw_run();
+	}
+	spin_unlock_irqrestore(&sw_lock, flags);
+}
+
+/*
+ * DATA_PATH_INIT: the firmware makes a list of so many free descriptors (32 bytes each on the i29, 6.1.1.72). When it stops it
+ * gives the head of this list with its last words.
+ */
+static void pd_start(u32 told)
+{
+	u32 i, free = sw_get(GRX500_FSQM0, GRX500_FSQM_OFSC);
+
+	spin_lock_irq(&sw_lock);
+	ml("FRAMES told=%u free=%u\n", told, free);
+	if (!told || told > PD_MOST || (told > SW_RING_SIZE && free < told + 2048))
+		violation("the chip may hold %u frames of a switch that has %u free", told, free);
+	if (pd_ring)
+		violation("the chip starts on a ring that goes on");
+	pd_told = min(told, PD_MOST);
+	for (i = 0; i < pd_told; i++)
+		__raw_writel(0x5a000000 | (i + 1 < pd_told ? (PD_FIRST + (i + 1) * PD_SIZE) / 4 : PD_NONE),
+			     mdev->bar0 + PD_POOL + PD_FIRST + i * PD_SIZE + PD_NEXT);
+	pd_free_first = PD_FIRST / 4;
+	pd_free_last = (PD_FIRST + (pd_told - 1) * PD_SIZE) / 4;
+	sw_run();
+	spin_unlock_irq(&sw_lock);
+}
+
+/* After a reset the memory of the chip says nothing any more */
+static void pd_reset(void)
+{
+	spin_lock_irq(&sw_lock);
+	pd_told = 0;
+	bitmap_zero(pd_used, PD_MOST);
+	memset_io(mdev->bar0 + PD_POOL, 0xa5, PD_FIRST + PD_MOST * PD_SIZE);
+	spin_unlock_irq(&sw_lock);
+}
+
+/* n frames leave by air, from here and there. The last "late" ones are back in the switch, and the chip has not yet noted that */
+static void pd_sent(u32 n, u32 late)
+{
+	u32 i = 0;
+
+	while (n && !bitmap_empty(pd_used, PD_MOST)) {
+		u32 at;
+
+		i = find_next_bit(pd_used, PD_MOST, i + 7);
+		if (i >= PD_MOST)
+			i = find_first_bit(pd_used, PD_MOST);
+		at = (PD_FIRST + i * PD_SIZE) / 4;
+		sw_back(__raw_readl(pd_at(at) + PD_PAYLOAD));
+		__clear_bit(i, pd_used);
+		if (n-- <= late)
+			continue;
+		__raw_writel(PD_NONE, pd_at(at) + PD_NEXT);
+		if (pd_free_first == PD_NONE)
+			pd_free_first = at;
+		else
+			__raw_writel(at, pd_at(pd_free_last) + PD_NEXT);
+		pd_free_last = at;
+	}
+}
+
+static u32 pd_stop(void)
+{
+	u32 a, b, first = PD_FIRST / 4, size = PD_SIZE / 4;
+
+	pd_sent(pd_late, pd_late);
+	a = find_first_bit(pd_used, PD_MOST);
+	b = find_next_bit(pd_used, PD_MOST, a + 1);
+	if (pd_bad == 1 && b < PD_MOST)
+		__raw_writel(__raw_readl(pd_at(first + a * size) + PD_PAYLOAD), pd_at(first + b * size) + PD_PAYLOAD);
+	else if (pd_bad == 2 && pd_free_first != PD_NONE)
+		__raw_writel(pd_free_first, pd_at(pd_free_last) + PD_NEXT);
+	else if (pd_bad == 3 && a < PD_MOST)
+		__raw_writel(0x1000, pd_at(first + a * size) + PD_PAYLOAD);
+	return pd_free_first;
+}
+
+static void sw_init(void)
+{
+	struct grx500_datapath *dp = g_grx500_dp;
+	u32 i;
+
+	dp->pool_phys[GRX500_STANDARD_POOL] = 0x20000000;
+	dp->pool_phys[GRX500_JUMBO_POOL] = 0x22000000;
+	dp->pool_size[GRX500_STANDARD_POOL] = SW_FRAMES * 0x800;
+	dp->pool_size[GRX500_JUMBO_POOL] = 0x100000;
+	for (i = 0; i < SW_FRAMES; i++)
+		sw_set(GRX500_FSQM0, GRX500_FSQM_RAM + i * 4, i >= SW_FRAMES - 2 ? 0x7fff : i + 1);
+	sw_set(GRX500_FSQM0, GRX500_FSQM_OFSQ, (SW_FRAMES - 2) << 16);
+	sw_set(GRX500_FSQM0, GRX500_FSQM_OFSC, SW_FRAMES - 1);
+	sw_has[SW_FREE] = SW_FRAMES - 1;
+	sw_owner[SW_FRAMES - 1] = SW_OWNERS;
+	/* As after some traffic: the frames are no longer in order */
+	for (i = 0; i < 4000; i++)
+		sw_others[i] = sw_take(SW_OTHERS);
+	for (i = 0; i < 4000; i++)
+		sw_give(sw_others[i * 7 % 4000]);
+	sw_others_have(300);
+	dp->started = true;
+}
+
+/* The real functions, on these registers */
+#pragma push_macro("__raw_readl")
+#pragma push_macro("__raw_writel")
+#undef __raw_readl
+#undef __raw_writel
+#define __raw_readl(reg)	sw_read(reg)
+#define __raw_writel(val, reg)	sw_write(val, reg)
 #include "dcdp_extract.h"
+#pragma pop_macro("__raw_readl")
+#pragma pop_macro("__raw_writel")
 
 int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data) { return -EOPNOTSUPP; }
 int grx500_dcdp_register_radio(u32 ep, struct net_device *dev, u32 dst, u32 entries,
@@ -1489,10 +1782,39 @@ static int dc_prefetch(void)
 	return 0;
 }
 
+#include "event_extract.h"
+
+/* The last words of the firmware: APP_FATAL */
+static u32 stops;
+
 static void fw_crash(void)
 {
+	struct {
+		struct wave600_umi_msg_hdr hdr;
+		struct wave600_umi_mac_event ev;
+	} __packed words = { .ev.event_id = cpu_to_le32(4), .ev.core_num = cpu_to_le32(2) };
+	unsigned long flags;
+
 	WRITE_ONCE(fw_dead, true);
-	wave600_recovery_trigger(mdev, "mock");
+	if (dc) {
+		spin_lock_irqsave(&sw_lock, flags);
+		words.ev.first_free_pd = cpu_to_le32(pd_stop());
+		spin_unlock_irqrestore(&sw_lock, flags);
+	}
+	wave600_mac_event(mdev, (const u8 *)&words, sizeof(words));
+}
+
+/* The upper processor looks at its word each time it wakes up. With bit 0 it stops, as by any other of its assertions (6.1.1.72) */
+static void fw_look(struct work_struct *work);
+static DECLARE_DELAYED_WORK(fw_idle, fw_look);
+
+static void fw_look(struct work_struct *work)
+{
+	if (!READ_ONCE(fw_dead) && wave600_read32(mdev, WAVE600_SHARED_RAM_BASE + CONTROL + 8) & BIT(0)) {
+		stops++;
+		fw_crash();
+	}
+	schedule_delayed_work(&fw_idle, msecs_to_jiffies(20));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1594,6 +1916,25 @@ static int cmd_hold(const char *radio, const char *station, const char *time)
 	return 0;
 }
 
+/* What the switch and the chip do with their frames */
+static int cmd_frames(const char *what, const char *number)
+{
+	u32 n;
+
+	if (!dc || kstrtou32(number, 0, &n) || n > SW_FRAMES)
+		return -EINVAL;
+	spin_lock_irq(&sw_lock);
+	if (!strcmp(what, "load"))
+		sw_queue = n;
+	else if (!strcmp(what, "sent"))
+		pd_sent(n, 0);
+	else
+		sw_others_have(n);
+	sw_run();
+	spin_unlock_irq(&sw_lock);
+	return 0;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -1607,7 +1948,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
 	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
-	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold") && strcmp(tok[0], "level")) {
+	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold") && strcmp(tok[0], "level") && strcmp(tok[0], "load") &&
+	    strcmp(tok[0], "sent") && strcmp(tok[0], "others")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1632,6 +1974,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_hold(tok[1], tok[2], tok[3]) ?: n;
 	else if (!strcmp(tok[0], "level") && i == 6)
 		ret = cmd_level(tok) ?: n;
+	else if ((!strcmp(tok[0], "load") || !strcmp(tok[0], "sent") || !strcmp(tok[0], "others")) && i == 2)
+		ret = cmd_frames(tok[0], tok[1]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
@@ -1721,6 +2065,14 @@ static void mock_chi(struct wave600_dev *w)
 		.num_rds = gen6b && dc ? 20480 : 64,	/* 20480 on the i29 */
 		.num_mgt_rds = 16,
 	};
+	if (gen6b) {
+		w->chi_pd_max = PD_MOST;
+		w->chi_pd = (struct wave600_chi_pd_pool_gen6b){
+			.pool_base_addr = PD_POOL, .data_pd_pool_offset = PD_FIRST, .pd_size = PD_SIZE, .payload_offset = PD_PAYLOAD,
+			.next_pd_ptr_offset = PD_NEXT, .next_pd_ptr_mask = PD_NONE, .max_num_pds = PD_MOST,
+		};
+		w->chi.mips_control_ext.desc_location = CONTROL;
+	}
 }
 
 /* debugfs temp1...: what a program that reads tempN_input gets; pvt_temp: what the sensor of the chip measures */
@@ -1769,6 +2121,8 @@ static void mock_free(void)
 	kfree((void __force *)mdev->bar0);
 	kfree(mdev);
 	platform_device_unregister(mpdev);
+	vfree((void __force *)g_grx500_dp->base[GRX500_DQM]);
+	vfree((void __force *)g_grx500_dp->base[GRX500_FSQM0]);
 	kfree(g_grx500_dp);
 	vfree(mlog);
 }
@@ -1787,11 +2141,17 @@ static int __init mock_init(void)
 	if (ret)
 		return ret;
 	mutex_init(&g_grx500_dp->dcdp_lock);
+	g_grx500_dp->base[GRX500_DQM] = (void __iomem __force *)vzalloc(0x30000);
+	g_grx500_dp->base[GRX500_FSQM0] = (void __iomem __force *)vzalloc(0x100000);
+	if (!g_grx500_dp->base[GRX500_DQM] || !g_grx500_dp->base[GRX500_FSQM0])
+		return -ENOMEM;
+	sw_init();
 	mdev->dev = &mpdev->dev;
 	mdev->gen6b = gen6b;
 	mdev->chip_id = gen6b ? 0x0910 : 0x0900;
 	mdev->bar0 = (void __iomem __force *)kzalloc(BAR_SIZE, GFP_KERNEL);
 	mdev->bar0_len = BAR_SIZE;
+	mdev->ipc.irq_enabled = true;
 	strscpy(mdev->fw_version, "mock", sizeof(mdev->fw_version));
 	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
 	INIT_DELAYED_WORK(&mdev->diag_work, diag_fn);
@@ -1804,6 +2164,8 @@ static int __init mock_init(void)
 	for (i = 0; dc && i < 2; i++) {	/* what grx500_dcdp_register_radio() does */
 		g_grx500_dp->dcdp_ports[i].ep_id = GRX500_DCDP_EP_WLAN0 + i;
 		g_grx500_dp->dcdp_ports[i].active = true;
+		g_grx500_dp->dcdp_ports[i].tmu_port = SW_PORT;
+		g_grx500_dp->dcdp_ports[i].tx_in.entries = SW_RING_SIZE;
 		mdev->radios[i].dcdp_port = &g_grx500_dp->dcdp_ports[i];
 	}
 	mdev->dcdp_port = mdev->radios[0].dcdp_port;
@@ -1812,6 +2174,7 @@ static int __init mock_init(void)
 		g_grx500_dp->dcdp_ports[1].shared_res = true;
 		dma_chan_desc_hw_cfg(&dc_chan, dc_chan.desc_phys, dc_chan.desc_len);
 		umt_enabled = true;
+		grx500_dcdp_reset_dqm_cpu_port(g_grx500_dp, SW_PORT);
 		ret = ret ?: ltq_dma_chan_on(0);
 		g_grx500_dp->dcdp_ports[0].dma_ch_open = true;
 	}
@@ -1875,6 +2238,15 @@ static int __init mock_init(void)
 		debugfs_create_file("fw_drops", 0400, mdir, wave600_gen6b_drops_show, &fw_stats_fops);
 	}
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
+	debugfs_create_u32("frames_free", 0400, mdir, &sw_has[SW_FREE]);
+	debugfs_create_u32("frames_chip", 0400, mdir, &sw_has[SW_CHIP]);
+	debugfs_create_u32("frames_ring", 0400, mdir, &sw_has[SW_RING]);
+	debugfs_create_u32("frames_lost", 0400, mdir, &sw_has[SW_LOST]);
+	debugfs_create_u32("frames_told", 0400, mdir, &pd_told);
+	debugfs_create_u32("stops", 0400, mdir, &stops);
+	debugfs_create_u32("arrivals", 0600, mdir, &arrivals);
+	debugfs_create_u32("pd_late", 0600, mdir, &pd_late);
+	debugfs_create_u32("pd_bad", 0600, mdir, &pd_bad);
 	debugfs_create_u32("pvt_temp", 0600, mdir, &pvt_temp);
 	platform_set_drvdata(mpdev, mdev);
 	for (i = 0; i < 6; i++) {
@@ -1885,6 +2257,8 @@ static int __init mock_init(void)
 			debugfs_create_file(name, 0400, mdir, (void *)(long)i, &temp_fops);
 	}
 	schedule_delayed_work(&mdev->telemetry_work, msecs_to_jiffies(1000));
+	schedule_delayed_work(&fw_idle, 0);
+	wave600_recovery_sysfs_create(mdev);
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;
 }
@@ -1892,6 +2266,8 @@ static int __init mock_init(void)
 static void __exit mock_exit(void)
 {
 	debugfs_remove(mdir);
+	wave600_recovery_sysfs_remove(mdev);
+	cancel_delayed_work_sync(&fw_idle);
 	cancel_delayed_work_sync(&beacon_time);
 	/* remove order of wave600_pci.c */
 	wave600_recovery_cleanup(mdev);
