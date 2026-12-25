@@ -26,11 +26,11 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `dev`.** Next free numbers: T183, Wi-Fi patch `0053`, packet path patch `0025`, trial E79.
+**Start from `dev`.** Next free numbers: T184, Wi-Fi patch `0054` (`0053` is for T183), packet path patch `0025`, trial E79.
 
 ## Your next task
 
-**Agents without the router:** nothing is reserved. Take the first free line of [Without the router](PLAN.md#without-the-router) in the plan. A line is taken when a branch with its number exists on `origin`.
+**Agents without the router:** nothing is reserved. Take T183 first (the signal of the clients is not refreshed), then the first free line of [Without the router](PLAN.md#without-the-router) in the plan. A line is taken when a branch with its number exists on `origin`.
 
 **The session that has the router**, one change at a time:
 

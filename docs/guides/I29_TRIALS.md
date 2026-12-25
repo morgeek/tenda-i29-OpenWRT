@@ -165,6 +165,8 @@ After a stop of the network everybody is silent: such removals do not count. The
 
 **E43.** Beside the statistics, the bytes received from the phone (`0027`): after an upload of a known size, its line `rx bytes` must have risen by a little more than that size.
 
+**For T183**, once the first reading has passed without a restart of the firmware: walk away with the phone during a download, read `fw_stats` three times, 20 s apart, and `iw dev <interface> station dump` at the same moments. Expected: the two levels (`rssi`) of the phone fall in `fw_stats` and the signal of `iw` does not move. If those of `fw_stats` do not move either, T183 needs another source.
+
 ```sh
 iw dev phy1-ap0 station dump | grep -E 'rx bytes|signal:'        # before the upload, then after
 ```
