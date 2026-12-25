@@ -119,7 +119,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What | Done when |
 |---|---|---|---|
-| G5 | P1 | **Reproducible build** (R14), what is left of it: build one commit with `tools/build_like_ci.py` and compare it with the checksums that the CI gives (T190). [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) | The image of the CI is the one that is built here |
+| G5 | P1 | **Reproducible build** (R14), what is left of it: commit `118c360` is built here and its gates pass; when [the CI has ended with it](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51822329173), `tools/compare_builds.py --ci 118c360 FOLDER` says if the bytes are the same (T190). [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) | The image of the CI is the one that is built here |
 | A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the installation and recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
 | B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |

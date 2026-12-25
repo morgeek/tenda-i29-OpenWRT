@@ -189,7 +189,13 @@ The second command names what differs, down to the file. An image completed by `
 computer name and time zone, some of its packages built again after a correction. The four images, the 73 packages, the kernel, the guard, `i29-install` and the three files of the rescue
 system have the same bytes, the last ones with a `umask` of `002` and of `027`. A build from nothing takes about 50 minutes with 8 processors.
 
-**Not compared:** an image of the CI with one built here, and two computers with another compiler of their own. The package index
+**With the image of the CI** (T190): GitHub publishes the checksums of each green build without a login, and this reads them for the commit that was built here:
+
+```sh
+python3 tools/compare_builds.py --ci COMMIT /build/one/port/bin/targets/lantiq/xrx500
+```
+
+**Not compared yet:** an image of the CI with one built here (`118c360` is built, its checksums are in the report of T190), and two computers with another compiler of their own. The package index
 (`packages.adb`) still differs, signed by each build with its own key: it is not in an image.
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
