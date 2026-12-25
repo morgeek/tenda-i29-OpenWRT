@@ -92,12 +92,47 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F2. Isolated IoT network
 
-**State:** VLAN 802.1Q + nftables were tested on the i29 from a RAM image (HWF §18). CI tests three SSIDs on simulated firmware; on the i29 a second network was on the air on 5 GHz on 2026-12-22, and no device has joined it. The IoT-specific SSID and its guest-to-LAN isolation policy have not been verified end to end on the router (STABILITY_STATUS F4).
+Asked again by the maintainer on 2026-12-25: keep the smart devices apart from the rest of the home, those on 5 GHz too.
 
-- A dedicated SSID (2.4 GHz, WPA2-PSK, PMF optional, no 802.11r) on its own bridge or VLAN.
-- fw4 rules: IoT clients can reach the internet (or not, per choice), DHCP/DNS, **Home Assistant and the MQTT broker only** (addresses and ports set in `/pro/`), and nothing else on the LAN. Client isolation on the SSID (`isolate=1`). mDNS reflection off by default.
-- In access-point mode the i29 does not route: isolation means a VLAN to the router, or bridge filtering (nftables `bridge` family, `kmod-nft-bridge` is already in the image). Decide with the maintainer which one fits the home network.
-- Builds on the stock Guest/IoT wizard (`configureGuestSsid`) and the `gen6b` driver, up to 7 networks per radio; the mock CI scenario currently exercises 3 SSIDs only ([`wave600-gen6b/mock`](../../research/kernel-6.12/wave600-gen6b/mock/README.md)).
+**State** (read in `dev` at `63ac9c7`; the VLAN writer of `/pro/` also run alone, with made-up settings; the i29 not touched):
+
+| Part | State |
+|---|---|
+| A second network on each band | In `/pro/` (`configureGuestSsid`: `radio0_1`, `radio1_1`). On the air on 5 GHz for a moment on 2026-12-22; no device has joined it. Three networks per radio on simulated firmware |
+| Its devices do not reach each other, on one band and between the bands | In `/pro/`, simulated (`tests/integration/guests612_it.sh`) |
+| VLAN by network and by socket | In `/pro/` (`setQvlanConfig`). Settings applied on the i29 on 2026-12-22, no tagged frame of a real VLAN. 802.1Q and nftables loaded there from a RAM image (HWF §18) |
+| Only Home Assistant and the broker can be reached | **Not written** |
+
+So a device on the second network still reaches the whole home today, unless a VLAN works from end to end.
+
+**Defect: the VLAN number of the guest assistant can be lost without a word** (A54 of the [plan](../PLAN.md#without-the-router)). `owrt_apply_vlans()` reads the settings of the *Switch VLAN Configuration* card:
+
+| VLAN engine of that card | Number in its list | What the assistant writes for VLAN 30 | Result |
+|---|---|---|---|
+| Off (the default) | — | The network goes to `lan`; the answer is `ok` | The devices are on the home network, against what was asked |
+| On | No | `br-lan.30`, without a `bridge-vlan` that carries it to a socket | By reading: no way out by the cable |
+| On | Yes | `br-lan.30`, tagged on `lan0` | As wanted |
+
+Until it is corrected: apply the VLAN card first, with the number in its list.
+
+**Two ways to do it.** The i29 is an access point and does not route.
+
+| | Filter in the i29 (proposed) | VLAN up to the router |
+|---|---|---|
+| How | nftables, `bridge` family, on the ports of the IoT network (`kmod-nft-bridge` is in the image) | The IoT network tagged on the cable |
+| Needs outside the i29 | Nothing | A switch and a router that know VLANs, and a rule there from Home Assistant to the devices |
+| Covers | What goes through the i29: its own Wi-Fi | The cabled devices too |
+| Left to do | The rules, the page, the trials | A54, then a trial with a real VLAN |
+
+It waits for image 17 (maintainer, 2026-12-25). Still to be chosen then: which of the two.
+
+**What the filter must do**
+
+- A network of its own on 2.4 GHz and, if wanted, on 5 GHz: many ESP32 only have 2.4 GHz. WPA2-PSK, PMF optional, no 802.11r, client isolation on.
+- Allowed: DHCP, DNS, ARP, **Home Assistant and the MQTT broker** (addresses and ports set in `/pro/`), and the Internet if chosen. Refused: any other address of the home, IPv6 included, and the pages of the i29.
+- Home Assistant can open a connection to the devices (ESPHome, for example). mDNS towards the home is off by default: a device may then have to be added by its address.
+
+**Cost:** `right_auto` waits as long as the bridge filters VLANs or has nftables rules ([why](HW_BRIDGE_OFFLOAD_6.12.md)), so with both ways. From cable to cable the speed goes back from 940 to about 400 Mb/s.
 
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
 
