@@ -69,6 +69,8 @@
 #define WIFI_ALERT_PATH       "/tmp/i29_wifi.alert"
 /* Written by i29-health-guard.sh --led while the targets of the uplink watchdog do not answer (Linux 6.12) */
 #define UPLINK_ALERT_PATH     "/tmp/i29_uplink.alert"
+/* Written by i29-cfgbackup while the settings could not be put back after an installation (Linux 6.12) */
+#define RESTORE_ALERT_PATH    "/tmp/i29_restore.alert"
 
 struct radio_info {
 	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
@@ -4016,7 +4018,7 @@ static void collect_slow(void)
 	g.slow_ticks++;
 }
 
-/* One more alert, kept in a file by i29-health-guard.sh while it lasts */
+/* One more alert, kept in a file by i29-health-guard.sh or i29-cfgbackup while it lasts */
 static void alert_from_file(const char *path)
 {
 	char text[64];
@@ -4037,6 +4039,7 @@ static void eval_health(void)
 	if (g.owrt) {
 		owrt_eval_health();
 		alert_from_file(WIFI_ALERT_PATH);
+		alert_from_file(RESTORE_ALERT_PATH);
 		return;
 	}
 

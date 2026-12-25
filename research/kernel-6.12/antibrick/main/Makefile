@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=i29-bootstate
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -27,7 +27,8 @@ define Build/Compile
 endef
 
 define Package/i29-bootstate/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/uci-defaults
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d
+	echo /etc/.i29-restored > $(1)/lib/upgrade/keep.d/i29-bootstate
 	$(INSTALL_BIN) ./files/i29-state $(1)/usr/sbin/i29-state
 	$(INSTALL_BIN) ./files/i29-confirm.init $(1)/etc/init.d/i29-confirm
 	$(INSTALL_BIN) ./files/i29-cfgbackup $(1)/usr/sbin/i29-cfgbackup

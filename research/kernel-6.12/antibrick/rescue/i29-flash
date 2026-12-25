@@ -38,6 +38,7 @@ echo "Writing $len bytes, about 2 minutes. If the power goes, the rescue system 
 ${I29_FLASHCP:-flashcp} -v "$1" "$DEVDIR/$dev" || die "write failed: run the same command again"
 i29-state ok || exit 1
 if [ "$3" = nosettings ]; then
+	i29-cfgbackup keep >/dev/null 2>&1	# they may have been asked for with the image before
 	echo "The new main system starts with its default settings."
 elif i29-cfgbackup status 2>/dev/null | grep -q '^copy '; then
 	i29-cfgbackup request >/dev/null && echo "Settings: $(i29-cfgbackup status | head -n 1), restored at its first start."

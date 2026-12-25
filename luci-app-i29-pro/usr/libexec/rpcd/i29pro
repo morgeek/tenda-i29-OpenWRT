@@ -1213,6 +1213,7 @@ local function safe_audit_summary(method, args, res)
 	elseif method == "configureGuestSsid" then return string.format("band=%s en=%s", tostring(args.band or ""), tostring(args.enabled == true))
 	elseif method == "uploadTlsCert" then return "custom cert installed"
 	elseif method == "restoreBackup" then return "archive restored"
+	elseif method == "setSettingsCopy" then return "action=" .. tostring(args.action or "")
 	elseif method == "serviceAction" then return string.format("%s %s", tostring(args.action or ""), tostring(args.name or ""))
 	elseif method == "setSystemSettings" then return string.format("hostname=%s tz=%s", tostring(args.hostname or ""), tostring(args.timezone or ""))
 	elseif method == "setButtonAction" then return "mode=" .. tostring(args.mode or "")
@@ -2934,6 +2935,9 @@ local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb,
 		-- Its Wi-Fi alert: a band that is down, or the Wi-Fi switched off by i29-thermal
 		local wa = ((fs.readfile("/tmp/i29_wifi.alert") or ""):match("^[^\r\n]+"))
 		if wa then alerts[#alerts + 1] = wa end
+		-- Settings that could not be put back after an installation (i29-cfgbackup). The answer: setSettingsCopy
+		local back = ((fs.readfile("/tmp/i29_restore.alert") or ""):match("^[^\r\n]+"))
+		if back then alerts[#alerts + 1] = back end
 		return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
 	end
 	local checks = {
@@ -7500,6 +7504,18 @@ methods.factoryReset = {
 	end
 }
 
+-- The answer to "Settings not put back" (A43): once more, then a restart is needed; or today's settings are the good ones
+methods.setSettingsCopy = {
+	args = { action = "string" },
+	call = function(args)
+		local act = tostring(args.action or "")
+		if act ~= "retry" and act ~= "keep" then return { ok = false, error = "Invalid action" } end
+		if not fs.access("/usr/sbin/i29-cfgbackup") then return { ok = false, error = "no settings backup on this image" } end
+		local rc = os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin i29-cfgbackup " .. act .. " >/dev/null 2>&1")
+		return { ok = rc == 0 or rc == true, reboot = act == "retry" or nil }
+	end
+}
+
 methods.getQosConfig = {
 	call = function()
 		if not IS_STOCK then
@@ -7879,7 +7895,7 @@ O.AUD = {
 	setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
 	factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
 	setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
-	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1
+	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1, setSettingsCopy=1
 }
 -- Of these, the ones that write no setting, or that last: they do not wait for the others (O.change_lock)
 O.NO_LOCK = {
