@@ -1,6 +1,8 @@
 # Forwarding without the CPU on Linux 6.12 (T71, T101)
 
-State on 2026-12-22, written without the router. **Nothing here has forwarded a frame in hardware on the i29 yet**, and the first release does not wait for it (maintainer, 2026-12-23). Each statement says where it
+**On 2026-12-25 `right_fdb` worked on the i29: 929 to 941 Mb/s both ways, every CPU at 6 % or less, for 2 min 16 s** ([hardware log §45](HW_FINDINGS_2026-12-20.md)). `right_auto` has not run there yet.
+
+The rest is the state on 2026-12-22, written without the router, and the first release does not wait for it (maintainer, 2026-12-23). Each statement says where it
 comes from: *read* (source code), *simulated* (QEMU on a PC), *measured* (the i29), *deduced* (to be checked).
 
 **Answer.** The i29 is a bridge, and the hardware engine the port drives today (PAE) only takes routed traffic. Tenda's system does not use that

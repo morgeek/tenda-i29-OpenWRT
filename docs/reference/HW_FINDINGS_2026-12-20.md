@@ -1417,3 +1417,69 @@ Read every 5 s on image 14:
 ### Next
 
 The clean hour, then the switches in the order of [`TRIAL_15_SWITCHES.md`](../guides/TRIAL_15_SWITCHES.md). **On 2026-12-25 at 09:39 the maintainer also agreed to `short_path` 3 until the evening, and to the direct way between the cables (`right_fdb`) for ten minutes.** `shortcut` 2 is not part of it.
+
+## 45. Image 15: the clean hour, then every switch, one at a time (`0a441b0`, 2026-12-25, 10:30 to 11:25 local)
+
+**The two sockets exchange frames without the processor: 929 to 941 Mb/s both ways, with every CPU at 6 % or less.** First time on the i29. No firmware assert, no kernel warning, no damaged transfer in the whole session.
+A PC on `lan1`, a server on the `lan0` side, TCP by a small Python program of our own (not `iperf3`), 10 to 12 s each. The clean hour ended at 10:30: 0 assert, 0 warning, `used` 0, one drop of `lan0`.
+
+### Between the cables
+
+| Setting | `lan0` to `lan1`, Mb/s | `lan1` to `lan0`, Mb/s | CPU | Files compared by SHA-256 |
+|---|---|---|---|---|
+| All off (before and after) | 378 to 400 | 341 to 397 | `cpu0` 88 to 97 %, a second one up to 97 % | Intact |
+| `shortcut` 1 | 638 to 654 | 583 to 635 | `cpu0` 92 to 98 %, **the three others at 2 to 7 %** | Intact, 2 x 200 MB |
+| `short_path` 3 | 630 to 725 | 674 to 818 | `cpu0` about 70 %, another one 94 to 97 % | Intact, 2 x 200 MB and 2 x 500 MB, 707 to 851 Mb/s |
+| `right_fdb`, address of the PC only | **940, 941** | 414, 419 (still by the CPU) | 22 to 26 % that way | |
+| `right_fdb`, both addresses | **940, 941** | **929, 936** | **6 % at most** | Intact, 2 x 300 MB, 920 and 939 Mb/s |
+| Cleared | 387 | | `cpu0` 94 % | |
+
+- **Each gain goes away when its switch goes off.**
+- **Proof that the frames do not pass by the CPU:** in 12 s at 940 Mb/s, Linux counted about 1,900 frames received by `lan0`, against 407,403 without the entry.
+- UDP at 800 Mb/s with both addresses: 0 lost, 0 out of order, each way. At 600 Mb/s with `short_path` 3: 0 lost. At 300 Mb/s with `shortcut`: 2 of 268,019.
+- The losses in bursts towards `lan0`, seen by others on the Archer AX50, did **not** appear: 929 and 936 Mb/s with 1 and 0 retransmissions. `wan_detour` was off.
+- A continuous `ping` through the whole direct-way trial, the CPU phases included: 796 answers of 800.
+- `right_fdb` ran for 2 min 16 s, with two addresses. **This says nothing about hours of use, nor about `right_auto`**, which has not run on the i29.
+- `short_path` 3: `cpu3` did not follow for 184 frames in one reading, 10,083 refused over the trial, `no_buffer` 0, `used` 0. It has been on again since 11:24, with a guard that puts 0 back at the first error or at 21:00. **D14 stays open.**
+
+### Group frames, `dc_mcast_fair`
+
+120 ARP questions sent on purpose, 12 s, and 30 mDNS questions from the Mac on 5 GHz.
+
+| | Copies lost during the reading | mDNS answers |
+|---|---|---|
+| Off | None | 29 of 30 |
+| On | `tx_dropped` +315 on 2.4 GHz, +20 on 5 GHz | 25 of 30 |
+| Off again | None | 26 of 30 |
+
+Nothing was lost without it, so it stays off. Why the counters moved with it is not looked into.
+
+### 2.4 GHz, RTS/CTS and the fall of the rates (E74)
+
+The Mac beside the i29, held on 2.4 GHz (-20 to -40 dBm), a server on the `lan0` side, `usteer` stopped, channel 11.
+
+| Letter | `protection` | `fast_drop` | Down, three times, Mb/s | Up, Mb/s |
+|---|---|---|---|---|
+| A | 0 | -1 | 41, 41, 40 | 102 |
+| B | 2 | -1 | 40, 39, 36 | 82 |
+| C | 1 | -1 | 42, 42, 39 | 91 |
+| D | 0 | 0 | 42, 42, 39 | 91 |
+| E, as Tenda | 2 | 0 | 39, 44, 44 | 98 |
+| A again | 0 | 1 | 44, 44, 43 | 102 |
+
+**No letter is above both A. The slow 2.4 GHz (D13) has another cause.** One device, close by: a phone far away was not tried.
+
+### The Mac on the Wi-Fi, every switch off
+
+| Band | Down, Mb/s | Up, Mb/s | Image 14 (§43), down | up |
+|---|---|---|---|---|
+| 5 GHz, -48 dBm | 84, 97, 85 | 188, 188, 217 | 85, 73, 96 | 201, 281, 259 |
+| 2.4 GHz | 35, 37, 38 | 99, 98, 96 | 42, 40, 41 | 102, 101, 102 |
+
+No gain from the image itself. The 5 GHz upload is lower in these three runs; it varies a lot from one second to the next (0 to 351), so no conclusion. With `short_path` 3 the 2.4 GHz gave the same (45, 40, 42 down); 5 GHz was not measured with it.
+
+### Traps
+
+- **`del_client` with `ban_time` 2400000 refuses nobody, without an error; 2000000 works.** Deduced: the time is converted to microseconds and overflows above 2,147,483 ms, so 35 minutes is the most. The "hour" of our guide could not work. Check with `ubus call hostapd.phy1-ap0 list_bans`. A first pass of E74 was lost this way.
+- `br-lan` has two IPv4 addresses: a script that reads "the" address must take the first one. A first pass of the group-frame trial was lost this way.
+- After the installation the Mac had joined another access point by itself: check the network, not only the band, before each figure.

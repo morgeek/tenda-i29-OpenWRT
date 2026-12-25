@@ -1,6 +1,6 @@
 # Image 15: the switches that are off, one at a time
 
-Asked by the maintainer on 2026-12-24, 20:27 (Paris). **Image 15 is on the i29 since 2026-12-25, 09:22** ([hardware log §44](../reference/HW_FINDINGS_2026-12-20.md)); no switch has been tried yet. Image 14 has none of them.
+Asked by the maintainer on 2026-12-24, 20:27 (Paris). **Image 15 is on the i29 since 2026-12-25, 09:22** ([hardware log §44](../reference/HW_FINDINGS_2026-12-20.md)), and every switch below was tried the same morning ([§45](../reference/HW_FINDINGS_2026-12-20.md)). Image 14 has none of them.
 
 The commands stay in one place, [`I29_TRIALS.md`](I29_TRIALS.md#the-next-image). This page gives the order, the rules and the results.
 
@@ -40,7 +40,7 @@ From what disturbs the household least to what cuts the Wi-Fi.
 
 3 to 5 are one session: the phone does not move and nobody else downloads. If none is faster, the slow 2.4 GHz (D13) has another cause, and that is a result too.
 
-**For 3 to 5, the device tested must stay on 2.4 GHz.** Both bands have the same name: when 2.4 GHz restarts, a phone goes to 5 GHz, and `usteer` invites there a device heard at -60 dBm or better. So stop `usteer`, and refuse this one device on 5 GHz for an hour: `ubus call hostapd.phy1-ap0 del_client`, with its `ban_time` in milliseconds. Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
+**For 3 to 5, the device tested must stay on 2.4 GHz.** Both bands have the same name: when 2.4 GHz restarts, a phone goes to 5 GHz, and `usteer` invites there a device heard at -60 dBm or better. So stop `usteer`, and refuse this one device on 5 GHz for 33 minutes: `ubus call hostapd.phy1-ap0 del_client`, with `ban_time` 2000000 (milliseconds; **2400000 is ignored without an error**, check with `list_bans`). Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
 The Mac can go first: it does not move, repeats the test alone, and is controlled by the cable. The best letter is then confirmed with a phone, at two metres and where it had 3 Mb/s at -77 dBm.
 
 **Not in this list:** `shortcut` 2 and `short_path` 3 wait until the stop of the network is explained (D14). `dc_mcast_copies` is a limit against a device that floods the network: nothing to gain in a normal house.
@@ -64,8 +64,12 @@ To be filled in on the day, one line for each switch, a failure included. No add
 
 | # | Date | Off | On | Off again | `APP_FATAL` before / after | Decision |
 |---|---|---|---|---|---|---|
-| 1 | | | | | | |
-| 2 | | | | | | |
-| 3 | | | | | | |
-| 4 | | | | | | |
-| 5 | | | | | | |
+| 1, `dc_mcast_fair` | 2026-12-25 | No copy lost, mDNS 29 of 30 | `tx_dropped` +335, mDNS 25 of 30 | No copy lost, 26 of 30 | 0 / 0 | Stays off: no need |
+| 2, `shortcut` 1 | 2026-12-25 | 341 to 400 Mb/s | **583 to 654**, three CPUs nearly free | 366 to 396 | 0 / 0 | A gain. Its hour and its night are left; the direct way does better |
+| 3, `protection` 2, then 1 | 2026-12-25 | 40 to 41 down | 36 to 40, then 39 to 42 | 43 to 44 | 0 / 0 | Stays off: no gain |
+| 4, `fast_drop` 0 | 2026-12-25 | The same | 39 to 42 | The same | 0 / 0 | Stays at -1: no gain |
+| 5, both | 2026-12-25 | The same | 39 to 44 | The same | 0 / 0 | Stay off: no gain |
+| A2, `right_fdb` | 2026-12-25, 2 min 16 s | 389 Mb/s | **929 to 941, CPUs at 6 % at most** | 387 | 0 / 0 | The exchange works. Next: `right_auto`, with the maintainer's word |
+| A3, `short_path` 3 | 2026-12-25 | 341 to 400 | 630 to 851 | | 0 / 0 | On since 11:24, until 21:00, with a guard |
+
+Details and method: [hardware log §45](../reference/HW_FINDINGS_2026-12-20.md).
