@@ -58,7 +58,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
 | S11 | P3 | An hour at the slow clock, under traffic | E19 |
 | U1 | P1 | `/pro/`: what the [audit of the page](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". To correct: a client below the *weak signals* threshold is sent away every minute | E11, E18, E21 to E37, E47, E50 |
-| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). The night confirms them for all devices but one, which changed band 12 times (§43). Left: the proposed values, the text of `/pro/`, and `usteer` that repeats a useless invitation every two minutes | — |
+| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). **Not confirmed yet:** one phone changed band 12 times in the night, at an unknown signal; the others did not move (§43). Left: **does the driver refresh the signal of a client at all?** (§43); its signal during a change, then the proposed values and the text of `/pro/`; and `usteer` that repeats a useless invitation every two minutes | — |
 | N6 | P1 | Six wrong passwords from a phone: it has to wait, the Mac does not. A day with `0028`, clients of both bands still there | E27, E28 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |

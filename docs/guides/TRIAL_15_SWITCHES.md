@@ -24,6 +24,8 @@ Once its 24 h are over. Without these figures, a change made by the image itself
 | Discovery | 30 mDNS questions to the printer, from 5 GHz and from the cable. On 2026-12-24: 12 answers of 15, and 15 of 15 | The agent |
 | **A phone far away** (E69), both bands | Three uploads, three downloads. **Its "before" is only possible on image 14** | **The maintainer** |
 
+**Done on 2026-12-25, except E69:** [hardware log §43](../reference/HW_FINDINGS_2026-12-20.md), last table.
+
 ## The order
 
 From what disturbs the household least to what cuts the Wi-Fi.

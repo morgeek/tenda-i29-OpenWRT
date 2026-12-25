@@ -1335,7 +1335,9 @@ frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_
 - **One device changed band, 12 times**; none of the others did. Over the whole day it made 42 changes of 46. It accepted 2 invitations in the night: the log does not say what caused the other changes, the device or the i29. At 07:50 it was on 5 GHz at -78 dBm.
 - **A useless invitation, about every two minutes:** a device on 2.4 GHz accepts each time, and the target it names is the 2.4 GHz network it is already on. 291 times in the night, 583 since the first morning. No harm seen.
 - **Another device refuses** (`status_code=7`) at about the same pace: 117 times from 23:22 on. `usteer` goes on asking.
-- So the thresholds hold for all but one device, and what is left to correct is the repeated question, not the threshold.
+- **The device that changed 12 times is a phone, and it does not confirm the thresholds yet.** Its signal at the moment of each change was not recorded: neither the log nor `usteer` keeps it. In the morning, on 5 GHz, the i29 gave -79 dBm (-73 on average), above the -85 of `roam_trigger_snr` and far below the -60 of `band_steering_min_snr`. Its signal must be read during a change before the values are proposed to others.
+- The other devices give no argument against the values: they did not move.
+- **The signal that the driver gives looks frozen, and `usteer` decides on it.** The phone's was -79 and -73 in all of 37 readings over 12 minutes, while its `inactive time` moved between 0.1 and 19 s, so frames did arrive. Six readings of all 17 devices, 5 s apart, gave the same value for 15 of them, and 1 dB of difference for the two others. Most values were within 1 dB of those of 07:50, 25 minutes before. Not proven: devices that do not move also have a steady signal, but not to the decibel. **To check, in the code first** (when does the driver write the signal of a client?), then on the i29 with a phone that walks away while `iw dev ... station dump` is read. If it is confirmed, no threshold can be judged before it is corrected.
 
 ### Silent devices (E75, W16)
 
@@ -1344,3 +1346,21 @@ The log of the i29 went back to 23:42. From then to 07:50: **no removal for inac
 ### The renewal of the group key, after 24 h
 
 At 07:49 the i29 renewed the group key of both bands. **16 devices of 18 answered. Two on 2.4 GHz, received at -75 dBm, did not** (`group key handshake failed (RSN) after 4 tries`): they were disconnected and came back 16 s later. Seen once, the only renewal in that log. Whether they slept or the frames were lost is not known. To be looked at again at the next renewal: the same two devices each day would be a defect.
+
+### The figures of image 14, to compare with image 15 (2026-12-25, 08:00 to 08:11 local)
+
+`short_path` 0, `iperf3` protocol, 15 s for each figure, TCP, between a Linux server on the `lan0` side and a Mac. Same place for all. No new assert.
+
+| Path | To the Mac, Mb/s | From the Mac, Mb/s | `cpu0`, the busiest |
+|---|---|---|---|
+| `lan0` to `lan1`, 1 connection, twice | 397, 400 | 367, 376 | 83 to 91 % |
+| The same, 8 connections, twice | 372, 384 | 381, 382 | 89 to 94 % |
+| `lan0` to 5 GHz, 80 MHz, -40 dBm, 4 connections, three times | **85, 73, 96** | 201, 281, 259 | 20 to 21 % down, 48 to 69 % up |
+| `lan0` to 2.4 GHz, 20 MHz, -36 dBm, 4 connections, three times | **42, 40, 41** | 102, 101, 102 | 11 to 13 % down, 33 to 36 % up |
+
+- Between the cables, UDP at 300 Mb/s: 401,880 frames received, none lost, none out of order.
+- **On both bands the Mac receives about 2.5 to 3 times slower than it sends**, with a processor nearly free and 2,500 to 3,100 segments sent again in 15 s. This is the slow local download of [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md), now also on 2.4 GHz and with another client than the phone. The cause is not shown here.
+- **The figures of 2.4 GHz repeat to within 2 Mb/s:** the best ones to judge the switches 3 to 5. Those of 5 GHz vary by 30 %, so a small gain there would prove nothing.
+- For 2.4 GHz, `usteer` was stopped for three minutes and the Mac refused on 5 GHz for seven. `usteer` runs again.
+- Discovery of the printer, 30 mDNS questions: 28 answers from 5 GHz, 27 from 2.4 GHz, 30 by the cable.
+- **Still missing: E69, a phone far away**, which needs the maintainer.
