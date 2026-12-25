@@ -286,6 +286,23 @@ sleep 2
 grep -q '"state":"refused"' "$W/status" && ok "refused, reason: $(python3 -c "import json;print(json.load(open('$W/status'))['reason'])")" || ko "refused: $(cat "$W/status")"
 kill -TERM $DPID; wait $DPID 2>/dev/null
 
+echo "=== a broker that lets the i29 in and drops it at once"
+sed -i "s/option port .*/option port '$((PORT + 1))'/" "$W/cfg/i29mqtt"
+cat > "$W/drop.py" <<'PY'
+import socket, sys, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(5)
+while True:
+    c = s.accept()[0]; c.recv(4096); c.sendall(bytes([0x20, 3, 0, 0, 0])); print("in", flush=True); time.sleep(0.3); c.close()
+PY
+python3 "$W/drop.py" $((PORT + 1)) > "$W/drop.log" 2>&1 & DROP=$!
+sleep 1
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" > "$W/d7.log" 2>&1 & DPID=$!
+sleep 25
+kill -TERM $DPID $DROP; wait $DPID 2>/dev/null
+n=$(grep -c in "$W/drop.log")
+[ "$n" -ge 3 ] && [ "$n" -le 5 ] && ok "tries again after 2, 4, 8 s: $n times in 25 s" || ko "came back $n times in 25 s: $(cat "$W/d7.log" "$W/drop.log" | tail -5)"
+sed -i "s/option port .*/option port '$PORT'/" "$W/cfg/i29mqtt"
+
 echo "=== off"
 sed -i "s/option enabled '1'/option enabled '0'/" "$W/cfg/i29mqtt"
 "$BIN" -n "$NET" -C "$W/cfg" -s "$W/status"; rc=$?
