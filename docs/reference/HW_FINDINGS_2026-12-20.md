@@ -368,7 +368,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - 5 GHz (`phy1-ap0`, WPA3 `auth_alg=sae`, `MFP: yes`): `3` clients, **`23.3 MB RX / 269.5 MB TX`**, `0` errors; primary client sustained `25,334` RX packets / `263.9 MB` TX in 63 s post-recovery with `inactive time: 30 ms`.
     - 2.4 GHz (`phy0-ap0`, WPA2): `14–15` clients, **`32.1 MB RX / 4.6 MB TX`**, `0` errors, `inactive time: 20–4800 ms`.
 - **Open items to track:**
-  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path. *(244/2/34 since: cause read in the firmware, see [`STABILITY_STATUS.md`](../history/STABILITY_STATUS.md#open-defects) D2.)*
+  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path. *(244/2/34 since: cause read in the firmware, see [`STATUS.md`](../STATUS.md#closed) D2.)*
   - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`. *(Fixed by `d60fe62`: §28, §29.1.)*
 
 ## 22. Overnight soak, DirectConnect broadcast/multicast blackout & reboot hang root cause (2026-12-21)

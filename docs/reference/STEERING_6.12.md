@@ -2,7 +2,7 @@
 
 Decision of 2026-12-17 (task T29). The stock `steerd` and `td_band_steer` are Tenda programs that only run on its 4.9 system.
 
-Status: the `/pro/` integration and patched `usteer` were tried in a full OpenWrt 25.12 VM with simulated radios. Steering on the real i29 is still unverified because the `wave600` driver is FullMAC.
+Status: **it works between the two bands of the i29** since 2026-12-24 (hardware log [§41, §42](HW_FINDINGS_2026-12-20.md)). Between two access points: not tried. The thresholds are on trial (T163 in the [plan](../PLAN.md)): with -67 dBm for 2.4 GHz a device went back and forth.
 
 | | `usteer` | `DAWN` |
 |---|---|---|
@@ -18,7 +18,7 @@ Status: the `/pro/` integration and patched `usteer` were tried in a full OpenWr
 | Setting in `/pro/` | `usteer` | Effect |
 |---|---|---|
 | 2.4 GHz threshold | `band_steering_min_snr` | A client at least this strong on 2.4 GHz for two minutes is invited to 5 GHz |
-| 5 GHz threshold | `roam_trigger_snr` | A client weaker than this is invited to a better band |
+| 5 GHz threshold | `roam_trigger_snr` | A client weaker than this is invited to a better band. **On both bands**, in spite of its name |
 | Difference | `signal_diff_threshold` | How much better the other band must be |
 | 802.11v off | `assoc_steering` | No invitations. An association is turned down when the other band hears the client better |
 
@@ -36,4 +36,4 @@ The OpenWrt 25.12 package in this repository is pinned to source commit `1d6524c
 [`tests/vm/wifi612_vm.py`](../../tests/vm/wifi612_vm.py): OpenWrt 25.12 in a virtual machine, two simulated radios and a client. `/pro/` sets the SSIDs up and steers the client by hand in both directions. With the patched `usteerd` (`--usteerd`), `usteer` then moves it from 2.4 to 5 GHz on its own; without the patched binary, the test confirms the client ignores the token-0 request. Run by hand: it downloads an image and takes about ten minutes. It also found two faults that the fake commands of the other tests hid:
 calls to hostapd without arguments were refused, and the extra keys of an SSID were in a file that hostapd may not read.
 
-**Left to see on the board:** the `wave600` driver is FullMAC. Whether it passes 802.11v frames and probe requests to hostapd decides if steering works there.
+**On the board:** the driver passes the 802.11v frames and the probe requests to `hostapd`; a client was invited, accepted and moved (§41).

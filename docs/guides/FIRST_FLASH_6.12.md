@@ -6,7 +6,7 @@ State: 2026-12-24 (**11/13 validated**: conditions 1 to 5 and 7 to 12; 2 still o
 > ([HW_FINDINGS §20](../reference/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)), when 9 of the
 > 13 conditions below held: 8 was confirmed afterwards, on the installed system, and 12 on 2026-12-23; 6 and 13 are still open. No written
 > decision to waive the rule of section 1 was found (audit of 2026-12-21). Six CI images were installed since with `sysupgrade` through the guard,
-> the last one on 2026-12-24 ([`STABILITY_STATUS.md`](../history/STABILITY_STATUS.md)). This page now applies to another i29 still on
+> the last one on 2026-12-24 ([`STATUS.md`](../STATUS.md)). This page now applies to another i29 still on
 > Tenda's layout; on this one, a new system goes in by the guard's paths (`sysupgrade` of a `tenda_i29-guard` image, or
 > `i29-flash` from the rescue system). **The Wi-Fi files of image 14 are in `/overlay` only (C1).** `sysupgrade` keeps them with the settings. For `i29-flash`, take an image
 > completed by `tools/i29_wifi_fw.py image` ([commands](I29_TRIALS.md#the-next-image)): otherwise the i29 comes back without Wi-Fi. From image 13 or older, `sysupgrade` does not keep them either.

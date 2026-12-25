@@ -1,5 +1,7 @@
 # Agent Task Board — Parallel Work Without Disturbing the Lead Agent
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. The rules are now in [`AGENTS.md`](../../AGENTS.md), the tasks in [`AGENT_NEXT.md`](../AGENT_NEXT.md).
+
 **What to do next is in [`AGENT_NEXT.md`](../AGENT_NEXT.md)**, in order. This board keeps the rules and the older tasks.
 
 This board is the queue for agent-sized tasks. Read [`AGENTS.md`](../../AGENTS.md) for contributor rules and source-of-truth links, then [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md) for hardware constraints. Current validation results live in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).

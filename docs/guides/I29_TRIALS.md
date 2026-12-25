@@ -4,8 +4,8 @@ State: 2026-12-24, noon. The i29 runs image 14 (`eaf5e5e`) since 07:49. A good p
 thing: the commands, what must be seen, what it cuts.
 
 - **For the session that has the router.** The trials that need a person with a phone next to the i29 (E20 to E37, E45, E47 to E49) are on a sheet in French: [`FICHE_ESSAIS_I29.md`](FICHE_ESSAIS_I29.md).
-- **It is not a list of work.** What is left, its priority and who does it stay in [`PATH_TO_THE_GOAL.md`](../history/PATH_TO_THE_GOAL.md#2-everything-that-is-left); each trial names its line there.
-- **After a trial:** the result goes in the [hardware log](../reference/HW_FINDINGS_2026-12-20.md) with the commit of the image, its line is updated in `PATH_TO_THE_GOAL.md` and [`STABILITY_STATUS.md`](../history/STABILITY_STATUS.md), and the trial leaves this page.
+- **It is not a list of work.** What is left, its priority and who does it stay in [`PLAN.md`](../PLAN.md#what-is-left); each trial names its line there.
+- **After a trial:** the result goes in the [hardware log](../reference/HW_FINDINGS_2026-12-20.md) with the commit of the image, its line leaves [`PLAN.md`](../PLAN.md), [`STATUS.md`](../STATUS.md) says the new state, and the trial leaves this page.
 
 **In what order**
 
@@ -456,7 +456,7 @@ Pressed too late, the main system starts with the button held, and letting it go
 
 ## The long runs
 
-On one image, unchanged, once D14 is explained. They are the [release gate](../history/STABILITY_STATUS.md#release-acceptance-gate-roadmap-5).
+On one image, unchanged, once D14 is explained. They are the [release criteria](../STATUS.md#release-criteria).
 
 | # | What | How | Line |
 |---|---|---|---|

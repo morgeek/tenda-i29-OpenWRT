@@ -1,6 +1,6 @@
 # Bench tests of 19-20 December 2026
 
-> **History (2026-12-21):** Procedure for the 19-20 December bench tests on Tenda's 4.9 system; its questions were answered on 2026-12-18 to 20 and the board now runs 6.12. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Procedure for the 19-20 December bench tests on Tenda's 4.9 system; its questions were answered on 2026-12-18 to 20 and the board now runs 6.12. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Step-by-step procedure for the maintainer at the router, with the scripts of [`tools/hwtest/`](../../tools/hwtest). It covers six open questions, in the order of steps 1 to 3 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), plus two reads that only the router can give:
 

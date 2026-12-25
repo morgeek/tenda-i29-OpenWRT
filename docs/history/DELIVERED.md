@@ -1,5 +1,7 @@
 # Delivered work (historical archive)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. The 4.9 system only.
+
 Historical record of Linux 4.9 / Pro work, including the 2026-12-13 audit notes and entries through the v4.2.x series. Extracted from [`ROADMAP.md`](ROADMAP.md) on 2026-12-15.
 Nothing here is a task or the current project status. Counters, versions, and hardware claims below reflect the time they were recorded; this archive is not evidence for the Linux 6.12 acceptance gate. See [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation, [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the ordered plan, and [`CHANGELOG.md`](../../CHANGELOG.md) for later changes.
 

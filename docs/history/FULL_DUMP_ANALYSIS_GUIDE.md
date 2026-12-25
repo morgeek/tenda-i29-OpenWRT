@@ -1,6 +1,6 @@
 # T22 — Full router dump: preservation, decoding and the M7 open questions
 
-> **History (2026-12-24):** the task is done, its result is [FULL_DUMP_ANALYSIS.md](FULL_DUMP_ANALYSIS.md). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** the task is done, its result is [FULL_DUMP_ANALYSIS.md](FULL_DUMP_ANALYSIS.md). Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Guide for an external agent. Board task **T22** in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) (rules of engagement apply).
 

@@ -1,6 +1,6 @@
 # Results of the tests without the serial console, 2026-12-18
 
-> **History (2026-12-21):** results on Tenda's 4.9 system, 2026-12-18; true on that date. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** results on Tenda's 4.9 system, 2026-12-18; true on that date. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Run on the i29 on 2026-12-18 between 16:30 and 16:35 (Paris), from the maintainer's Mac, with the scripts of
 [`NO_UART_TESTS.md`](NO_UART_TESTS.md) at `6b78c5c` (fixtures committed on top of `092dcbb`). Router on Tenda's 4.9 kernel with the Pro stack, up 20 h before the

@@ -1,5 +1,7 @@
 # Review of trial image 13 (T131)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 **The i29 can stay on image 13. No defect found that asks to go back** (2026-12-23, 10:35, Paris).
 
 > **Since then:** the network stopped that night at 23:55, after 11 h 24 with `short_path` 3 (D14, [analysis](../reference/NETWORK_STOP_2026-12-23.md)). The switches were off when this review was written, and it says below that they were not read.

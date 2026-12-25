@@ -1,5 +1,7 @@
 # Stock web UI vs `/pro/` — feature parity matrix (2026-12-19)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. What works on 6.12: [`PRO_UI_AUDIT_6.12.md`](../reference/PRO_UI_AUDIT_6.12.md).
+
 Question answered: **does the Pro console (`/pro/`) expose everything the stock Tenda i29 web UI exposes?**
 Answer: **no.** Everyday use is covered and Pro adds a lot the stock UI never had, but a set of advanced settings is
 missing. This file is the gap list. It remains relevant as a reference for 6.12 feature parity; the separate M4 router-mode task on the 4.9 Pro stack was discontinued on 2026-12-21.

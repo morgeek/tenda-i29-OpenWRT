@@ -1,5 +1,7 @@
 # Read-only checks of the boot guard's assumptions — 2026-12-16
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **History (2026-12-22):** read on Tenda's 4.9 system before the boot guard was installed. The guard, the rescue system and the 6.12 watchdog have run on the i29 since 2026-12-20 ([ANTIBRICK_DESIGN.md](../guides/ANTIBRICK_DESIGN.md)). The facts about the button, the LEDs and the flash remain true. Current state: [ROADMAP.md](ROADMAP.md).
 
 Checks of [`ANTIBRICK_DESIGN.md`](../guides/ANTIBRICK_DESIGN.md) on the live i29 (stock kernel 4.9.206), 16:18 to 16:20 CET, nobody at the router.

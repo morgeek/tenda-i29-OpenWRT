@@ -4,7 +4,7 @@
 bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0043` are for the next one, `0044` to `0052` for the one after it.
 2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash for 12 h 44, then 13 h 49, since `0019`
 with `0020`; then one of another kind after 6 h 44 on image 14, corrected by `0036` ([HW_FINDINGS §20-42](../../../docs/reference/HW_FINDINGS_2026-12-20.md)).
-Open defects and release criteria: [`docs/history/STABILITY_STATUS.md`](../../../docs/history/STABILITY_STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/reference/WIFI_6.12_PARITY.md`](../../../docs/reference/WIFI_6.12_PARITY.md).
+Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/reference/WIFI_6.12_PARITY.md`](../../../docs/reference/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
 

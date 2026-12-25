@@ -1,5 +1,7 @@
 # Fleet TLS Certificate Pinning Design (T14)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. **Its decisions 1 to 5 still hold** for whoever changes the fleet or writes `i29-acme` (F7 of [`PLAN.md`](../PLAN.md)).
+
 Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15.** Hardware validation on the 4.9 stack was not done and is discontinued by the maintainer's 2026-12-21 decision. See [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md) and [RAM_TRIAL_2026-12-16.md](RAM_TRIAL_2026-12-16.md).
 
 **Verified:**

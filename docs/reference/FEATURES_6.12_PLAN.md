@@ -5,7 +5,7 @@ This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and 
 Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
 On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it ran on 2026-12-22 and saw both bands, but no client was moved. 802.11r has not started. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
-Entry point for features: the UI gap list is [STOCK_UI_PARITY.md](../history/STOCK_UI_PARITY.md); the method and history of the inventory are in [FEATURE_PORT_INVENTORY.md](../history/FEATURE_PORT_INVENTORY.md).
+What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
 
 Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2, F3**, then F4 to F6.
 
@@ -16,10 +16,10 @@ Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2,
 | **F2** | Isolated IoT network (ESP32, smart devices) | Stock guest wizard; 6.12 multi-SSID support and standard fw4/VLAN building blocks | Bring up multiple SSIDs on WAVE600, then define and verify the IoT firewall policy | **Not proven end to end**: CI brings up 3 SSIDs on simulated firmware; a guest network was on the air on the i29 on 2026-12-22, no device joined it; VLAN 802.1Q + nftables were tested there from RAM. No IoT SSID or guest-to-LAN isolation policy has been verified on the router |
 | **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed on the router, HWF §30). Per-device health (signal, reconnections in 24 h, problem flag) in code, not checked on the board; disconnect reasons and history over days **not started** |
 | F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
-| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**; on the i29 the export alone was read, nothing was fetched ([NAS_BACKUP.md](../guides/NAS_BACKUP.md), row U7 of [PATH_TO_THE_GOAL.md](../history/PATH_TO_THE_GOAL.md)); remote logs **tested in a container** (T178, [how to](../guides/NAS_BACKUP.md#the-logs-on-the-nas)) |
+| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**; on the i29 the export alone was read, nothing was fetched ([NAS_BACKUP.md](../guides/NAS_BACKUP.md), line U7 of the [plan](../PLAN.md)); remote logs **tested in a container** (T178, [how to](../guides/NAS_BACKUP.md#the-logs-on-the-nas)) |
 | F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **In `/pro/` and in the image of the i29**; the settings were tried there on 2026-12-22 (guest network on 5 GHz, schedule, `cake` on both bands). Left: a guest that joins, by the QR code too, a limit that is reached, the schedule at its hour |
 
-State sources: [STABILITY_STATUS.md](../history/STABILITY_STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) for board evidence; [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../../tests/vm/wifi612_vm.py) for the virtual steering test; [FEATURE_PORT_INVENTORY.md](../history/FEATURE_PORT_INVENTORY.md) for the initial port survey.
+State sources: [STATUS.md](../STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) for board evidence; [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../../tests/vm/wifi612_vm.py) for the virtual steering test; [FEATURE_PORT_INVENTORY.md](../history/FEATURE_PORT_INVENTORY.md) for the initial port survey.
 
 ---
 
@@ -84,7 +84,7 @@ Still open:
 
 The goal is that a phone or an ESP32 moves from one access point to another without dropping, which matches the reconnection failures seen on 2026-12-16/17.
 
-- **Have:** 802.11v (BSS transition) and 802.11k (neighbour reports; the fleet that would fill them waits for `i29-acme`, F7 of the [plan](../history/PATH_TO_THE_GOAL.md#25-new-features)) in `/pro/`; usteer on 6.12 turns both on in hostapd by itself ([STEERING_6.12.md](STEERING_6.12.md)).
+- **Have:** 802.11v (BSS transition) and 802.11k (neighbour reports; the fleet that would fill them waits for `i29-acme`, F7 of the [plan](../PLAN.md)) in `/pro/`; usteer on 6.12 turns both on in hostapd by itself ([STEERING_6.12.md](STEERING_6.12.md)).
 - **Missing:** 802.11r (Fast BSS Transition). On 6.12 with full hostapd (`wpad-mbedtls`): `ieee80211r=1`, one `mobility_domain` shared by all access points, `ft_over_ds=0` (over the air is the safer start), `ft_psk_generate_local=1` for WPA2-PSK so no key exchange between APs is needed. The other access points must use the same SSID, PSK and mobility domain.
 - **Risk:** some old clients (and some ESP32 SDK versions) fail on an SSID that advertises FT. Offer it per SSID, off for the IoT SSID by default.
 - **Driver dependency:** `wave600` is FullMAC; it must pass authentication frames of type FT and 802.11k/v action frames to hostapd. This still needs validation on the i29.
@@ -162,5 +162,5 @@ received is not sent again. Tried with OpenWrt 25.12's own `uclient-fetch` (`tes
 Set on 2026-12-17; state on 2026-12-24:
 
 1. **C0**: done on the board, except the hour of `conservative` under traffic.
-2. **F1, F2, F3**: F2 exists in code and CI, and its network was on the air once; F3 works on the board but for the health of each device, not checked there; F1 (802.11r) has not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](../history/ROADMAP-LINUX-6.12-STABILITY.md): validate the Wi-Fi data path first. D1 and D2 are fixed on the board (no assert in 12 h 44 on `6cdeea5`, 2026-12-23, nor since). The stop of the network, cables and Wi-Fi (D14), now comes first ([PATH_TO_THE_GOAL.md](../history/PATH_TO_THE_GOAL.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
+2. **F1, F2, F3**: F2 exists in code and CI, and its network was on the air once; F3 works on the board but for the health of each device, not checked there; F1 (802.11r) has not started, while `usteer` is VM-tested. They come after the [release criteria](../STATUS.md#release-criteria): validate the Wi-Fi data path first. D1 and D2 are fixed on the board (no assert in 12 h 44 on `6cdeea5`, 2026-12-23, nor since). The stop of the network, cables and Wi-Fi (D14), now comes first ([PLAN.md](../PLAN.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
 3. **F4**: not started. **F5**: the backup is written, the logs are not started. **F6**: written, to be tried with a guest.

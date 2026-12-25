@@ -1,5 +1,7 @@
 # The way to the goal
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. **This is no longer the list of open work: that is [`PLAN.md`](../PLAN.md).** Kept because it says what each line went through until 2026-12-25; the numbers are the same.
+
 State: 2026-12-24. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
 everything the 4.9 stack does, several Wi-Fi networks and hardware acceleration included (these two may come after the first release: maintainer, 2026-12-23), accepted by the release gate of
 [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) (Linux 4.9 is legacy since 2026-12-21). This page is
@@ -15,7 +17,7 @@ its fix is installed: 12 h 44 on image 12, 13 h 49 on image 13, with the interfe
 the network stopped, Linux still running, after 11 h 24 with the fast path (`short_path` 3) switched on; only a restart brought it back
 ([why](../reference/NETWORK_STOP_2026-12-23.md)). The fast path is off since, and `main` waits. The Wi-Fi parity scope and acceptance matrix are in
 [`WIFI_6.12_PARITY.md`](../reference/WIFI_6.12_PARITY.md). What is left is to make it better than Tenda's system (the maintainer's aim, 2026-12-24;
-[what Tenda still does better](../AGENT_NEXT.md#the-aim-better-than-the-i29-as-tenda-sells-it)), then to make it something others can install.
+[what Tenda still does better](../PLAN.md#the-goal)), then to make it something others can install.
 
 ## 1. Done
 

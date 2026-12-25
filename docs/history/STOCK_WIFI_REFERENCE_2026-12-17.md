@@ -1,5 +1,7 @@
 # Tenda's Wi-Fi when it works: reference of 2026-12-17 (T38)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **Scope (2026-12-22):** read on Tenda's 4.9 system, whose development stopped on 2026-12-21. **Still in use:** it is the reference to compare the 6.12 Wi-Fi with.
 
 Taken on the i29 running Tenda's system (Linux 4.9.206, driver 6.1.0), about two minutes after a normal start, both bands up with 18 clients. **Only reading.**

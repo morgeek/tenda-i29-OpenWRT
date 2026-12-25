@@ -785,7 +785,7 @@ function O.phy_info(band)
 	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
 	return phy and exec_out("iw phy " .. phy .. " info") or "", phy
 end
--- W7 (docs/history/PATH_TO_THE_GOAL.md): a radar channel, or another country while the access point runs, can stop the Wi-Fi
+-- W7 (docs/PLAN.md): a radar channel, or another country while the access point runs, can stop the Wi-Fi
 -- firmware of the i29, and the driver does not refuse them yet. Returns nil when the request may go on, or why not, for the
 -- page (a word) and for the others (a sentence). To take away with W7.
 function O.radio_refused(cac, cty)

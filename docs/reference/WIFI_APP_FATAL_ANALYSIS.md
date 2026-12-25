@@ -4,7 +4,7 @@
 
 Date: 2026-12-21. Desk research on `fix/audit-p0` at `c122001`: **nothing here was run on the i29**, and no driver code was changed.
 **Continued on 2026-12-22 by T80:** causes, fix and simulation in §7 to §10, not run on the i29 either.
-Defect: D2 in [`STABILITY_STATUS.md`](../history/STABILITY_STATUS.md). Captures: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §21, §22, §25.
+Defect: D2 in [`STATUS.md`](../STATUS.md#closed). Captures: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §21, §22, §25.
 
 ## In short
 
@@ -158,6 +158,25 @@ So the firmware stops when a client joins or leaves 5 GHz **while 2.4 GHz is dow
 The vendor's public driver says what a master VAP is (`iwlwav-dev`, `ugw_8.4.2`, `59664018b791`): VAP 7 of 8 in dual band (`hw_radio_limits_db`), and in `core.c`
 "Master VAP is used as a dummy VAP [...] so that the dummy VAPs will not send beacons". The stock boot log shows it added first on each radio
 (`CID-0007` and `CID-0107: UMI_ADD_VAP`).
+
+### The rules for a VAP
+
+Read on 2026-12-22 in the i29's firmware 6.1.1.72, upper processor, by the [review of `0019`](../history/WIFI_VAP_RULES_REVIEW_0019.md). **Read this before you change the order in which a VAP comes or goes.**
+The firmware keeps a state per VAP: 0 absent, 3 added, 6 BSS set, 9 active, 12 stopped. Other values are steps before a confirmation.
+
+| Request (gen6b ID) | Handler | Accepted in state | Otherwise | Leads to |
+|---|---|---|---|---|
+| `ADD_VAP` (`0x0411`) | `0x322d8` | 0 | 602/2/9 | 3 |
+| `SET_BSS` (`0x0413`) | `0x325f8` | 3, 9 | 732/2/9 | 6 from 3; stays 9 |
+| `SET_WMM_PARAMETERS` (`0x0405`) | `0x3268c` | 6, 9 | 880/2/9 | 9 |
+| `STOP_VAP_TRAFFIC` (`0x0410`) | `0x32828` | **9** | **1138/2/9** | 12 |
+| `REMOVE_VAP` (`0x0412`) | `0x325bc` | No state check | - | 0 |
+
+- Asserts are line/file/group, core 2.
+- **`REMOVE_VAP` lowers a count of VAPs per band without checking it: never send it for a VAP that is absent.**
+- The list of active VAPs changes after `SET_WMM_PARAMETERS` and `STOP_VAP_TRAFFIC`, not at `ADD_VAP` and `REMOVE_VAP`. The master VAPs (23 and 7) never enter it.
+- `STOP_VAP_TRAFFIC` goes only to a VAP whose `SET_WMM_PARAMETERS` has succeeded, as in Intel's driver. The hidden VAP gets `ADD_VAP` alone, so it leaves by `REMOVE_VAP` alone (`0020`).
+- Left, not blocking: `start_ap` that fails while a scan of the same interface runs removes the VAP under the scan. The simulators know this table, but neither the steps before a confirmation nor the lower processors.
 
 ## 9. Simulated
 

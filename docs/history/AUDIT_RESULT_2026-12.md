@@ -1,5 +1,7 @@
 # Result of the full audit, December 2026
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. What is still open (A10, A13, A15, A16, A28, A30, A43, A44, A46 to A48) is in [`PLAN.md`](../PLAN.md).
+
 > **State on 2026-12-24.** This is the audit of 2026-12-22, kept with its reasons. Its verdict (section 1), its merge order and its checks (section 4) are those of that day: every branch named here is merged since, and the
 > i29 runs image 14, which holds all of them. The tables of findings say what became of each one. What is left to do is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#29-from-the-audit-of-2026-12-22), and only there.
 > Later audits: [2026-12-23](AUDIT_2026-12-23.md), [2026-12-24](AUDIT_2026-12-24.md).

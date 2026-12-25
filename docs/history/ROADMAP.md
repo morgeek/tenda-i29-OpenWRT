@@ -1,5 +1,7 @@
 # Roadmap — i29 Pro (Tenda i29 V1.0, based on OpenWrt)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. **Now: [`PLAN.md`](../PLAN.md) and [`STATUS.md`](../STATUS.md).**
+
 Current state and open work, maintained by the lead agent. State: **2026-12-24**. **The current state of the project is this page**; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), the results against it [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the plan and the only list of open work [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../../CHANGELOG.md); the tasks of the agents are in [`AGENT_NEXT.md`](../AGENT_NEXT.md).
 
 ## Direction

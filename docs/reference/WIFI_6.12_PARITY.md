@@ -23,7 +23,7 @@ WEP and Tenda cloud/AC functions are intentional exclusions. Wireless client/bri
 | Firmware asserts | One cause for 244/2/34, 2302/0/71 and 137/5/33, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020`, simulated and [reviewed](../history/WIFI_VAP_RULES_REVIEW_0019.md). | On the i29 since 2026-12-22, interferer detection on: no assert in 12 h 44 on `6cdeea5` (HW_FINDINGS §33.1), nor since. The 24 h runs are left. |
 | Roaming and channel control | Patched `usteer` and steering flow work in a VM with simulated radios. | FullMAC 802.11k/v frame delivery is unverified on the i29; 802.11r is not started. CSA is not announced to cfg80211. A country change while an AP is running is corrected in code only (`0033`, T148). |
 
-The evidence matrix and release blockers are maintained in [`STABILITY_STATUS.md`](../history/STABILITY_STATUS.md). Driver details are in [`research/kernel-6.12/wave600-gen6b/README.md`](../../research/kernel-6.12/wave600-gen6b/README.md), and the stock UI comparison is in [`STOCK_UI_PARITY.md`](../history/STOCK_UI_PARITY.md).
+The release criteria and the open defects are in [`STATUS.md`](../STATUS.md). Driver details are in [`research/kernel-6.12/wave600-gen6b/README.md`](../../research/kernel-6.12/wave600-gen6b/README.md), and the comparison with Tenda's page in [`STOCK_UI_PARITY.md`](../history/STOCK_UI_PARITY.md) (2026-12-17).
 
 ## What the access point announces
 
@@ -42,7 +42,7 @@ A beacon says what the access point can do, and a client may then use it. Compar
 
 **Not known:** whether a client ever used one of these, and what was lost. With image 14 a phone at -77 dBm on 5 GHz still sent 83.0 Mb/s. The trial [E69](../guides/I29_TRIALS.md#the-next-image) measures it, before and after.
 
-**Announced by Tenda's, not by ours:** beamforming (line S9 of [the plan](../history/PATH_TO_THE_GOAL.md#23-wired-speed-and-hardware-acceleration)), sleep by appointment (TWT), 4x LTF with 0.8 µs, the RU of 242 tones on 2.4 GHz, the sending of STBC in Wi-Fi 4 and 5. A client does without them,
+**Announced by Tenda's, not by ours:** beamforming (line S9 of [the plan](../PLAN.md)), sleep by appointment (TWT), 4x LTF with 0.8 µs, the RU of 242 tones on 2.4 GHz, the sending of STBC in Wi-Fi 4 and 5. A client does without them,
 and nothing is lost for that. Each one needs its messages to the firmware, or a test on the i29, first.
 
 ## Feature gaps and exit conditions

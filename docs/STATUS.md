@@ -1,0 +1,91 @@
+# The state
+
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-25. What to do about it: [`PLAN.md`](PLAN.md).
+
+HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
+
+## What runs
+
+| | |
+|---|---|
+| **On the i29** | Trial image 14, `eaf5e5e` (tag `trial-14-2026-12-24`, CI run `51505517930`), since 2026-12-24, 07:49. An unchanged CI image, installed with `sysupgrade` behind the boot guard. Linux 6.12.112, OpenWrt 25.12.6 |
+| **Its switches** | All the faster ways for the packets are off (`short_path` 0) |
+| **Its Wi-Fi files** | In `/overlay` only. **No factory reset and no press of 5 s on the button: they would go** (C1) |
+| **Way back** | Image 13, `5c81b79` |
+| **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
+| **Next** | Image 15, `0a441b0` on `dev`: not installed. Then the image with T170 to T181 |
+
+**Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
+
+Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 719 to 898 with `short_path` 3 (§34); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), 326 down at best; 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
+
+## Release criteria
+
+A release waits until every line is proven **on the i29**, or is written here as an accepted limit with its reason. How each one is measured: [the long runs](guides/I29_TRIALS.md#the-long-runs).
+
+| ID | Criterion | State | Proof so far | Missing |
+|---|---|---|---|---|
+| R1 | 30 cold starts | Not started | — | A counted series, power cut each time (E63) |
+| R2 | The watchdog restarts a frozen system | **Proven** | 35 s, in RAM and installed (HWF §26) | A kernel that freezes by itself: virtual machine only |
+| R3 | Failed starts lead to the rescue system, which restores | **Proven** | Three failed starts, then `i29-flash`, without a serial console (HWF §20, §23) | The button held at power-on (E48) |
+| R4 | `reboot` always restarts | **Proven** | Five times, 104 to 120 s (HWF §28 to §30) | — |
+| R5 | 24 h on each band, then on both | Under way | 12 h 44 without a crash on image 12 (§33); image 13 stopped by D14 after 13 h 25 (§38); image 14, one crash after 6 h 44 (D15, §42) | Three times 24 h on one image (E60) |
+| R6 | WPA2 and WPA3 | **Proven** | Both bands, real devices (§21) | Counts of association and key renewal (E6) |
+| R7 | 15 clients on each band | Under way | 17 on 2.4 GHz, 7 on 5 GHz (§33) | 15 on 5 GHz (E65) |
+| R8 | 100 restarts of the Wi-Fi chip | Under way | A hundred in a row lose nothing in the simulator (T174). On the i29, each one seen came back in 4 to 5 s, except D11 | The same on the i29 (E61) |
+| R9 | DHCP, DNS, VLAN, packages | Under way | VLAN and nftables (§18), `iperf3`, `cake` set | DNS of the clients. LAN/WAN: does not apply to an access point |
+| R10 | Speed of the cables measured, losses explained | Under way | About 400 Mb/s: every frame goes through the processors (§29, §33) | The full matrix on one image (E5) |
+| R11 | 12 h of TCP and UDP | Not started | — | D14 first (E62) |
+| R12 | No kernel fault, no DMA error, no memory that grows | Under way | None on the images 12 to 14; 17 to 24 MB free (§33, §36, §42) | A long run with the trend of the memory |
+| R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13 | 24 h, then an hour with everything loaded (E64) |
+| R14 | CI green, build reproducible | Under way | Every check green on each installed image | Two builds that give the same bytes (G5) |
+| R15 | The i29 runs one CI image, unchanged | **Proven** | Kernel and system compared byte for byte (§30.2) | The same with the release candidate |
+
+First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](guides/FIRST_FLASH_6.12.md) held. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
+
+## Functions
+
+| ID | Function | State | Limits |
+|---|---|---|---|
+| F1 | Start, 4 CPUs, timers, flash | **On the i29** | — |
+| F2 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
+| F3 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
+| F4 | Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
+| F5 | Hardware acceleration | **Blocked** | `flow_offloading_hw` takes routed traffic only, and the i29 is a bridge. The road is the [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md), never tried there (S6) |
+| F6 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
+| F7 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
+| F8 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
+| F9 | Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Entities and commands not looked at in Home Assistant |
+| F12 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
+
+## Open defects
+
+| ID | What happens | What is known | Next |
+|---|---|---|---|
+| **D14** | **The cables and the Wi-Fi stop, Linux goes on.** Only a restart helps | Once, 2026-12-23 at 23:55, image 13, after 11 h 24 at `short_path` 3 (HWF §38, §39). The place is known, the cause is not: everything that enters the right switch of the chip by the DMA was stopped ([analysis](reference/NETWORK_STOP_2026-12-23.md)). Image 14 has the reading that decides, no pause frames, and a guard that restarts the i29. Nothing seen in its first 9 h 41, nor after eight cuts of `lan0` | S4 |
+| **D15** | The Wi-Fi firmware crashes (`APP_FATAL` 170/18/4). The devices come back within about 20 s | Once, 2026-12-24 at 14:32, image 14 after 6 h 44 (§42). Our driver invited the Wi-Fi 6 clients to mix several kinds of traffic in one frame, and the firmware stops at such a frame ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Corrected by `0036`, in image 15, simulated | W13 |
+| **D11** | 5 GHz sends beacons but receives nothing, after a crash during a reload | Once, 2026-12-22 (§29). Only a restart cures it. `0018` keeps a reload out of a running recovery, on the i29 since image 13; the case has not come back | W1 |
+| **D7** | The Wi-Fi passes no traffic, the devices stay associated | Once, 2026-12-21 (§26). Cause unknown | [Below](#if-d7-comes-back), W2 |
+| **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases. 2.4 GHz: best lead, not proven, Tenda protects its data by RTS/CTS and ours does not ([page](reference/TENDA_WIFI_COMMANDS.md)). 5 GHz: [the causes in order](reference/WIFI_LOCAL_DOWNLOAD_6.12.md) | W3, S13 |
+| **D12** | `lan0` loses its link for 10 to 14 s, several times a day | **Not the i29: the PoE switch it is cabled to** (§35). Another machine on that switch loses its link in the same seconds. Do not search in our driver. The same cable feeds the i29: never unplug it | N4 |
+
+### If D7 comes back
+
+Before any reload, while somebody pings a Wi-Fi client that does not answer. It only reads:
+
+```sh
+cat /sys/bus/platform/drivers/grx500-datapath/*/status
+```
+
+Twice, 10 s apart. Compare in the two outputs:
+
+| `q36_enq` | `q36_deq` | `umt_sw ... writes` | Where it is stuck |
+|---|---|---|---|
+| does not move | | | Before the queue: the driver, or `qidt_ep8` |
+| rises | does not move | | In the queue, or its way out (`dqm4_regs`) |
+| rises | rises | does not move | The counter sent to the Wi-Fi chip |
+| rises | rises | rises | In the Wi-Fi chip |
+
+## Closed
+
+D1 group frames (`0012`), D2 the asserts 244/2/34, 2302/0/71 and 137/5/33 (`0019` **with** `0020`), D3 `reboot` after a recovery, D4 a NULL pointer (`0011`), D5 the speed of `lan1` (explained: one process, then the processors), D6 WPA3 and `beacon_prot`, D8 the first `0013`, D9 and D10 the identity and the removal in Home Assistant. Each with its proof: [the former page](history/STABILITY_STATUS.md#open-defects).

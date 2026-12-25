@@ -1,5 +1,7 @@
 # Le matériel de l'i29 sous Linux 6.12 : vu, utilisé, inactif
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Maintenant : [`HARDWARE_MAX_6.12.md`](../reference/HARDWARE_MAX_6.12.md) et [`PLAN.md`](../PLAN.md).
+
 État au 24 décembre 2026, image installée `eaf5e5e` (la 14e). Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
 maximum, et où en est l'accélération PPA ? Le [relevé](#relevé-du-22-décembre) en lecture seule date de l'image `c234dd0`.
 

@@ -1,5 +1,7 @@
 # Hardware, Kernel & Switch Architecture — Tenda i29 V1.0
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Now: [`HARDWARE_MAP.md`](../reference/HARDWARE_MAP.md) and [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md).
+
 Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification. Sections 1–4 describe the **stock** system. Section 5 is about recovery. The Linux `6.12` system now installed on the board is covered by [`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md) (sections 16-39).
 
 ---

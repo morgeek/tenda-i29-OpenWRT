@@ -1,6 +1,6 @@
 # Read-only tests on the i29 — 2026-12-16
 
-> **History (2026-12-24):** measured on Tenda's 4.9 system, before Linux 6.12 was installed. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** measured on Tenda's 4.9 system, before Linux 6.12 was installed. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Six tests asked by the maintainer after the [RAM trial](RAM_TRIAL_2026-12-16.md), run from the Mac over Wi-Fi between 09:44 and 10:46 CET.
 Nothing was written to flash, no service or Wi-Fi was restarted, no reboot, no kernel module, no `/dev/mem`. Only a few temporary

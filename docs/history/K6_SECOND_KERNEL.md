@@ -1,5 +1,7 @@
 # K6: a second kernel, ready to try from RAM
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Kept ready, built by hand, out of the CI.
+
 Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29, and it was not needed:** our 6.12 kernel started on 2026-12-20. Kept ready; not in the CI since 2026-12-21 (maintainer), build it with `k6/build.sh` if ever needed.
 Proven in emulators only: the real U-Boot, then the kernel's first instructions to `calibrate_delay`.
 

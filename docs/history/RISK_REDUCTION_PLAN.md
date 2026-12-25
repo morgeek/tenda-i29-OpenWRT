@@ -1,8 +1,8 @@
 # Risk reduction plan — raising the odds of the three tracks
 
-> **History (2026-12-24):** plan of 2026-12-15. Since then: no SPI clip was bought, the serial console works (2026-12-20), and Linux 6.12 is installed behind the boot guard. Nothing of this page is to be run any more. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** plan of 2026-12-15. Since then: no SPI clip was bought, the serial console works (2026-12-20), and Linux 6.12 is installed behind the boot guard. Nothing of this page is to be run any more. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
-> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); where they differ, it wins.
+> The order of the work is now defined in [PLAN.md](../PLAN.md); where they differ, it wins.
 
 State: **2026-12-15**. Requested by the maintainer: raise the chance of success of every track as far as it goes, and record it in Git.
 This plan ranks the actions by what they add, says what each costs, and links the tool or the runbook that carries it out.

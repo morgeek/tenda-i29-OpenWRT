@@ -202,7 +202,7 @@ Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-1
 
 1. **Done**: `make -C src/i29-mqttd check`, unit tests of the core (discovery, state, trackers, events, command checks) under ASan/UBSan. `tests/test_rpcd_mqtt.lua`: rpcd methods (validation, password never returned, command switches re-checked). CI job `mqttd` and `validate`.
 2. **Done, on a PC (not Docker)**: `tests/integration/mqttd_it.sh`, real Mosquitto 2.0 with login + ACL and a real ubusd with fake `i29prod`/`i29pro` objects (`tests/integration/mqttd/fake_ubus.c`): connect, Will, retained discovery, `homeassistant/status` republish, commands enabled / disabled / retained, MQTT 5 expiry and response topic, `-T` test, SIGUSR1 / SIGUSR2. Also run under ASan with no report.
-3. **Not done**: discovery payloads loaded into a throw-away Home Assistant container; check entity count, device merge by MAC, removal. The household one has shown the entities and the removal ([HWF §28.2, §30](HW_FINDINGS_2026-12-20.md)); checking each of them is U8 in [PATH_TO_THE_GOAL.md](../history/PATH_TO_THE_GOAL.md).
+3. **Not done**: discovery payloads loaded into a throw-away Home Assistant container; check entity count, device merge by MAC, removal. The household one has shown the entities and the removal ([HWF §28.2, §30](HW_FINDINGS_2026-12-20.md)); checking each of them is U8 in [PLAN.md](../PLAN.md).
 4. **Not written**: a fuzz of the command parser (`tests/fuzz/` holds those of `i29prod` and `i29acme`).
 5. **Done**: on the i29 since 2026-12-20, connected to the household broker since 2026-12-21.
 

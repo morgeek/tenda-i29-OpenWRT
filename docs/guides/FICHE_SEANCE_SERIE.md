@@ -1,6 +1,6 @@
 # Fiche de séance : premier démarrage de Linux 6.12 depuis la RAM, par la console série
 
-> **Historique (2026-12-21) :** fiche du premier démarrage depuis la RAM, fait le 20 décembre 2026 ; le système 6.12 est installé sur l'i29 depuis. Ses commandes restent celles de [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) (un test du CI le vérifie). État actuel : [ROADMAP.md](../history/ROADMAP.md).
+> **Historique (2026-12-21) :** fiche du premier démarrage depuis la RAM, fait le 20 décembre 2026 ; le système 6.12 est installé sur l'i29 depuis. Ses commandes restent celles de [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) (un test du CI le vérifie). État actuel : [STATUS.md](../STATUS.md).
 
 Pour le mainteneur, au banc, le soir où la console série fonctionne. Tâche S6 de
 [`FIRST_BOOT_ODDS_6.12.md`](../history/FIRST_BOOT_ODDS_6.12.md). Tout ce qui suit a été vérifié dans les émulateurs (U-Boot réel,

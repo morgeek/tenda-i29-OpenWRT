@@ -1,5 +1,7 @@
 # M6 — Package modernization: inventory and method
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `legacy`, release v1.0.0), for units still running Tenda 4.9. The maintainer stopped all 4.9 development and validation on 2026-12-21; this inventory remains a reference for existing units. The project i29 now runs Linux 6.12. See [FIRST_FLASH_6.12.md](../guides/FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Historical goal (maintainer, 2026-12-14): modernize every package on the stock 4.9.206 system without breaking it. M6 was closed incomplete when 4.9 work stopped; see [`ROADMAP.md`](ROADMAP.md).

@@ -1,6 +1,6 @@
 # The way to the goal
 
-> **History (2026-12-24):** the plan before the first start, which happened on 2026-12-20. The plan of today: [PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** the plan before the first start, which happened on 2026-12-20. The plan of today: [PLAN.md](../PLAN.md). Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 State: 2026-12-17, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.x and keeps everything `main` does today, several Wi-Fi networks and hardware acceleration included.
 

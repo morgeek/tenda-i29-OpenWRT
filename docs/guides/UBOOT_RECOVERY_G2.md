@@ -5,7 +5,7 @@ to the router's flash; no image was sent to the router. The dumps and the decomp
 `python3 tools/uboot_dump.py` makes them again on the PC ([`dumps/`](../../dumps/README.md)). The full findings are in
 [`raw/2026-12-14/T21_findings.md`](../raw/2026-12-14/T21_findings.md).
 
-> **State on 2026-12-21:** the handshake and a full `rehearse` of the factory file passed on the board on 2026-12-18 (nothing written); `write` has never run on the board. Gate G2 itself was declared held on 2026-12-20 through the serial console and the rescue system ([`ROADMAP.md`](../history/ROADMAP.md#m7-gates)), not through this `write`. This i29 now runs Linux 6.12 behind the boot guard (installed 2026-12-20), and the guard's rescue system (proven 2026-12-20) is the first way back; a `write` of the factory file would erase that system. The UART console works since 2026-12-20 ([`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md)), so "without UART" below describes the situation of 2026-12-14.
+> **State on 2026-12-21:** the handshake and a full `rehearse` of the factory file passed on the board on 2026-12-18 (nothing written); `write` has never run on the board. Gate G2 itself was declared held on 2026-12-20 through the serial console and the rescue system ([gates](../history/ROADMAP.md#m7-gates)), not through this `write`. This i29 now runs Linux 6.12 behind the boot guard (installed 2026-12-20), and the guard's rescue system (proven 2026-12-20) is the first way back; a `write` of the factory file would erase that system. The UART console works since 2026-12-20 ([`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md)), so "without UART" below describes the situation of 2026-12-14.
 
 ## Verdict
 

@@ -1,6 +1,6 @@
 # Our port, compared with two others on the same chip
 
-> **History (2026-12-21):** Comparison of our 6.12 port with two others, 2026-12-17, before any boot; 6.12 has since run on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Comparison of our 6.12 port with two others, 2026-12-17, before any boot; 6.12 has since run on the board. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Task T40, 2026-12-17, by the lead. The question: what did others have to repair on a real GRX350, and do we have the same fault?
 

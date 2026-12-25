@@ -1,5 +1,7 @@
 # The i29's defects compared with similar OpenWrt projects
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Nothing is left to take from the port at `c5be1b3`.
+
 2026-12-21. Asked by the maintainer: have other projects on similar hardware met the same problems? Method: public code and discussions,
 read only. **Nothing here was run on the i29, and no driver change was made.** Defect numbers (D1...) are those of
 [`STABILITY_STATUS.md`](STABILITY_STATUS.md).

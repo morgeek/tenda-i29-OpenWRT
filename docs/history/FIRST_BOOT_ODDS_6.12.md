@@ -1,6 +1,6 @@
 # Raising the odds of the first 6.12 start: what each helper can do
 
-> **History (2026-12-21):** the work list for the first start of Linux 6.12 (2026-12-17/19); that start happened from RAM on 2026-12-20, and the system was installed the same day. Kept because scripts and the CI link to its task names (K1-K7, S1-S6, N1-N7). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** the work list for the first start of Linux 6.12 (2026-12-17/19); that start happened from RAM on 2026-12-20, and the system was installed the same day. Kept because scripts and the CI link to its task names (K1-K7, S1-S6, N1-N7). Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 State: 2026-12-17. Asked by the maintainer: list everything that agents without the router, agents with virtual machines, and the maintainer at the bench can still do to raise the chances of the first
 start of Linux 6.12 from RAM. When written, nothing here had been done: it was a list of work, each line with the risk it removes, how to check it, what it should add, and who can do it.

@@ -1,5 +1,7 @@
 # Tests without the serial console, on the running i29
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Its rule is in [`AGENTS.md`](../../AGENTS.md#1-never); it applies when the serial console does not work.
+
 > **History (2026-12-21):** the restart-safe tests for an i29 on Tenda's 4.9 system without a serial console (2026-12-18/19). This i29 now has a working console and runs 6.12; the scripts (`tools/hwtest/`) still fit an i29 on Tenda's system. `tools/ram_trial.sh` (test 8) is only on the branch `legacy`. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 State: 2026-12-18. For the agent that reaches the i29 over the network while the serial console is not found yet, the

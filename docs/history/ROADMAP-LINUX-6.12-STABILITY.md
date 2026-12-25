@@ -1,5 +1,7 @@
 # Linux 6.12 Stability and Performance Roadmap
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. **Now: [`PLAN.md`](../PLAN.md); its release gate is in [`STATUS.md`](../STATUS.md#release-criteria).**
+
 **Target platform:** Tenda i29 V1.0  
 **Development baseline:** OpenWrt 25.12.x / Linux 6.12.x  
 **Status:** Engineering plan — validation results must be recorded separately  

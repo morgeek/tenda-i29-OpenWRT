@@ -1,6 +1,6 @@
 # What `main` does that depends on the stock system
 
-> **History (2026-12-21):** first inventory of 2026-12-15 of what `main` does that depends on the stock system; feature status now lives in [FEATURES_6.12_PLAN.md](../reference/FEATURES_6.12_PLAN.md). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** first inventory of 2026-12-15 of what `main` does that depends on the stock system; feature status now lives in [FEATURES_6.12_PLAN.md](../reference/FEATURES_6.12_PLAN.md). Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 First inventory for the Linux 6.x image (2026-12-15). Goal: know what must be rewritten so that the new OS keeps the features of `main`
 ([`ROADMAP.md`](ROADMAP.md), *Distance to the goal*).

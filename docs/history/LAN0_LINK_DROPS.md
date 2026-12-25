@@ -1,5 +1,7 @@
 # The link of lan0 falls for 10 to 14 seconds (D12): likely causes, and the reading that settles each one
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Closed: the PoE switch drops its ports, not the i29 (D12 in [`STATUS.md`](../STATUS.md)).
+
 **Cause found on 2026-12-23: the switch, not the i29** ([hardware log §35](../reference/HW_FINDINGS_2026-12-20.md)). Another machine cabled to the same PoE switch loses its link in the same seconds as the i29, for the 14 drops compared, from 2026-12-22, 05:00 on (the one of 22 December at 19:03 is not in that list), and comes back after about 10 s too. Its log shows such drops since 2026-11-11 at least, before Linux 6.12 was on the i29.
 So it is cause 1 below, for the whole switch and not for one port or cable. What makes it drop its ports (power supply, heat, a restart) is not known yet: that is for the maintainer.
 **Nobody has to look for this defect in the drivers any more.** The rest of the page was written just before; its trials B, C and D are no longer needed. `phy_line` stays useful for another line.

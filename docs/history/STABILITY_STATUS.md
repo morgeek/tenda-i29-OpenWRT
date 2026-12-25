@@ -1,5 +1,7 @@
 # Linux 6.12 stability status
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. **Now: [`STATUS.md`](../STATUS.md).** Kept for the proof of each line until 2026-12-25; the numbers are the same.
+
 The living matrix asked by §8 of [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md): one row per release
 criterion and per feature, with what proves it today. **Hardware revision of every row: Tenda i29 V1.0** (the one bench unit).
 State: 2026-12-24, from the repository, the CI and the hardware log [`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md)

@@ -1,5 +1,7 @@
 # Wi-Fi, the other road: MaxLinear's own driver on Linux 6.12
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **Status 2026-12-21: plan B is ON HOLD. Plan A runs the i29's Wi-Fi.** Plan B (MaxLinear `mtlk` 7.2.300) builds for 6.12, passes on the simulated chip (CI), and on the real chip (2026-12-20) gets as far as PCIe `0x0910`, calibration, `PSD.bin` and `ProgModel`, creates `wlan0` and `wlan2`, then stops at `data_path_init` (message `0x0407`, firmware assert, res = -4) ([HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md) §19; [STABILITY_STATUS.md](STABILITY_STATUS.md) F10: BLOCKED, not needed while plan A works). Plan A (the port's `wave600_wifi` + our `gen6b` patches) has run both bands with real clients since 2026-12-20 (HWF §20-§22). Take plan B up again only if plan A hits a wall that MaxLinear's complete driver would remove (several networks, channel change, radar).
 
 Task T39, 2026-12-17, by the lead. A study from public sources. **When written, nothing was compiled or run:** the sizes in sections 1-4 come from reading and counting, not from a build. The updates below and the dated notes in sections 4 and 5 give what happened since.

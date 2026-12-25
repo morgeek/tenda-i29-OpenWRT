@@ -1,5 +1,7 @@
 # Trial image of 2026-12-22
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **Superseded: do not install this image again.** It was installed on 2026-12-22 at 02:53 (Paris). After the first `APP_FATAL`, `0013` left the Wi-Fi without
 > traffic until a restart ([hardware log, section 27](../reference/HW_FINDINGS_2026-12-20.md#27-trial-image-349a500-installed-0013-breaks-the-wi-fi-recovery-2026-12-22-0250-to-0350-local)). PR 72 was closed without merging. The image that replaces it is `c234dd0`
 > ([PR 78](https://github.com/morgeek/tenda-i29-OpenWRT/pull/78)), with `0013` corrected, installed the same morning.

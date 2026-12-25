@@ -1,6 +1,6 @@
 # The i29's device tree for Linux 6.12, compared with Tenda's
 
-> **History (2026-12-21):** Device-tree review of 2026-12-17, before any boot; the tree has since booted on the board and several open rows are answered. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Device-tree review of 2026-12-17, before any boot; the tree has since booted on the board and several open rows are answered. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Task T37, 2026-12-17, by the lead. Compared: [`grx500_tenda_i29.dts`](../../research/kernel-6.12/grx500_tenda_i29.dts) compiled with the port's `grx500.dtsi`, and the device tree of Tenda's kernel
 ([`i29.dts`](../raw/2026-12-14/i29.dts)). Where the trees alone could not tell, the code was read: the port's drivers, Tenda's kernel and U-Boot disassembled, the [live interrupt list](LIVE_READONLY_2026-12-16.md).

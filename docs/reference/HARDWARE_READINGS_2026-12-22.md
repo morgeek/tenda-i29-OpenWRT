@@ -1,7 +1,7 @@
 # Four things the hardware can do and we do not use: what the sources say
 
 For whoever writes the code. **Read in the sources only**: nothing here was compiled, simulated or tried on the i29. *[D]* marks a deduction. This page gives facts and traps;
-the order of work is in [`PATH_TO_THE_GOAL.md`](../history/PATH_TO_THE_GOAL.md) (S9, W3, W7, W8).
+the order of work is in [`PLAN.md`](../PLAN.md) (S9, W3, W7, W8). At the end, [the leads](#what-the-hardware-could-do-next) that nobody has started.
 
 | Name used here | Source |
 |---|---|
@@ -96,3 +96,27 @@ For the draft of T108 (`0021`), and for an automatic channel (F4). **The four co
 - **Survey for `hostapd`:** Intel computes `busy = channel_load × time / 100` for each scanned channel. Ours has no `dump_survey` (`wave600_cfg80211.c:1276`): it needs one record per channel, filled in the scan before the change of channel.
 - **Interferer:** the firmware already sends its level (dBm, signed) and channel, in a message that our driver only prints for debugging (`wave600_ipc.c:276`). Keeping the last value per band costs nothing. That code cannot sleep.
 - Read on the way: a scan asks for radar detection on every channel (`wave600_umi.c:847`), Intel's driver only on radar channels (audit A27).
+
+## What the hardware could do next
+
+Leads, asked by the maintainer on 2026-12-22 (line S9 of the [plan](../PLAN.md)). **Not orders: ask before you start one.** Nothing here was tried on the i29 unless it says *measured*.
+The firmware of the Wi-Fi chip stays closed: we can only use better what it offers. The bridge without the processor comes first, and has [its own page](HW_BRIDGE_OFFLOAD_6.12.md).
+
+**1. Interference and channel load, shown in Home Assistant.** [What the firmware gives](#channel-load-noise-interferer).
+
+- **One message is not one alarm.** The driver never sends the threshold, so the firmware keeps -100 dBm and nearly every sample qualifies: about one every 6.3 s. An alert that counts messages would always be on.
+- First step without the i29: keep the last level, its channel and a count per radio in debugfs, and make the false firmware send chosen levels. Then `dump_survey`, which OpenWrt's own tools can use. The threshold request comes later, off by default.
+- No automatic change of channel before W7: a change of channel can stop the firmware.
+
+**2. Presence by room, with several i29.** Probe requests reach `hostapd`, which offers them on `ubus` with their signal: a second i29 can hear a phone that is not connected to it.
+
+- **To correct first:** when a frame carries no measure, `wave600_dma.c` gives the last signal of the radio (`radio->sta_signal`), which may be another device's. Still so on 2026-12-24: `0022` corrected the list of the clients only.
+- Phones change address while they search and stay silent in standby. Expect "near this access point", not a position.
+- **Privacy:** only the devices that the maintainer has listed, never those of neighbours or visitors. Off by default.
+
+**3. Priorities and limits by the chip.** [The registers](#rate-limits-by-the-hardware). Once the bridge is accelerated, `tc` and CAKE no longer see the frames: this would be the way to keep limits. It does not solve the air, where the Wi-Fi firmware chooses what it sends first.
+First step: a file, empty by default, that limits `lan1` only, on the simulated registers.
+
+**4. Beam forming, then 160 MHz.** [The smallest trial](#beam-forming). 160 MHz needs channels under radar rules in Europe: after W7, with the maintainer beside the router.
+
+**Set aside:** heavy services (128 MiB: they belong on the NAS); anything beyond the legal limits of power, channels or radar; the crypto and routing blocks of the chip (EIP-97, MPE, TOE) and a faster flash: little to gain for an access point.

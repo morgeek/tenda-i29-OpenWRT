@@ -1,5 +1,7 @@
 # What the simulations taught us
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. What it taught is in [`AGENTS.md`](../../AGENTS.md#3-how-to-work).
+
 State: 2026-12-17. **Historical simulation record:** its T15 rehearsal and first-boot estimates predate the successful Linux 6.12 RAM boot and flash installation on 2026-12-20. Use [STABILITY_STATUS.md](STABILITY_STATUS.md) for current proof and [PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md) for the current plan; the maintainer discontinued all 4.9 stack work on 2026-12-21.
 
 **In short:** nearly everything that can go wrong above the kernel was found without the router, including seven faults that would each have ruined a session at the bench or an installation. When written (2026-12-17), none of this said that

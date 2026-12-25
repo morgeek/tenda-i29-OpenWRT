@@ -1,5 +1,7 @@
 # The Pro stack on Tenda's Linux 4.9 system
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **Scope:** this was the README of the project until 2026-12-22. It describes Tenda's system with the Pro stack on top. Work on it stopped on 2026-12-21; it is kept for the units that still run it. **Its files are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy), not here:** check out that branch before you follow a command of this page. The project today: [`../README.md`](../../README.md).
 
 ## ✨ Key Features

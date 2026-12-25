@@ -1,6 +1,6 @@
 # WAV600 gen6 vs gen6b (chip B0): study for the community `wave600_wifi` driver
 
-> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009, then 0001-0014 (2026-12-22); image 14 also holds 0018 to 0020 and 0022 to 0030. Current state: [ROADMAP.md](../history/ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009, then 0001-0014 (2026-12-22); image 14 also holds 0018 to 0020 and 0022 to 0030. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Date: 2026-12-14. Status when written: desk research, nothing built or run on hardware (plan A has run on the i29 since 2026-12-20).
 
@@ -424,7 +424,7 @@ change by change, against our tree with patches 0001-0004. Nothing of it was run
 | 1 | Client (station) mode: authentication, association, SAE, its own VAP, timeouts | No | The i29 stays an access point; the code is written for one interface per radio, which 0002 replaced |
 | 2 | Radio-wide requests sent on VAP 0 | Already done | 0002 sends all of them on `WAVE600_RADIO_VAP` (0) |
 | 3 | Station table full: remove the station from the firmware again, return `-ENOSPC` | **Yes, 0005** | Our README's known limit: the 33rd station stayed in the firmware with no host entry |
-| 3a | `STA_ADD` refused when the confirmation has a non-zero status | Not yet (A8) | Read since: the status is byte 3 of the answer, and it always says "good" (W8 in [`PATH_TO_THE_GOAL.md`](../history/PATH_TO_THE_GOAL.md)) |
+| 3a | `STA_ADD` refused when the confirmation has a non-zero status | Not yet (A8) | Read since: the status is byte 3 of the answer, and it always says "good" (W8 in [`PLAN.md`](../PLAN.md)) |
 | 4 | Power limit: only offsets of 0, 3, 6 or 9 dB, refused while a station is associated (the AX50 firmware asserts otherwise) | **No, but a risk to check** | See below |
 | 5 | TPC ceiling: 20/26 dBm targets, 26 dBm on DFS channels | No | AX50 numbers and a regulatory change that cannot be checked here |
 | 6 | 802.1X port closed again when a station loses "authorized" | Later | Depends on the firmware's starting state; to test with the first logs |

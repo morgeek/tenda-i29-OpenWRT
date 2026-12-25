@@ -1,6 +1,6 @@
 # Low-Level Feasibility Study — Tenda i29 V1.0 (`GRX350` + `WAV600` + `EIP-97`)
 
-> **History (2026-12-21):** Low-level feasibility study of 2026-12-15 on the stock 4.9 system; UART, RAM boot and the 6.12 installation have since happened. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Low-level feasibility study of 2026-12-15 on the stock 4.9 system; UART, RAM boot and the 6.12 installation have since happened. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Engineering assessment based on **live hardware probes** against **Tenda i29 Hardware V1.0** (`Intel/Lantiq GRX350 xrx500`, `MIPS interAptiv V2.0` 2C/4T `mips_mips32` no-MIPS16, Linux `4.9.206`, `128 MiB` RAM).
 

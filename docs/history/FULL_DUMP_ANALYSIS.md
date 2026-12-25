@@ -1,6 +1,6 @@
 # i29 Full Flash Dump: Offline Analysis
 
-> **History (2026-12-21):** Offline analysis of the 2026-12-12 flash backup and the restore matrix; the listener handshake, the UART console and the 6.12 installation have followed. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Offline analysis of the 2026-12-12 flash backup and the restore matrix; the listener handshake, the UART console and the 6.12 installation have followed. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3), which closes T22; the device tree was checked on a booted kernel in M7 (HW_FINDINGS §16).**
 This analysis uses the maintainer's existing 2026-12-12 full-flash backup at

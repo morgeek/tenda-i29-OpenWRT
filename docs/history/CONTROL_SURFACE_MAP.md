@@ -1,6 +1,6 @@
 # Control Surface Map — what is still outside our control on the Tenda i29 V1.0
 
-> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Goal stated by the maintainer (2026-12-14): **total control of the device**, from the first
 instruction fetched out of SPI NOR to the last radio frame. This document maps every layer of the

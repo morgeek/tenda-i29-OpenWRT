@@ -1,5 +1,7 @@
 # UART session and Ethernet sockets, 2026-12-16
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. The pinout of `J1` that counts: [`UART_RAM_BOOT.md`](../guides/UART_RAM_BOOT.md#1-what-you-need).
+
 Evening session on the opened i29. The serial line was only listened to. Over SSH, nothing but status was read: no setting and no flash write.
 
 **Result:** the pads of the serial port are mostly identified, but no boot log was captured. The session also showed that our documents had the two Ethernet sockets swapped, which changes the recovery procedure.

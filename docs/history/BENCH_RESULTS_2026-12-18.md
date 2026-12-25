@@ -1,5 +1,7 @@
 # Results of the bench session, 2026-12-18 evening
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state.
+
 > **History (2026-12-21):** Record of the bench session of 2026-12-18 on Tenda's 4.9 system; the serial console was found on 2026-12-20 and 6.12 is now installed on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Run on the i29 on Friday 2026-12-18 between 19:30 and 20:05 (Paris), maintainer at the router, from the Mac, with the

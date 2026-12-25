@@ -1,6 +1,6 @@
 # M7 / Gate G1 — Recent kernel keeping Wi-Fi 6 (WAV600) + PPA: source availability
 
-> **History (2026-12-21):** Gate G1 study of 2026-12-15 (sources, size, plan); 6.12 has since booted and been installed on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Gate G1 study of 2026-12-15 (sources, size, plan); 6.12 has since booted and been installed on the board. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Status: **2026-12-15. Gate G1 holds** (sources found) **and G3 holds** (the i29 image builds in CI). Nothing had run on hardware on that date (since 2026-12-20: RAM boot and flash installation of 6.12, see the banner).
 The verdict and the next steps below are those of 2026-12-15; the 2026-12-21 state is noted in the cells. The numbered passes after them are the research log, kept as evidence:

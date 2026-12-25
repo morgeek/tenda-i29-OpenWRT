@@ -2,7 +2,7 @@
 
 ## Unreleased: Linux 6.12 on the i29 (test version, on `main` since 2026-12-23)
 
-Direction (maintainer, 2026-12-21): all development and validation tasks for Linux 4.9 are stopped; its files are kept on the branch `legacy` for existing Tenda 4.9 installations. New work targets Linux 6.12 ([roadmap](docs/history/ROADMAP-LINUX-6.12-STABILITY.md), results in [`docs/history/STABILITY_STATUS.md`](docs/history/STABILITY_STATUS.md)). The v4.3.0 4.9 work was not released and is discontinued. Documentation and fixes since 2026-12-19:
+Direction (maintainer, 2026-12-21): all development and validation tasks for Linux 4.9 are stopped; its files are kept on the branch `legacy` for existing Tenda 4.9 installations. New work targets Linux 6.12 ([plan](docs/PLAN.md), results in [`docs/STATUS.md`](docs/STATUS.md)). The v4.3.0 4.9 work was not released and is discontinued. Documentation and fixes since 2026-12-19:
 - Linux `6.12.112` / OpenWrt `25.12.6` booted from RAM, then installed in flash behind the boot guard on 2026-12-20; the serial console on `J1` works, and the rescue system and guard fallback were proven on the board (`4d3797a`, `932ffd6`, `dfed3bd`, `b98a15c`).
 - Wi-Fi 6 plan A (`wave600_wifi` with the `gen6b` patches) live on both bands, with fixes to the RX path, DCDP replay, recovery and 802.1X reauth (`530c886`, `e82fd24`, `b9042a0`).
 - Parity gaps closed in the 6.12 image: firmware upload, minified `/pro/`, `iperf3`, QoS (`1c9a0b7`; `i29-acme` deferred until its mbedtls 3.6 port); firmware flash from `/pro/`, port-forward delete, reboot hang and WPA3 beacon protection fixed in code (`d60fe62`).
@@ -20,7 +20,8 @@ Direction (maintainer, 2026-12-21): all development and validation tasks for Lin
   - Rescue system, new installations only (an upgrade does not replace it): `dropbear` 2026.95 and OpenWrt's corrections of BusyBox. `i29-flash` refuses a firmware of Tenda and the complete image of the first installation, which would have erased the main system for nothing.
 - **For the next image, tested on a PC only (T147, T153).**
   - Wi-Fi, two settings that are off until they are tried on the i29: ARP, mDNS and the like reach every client when there are many (`dc_mcast_fair`), and a device that floods the network can be limited (`dc_mcast_copies`).
-- Documents: the 6.12 stability roadmap (`5a58658`, `ea9daa6`), dated documents moved to `docs/history/` (`6ef322e`), one direction and the claims checked (`bc071ef`).
+- **Documents, 2026-12-25:** four pages say all that counts now (index, plan, state, next task); the others are in `docs/guides/`, `docs/reference/` and `docs/history/`.
+- Documents, before: the 6.12 stability roadmap (`5a58658`, `ea9daa6`), dated documents moved to `docs/history/` (`6ef322e`), one direction and the claims checked (`bc071ef`).
 
 ## v4.3.0 - "audit hardening" (unreleased; discontinued by maintainer decision)
 > The maintainer stopped all 4.9 development and validation on 2026-12-21. The post-audit stack passed CI/QEMU and a RAM trial, but was not installed in stock flash; no release or further hardware validation is planned.

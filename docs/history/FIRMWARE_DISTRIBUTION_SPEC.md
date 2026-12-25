@@ -1,5 +1,7 @@
 # Turnkey Firmware Distribution & Agent Handoff Specification (`i29_pro.bin`)
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Its reasons against a published image still hold: line G7 of [`PLAN.md`](../PLAN.md).
+
 > **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch `legacy`, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this specification remains a reference for existing stock installations. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](../guides/FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Historical engineering specification for the discontinued Linux 4.9 Pro image. Its open distribution and hardware-acceptance tasks were closed by the maintainer on 2026-12-21; do not use this document to start or resume 4.9 work. The Linux 6.12 release plan is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md).
@@ -21,7 +23,7 @@ Historical engineering specification for the discontinued Linux 4.9 Pro image. I
 | **SquashFS & Overlay Budget** | SquashFS v4.0 `-comp xz -b 262144` inside `12 MiB` `rootfs` (`ROOTFS_PART_SIZE = 12 MiB`), keeping **`>= 2 MiB` (`MIN_OVERLAY_MARGIN`)** free for JFFS2 `/overlay` | [`build_pro_firmware.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tools/build_pro_firmware.py) |
 | **Tenda Wrapper Header** | `0x40` header (`magic=0x27051956`, `sig@0x20=0200000001064010`, reflected CRC32 poly **`0xebb480e0`** at `@0x18` `dcrc` and `@0x04` `hcrc`, `@0x28 == total_size`) | [`verify_core.py`](../../tools/verify_core.py) |
 | **Critical `/rom` Invariants** | Preserve all 14 `REQUIRED_INVARIANTS` + `dnsmasq` user (`mtlk.ko`, `ppa_api.ko`, `read_img`, `libsafec-3.3.so.3`, `limitTemperature.sh`, `ap_watchdog.sh`, `steerd`, `msgd`, `msgagent`, `switch_cli`, `ubusd`, `hostapd`, `13_fix_group_user`, `passwd`) | [`build_pro_firmware.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tools/build_pro_firmware.py) |
-| **Clean Repository Rule** | **ZERO** proprietary `.bin`, `.cfg`, MTD dumps, keys, or personal data in Git, without exception (`ci.yml` fails on any `*.bin`/`*.cfg`; the `dumps/` exception ended on 2026-12-22) | [`AGENTS.md`](../../AGENTS.md#ground-rules) |
+| **Clean Repository Rule** | **ZERO** proprietary `.bin`, `.cfg`, MTD dumps, keys, or personal data in Git, without exception (`ci.yml` fails on any `*.bin`/`*.cfg`; the `dumps/` exception ended on 2026-12-22) | [`AGENTS.md`](../../AGENTS.md) |
 
 ---
 

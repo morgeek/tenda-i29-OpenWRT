@@ -1,5 +1,7 @@
 # Review of patch `0019` (hidden master VAP) and the firmware's rules for a VAP
 
+> **Archived on 2026-12-25.** Nothing here is a task or a state. The firmware's rules are now in [`WIFI_APP_FATAL_ANALYSIS.md`](../reference/WIFI_APP_FATAL_ANALYSIS.md#the-rules-for-a-vap).
+
 Date: 2026-12-22. Review of `0019` as built in trial image 10 (#88, `5470a43`; patch from `agent/T80-interferer-master-vap`).
 **Read only: nothing was run on the i29, and nothing here was simulated.**
 **Same day:** patch `0020` corrects the points below, see its [review](#follow-up-review-of-the-fix-0020). `0019` must never be installed without it.
