@@ -1379,7 +1379,7 @@ At 07:49 the i29 renewed the group key of both bands. **16 devices of 18 answere
 - `sysupgrade -T` accepted it. The settings were kept with plain `sysupgrade`, without an archive. As for the images before, the Wi-Fi driver was unloaded first and the restart made by a panic on purpose. The `reboot -f` at the end of a plain `sysupgrade` is still not tried.
 - **SSH was back 233 s after the start of the installation**, not two minutes.
 - `first_checks.sh`: 0 failure, with `they are in the image: a factory reset keeps them`. Only the calibration copy is left in `/overlay/upper/lib/firmware`. **The factory reset itself was not tried.**
-- Kept: steering, Wi-Fi health, MQTT, root access by key.
+- Kept: steering, Wi-Fi health, MQTT, the sign-in.
 - What the i29 announces is what E69 and E67 expect: no RX STBC, a PPE threshold, HE MAC `0x000112801040`, no `Multi-TID`.
 - `dmesg` says three times `HE_MU_OPERATION (0x047A) enable=1 failed: -122`, and once `GET_MAC_VERSION send failed: -122`. **Image 14 said the same.**
 
