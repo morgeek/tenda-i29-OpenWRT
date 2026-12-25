@@ -187,7 +187,8 @@ class Board(rec.Board):
 
 
 def image(tag, size=40000, corrupt=None):
-    return rec.make_uimage(tag.ljust(16, b".") + random.randbytes(size), corrupt)
+    name = b"i29 rescue system %d layout %d" % (L["BOOT_VERSION"], L["LAYOUT_VERSION"]) if tag == b"RESCUE" else b"synthetic"
+    return rec.make_uimage(tag.ljust(16, b".") + random.randbytes(size), corrupt, name)
 
 
 MAIN, RESCUE, NET = image(b"MAIN"), image(b"RESCUE"), image(b"NET-RESCUE")
@@ -242,6 +243,9 @@ def test_normal():
     own = rec.LIVE[b"ethaddr"].decode()
     check("ethaddr=%s " % own in b.bootargs and "root=" not in b.bootargs, "own MAC on the command line, no factory root= or mtdparts=")
     check(b.leds[-1] == ("green", True) and ("red", False) in b.leds, "green LED")
+    says = "version %d, layout %d" % (L["BOOT_VERSION"], L["LAYOUT_VERSION"])
+    check(any("guard: " + says in str(x) for x in b.log) and GUARD[32:64].rstrip(b"\0") == b"i29 boot guard %d layout %d" % (L["BOOT_VERSION"], L["LAYOUT_VERSION"]),
+          "the guard says which one it is, on the console and in its header: " + says)
     check(low_intact(f, ref) and b.ops == [("write", L["STATE_OFF"], 16)], "16 bytes written, nothing below 4 MiB")
     for _ in range(5):
         f = make_flash(state=f[L["STATE_OFF"]:L["STATE_OFF"] + 16 * len(state_of(f))] + records("O"))

@@ -22,7 +22,7 @@ SIZE = g.L["STATE_SIZE"]
 tmp = tempfile.mkdtemp()
 bindir = os.path.join(tmp, "bin")
 os.mkdir(bindir)
-for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "sleep", "touch", "rm"):
+for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "tail", "sleep", "touch", "rm"):
     os.symlink(shutil.which("busybox"), os.path.join(bindir, a))
 os.symlink(os.path.join(HERE, "i29-state"), os.path.join(bindir, "i29-state"))
 for name, text in (("erase", '#!/bin/sh\ntr "\\000-\\377" "\\377" < "$1" > "$1.n"; cat "$1.n" > "$1"\n'),
@@ -85,6 +85,16 @@ def test_actions():
     put("AA")
     rc, out = sh(os.path.join(HERE, "i29-state"), "ok", I29_CMDLINE=os.devnull)
     check(rc == 1 and get() == g.records("AA").ljust(SIZE, b"\xff"), "not started by the guard (factory layout): nothing written")
+    mtd = os.path.join(tmp, "mtd")
+    with open(mtd, "w") as fh:
+        fh.write('dev:    size   erasesize  name\nmtd2: 00010000 00010000 "guard"\nmtd3: 002f0000 00010000 "rescue"\n')
+    for name, guard, rescue, want in (("today's", g.GUARD, g.RESCUE, "version %d, layout %d" % (g.L["BOOT_VERSION"], g.L["LAYOUT_VERSION"])),
+                                      ("installed before the numbers", bytes(32) + b"i29 boot guard".ljust(32, b"\0"), bytes(32) + b"i29 rescue system".ljust(32, b"\0"), "version 1, layout 1")):
+        for n, data in (("mtd2", guard), ("mtd3", rescue)):
+            with open(os.path.join(tmp, n), "wb") as fh:
+                fh.write(data[:4096])
+        rc, out = sh(os.path.join(HERE, "i29-state"), "version", I29_PROC_MTD=mtd, I29_DEV=tmp)
+        check(rc == 0 and out == "boot guard: %s\nrescue system: %s" % (want, want), "version, %s: %s" % (name, want))
     check(state("bogus")[0] == 1 and sh(os.path.join(HERE, "i29-state"), "status", I29_STATE_DEV="/nowhere")[0] == 1, "errors are reported")
 
 
@@ -176,6 +186,10 @@ def test_flash():
     # So does the complete image: guard, rescue system, then the main system (install/make_image.py)
     rc, out, p = run(g.GUARD.ljust(0x310000, b"\xff") + good)
     check(rc == 1 and p == blank and "complete image" in out, "the complete image of i29-install: refused, and named")
+    rc, out, p = run(good + b'{ "metadata_version": "1.1", "compat_version": "%d.0" }' % g.L["LAYOUT_VERSION"])
+    check(rc == 0 and p[:len(good)] == good, "an image made for this layout of the flash: written")
+    rc, out, p = run(good + b'{ "metadata_version": "1.1", "compat_version": "%d.0" }' % (g.L["LAYOUT_VERSION"] + 1))
+    check(rc == 1 and p == blank and "another layout" in out, "an image made for another layout: refused, and said")
     print("=== and on any flash without the boot guard")
     with open(part, "wb") as fh:
         fh.write(blank[:-4] + b"last")

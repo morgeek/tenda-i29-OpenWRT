@@ -27,6 +27,6 @@ echo 'root:x:0:' > "$out/etc/group"
 echo '/bin/sh' > "$out/etc/shells"
 cat > "$out/etc/profile" <<'P'
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin PS1='i29-rescue# '
-echo "i29 rescue system. i29-state status | i29-cfgbackup status | i29-flash <image> <sha256> [nosettings] | reboot"
+echo "i29 rescue system. i29-state status, version | i29-cfgbackup status | i29-flash <image> <sha256> [nosettings] | reboot"
 P
 echo 'nod /dev/console 0600 0 0 c 5 1' > "$out.list"

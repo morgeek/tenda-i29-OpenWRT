@@ -16,7 +16,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "..", "layout.h")) as fh:
-    L = {m[0]: int(m[1], 0) for m in re.findall(r"#define (\w+)\s+(0x[0-9a-fA-F]+)\b", fh.read())}
+    L = {m[0]: int(m[1], 0) for m in re.findall(r"#define (\w+)\s+(0x[0-9a-fA-F]+|\d+)\b", fh.read())}
 BLOCK = 0x10000
 
 
@@ -27,6 +27,12 @@ def uimage_len(data, what):
     if zlib.crc32(data[:4] + bytes(4) + data[8:64]) != hcrc or zlib.crc32(data[64:64 + size]) != dcrc:
         raise SystemExit(what + ": damaged uImage")
     return 64 + size
+
+
+def version(data):
+    """(version, layout) in the name of the guard or of the rescue system. Without numbers, as before 2026-12-25: (1, 1)."""
+    m = re.search(rb" (\d+) layout (\d+)$", data[32:64].rstrip(b"\0"))
+    return (int(m[1]), int(m[2])) if m else (1, 1)
 
 
 def check_rescue(data):
@@ -50,6 +56,11 @@ def build(guard, rescue, main):
     for data, what, room in ((guard, "guard", L["GUARD_SIZE"]), (rescue, "rescue", L["RESCUE_SIZE"])):
         if uimage_len(data, what) != len(data) or len(data) > room:
             raise SystemExit("%s: %d bytes, room for %d" % (what, len(data), room))
+    if version(guard) != version(rescue):
+        raise SystemExit("guard and rescue system of two versions: %d and %d (layouts %d and %d)" % (
+            version(guard)[0], version(rescue)[0], version(guard)[1], version(rescue)[1]))
+    if version(guard)[1] != L["LAYOUT_VERSION"]:
+        raise SystemExit("guard and rescue system made for another layout of the flash: %d, this one is %d" % (version(guard)[1], L["LAYOUT_VERSION"]))
     main = main_part(main)
     if len(main) > L["MAIN_INSTALL_MAX"]:
         raise SystemExit("main: %d bytes, at most %d for a first installation" % (len(main), L["MAIN_INSTALL_MAX"]))

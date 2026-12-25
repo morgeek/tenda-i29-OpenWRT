@@ -33,7 +33,7 @@ def check(ok, what):
 tmp = tempfile.mkdtemp()
 bindir = os.path.join(tmp, "bin")
 os.mkdir(bindir)
-for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "tar", "gzip", "mkdir", "rm",
+for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "tail", "tar", "gzip", "mkdir", "rm",
           "find", "sort", "date", "sleep", "printf", "echo", "cp", "touch", "true", "false"):
     os.symlink(shutil.which("busybox"), os.path.join(bindir, a))
 os.symlink(shutil.which("flock"), os.path.join(bindir, "flock"))  # OpenWrt's BusyBox has it, not the one of Ubuntu

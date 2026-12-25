@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALL = "--all" in sys.argv
@@ -238,6 +239,26 @@ def main():
     stock = factory()
     print("image: %d KiB" % (len(img) // 1024))
     check(LIB.install_check_image(img, len(img)) is None, "make_image.py builds an image the installer accepts")
+
+    def named(data, name):                                                # the same image with another name in its header
+        h = data[:4] + bytes(4) + data[8:32] + name.ljust(32, b"\0")
+        return h[:4] + struct.pack(">I", zlib.crc32(h)) + h[8:] + data[64:]
+
+    def built(guard, rescue):
+        try:
+            return mk.build(guard, rescue, sysupgrade(g.image(b"MAIN", 1_850_000), 6_200_000))
+        except SystemExit as e:
+            return str(e)
+    old = built(named(g.GUARD, b"i29 boot guard"), named(rescue, b"i29 rescue system"))
+    check(isinstance(old, bytes) and LIB.install_check_image(old, len(old)) is None, "guard and rescue system of before the numbers: version 1, accepted")
+    check("of two versions" in str(built(g.GUARD, named(rescue, b"i29 rescue system"))), "a guard and a rescue system of two versions: make_image.py refuses")
+    later = b" %d layout %d" % (g.L["BOOT_VERSION"], g.L["LAYOUT_VERSION"] + 1)
+    parts = named(g.GUARD, b"i29 boot guard" + later), named(rescue, b"i29 rescue system" + later)
+    check("another layout" in str(built(*parts)), "made for another layout: make_image.py refuses")
+    for n, off in ((0, 0), (1, L["RESCUE_OFF"] - L["GUARD_OFF"])):
+        bad = img[:off] + parts[n] + img[off + len(parts[n]):]
+        why = LIB.install_check_image(bad, len(bad))
+        check(why is not None and b"another layout" in why, "and so does the installer, for the %s" % ("rescue system" if n else "guard"))
     f = test_normal(stock, img)
     ops = f.ops
     check(what_starts(stock) == "FACTORY", "(the factory layout starts in this emulator)")

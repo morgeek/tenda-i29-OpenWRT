@@ -38,6 +38,8 @@ static u32 reloc;
 
 #define S(x)		((u32)(x))
 #define say(fmt, v)	ucall(jt[JT_PRINTF], S("guard: " fmt "\n"), S(v), 0, 0)
+#define TEXT_(x)	#x
+#define TEXT(x)		TEXT_(x)
 
 static int same(const u32 *code, const u32 *want, u32 words)
 {
@@ -275,6 +277,7 @@ int guard_main(void)
 
 	if (!find_uboot())
 		return 1;	/* not the U-Boot this was written for: the installer must have refused it */
+	say("version " TEXT(BOOT_VERSION) ", layout " TEXT(LAYOUT_VERSION), 0);
 	leds(LED_GREEN);
 	run("sf probe 1 25000000");
 	rescue = rescue_wanted(&why);
