@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""research/kernel-6.12/wave600-gen6b/check_pairs.sh: patches that need each other cannot be separated. And /pro/ offers as many
-clients as the driver takes.
+"""research/kernel-6.12/wave600-gen6b/check_pairs.sh: patches that need each other cannot be separated. /pro/ offers as many
+clients as the driver takes. And the stand-in for the switch has every function that our patches add to it.
 
     python3 tests/test_wave600_pairs.py        # needs sh and grep
 
@@ -69,5 +69,11 @@ driver = [n for name in sorted(ALL) for n in re.findall(r"^\+#define WAVE600_MAX
 page = re.findall(r"^O\.MAX_STA = (\d+)", text(os.path.join(HERE, "luci-app-i29-pro/usr/libexec/rpcd/i29pro")), re.M)
 print("  ok   /pro/ and the driver take the same number of clients" if driver == page else "  FAIL /pro/ takes %s clients, the driver %s" % (page, driver))
 failures += driver != page
+# The build with the simulated chip has no switch driver: a function of it that our patches add needs its stand-in (T187, 2026-12-25)
+KERNEL = os.path.join(HERE, "research/kernel-6.12")
+added = {n for p in glob.glob(KERNEL + "/*/*.patch") for n in re.findall(r"^\+EXPORT_SYMBOL_GPL\((grx500_dcdp_\w+)\)", text(p), re.M)}
+missing = sorted(added - set(re.findall(r"^EXPORT_SYMBOL_GPL\((\w+)\)", text(KERNEL + "/iwlwav/vm/no_switch.c"), re.M)))
+print("  FAIL iwlwav/vm/no_switch.c lacks " + ", ".join(missing) if missing or not added else "  ok   iwlwav/vm/no_switch.c has the %d functions of the switch that our patches add" % len(added))
+failures += bool(missing or not added)
 print("Wi-Fi patch pairs: " + ("FAILED" if failures else "PASSED"))
 sys.exit(1 if failures else 0)

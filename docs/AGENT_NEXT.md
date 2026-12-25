@@ -7,13 +7,13 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 04:00 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 18:45 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. Access point only.
-- **Where it stands:** it runs on the maintainer's i29 every day (image 14). Once, the whole network stopped (D14); once, the Wi-Fi firmware crashed (D15, corrected, not installed yet). **Nothing counts more than these two.**
-- **What waits:** most of what is written waits for a trial on the i29, not for more code. Image 15 is closed. Image 16, the last one with something new, holds T170 to T189: nothing planned for it is left to write. It waits for what image 15 teaches, and for the maintainer.
+- **Where it stands:** it runs on the maintainer's i29 every day (image 15 since 2026-12-25). Once, the whole network stopped (D14, image 13); once, the Wi-Fi firmware crashed (D15, image 14; image 15 has the correction). **Nothing counts more than these two.**
+- **What waits:** most of what is written waits for a trial on the i29, not for more code. Image 15 is closed. Image 16, the last one with something new, holds T170 to T189: nothing planned for it is left to write. It waits for a green build (the one of `2be8443` stopped at the simulated Wi-Fi chip: three functions of T187 were missing in its stand-in for the switch, corrected), for what image 15 teaches, and for the maintainer.
 
 | You want | Read |
 |---|---|

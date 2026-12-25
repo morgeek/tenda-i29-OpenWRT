@@ -460,7 +460,7 @@ jobs:
           cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/malta/malta-ram.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
           python3 "$K/install/make_image.py" "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/rescue/rescue.img" "$GU" "$RUNNER_TEMP/vm612/full.img"
           set -o pipefail
-          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
+          timeout 3600 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 restore612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
           { echo; echo "## Main image on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/vm612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # What the installation needs besides the images, built here because a Mac has no MIPS compiler
           sh "$K/install/build.sh" "$RUNNER_TEMP/guard"

@@ -25,6 +25,12 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id, struct sk_buff
 EXPORT_SYMBOL_GPL(grx500_dcdp_xmit);
 int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif_id, const struct sk_buff *skb, const u8 *dest) { return -ENODEV; }
 EXPORT_SYMBOL_GPL(grx500_dcdp_xmit_copy);
+u32 grx500_dcdp_frames_out(struct grx500_dcdp_port *port) { return 0; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_frames_out);
+u32 grx500_dcdp_frames_free(void) { return 0; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_frames_free);
+int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n) { return -ENODEV; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_frames_back);
 
 MODULE_DESCRIPTION("wave600_wifi without the GRX500 switch");
 MODULE_LICENSE("GPL");
