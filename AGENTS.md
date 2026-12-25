@@ -1,67 +1,107 @@
-# AGENTS.md — Tenda i29 V1.0 Engineering & Firmware Guidelines
+# AGENTS.md: the rules of this repository
 
-Technical rules and verified invariants for any contributor or AI agent working on this repository. Read this before modifying scripts, packages, or firmware build logic.
+For every contributor, person or AI agent. Rules only: the state is in [`docs/STATUS.md`](docs/STATUS.md), the work in [`docs/PLAN.md`](docs/PLAN.md).
 
-**Agent? Start with [`docs/AGENT_NEXT.md`](docs/AGENT_NEXT.md): your tasks, in order.** Run `git fetch --prune origin`, then read it when you start and before each new task. Note your progress in the text of your pull request.
+**Start here:** `git fetch --prune origin`, then [`docs/AGENT_NEXT.md`](docs/AGENT_NEXT.md), one page: what we make, where it stands, your next task. Read it again before each new task.
 
-**Working in parallel?** The page above holds for everybody. The branches merged and deleted on 2026-12-22 and 23, not to be pushed again: [`docs/PARALLEL_WORK_2026-12-22.md`](docs/PARALLEL_WORK_2026-12-22.md).
+**The project:** one image that replaces the whole system of the Tenda i29 V1.0 by Linux 6.12, based on OpenWrt 25.12, better than Tenda's own. The code of that system is in [`research/kernel-6.12/`](research/kernel-6.12/README.md) (a name from its beginnings: it is the main part of the project), its page in `luci-app-i29-pro/`, its programs in `src/`.
 
-**Auditing the project?** The latest audit: [`docs/AUDIT_2026-12-24.md`](docs/AUDIT_2026-12-24.md). The method: [`docs/history/AUDIT_BRIEF_2026-12-22.md`](docs/history/AUDIT_BRIEF_2026-12-22.md).
+## 1. Never
 
-## Ground Rules
-
-1. **No proprietary firmware or personal data in Git:**
+1. **No proprietary firmware and no personal data in Git.** The repository is public.
    - **NEVER** commit original or rebuilt `.bin` firmware files, `.cfg` router config backups, SPI MTD dumps, private keys, or personal passwords. Keep all `.bin`/`.cfg` files outside the repo.
+   - The firmware files of Tenda, Intel and MaxLinear never go into Git or a published artifact; nor their message tables or disassembly listings: names, offsets, checksums and your own description only.
+   - Never commit data that identifies one router or person: a MAC address in any form (also Wi-Fi BSSIDs and IPv6 link-local addresses), serial number, PIN, U-Boot environment (`mtd2`/`mtd3`), names of clients or networks. In fixtures use the made-up `58:d9:d5:00:00:NN`.
    - Tenda's U-Boot is no longer in the tree (maintainer, 2026-12-22). The tests that run it in an emulator need `python3 tools/uboot_dump.py` first ([`dumps/README.md`](dumps/README.md)). Never flash it back.
-   - Never commit data that identifies one router: its MAC address in any form (also Wi-Fi BSSIDs and IPv6 link-local addresses), serial number, PIN, or its U-Boot environment (`mtd2`/`mtd3`). In fixtures use the made-up `58:d9:d5:00:00:NN`.
-   - Only open-source scripts, documentation, and custom `luci-app-i29-pro` code belong in Git.
-2. **Sources of truth:** [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) is authoritative for hardware facts; [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) is authoritative for current validation results and blockers; [`docs/ROADMAP.md`](docs/ROADMAP.md) is the project summary.
-3. **Branch and hardware baseline:** the maintainer stopped all development and validation tasks for the Linux 4.9 stack on 2026-12-21. Do not start new 4.9 work: its files are on the branch `legacy`, frozen. **`main` carries the 6.12 system as a test version since 2026-12-23** (maintainer's decision of 2026-12-22, before the release criteria are met). The bench i29 now runs Linux 6.12 behind the boot guard. All new development and acceptance work targets Linux 6.12 on `dev`; agent work uses task branches and is integrated there. `main` changes only on the maintainer's word.
-   **Four permanent branches** (maintainer, 2026-12-23): `main` = code that ran on the i29; `dev` = the next image, simulated only (it was `fix/audit-p0`); `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen (it was `legacy-4.9`). An idea goes from `research` to `dev`, then to `main` after a trial on the i29. Any other branch is temporary: one per PR, deleted at the merge. The commit of an image that ran on the i29, or was built to run there, is kept by a tag `trial-N-date`, not by a branch. The other `agent/T*` names in the documents, those of [`docs/AGENT_NEXT.md`](docs/AGENT_NEXT.md) aside, are branches already merged in `dev` and deleted.
-4. **Never risk a brick:** there is no SPI clip. On any i29 still running stock `4.9.206`, nothing that writes U-Boot, its environment, calibration, the kernel or the rootfs runs until the conditions of [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md) hold. An upgrade on stock `4.9.206` touches `/overlay` only and goes through the backup gate of `tools/deploy_pro_stack.sh` (branch `legacy`, [procedure](docs/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
-   **Current bench unit status (2026-12-24):** Linux `6.12.112` / OpenWrt `25.12.6` has been **flashed behind the boot guard** since 2026-12-20 (rescue tested automatically via 3 failed boots and in RAM at `192.168.2.1`); since 2026-12-22 it runs an unchanged CI image, now `eaf5e5e` (trial 14, 2026-12-24, 07:49), installed with `sysupgrade`. **With image 13 its network stopped once while Linux ran on (2026-12-23, 23:55, D14, [analysis](docs/NETWORK_STOP_2026-12-23.md)): `short_path` stays at 0.** Its first hours on image 14 are clean (`HW_FINDINGS` §40, §41), and the **`J1` serial console works** (`115200 8N1`). Prefer reversible tests when investigating live issues, and only touch `mtd`/bootloader through the validated guard/rescue flow ([`docs/NO_UART_TESTS.md`](docs/NO_UART_TESTS.md) applies only when serial console is unavailable).
-5. **Type a procedure before you publish it.** Every command meant for the router must have run in the emulator or on the virtual machines first (`tools/emu_uboot_ramboot.py` reads the ones of the documents), and a whole image must have been started, not only its parts ([why](docs/SIMULATION_FINDINGS.md)). Say where each thing is proven: read, emulated, virtual machine, or the i29.
-6. **The plan** is [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md). The first installation of 6.12 has its own conditions: [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md).
-7. **Parallel work:** the tasks are in [`docs/AGENT_NEXT.md`](docs/AGENT_NEXT.md); external agents follow the rules of engagement of [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) (own `agent/T<NN>-*` branch + draft PR to `dev`, or to `research` for a draft; never push to a permanent branch).
-8. **Name, and work that can be offered to OpenWrt** (maintainer decision, 2026-12-22):
-   - The project is called **"i29 Pro"**, described as "based on OpenWrt". Never put OpenWrt in a product name or join it to another word ("OpenWrt Pro"), always spell it "OpenWrt", and never suggest that OpenWrt makes or endorses this project ([trademark policy](https://openwrt.org/trademark)). Existing repository names and URLs stay as they are.
-   - Write new work so that it can be proposed to the community: follow [`docs/UPSTREAMING.md`](docs/UPSTREAMING.md). In short: one change per patch, a source and licence for anything taken from elsewhere, credit to its author, and a statement of where it was tested.
-   - **An agent never adds a `Signed-off-by` line and never submits, comments or posts to OpenWrt.** The maintainer reviews, signs with a real name and e-mail address, discloses the AI assistance, and sends.
+   - Only open-source scripts, documentation and our own code belong in Git.
+2. **A weakness that someone could exploit goes to the maintainer alone, never in Git.** The same for the security state of the i29.
+3. **Never risk a brick:** there is no SPI clip.
+   - Nothing writes U-Boot, its environment or the calibration, ever, with or without a backup.
+   - An i29 that still runs Tenda's `4.9.206`: nothing that writes the kernel or the rootfs before the conditions of [`FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md) hold. An upgrade of the former 4.9 stack touches `/overlay` only and goes through the backup gate of `tools/deploy_pro_stack.sh` (branch `legacy`, [procedure](docs/history/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
+   - An i29 on 6.12: only touch `mtd` and the boot loader through the [guard and the rescue system](docs/guides/ANTIBRICK_DESIGN.md). Prefer reversible tests.
+   - Without a serial console that works both ways: no `mtd`, `sysupgrade`, `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `uci commit`, `mem -w`, no `tenda_restore.py rehearse` or `write`, no factory reset by the button, no change of `/etc` or `/overlay` ([tests that are allowed](docs/history/NO_UART_TESTS.md)).
+   - **Never install trial images 8, 9 (`0015`) or 10 (`0019` alone).** `0019` goes with `0020`, `0018` with `0026`.
+   - `flow_offloading_hw` stays off in every image.
+4. **The router belongs to a home.** An agent does not touch it (no SSH, web, serial, scan or image) unless the maintainer has given it that session. An image is installed only with the maintainer present and `J1` connected. Nothing that restarts, reloads or cuts the Wi-Fi during a watch.
+5. **A legal limit (power, channels, radar wait) is never bypassed**, not even in a test option of the driver.
+6. **Never skip or weaken a test to get green.** Never claim a test that was not run.
 
-## Binary & Architecture Constraints
+## 2. Branches
 
-- **Target SoC:** Intel/Lantiq **GRX350/GRX500 (`xrx500`)**, `MIPS interAptiv (multi) V2.0`, 2 cores x 2 VPEs (stock 4.9: Linux uses 3, the fourth runs the PPA firmware; 6.12: Linux uses all 4), big-endian MIPS32r2, `musl` soft-float (`ld-musl-mips-sf.so.1`), `128 MiB` of DRAM, all of it given to Linux (`mem=128M@512M`, measured), `16 MiB` SPI NOR (Winbond W25Q128, 64 KiB blocks).
-- **ZERO MIPS16 instructions:** The i29 CPU implements `dsp mt eva` ASEs and **does not support MIPS16e**. Always fetch `mips_mips32` (`0x50001005`) packages from OpenWrt 19.07.1 or compile with `-EB -march=mips32 -mno-mips16 -msoft-float` — never use `mips_24kc` MIPS16 (`0x74001005`, causes `Bus error` / `SIGBUS`).
-- **Ultimate project objective:** produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` kernel, while preserving the functionality of the 4.9 stack (branch `legacy`), including Wi-Fi multi-SSID and Intel PPA hardware acceleration. These two may come after the first release (maintainer, 2026-12-23). The current Linux `4.9.206` image remains the proven baseline until the replacement passes recovery, hardware, and feature-parity gates.
-- **Current validated images: keep the factory `4.9.206` kernel byte-identical (`0x40..0x200040`):** Internal kernel uImage uses standard zlib CRC32 and boots Wi-Fi 6 (`mtlk.ko`) + Intel PPA hardware offload (`ppa_api.ko`, `MPEFW` on CPU#3). This constraint protects today's proven image; it does not define the final project target.
-- **Current stock-kernel runtime invariants:**
-  - `lib/modules/4.9.206/mtlk.ko`, `ppa_api.ko`, `/lib/firmware/*`
-  - `usr/sbin/read_img` + `usr/lib/libsafec-3.3.so.3` + `etc/uci-defaults/13_fix_group_user` + `usr/lib/opkg/info/*.control` (needed for Wi-Fi 6 calibration & `nwk` user)
-  - `sbin/limitTemperature.sh` (thermal protection at `105–110 °C`)
-  - `etc/sh/ap_watchdog.sh`, `bin/steerd`, `usr/bin/switch_cli`, `sbin/ubusd`, `usr/sbin/hostapd`
-  The Linux 6.x replacement may use different implementations, but must preserve the user-visible and hardware functionality before it is accepted.
-- **`ubusd` socket compatibility:** Factory `ubusd` binds `/var/run/ubus/ubus.sock`. Configure `rpcd.@rpcd[0].socket` and `uhttpd.main.ubus_socket` accordingly and symlink `/var/run/ubus.sock` in `/etc/rc.local`.
+- **Four permanent branches** (maintainer, 2026-12-23): `main` = code that ran on the i29; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` after a trial on the i29, on the maintainer's word.
+- **Any other branch is temporary:** one per pull request, deleted at the merge. The commit of an image that ran on the i29, or was built to run there, is kept by a tag `trial-N-date`, not by a branch. A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
+- **Linux 6.12 only.** The maintainer stopped all work on the 4.9 system on 2026-12-21.
 
-## Linux 6.12 image (M7, `research/kernel-6.12/`)
+## 3. How to work
 
-- **Flashed on the bench i29 since 2026-12-20** (behind the boot guard, `i29-state`: `0 attempt(s) not confirmed`, `7h50m` overnight soak at `83.2 °C`, `2.32 GB` 2.4 GHz + `1.02 GB` 5 GHz). What runs there today: [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md). Built by the Research CI from the community port `mordesku/openwrt-tp-link-ax50` at `04bbf10`, with our patches, device tree and packages. Always say where each result comes from: build, emulator, virtual machine, or the i29.
-- **U-Boot reads a fixed 2 MiB at `0x100000`** for a flash start in Tenda's layout: kernel + DTB, LZMA uImage, at most 2,097,152 bytes (CI gate). The installed system starts through the boot guard, which reads up to 4 MiB (`antibrick/layout.h`). The RAM test image is loaded at `0x84000000`, not at the load address.
-- **Time comes from the GPTC timers** at a fixed 200 MHz, as on the stock kernel; the CPU clock may change (`grx500-cpufreq`, off until a `/pro/` profile is chosen).
-- **PPA replacement is not validated:** the CI image includes GRX500 PAE and nft flow-offload modules, but the stock `ppa_api.ko`/MPEFW stack is not used on 6.12. `flow_offloading_hw` stays disabled: its Wi-Fi flow-setup bug is corrected (`offload/0001`, since image 13) but was not tried on the board, and the PAE takes routed traffic only while the i29 is a bridge. No PAE session or parity with stock PPA has been measured on the board ([`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) F5).
-- **Wi-Fi:** plan A is the port's `wave600_wifi` with our patches ([list](research/kernel-6.12/wave600-gen6b/README.md); image 14 holds `0001` to `0014`, `0018` to `0020`, `0022` to `0030`), **running live on both bands**. Broadcast and multicast reach Wi-Fi clients since `0012` (ARP and mDNS measured, 2026-12-22). The firmware asserts 244/2/34, 2302/0/71 and 137/5/33 have one cause, read in the firmware: a missing hidden master VAP. The fix is `0019` **with** `0020`, on the i29 since 2026-12-22: no assert in 12 h 44 on `6cdeea5`, nor on images 13 and 14 so far; another assert, 170/18/4, came once on image 14 (D15); the 24 h runs still needed. **Never install trial images 8, 9 (`0015`) or 10 (`0019` alone).** See [`docs/WIFI_6.12_PARITY.md`](docs/WIFI_6.12_PARITY.md), [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md), and [`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md) §§21-41. Plan B (MaxLinear's driver) was also tested on the real chip (assert `0x0407`, see [`docs/WIFI_PLAN_B.md`](docs/WIFI_PLAN_B.md)). Tenda's and MaxLinear's firmware files never go into Git or a published artifact.
-- **Installation, guard and rescue** ([`docs/ANTIBRICK_DESIGN.md`](docs/ANTIBRICK_DESIGN.md)): **proven on the real i29** (2026-12-20): `i29-rescue.bin` boots in RAM and automatically from flash after 3 failed boots, serving SSH at `192.168.2.1` for clean `i29-flash` recovery without `J1`.
+1. **Take a task by pushing its branch**, `agent/T<NN>-<slug>`, from `dev` (or from the branch that `AGENT_NEXT.md` names), with a draft pull request to `dev`, or to `research` for a draft. Look first: `git ls-remote --heads origin 'agent/T<NN>-*'`. The first branch pushed wins. If you give up, say so and close your pull request.
+2. **One branch at a time for each agent.** Several small tasks for the same image go on the same branch, one commit each: twelve branches that depend on each other cannot be read.
+3. **Never** push to a permanent branch, rewrite the history of a branch, merge, close or mark ready the pull request of another, or edit the settings, secrets or releases of the repository. The maintainer, or the agent named by the maintainer, merges.
+4. **Work in your own clone or `git worktree`**, never in the one of another agent, and never mount it in a container.
+5. **Stay inside the task.** No reformatting, no renaming, no other repair on the way: write it in the pull request.
+6. **Confirm the problem before you correct it.** "Not a bug", with its reasons, is a good result.
+7. **Type a procedure before you publish it.** Every command meant for the router must have run in the emulator or on the virtual machines first (`tools/emu_uboot_ramboot.py` reads the ones of the documents), and a whole image must have been started, not only its parts ([why](docs/history/SIMULATION_FINDINGS.md)).
+8. **Say where each thing is proven:** read, emulated or simulated, virtual machine, or the i29. Only the i29 closes a line about the router. If a page contradicts the code, trust the code and correct the page.
+9. **A change of the packet path or of the Wi-Fi gets a switch that is off at the start**, the commands that measure it, and its trial in [`I29_TRIALS.md`](docs/guides/I29_TRIALS.md). It is turned on by default once its trial has passed.
+10. **For each new check, show that it fails** on a program broken on purpose. Suspect the simulator first: half of the failures were its own.
+11. **Bound every run** with `timeout`, name your containers and stop them before you leave. A test that hangs is not a pass. Read `/proc/mounts` before an `rm -rf` near a chroot.
+12. **Report in the text of the pull request**, under "Done", "Left" and "Question for the maintainer", with what the router must confirm: commands, expected result, way back. Without a pull request: the same three headings in your last commit. The maintainer also gets a summary in French, conclusion first.
+13. Commits: `fix(acme): ...`, `test(i29prod): ...`. A push that touches `research/kernel-6.12/` starts an image build of two hours: test here first, group your pushes.
 
-## Image Format & Tooling (`build_final.py`; `tools/build_pro_firmware.py` on `legacy`)
+**Lead agent only** (propose the change in your pull request): `.github/workflows/*`, `VERIFIED_FACTS.md`, `docs/AGENT_NEXT.md`. **Edited by many:** `luci-app-i29-pro/usr/libexec/rpcd/i29pro`, `www/pro/app.js`, `i18n.js`: small edits, never reorder the keys.
 
-- `0x00..0x40`: Tenda external uImage-like wrapper (`magic=0x27051956`, `sig@0x20=0200000001064010`, sizes `@0x0c` and `@0x28`, reflected CRC32 poly **`0xebb480e0`** at `@0x18` `dcrc` and `@0x04` `hcrc`).
-- `0x40..0x200040`: Internal `2 MiB` kernel uImage (standard zlib CRC32, keep untouched).
-- `0x200040..EOF`: SquashFS v4.0 XZ, `-b 262144` (`--b256`).
-- **Case-sensitive filesystem required:** Running `unsquashfs`/`mksquashfs` on macOS requires a case-sensitive volume (Linux recommended). Non-root builds must preserve `0/0` ownership and `/dev/console` (`c 600 0 0 5 1`).
-- **Static inspection on macOS:** Use `tools/verify_core.py`, `tools/mdis.py`, and `tools/build_pro_firmware.py --analyze` (uses `PySquashfsImage`).
+### The documents
 
-## Recovery Paths
+- **One fact, one place:** the state in `STATUS.md`, the work in `PLAN.md`, a measurement in the [hardware log](docs/reference/HW_FINDINGS_2026-12-20.md), the reason of a patch in the README of its folder. Elsewhere, a link.
+- **No new page when an existing one can hold it**, no second list of work, no page with a date in its name outside `docs/history/`. An audit, a handoff or a review is the text of a pull request; what it finds goes in the plan.
+- `docs/guides/` = what one does, `docs/reference/` = what one looks up, `docs/history/` = what is past: nothing there is a task or a state.
+- A page that no longer serves goes to `docs/history/` in the same pull request that replaces it, with its links.
 
-- **UART serial (`J1`, verified 2026-12-20):** `ttyLTQ0`, `115200 8N1`, 3.3 V USB-TTL. Label pads by **position and signal only** (never by wire color): square pad = `3.3 V` (do **not** connect), next = `TX`, next = `RX`, pad next to the `J1` marking = `GND` ([`docs/UART_AND_PORTS_2026-12-16.md`](docs/UART_AND_PORTS_2026-12-16.md)). Readable serial boot log verified.
-- **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.2.1`, `serverip=192.168.2.2` (built-in values: U-Boot ignores the flash environment except `ethaddr`), uses the `J1` UART console; split original firmware into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before flashing via `update_kernel` / `update_rootfs`.
-- **Tenda network recovery, LAN1, no UART:** [`tools/tenda_restore.py`](tools/tenda_restore.py) ([procedure](docs/UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)). On the board (2026-12-18): U-Boot answers on LAN1 and a full `rehearse` of the factory file passed (5.2 s of 15, nothing written, [results](docs/BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)). `write` has only run in the emulator. The i29 is normally cabled on LAN0/PoE only: this path needs a cable from the PC to LAN1.
-- **No failsafe on stock `4.9.206`:** its start-up has the failsafe wait disabled ([`docs/ANTIBRICK_READONLY_2026-12-16.md`](docs/ANTIBRICK_READONLY_2026-12-16.md)), and holding reset **8 s** while running triggers a factory reset. **On the `6.12` guard image:** automatic fallback to `i29-rescue` (`192.168.2.1`) after 3 failed boots is **verified live on the i29** (2026-12-20); holding reset at power-on is designed to enter rescue directly (not yet tested by hand). While the system runs, 5 s on reset are a factory reset; on images 13 and 14 it also removes the Wi-Fi files (C1 in [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md)): **do not press it that long**.
+## 4. Finished means
+
+Run what applies to the files you touched, on Linux or in a container, and give the result lines. New behaviour comes with a test, and you say what was **not** verified.
+
+| You touched | Run |
+|---|---|
+| `rpcd` plugin (Lua 5.1) | `luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro && lua5.1 tests/test_rpcd.lua`, and `luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined` on it; then the `tests/integration/*612_it.sh` that name the method |
+| Installer, settings guard | `sh tests/integration/run_in_docker.sh`, with `--with-guard` for the guard |
+| `i29prod` | `cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/t && /tmp/t` |
+| `i29acme` | `cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/a && /tmp/a` |
+| Shell (POSIX, BusyBox `ash` on the router) | `sh -n FILE` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 FILE` |
+| `/pro/` | `node --check luci-app-i29-pro/www/pro/app.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
+| Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`, after `python3 tools/uboot_dump.py` |
+| Packet path, Wi-Fi driver | `research/kernel-6.12/datapath/test/run.sh`, `offload/test/run.sh`, `wave600-gen6b/mock/run.sh`, in the container of `wave600-gen6b/mock/Dockerfile` |
+| A whole image: upgrade, way back, settings | `tests/vm/i29_vm.py`, `tests/vm/i29_upgrade_paths.py`, with the image of the CI |
+
+Line endings are LF everywhere. With GCC 12 or older on WSL2 and recent systems, the address sanitizer can hang at the start at 100 % CPU: use GCC 13 or newer, or `setarch "$(uname -m)" -R /tmp/t`, always under `timeout 120`.
+
+## 5. Name, and work offered to OpenWrt
+
+Maintainer's decision, 2026-12-22.
+
+- The project is called **"i29 Pro"**, described as "based on OpenWrt". Never put OpenWrt in a product name or join it to another word ("OpenWrt Pro"), always spell it "OpenWrt", and never suggest that OpenWrt makes or endorses this project ([trademark policy](https://openwrt.org/trademark)). Existing repository names and URLs stay as they are.
+- Write new work so that it can be proposed to the community ([`UPSTREAMING.md`](docs/upstream/UPSTREAMING.md)): one change per patch, a source and licence for anything taken from elsewhere, credit to its author, and a statement of where it was tested.
+- **An agent never adds a `Signed-off-by` line and never submits, comments or posts to OpenWrt** or any other project. The maintainer reviews, signs with a real name and e-mail address, discloses the AI assistance, and sends.
+
+## 6. The machine, in short
+
+Facts with their source: [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md), authoritative. Board and chips: [`HARDWARE_MAP.md`](docs/reference/HARDWARE_MAP.md).
+
+- **Processor:** Intel/Lantiq GRX350 (`xrx500`), MIPS interAptiv, 2 cores x 2 VPEs, all four used by Linux 6.12. Big-endian MIPS32r2, `musl`, soft float. **No MIPS16:** a program built with it dies with `Bus error` (`-EB -march=mips32 -mno-mips16 -msoft-float`).
+- **Memory:** 128 MiB, about 20 free with the house connected. **Flash:** 16 MiB SPI NOR, blocks of 64 KiB.
+- **The kernel fits in 2 MiB** (2,097,152 bytes, kernel and device tree, LZMA uImage): U-Boot reads no more for a start in Tenda's layout. The CI refuses more. The installed system starts through the boot guard, which reads up to 4 MiB ([`layout.h`](research/kernel-6.12/antibrick/layout.h)). An image tried from RAM is loaded at `0x84000000`.
+- **The image** is built by the CI from the community port `mordesku/openwrt-tp-link-ax50` at `04bbf10`, with our patches. An image straight from the CI has no Wi-Fi firmware: complete it with `tools/i29_wifi_fw.py`.
+- **Time** comes from the GPTC timers at 200 MHz; the clock of the processor may change.
+- **The i29 is a bridge:** every frame goes through the processors. The hardware table for routed traffic (PAE) does not help.
+- **Tenda's 4.9 system** has its own rules (kernel byte for byte, image format, services that must stay): [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) §2 to §5, and `AGENTS.md` on the branch `legacy`.
+
+## 7. If the i29 no longer answers
+
+| Way | Proven | Page |
+|---|---|---|
+| **Rescue system:** by itself after three failed starts, SSH at `192.168.2.1`, then `i29-flash`. Reset held at power-on should lead there too | On the i29, but not the button | [`ANTIBRICK_DESIGN.md`](docs/guides/ANTIBRICK_DESIGN.md) |
+| **Serial console `J1`:** `115200 8N1`, 3.3 V. By position, never by the colour of a wire: the square pad = 3.3 V, **never connected**; then TX of the i29; then RX; the pad next to the `J1` marking = GND. ESC within 5 s stops U-Boot (`192.168.2.1`, server `192.168.2.2`) | On the i29 | [`UART_RAM_BOOT.md`](docs/guides/UART_RAM_BOOT.md) |
+| **Tenda's network recovery on LAN1**, without a console, with [`tools/tenda_restore.py`](tools/tenda_restore.py). Needs a cable from the PC to LAN1 | The answer and a full rehearsal; `write` in the emulator only. A probe leaves U-Boot waiting until the power is cut: the maintainer's action | [`UBOOT_RECOVERY_G2.md`](docs/guides/UBOOT_RECOVERY_G2.md), in French [`RECUPERATION_LAN1.md`](docs/guides/RECUPERATION_LAN1.md) |
+
+- **Reset button while the system runs:** 5 s on 6.12, 8 s on Tenda's system, are a factory reset. On images 13 and 14 it also erases the Wi-Fi files: do not press that long.
+- Tenda's system has no failsafe mode. A button held from the power-on until Linux is up could end in a factory reset there (not tested).

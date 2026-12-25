@@ -9,7 +9,7 @@
 #
 # Nothing is written to flash. The archive is streamed, never stored on the router; the
 # time of the last export goes to /tmp (RAM). The NAS encrypts it as it arrives
-# (tools/nas/i29-nas-pull.sh, docs/NAS_BACKUP.md).
+# (tools/nas/i29-nas-pull.sh, docs/guides/NAS_BACKUP.md).
 #
 # "Download Backup" in /pro/ (rpcd i29pro createBackup) runs this same script: one list for both. Every /etc/i29pro_* file
 # is taken, so that a new setting is saved without a change here. What is saved must be accepted by restoreBackup

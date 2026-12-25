@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Played inside the virtual machine by run.sh with CROWD=1: one open network on each band, 65 simulated clients on each. The driver
 # takes 64 (patch 0048), the last one must be refused; some are sent away, then the Wi-Fi is stopped and started, and they come back.
-# The commands of trial E77 (docs/I29_TRIALS.md) are typed here first.
+# The commands of trial E77 (docs/guides/I29_TRIALS.md) are typed here first.
 mem() { awk "/^$1:/ {print \$2}" /proc/meminfo; }
 here() { for d in $(iw dev | awk '/Interface/ {print $2}'); do echo "$d $(iw dev $d station dump | grep -c ^Station)"; done; }
 least() { here | awk '{if (n == "" || $2 < n) n = $2} END {print n + 0}'; }

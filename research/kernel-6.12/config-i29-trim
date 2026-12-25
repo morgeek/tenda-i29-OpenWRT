@@ -20,7 +20,7 @@ CONFIG_JFFS2_FS=y
 # CONFIG_BPF_SYSCALL is not set
 CONFIG_BPF_JIT=y
 
-# CPU frequency, as the stock kernel: 800, 600, 150 MHz (research/kernel-6.12/soc/grx500-cpufreq.c, docs/FEATURES_6.12_PLAN.md
+# CPU frequency, as the stock kernel: 800, 600, 150 MHz (research/kernel-6.12/soc/grx500-cpufreq.c, docs/reference/FEATURES_6.12_PLAN.md
 # C0). The default governor is userspace: the clock stays where U-Boot left it until /etc/init.d/i29-cpufreq, /pro/ or
 # i29-thermal asks. The GPTC timers do not follow the CPU clock (GRX500_GPTC_TIMER).
 CONFIG_GRX500_GPTC_TIMER=y

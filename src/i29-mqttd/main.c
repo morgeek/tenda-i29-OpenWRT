@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * i29-mqttd: MQTT 5 link from the Tenda i29 (OpenWrt 6.12 image) to Home Assistant.
- * Specification: docs/MQTT_HOME_ASSISTANT_SPEC.md. One thread, one uloop: the MQTT socket, the ubus calls and the
+ * Specification: docs/reference/MQTT_HOME_ASSISTANT_SPEC.md. One thread, one uloop: the MQTT socket, the ubus calls and the
  * timers all run in it, so the core (core.c) needs no lock.
  *
  *   i29-mqttd [-C uci_confdir] [-f fixture_dir] [-n net_dir] [-s status_file] [-v] [-T]

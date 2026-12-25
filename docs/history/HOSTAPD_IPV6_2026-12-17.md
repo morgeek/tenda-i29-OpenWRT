@@ -1,6 +1,6 @@
 # Live session of 2026-12-17, evening: `hostapd` with `libnl` 3.12.0, and SSH over IPv6
 
-> **History (2026-12-21):** live session of 2026-12-17 on the i29 while it still ran Tenda's 4.9 system; since 2026-12-20 the i29 runs Linux 6.12, so the `libnl` and SSH settings below belong to that stock-based system. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** live session of 2026-12-17 on the i29 while it still ran Tenda's 4.9 system; since 2026-12-20 the i29 runs Linux 6.12, so the `libnl` and SSH settings below belong to that stock-based system. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 **Both done on the i29.** `hostapd` runs both radios with the new `libnl`; the router is back on its stock libraries. SSH no longer listens on IPv6; that change is installed.
 

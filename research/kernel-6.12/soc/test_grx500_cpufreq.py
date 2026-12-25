@@ -5,7 +5,7 @@
 The driver source is compiled as it is, with small stand-ins for the kernel headers. Checks that it changes the CPU divider
 (bits 12-15) and nothing else, with the values of Intel's GRX500 clock driver, and that it stays away from a register it
 does not recognise, from another board, and from a kernel whose time would follow the CPU clock.
-Does not prove: the chip itself (a start from RAM on the i29, docs/FEATURES_6.12_PLAN.md C0).
+Does not prove: the chip itself (a start from RAM on the i29, docs/reference/FEATURES_6.12_PLAN.md C0).
 """
 import os
 import subprocess

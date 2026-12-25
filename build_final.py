@@ -35,7 +35,7 @@ KNOWN_SIZES = {
 }
 ROOTFS_PART_SIZE = 12 * 1024 * 1024   # mtdparts: 12m(rootfs)
 # The stock kernel's mtdsplit places rootfs_data at a FIXED rootfs+0xA00000 (absolute 0xD00000), size 3 MiB,
-# independent of the SquashFS length (docs/FLASH_LAYOUT_AND_UBOOT_NOTES.md section 5.1).
+# independent of the SquashFS length (docs/reference/FLASH_LAYOUT_AND_UBOOT_NOTES.md section 5.1).
 # Hard SquashFS ceiling is therefore 10 MiB: anything larger would be overwritten by /overlay.
 MIN_OVERLAY_MARGIN = 2 * 1024 * 1024  # 12 MiB - 2 MiB = 0xA00000 hard SquashFS ceiling
 

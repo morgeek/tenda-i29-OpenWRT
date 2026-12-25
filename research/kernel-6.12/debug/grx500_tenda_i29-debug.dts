@@ -4,7 +4,7 @@
  * area in the last MiB of the RAM, where the previous start's console and crash report survive a warm restart.
  * 0x27f00000 is physical 0x07f00000 for U-Boot: above U-Boot's own code, heap and stack (0x05a00000..0x06100000) and
  * above everything the RAM trial loads (image at 0x04000000, kernel from 0x00020000). Tenda's kernel uses this memory:
- * the log survives only if nothing but U-Boot runs between the two starts (ESC at U-Boot's prompt, docs/UART_RAM_BOOT.md).
+ * the log survives only if nothing but U-Boot runs between the two starts (ESC at U-Boot's prompt, docs/guides/UART_RAM_BOOT.md).
  */
 #include "grx500_tenda_i29.dts"
 

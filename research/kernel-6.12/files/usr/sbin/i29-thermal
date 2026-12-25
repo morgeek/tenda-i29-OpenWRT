@@ -9,7 +9,7 @@
 #   a running radio: its CoC command, the one behind Tenda's sCoCPower (vendor OUI 0xAC9A96, SET_COC_POWER_MODE = 60). It
 #   needs iw-full and answered EBUSY on the simulated chip (2026-12-18): with plan B the TX power is the way for now.
 #   Neither: the TX power at CAP dBm, as before. NexeliaWRT saw a TX power change with a station connected make the AX50
-#   firmware assert (docs/WAV600_GEN6B_STUDY.md section 10): last resort only. I29_THERMAL_METHOD=txpower forces it.
+#   firmware assert (docs/reference/WAV600_GEN6B_STUDY.md section 10): last resort only. I29_THERMAL_METHOD=txpower forces it.
 # Processor at SOC_HIGH C or more: the CPU is also held at 150 MHz (scaling_max_freq), as the passive trip point of the
 # stock kernel; back to 800 MHz below SOC_LOW C. Only when the kernel offers CPU frequency (grx500-cpufreq).
 # At OFF C or more on a radio or on the processor, twice in a row: the Wi-Fi is switched off, and comes back once both are

@@ -21,7 +21,7 @@ on:
       - 'tools/uboot_dump.py'
       - 'tools/tenda_restore.py'
       - 'tests/test_tenda_restore.py'
-      - 'docs/UART_RAM_BOOT.md'
+      - 'docs/guides/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
   pull_request:
     branches: [main, dev]
@@ -36,7 +36,7 @@ on:
       - 'tools/uboot_dump.py'
       - 'tools/tenda_restore.py'
       - 'tests/test_tenda_restore.py'
-      - 'docs/UART_RAM_BOOT.md'
+      - 'docs/guides/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
 
 # A newer push to a pull request makes its run still in progress obsolete: it is cancelled. On main and dev every run ends,
@@ -74,7 +74,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
           "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
           python3 test_cfgbackup.py
-      - name: Serial console session of docs/UART_RAM_BOOT.md, typed into the real U-Boot
+      - name: Serial console session of docs/guides/UART_RAM_BOOT.md, typed into the real U-Boot
         run: timeout 1500 "$RUNNER_TEMP/venv/bin/python" tools/emu_uboot_ramboot.py
       - name: Tenda's firmware sent back by cable (tools/tenda_restore.py), with faults on the cable
         run: timeout 1200 "$RUNNER_TEMP/venv/bin/python" tests/test_tenda_restore.py

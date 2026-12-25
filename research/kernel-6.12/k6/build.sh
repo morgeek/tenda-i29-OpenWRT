@@ -3,9 +3,9 @@
 # K6 of docs/history/FIRST_BOOT_ODDS_6.12.md: a second kernel, ready to try FROM RAM if ours never starts. The FRITZ!Box 6.18 port
 # (grische/linux, branch intel-mips-xrx500-v6.18, at $FRITZ_SHA), which its author runs on a GRX350, with the i29's device
 # tree in its names (tenda_i29.dts) and the programs of our rescue system inside (console shell, SSH on LAN1). No flash
-# driver, no Wi-Fi: docs/K6_SECOND_KERNEL.md.
+# driver, no Wi-Fi: docs/history/K6_SECOND_KERNEL.md.
 #
-#   i29-k6-ram.bin          started like the rescue system from RAM (docs/UART_RAM_BOOT.md), never written to the flash
+#   i29-k6-ram.bin          started like the rescue system from RAM (docs/guides/UART_RAM_BOOT.md), never written to the flash
 #   i29-k6-ram.System.map   for tools/decode_oops.py and tools/emu_kernel_start.py
 #
 #   sh k6/build.sh <grische/linux checkout at $FRITZ_SHA> <port checkout, built: its toolchain> <rescue-root.cpio> <output>

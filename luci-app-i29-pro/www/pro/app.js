@@ -3376,7 +3376,7 @@
   });
 
   // ---------------------------------------------------------------------------------------------
-  // Home Assistant (MQTT 5, i29-mqttd). docs/MQTT_HOME_ASSISTANT_SPEC.md
+  // Home Assistant (MQTT 5, i29-mqttd). docs/reference/MQTT_HOME_ASSISTANT_SPEC.md
   // ---------------------------------------------------------------------------------------------
   var HA_EVENTS = [
     { k: 'client_join', ico: 'green', p: 'M6 10a4 4 0 118 0v1H6v-1zm4-8a3 3 0 110 6 3 3 0 010-6z' },

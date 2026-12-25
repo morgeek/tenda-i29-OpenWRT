@@ -68,7 +68,7 @@ cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 
-# i29-mqttd, the MQTT 5 link to Home Assistant (docs/MQTT_HOME_ASSISTANT_SPEC.md), in both images. Needs
+# i29-mqttd, the MQTT 5 link to Home Assistant (docs/reference/MQTT_HOME_ASSISTANT_SPEC.md), in both images. Needs
 # libmosquitto-nossl from the "packages" feed.
 mkdir -p "$port/package/i29-mqttd/files" "$port/package/i29-mqttd/src"
 cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqttd/core.h" "$port/package/i29-mqttd/src/"
@@ -79,13 +79,13 @@ cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/packag
 mkdir -p "$port/package/usteer"
 cp -R "$k/usteer/." "$port/package/usteer/"
 
-# Network acceleration (T71, T101, docs/HW_BRIDGE_OFFLOAD_6.12.md). After the patches of wave600-gen6b/, which change the same
+# Network acceleration (T71, T101, docs/reference/HW_BRIDGE_OFFLOAD_6.12.md). After the patches of wave600-gen6b/, which change the same
 # files. All off: flow_offloading_hw stays off, right_fdb is empty and right_auto is off until someone writes to them.
 for p in "$k"/offload/00*.patch; do
 	patch -d "$port" -p1 -F0 -N -s < "$p" || fail "$(basename "$p") does not apply"
 done
 
-# Measurement and lighter packet path (T95, docs/HARDWARE_MAX_6.12.md). After offload/, which changes the same files. All off.
+# Measurement and lighter packet path (T95, docs/reference/HARDWARE_MAX_6.12.md). After offload/, which changes the same files. All off.
 for p in "$k"/datapath/00*.patch; do
 	patch -d "$port" -p1 -F0 -N -s < "$p" || fail "$(basename "$p") does not apply"
 done

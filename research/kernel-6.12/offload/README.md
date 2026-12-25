@@ -1,6 +1,6 @@
 # Network acceleration patches (T71, T101)
 
-Study, risks and router test: [`docs/HW_BRIDGE_OFFLOAD_6.12.md`](../../../docs/HW_BRIDGE_OFFLOAD_6.12.md).
+Study, risks and router test: [`docs/reference/HW_BRIDGE_OFFLOAD_6.12.md`](../../../docs/reference/HW_BRIDGE_OFFLOAD_6.12.md).
 
 `port/apply.sh` applies `00*.patch` to the port, after those of `../wave600-gen6b/`. None of them turns anything on.
 

@@ -145,7 +145,7 @@ static int grx500_wdt_probe(struct platform_device *pdev)
 	/*
 	 * Not stopped on reboot (no watchdog_stop_on_reboot()): the core would stop it at the start of kernel_restart(), before
 	 * the drivers shut down and RCU_RD_SRST is written. A shutdown that hangs then waited for a hand on the power: seen on
-	 * the i29 on 2026-12-21 after a Wi-Fi firmware recovery (docs/HW_FINDINGS_2026-12-20.md section 22). Left running, it
+	 * the i29 on 2026-12-21 after a Wi-Fi firmware recovery (docs/reference/HW_FINDINGS_2026-12-20.md section 22). Left running, it
 	 * resets the SoC about 10 s after the last ping. A poweroff then restarts instead of staying off: an access point has
 	 * no use for that.
 	 */

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Part C of docs/PRO_UI_AUDIT_6.12.md on the i29: the settings of /pro/ that CUT THE WI-FI of the house, several times for
+# Part C of docs/reference/PRO_UI_AUDIT_6.12.md on the i29: the settings of /pro/ that CUT THE WI-FI of the house, several times for
 # some seconds, for 10 to 15 minutes in all. Agree on a time first. Each one is set through ubus as the page does, checked
 # in hostapd, in the radio or in the bridge, and the whole configuration is put back at the end.
 # It must outlive the SSH session, so it runs in the background on the router and writes a log:

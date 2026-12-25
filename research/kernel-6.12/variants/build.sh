@@ -4,7 +4,7 @@
 # kernel and programs, with one change each in its device tree (variants/*.dts). Stock U-Boot cannot change a device
 # tree, so each doubt that reading could not settle gets its own file, ready before the evening at the serial console.
 #
-#   i29-ram-<name>.bin    started like i29-ram.bin (docs/UART_RAM_BOOT.md), from RAM only
+#   i29-ram-<name>.bin    started like i29-ram.bin (docs/guides/UART_RAM_BOOT.md), from RAM only
 #
 #   sh variants/build.sh <port checkout, built> <output directory>
 set -eu

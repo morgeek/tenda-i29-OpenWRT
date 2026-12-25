@@ -1,9 +1,9 @@
 # What `main` does that depends on the stock system
 
-> **History (2026-12-21):** first inventory of 2026-12-15 of what `main` does that depends on the stock system; feature status now lives in [FEATURES_6.12_PLAN.md](../FEATURES_6.12_PLAN.md). Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** first inventory of 2026-12-15 of what `main` does that depends on the stock system; feature status now lives in [FEATURES_6.12_PLAN.md](../reference/FEATURES_6.12_PLAN.md). Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 First inventory for the Linux 6.x image (2026-12-15). Goal: know what must be rewritten so that the new OS keeps the features of `main`
-([`ROADMAP.md`](../ROADMAP.md), *Distance to the goal*).
+([`ROADMAP.md`](ROADMAP.md), *Distance to the goal*).
 
 > **Method and limit.** Text search over `rpcd/i29pro`, following its local helper functions, for the names of Intel, Tenda and
 > iptables interfaces. It finds dependencies by name only. A method listed as free may still rely on a stock UCI layout or on the
@@ -59,7 +59,7 @@ Several write stock settings (`wireless` sections named `radio0`/`radio2`, `vlan
 | `mtlk`, `iwlwav` tools, `hostapd_cli` of the stock hostapd | Radio state, station details, steering, channel switch, TX limit | `nl80211` and the upstream hostapd. Channel switch: the driver does not announce it yet |
 | `/proc/ppa`, `ppacmd` | Offload counters | PAE sessions through nftables flow offload. No counters exposed yet, to check |
 | `switch_cli`, `/dev/switch_api` | Ports, RMON, storm control, VLAN | DSA: `ethtool -S`, `bridge vlan`, `tc` |
-| `steerd`, `td_band_steer` | Band steering | `usteer` chosen ([STEERING_6.12.md](../STEERING_6.12.md)), with hostapd neighbour reports |
+| `steerd`, `td_band_steer` | Band steering | `usteer` chosen ([STEERING_6.12.md](../reference/STEERING_6.12.md)), with hostapd neighbour reports |
 | `gPVT`, `gTemperature`, `limitTemperature.sh` | Temperatures, thermal protection | `hwmon` (`grx500`, `wave600`) exists. **The thermal protection must be rebuilt** before long runs |
 | `iptables`, `ebtables`, fw3 | Rate limits, client pause, isolation | fw4 / nftables |
 | LuCI 22.03 (Lua), `rpcd` Lua plugin | The UI and this back end | LuCI of 25.12 needs ucode. Keep Lua for the plugin or port it |
@@ -107,7 +107,7 @@ fake OpenWrt 25.12 (ubus, nl80211, sysfs, nftables) 37 checks pass; the nftables
 | `manageNeighbors` | `rrm_nr_set` through ubus, one list per SSID | |
 | `manageKnownMacs` | Stations of every running SSID | |
 | `manageMultiPsk` | `wifi-station` sections: hostapd, in its jail, cannot read `/etc/hostapd.psk.*` | That a reload keeps the clients connected, as it does on simulated radios |
-| `setBandSteering` | `usteer` ([`STEERING_6.12.md`](../STEERING_6.12.md)) | Whether the driver passes 802.11v frames and probe requests |
+| `setBandSteering` | `usteer` ([`STEERING_6.12.md`](../reference/STEERING_6.12.md)) | Whether the driver passes 802.11v frames and probe requests |
 | `startIperf3` | No change needed | |
 
 `i29prod` 2.8.0 is ported the same way (2026-12-17): same platform check, same names, DSA sockets and cable drops, hwmon temperatures matched by PCIe

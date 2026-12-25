@@ -1,6 +1,6 @@
 # i29 Full Flash Dump: Offline Analysis
 
-> **History (2026-12-21):** Offline analysis of the 2026-12-12 flash backup and the restore matrix; the listener handshake, the UART console and the 6.12 installation have followed. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Offline analysis of the 2026-12-12 flash backup and the restore matrix; the listener handshake, the UART console and the 6.12 installation have followed. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3), which closes T22; the device tree was checked on a booted kernel in M7 (HW_FINDINGS §16).**
 This analysis uses the maintainer's existing 2026-12-12 full-flash backup at
@@ -48,12 +48,12 @@ erased reserve `0xbc0000..0xcfffff` is fully `0xff`. No image bytes were written
 
 | Region | Finding |
 |---|---|
-| `mtd1` U-Boot | 512 KiB. Existing disassembly identifies the SPL, the LZMA U-Boot image and GPHY firmware. Keep the whole region as an irreplaceable recovery asset. See [`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md). |
+| `mtd1` U-Boot | 512 KiB. Existing disassembly identifies the SPL, the LZMA U-Boot image and GPHY firmware. Keep the whole region as an irreplaceable recovery asset. See [`UBOOT_RECOVERY_G2.md`](../guides/UBOOT_RECOVERY_G2.md). |
 | `mtd2`/`mtd3` environments | Primary environment CRCs are valid. The `mtd2` redundant slot at flash `0x82000` is erased; `mtd3` is an older valid environment, not the redundant copy selected by this U-Boot. Unit identifiers and secret values are intentionally omitted. |
-| `mtd4` calibration | Gzip → tar containing `wlanconfig.gz` (563 bytes) → gzip → tar containing one `cal_wlan0.bin` (2,048 bytes). The boot log confirms the driver requests this one file for both radio bands. Validated 2026-12-20 via `tools/wav600_cal_check/check.py` (`RESULT: PASS` on both `wave600_wifi` and `iwlwav-dev`: 2.4 GHz TX 6 entries / antennas 0,2; 5 GHz TX 40 entries / antennas 1,3, [findings](../HW_FINDINGS_2026-12-20.md#4-real-i29-wave600-calibration-check-toolswav600_cal_checkcheckpy)). Existing live analysis reports no MAC address in this partition. |
-| `mtd5` kernel | Standard uImage magic and both CRCs validate. Payload is LZMA, 2,076,560 bytes, with roughly 20 KiB left in the 2 MiB partition. Kernel/load details are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../FLASH_LAYOUT_AND_UBOOT_NOTES.md). |
+| `mtd4` calibration | Gzip → tar containing `wlanconfig.gz` (563 bytes) → gzip → tar containing one `cal_wlan0.bin` (2,048 bytes). The boot log confirms the driver requests this one file for both radio bands. Validated 2026-12-20 via `tools/wav600_cal_check/check.py` (`RESULT: PASS` on both `wave600_wifi` and `iwlwav-dev`: 2.4 GHz TX 6 entries / antennas 0,2; 5 GHz TX 40 entries / antennas 1,3, [findings](../reference/HW_FINDINGS_2026-12-20.md#4-real-i29-wave600-calibration-check-toolswav600_cal_checkcheckpy)). Existing live analysis reports no MAC address in this partition. |
+| `mtd5` kernel | Standard uImage magic and both CRCs validate. Payload is LZMA, 2,076,560 bytes, with roughly 20 KiB left in the 2 MiB partition. Kernel/load details are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../reference/FLASH_LAYOUT_AND_UBOOT_NOTES.md). |
 | `mtd6` rootfs | SquashFS v4.0; 2,116 inodes, 1,708 regular files and 277 symlink/other entries. Its opkg control directory contains 216 package records with package, version and source fields. The table below lists that inventory and the direct ELF dependency map. |
-| `mtd7`/`mtd8` overlay | `mtd7` is the 3 MiB JFFS2 overlay at `0xd00000`; `mtd8` aliases its final 1 MiB. The 2026-12-12 snapshot has a complete path/size-only inventory below. No file payloads were decoded. This older dump is not the simultaneous 2026-12-14 live capture; existing live space findings are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6. |
+| `mtd7`/`mtd8` overlay | `mtd7` is the 3 MiB JFFS2 overlay at `0xd00000`; `mtd8` aliases its final 1 MiB. The 2026-12-12 snapshot has a complete path/size-only inventory below. No file payloads were decoded. This older dump is not the simultaneous 2026-12-14 live capture; existing live space findings are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../reference/FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6. |
 
 ### JFFS2 metadata inventory (2026-12-12 snapshot)
 
@@ -150,9 +150,9 @@ payload unchanged; its binary fields remain undocumented.
 | Question | Offline finding | Confidence / remaining work |
 |---|---|---|
 | Q1 | `flash_flash` reads a fixed 2 MiB from `0x100000`; an oversized kernel is truncated. | Confirmed by existing U-Boot disassembly; see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md). |
-| Q2 | The chip ID is `0x0910` (B0 / gen6b), with the 8.4.2 firmware interface. | Confirmed in [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md). |
+| Q2 | The chip ID is `0x0910` (B0 / gen6b), with the 8.4.2 firmware interface. | Confirmed in [`WAV600_GEN6B_STUDY.md`](../reference/WAV600_GEN6B_STUDY.md). |
 | Q3 | `PSD.bin` contains the `0x0910` / `0x61` / `0x45` platform block and 67 rows. | Confirmed by the existing factory-image analysis; the gen6b parser must accept 67 rows. |
-| Q4 | `.scd` files are logger databases and are not loaded by the firmware path. | Medium confidence; see [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md). |
+| Q4 | `.scd` files are logger databases and are not loaded by the firmware path. | Medium confidence; see [`WAV600_GEN6B_STUDY.md`](../reference/WAV600_GEN6B_STUDY.md). |
 | Q5 | The live FDT is available as [`i29.dtb`](../../dumps/2026-12-14/i29.dtb). Comparing the draft with the [AX50 board DTS and GRX500 include at port revision `04bbf103`](https://github.com/mordesku/openwrt-tp-link-ax50/tree/04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2/target/linux/lantiq/files/arch/mips/boot/dts/lantiq) confirms intentional board changes: 128 MiB memory, two status LEDs and one reset key, only switch ports 1/5, and a SPI-NOR layout instead of the AX50 NAND layout. The draft keeps PCIe0/1 resets and disables unused PCIe2/USB. Remaining DTS risks are the GSWIP route tables after dropping ports 2–4, GPHY mux and WAN `phy-mode`, Wi-Fi/MPE reserved memory, and missing watchdog, thermal, SSO LED, swreset and MPE/TOE descriptions. Its dynamic `firmware` partition also needs reconciling with U-Boot's fixed 2 MiB kernel read and stock rootfs offset. | Source-level static comparison complete. The device tree boots on the i29 since 2026-12-20 (HW_FINDINGS §16-22). No DTB was recovered from the standalone flash dump. |
 | Q6 | Stock PPA/MPE module and service configuration is listed above. | High confidence from SquashFS package controls and init files. |
 | Q7 | Device-specific data is in the active environment (`mtd2`), calibration (`mtd4`) and overlay (`mtd7`, including its `mtd8` alias). `mtd3` is an older generic environment. The firmware and kernel regions are not treated as per-device data. | High confidence for the locations already identified. The overlay table is path/size metadata from the 2026-12-12 dump; contents, paired reads and a contemporaneous overlay backup are unavailable. |
@@ -171,7 +171,7 @@ payload unchanged; its binary fields remain undocumented.
 | `mtd8` alias | Not independently addressed; it is within the flash update span. | Yes, only as part of the full chip or full overlay restore. | Never write it independently; it aliases live overlay blocks. | A separate write would corrupt the upper overlay MiB. |
 
 The network listener can restore the kernel and rootfs, but cannot repair damage to U-Boot, the
-environment or calibration. Serial-console recovery now exists (UART working since 2026-12-20, [`HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS_2026-12-20.md)). Keep the original `mtd0_full_16m.bin`,
+environment or calibration. Serial-console recovery now exists (UART working since 2026-12-20, [`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md)). Keep the original `mtd0_full_16m.bin`,
 the standalone `mtd1`–`mtd4` files, the `mtd8` slice, their checksum sidecar and a separate `/overlay`
 backup in two offline locations. `mtd2` and `mtd3` are not in the repository: they
 hold data of one router.

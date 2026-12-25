@@ -1,7 +1,7 @@
 # What one frame costs the processor (T98, T99, T100, T152, T172)
 
 Counts, function by function, what the CPU of the i29 does to carry one TCP frame from `lan0` to `lan1`. It says where the time goes and what a change
-brings, without the router. Results and what follows from them: [`docs/HARDWARE_MAX_6.12.md`](../../../../docs/HARDWARE_MAX_6.12.md#where-the-time-goes-simulated).
+brings, without the router. Results and what follows from them: [`docs/reference/HARDWARE_MAX_6.12.md`](../../../../docs/reference/HARDWARE_MAX_6.12.md#where-the-time-goes-simulated).
 
 **Nothing here is a measurement of the i29.** The instructions and the cache misses are exact counts of a simulation. The cycles are an estimate made from them.
 
@@ -66,7 +66,7 @@ QEMU=$PWD/qemu CHECK=1 sh research/kernel-6.12/datapath/profile/run.sh <port> <n
 
 ## Hours of traffic
 
-Not a measurement either: does the driver ever hand something wrong to the hardware? Written after [the network of the i29 stopped](../../../../docs/NETWORK_STOP_2026-12-23.md). `soak=SECONDS`, for example 30 minutes at level 3:
+Not a measurement either: does the driver ever hand something wrong to the hardware? Written after [the network of the i29 stopped](../../../../docs/reference/NETWORK_STOP_2026-12-23.md). `soak=SECONDS`, for example 30 minutes at level 3:
 
 ```sh
 QEMU=$PWD/qemu CHECK=1 sh research/kernel-6.12/datapath/profile/run.sh <port> <new folder>/linux-malta -Os out/soak "40 32 4 path=3 soak=1800"

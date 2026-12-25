@@ -1,6 +1,6 @@
 #!/bin/sh
 # i29-nas-pull.sh: the NAS (Synology DSM, or any Linux) fetches the i29's settings and
-# keeps them encrypted. Procedure, set-up and restore: docs/NAS_BACKUP.md.
+# keeps them encrypted. Procedure, set-up and restore: docs/guides/NAS_BACKUP.md.
 #
 #   i29-nas-pull.sh [-c CONF]            fetch, check, encrypt, rotate (DSM Task Scheduler)
 #   i29-nas-pull.sh [-c CONF] check      test the connection and the settings, write nothing

@@ -7,9 +7,9 @@
 # U-Boot's flash_flash reads a FIXED 2 MiB at 0x100000, so the uImage (kernel + DTB, lzma) must stay
 # <= 2 MiB for a flash boot. The CI fails above that (config-i29-trim).
 # RAM boot (TFTP, no flash write): the initramfs image, loaded at 0x84000000, not at loadaddr
-# 0x80800000 (see docs/KERNEL_FEASIBILITY_G1.md: bootm tolerates an overlap and the image would
+# 0x80800000 (see docs/history/KERNEL_FEASIBILITY_G1.md: bootm tolerates an overlap and the image would
 # unpack over itself).
-# kmod-crypto-cmac: only for MaxLinear's driver (plan B, docs/WIFI_PLAN_B.md), whose mac80211 needs it; about 10 KiB.
+# kmod-crypto-cmac: only for MaxLinear's driver (plan B, docs/history/WIFI_PLAN_B.md), whose mac80211 needs it; about 10 KiB.
 # ethtool: negotiation of the sockets (partner, master or slave, EEE), to follow the drops of lan0.
 # wifi-scripts: what netifd and hostapd start the Wi-Fi with. OpenWrt brings it with its own kmod-cfg80211; the driver of this port has
 # cfg80211 inside, so nothing else asks for it.

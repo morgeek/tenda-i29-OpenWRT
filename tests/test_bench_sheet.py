@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""The French bench sheet (docs/FICHE_SEANCE_SERIE.md) types exactly the U-Boot commands that the emulator runs from
-docs/UART_RAM_BOOT.md (tools/emu_uboot_ramboot.py), and names only variant images that the CI builds."""
+"""The French bench sheet (docs/guides/FICHE_SEANCE_SERIE.md) types exactly the U-Boot commands that the emulator runs from
+docs/guides/UART_RAM_BOOT.md (tools/emu_uboot_ramboot.py), and names only variant images that the CI builds."""
 import os
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-guide = open(os.path.join(ROOT, "docs", "UART_RAM_BOOT.md"), encoding="utf-8").read()
-sheet = open(os.path.join(ROOT, "docs", "FICHE_SEANCE_SERIE.md"), encoding="utf-8").read()
+guide = open(os.path.join(ROOT, "docs", "guides", "UART_RAM_BOOT.md"), encoding="utf-8").read()
+sheet = open(os.path.join(ROOT, "docs", "guides", "FICHE_SEANCE_SERIE.md"), encoding="utf-8").read()
 fails = 0
 
 

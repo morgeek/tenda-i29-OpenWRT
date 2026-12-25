@@ -1,6 +1,6 @@
 # Raw text artifacts of the 2026-12-14 analysis (T21 and follow-ups)
 
-These are the text outputs behind docs/UBOOT_RECOVERY_G2.md, docs/HARDWARE_MAP.md, docs/history/BOOTLOG_2026-12-14.md and docs/history/DEVICE_INVENTORY_2026-12-14.md. They are kept for context and future cross-checks.
+These are the text outputs behind docs/guides/UBOOT_RECOVERY_G2.md, docs/reference/HARDWARE_MAP.md, docs/history/BOOTLOG_2026-12-14.md and docs/history/DEVICE_INVENTORY_2026-12-14.md. They are kept for context and future cross-checks.
 Everything was collected **read-only** on the i29 (`ssh i29`; no flash, uci, sysctl or module change), except the one reboot (`ssh i29 reboot`, 22:43:30) that the owner asked for.
 
 **Excluded on purpose** (AGENTS.md, public repo): every binary, namely mtd1/2/3 dumps, uboot_main.bin, i29.dtb, pcap, `.venv`. Also excluded: syms.json and uboot_full.dis (the full disassembly of the proprietary U-Boot). They remain on the maintainer's machine (~/Desktop/i29-dumps/).
@@ -32,5 +32,5 @@ Everything was collected **read-only** on the i29 (`ssh i29`; no flash, uci, sys
 | `inventory_10_userland.txt` | Binaries in /usr/sbin, /usr/bin, /sbin, /bin, /rom/usr/sbin; opkg count; init.d list. | 21:34 |
 | `inventory_11_boot_interface.txt` | U-Boot/upgrade tools from Linux (`uboot_env`, `read_img`, `upgrade` strings), /etc/fw_env.config (absent). Nothing was executed. | 21:34 |
 | `inventory_SUMMARY.md` | Summary of the inventory. | 21:35 |
-| `HARDWARE_MAP_raw_notes.md` | Analyst's hardware map (DT, sysfs, MDIO, boot log). Superseded by docs/HARDWARE_MAP.md where they differ. | 21:40–22:50 |
+| `HARDWARE_MAP_raw_notes.md` | Analyst's hardware map (DT, sysfs, MDIO, boot log). Superseded by docs/reference/HARDWARE_MAP.md where they differ. | 21:40–22:50 |
 | `BOOT_FINDINGS.md` | Analysis of the boot log (W25Q128, RAM, WAVE600 calibration, GPHY mux, watchdog). | 22:46 |

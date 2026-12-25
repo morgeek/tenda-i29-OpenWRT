@@ -2,7 +2,7 @@
 /*
  * i29-mqttd core: turns snapshots of the i29 (i29prod getFast, i29pro haState) into MQTT messages for Home Assistant,
  * and MQTT commands into actions. No I/O here: everything goes through the publish callback, so the unit tests can
- * check every payload without a broker or a bus. Specification: docs/MQTT_HOME_ASSISTANT_SPEC.md.
+ * check every payload without a broker or a bus. Specification: docs/reference/MQTT_HOME_ASSISTANT_SPEC.md.
  */
 #ifndef I29_MQTTD_CORE_H
 #define I29_MQTTD_CORE_H

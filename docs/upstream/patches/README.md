@@ -1,7 +1,7 @@
 # Patches prepared for other projects (T134)
 
 **Nothing here has been sent, and nobody there has been asked.** Seven patches are ready to read, each on the version of the project
-that was current on 2026-12-23. Only the maintainer signs and sends them ([rules](../../UPSTREAMING.md)).
+that was current on 2026-12-23. Only the maintainer signs and sends them ([rules](../UPSTREAMING.md)).
 
 ## Ready to read, in the order we would send them
 
@@ -52,5 +52,5 @@ git format-patch -1                              # or push to your fork and open
 | `soc/989` (the restart after a stuck processor, MIPS) | Linux, `linux-mips` | To check on Linux `master`, where nobody looked yet. Tested on a virtual machine with four processors (6.12.112), which stops for ever without it |
 | `soc/990`, `995`, `996` (watchdog, CPU frequency, console clock), `991` (SPI) | The port, or [grische's Linux 6.18](https://github.com/grische/linux/tree/intel-mips-xrx500-v6.18) | Compare with grische's versions; a device tree binding for each new driver |
 | `soc/998` (restart at 125 °C on the processor) | The port | A device tree zone for each board. Tested with false sensors only |
-| `soc/997` (PHY setting) | Nowhere | It did not cure what it was made for: the fault was in the switch at the other end ([D12](../../LAN0_LINK_DROPS.md)) |
+| `soc/997` (PHY setting) | Nowhere | It did not cure what it was made for: the fault was in the switch at the other end ([D12](../../history/LAN0_LINK_DROPS.md)) |
 | Support of the Tenda i29 | `openwrt/openwrt` | The chip has to be accepted there first, and the licence of the Wi-Fi firmware settled |

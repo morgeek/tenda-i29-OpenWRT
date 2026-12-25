@@ -3,7 +3,7 @@
 > **Historique (24 décembre 2026) :** tout est fait. `main` porte le système 6.12 depuis le 23 décembre, `fix/audit-p0` s'appelle `dev` et `legacy-4.9` s'appelle `legacy`.
 
 Proposition du 22 décembre 2026, à la demande du mainteneur. **Décision du 22 décembre au soir :** passer sur `main` tout de suite, en version d'essai, sans attendre la nuit complète, et faire le ménage. Fait : les morceaux du §2, le retrait du U-Boot de Tenda, le `README.md`. Accordés ensuite, à 23 h 11 : l'archive du système 4.9 (branche `legacy-4.9`, puis retrait) et la suppression des 22 branches. Le reste de la page est la proposition d'origine.
-Le reste à faire est toujours dans [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md), §2.
+Le reste à faire est toujours dans [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), §2.
 
 ## 1. En bref
 
@@ -74,7 +74,7 @@ Leur contenu est déjà dans `fix/audit-p0`, dans une branche plus récente, ou 
 
 ## 5. Ce qui manque avant `main`
 
-Les critères de sortie sont dans [`ROADMAP-LINUX-6.12-STABILITY.md`](../ROADMAP-LINUX-6.12-STABILITY.md), §5, et leur état dans [`STABILITY_STATUS.md`](../STABILITY_STATUS.md).
+Les critères de sortie sont dans [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), §5, et leur état dans [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 | Critère | Aujourd'hui | Avant `main`, si `main` est une version d'essai | Avant une version pour tous |
 |---|---|---|---|
@@ -91,7 +91,7 @@ La première version 6.12 publiée devra être une *pre-release* : le bouton de 
 
 ## 6. Une forme acceptable par OpenWrt
 
-`main` reste le dépôt du projet « i29 Pro ». Ce qui est proposé à OpenWrt part en patchs séparés, selon [`UPSTREAMING.md`](../UPSTREAMING.md). Le mainteneur seul signe et envoie.
+`main` reste le dépôt du projet « i29 Pro ». Ce qui est proposé à OpenWrt part en patchs séparés, selon [`UPSTREAMING.md`](../upstream/UPSTREAMING.md). Le mainteneur seul signe et envoie.
 
 | Point | Aujourd'hui | À faire |
 |---|---|---|

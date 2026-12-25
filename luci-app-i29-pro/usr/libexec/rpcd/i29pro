@@ -536,7 +536,7 @@ local function owrt_no_dhcp_server()
 	exec_out("uci set dhcp.lan.ignore='1' && uci set dhcp.lan.ra='disabled' && uci set dhcp.lan.dhcpv6='disabled' && uci commit dhcp")
 end
 
--- Band steering: usteer in place of steerd (docs/STEERING_6.12.md). The /pro/ settings keep their meaning:
+-- Band steering: usteer in place of steerd (docs/reference/STEERING_6.12.md). The /pro/ settings keep their meaning:
 --   2.4 GHz threshold  a client at least this strong on 2.4 GHz is invited to 5 GHz   band_steering_min_snr
 --   5 GHz threshold    a client weaker than this is invited to a better band          roam_trigger_snr
 --   difference         how much better the other band must be                         signal_diff_threshold
@@ -785,7 +785,7 @@ function O.phy_info(band)
 	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
 	return phy and exec_out("iw phy " .. phy .. " info") or "", phy
 end
--- W7 (docs/PATH_TO_THE_GOAL.md): a radar channel, or another country while the access point runs, can stop the Wi-Fi
+-- W7 (docs/PLAN.md): a radar channel, or another country while the access point runs, can stop the Wi-Fi
 -- firmware of the i29, and the driver does not refuse them yet. Returns nil when the request may go on, or why not, for the
 -- page (a word) and for the others (a sentence). To take away with W7.
 function O.radio_refused(cac, cty)
@@ -3377,7 +3377,7 @@ local function do_config_guard(action, secs, stage, rels)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- NAS backup (2026-12-19, docs/NAS_BACKUP.md). The NAS pulls the settings over SSH with one key
+-- NAS backup (2026-12-19, docs/guides/NAS_BACKUP.md). The NAS pulls the settings over SSH with one key
 -- that can only run /usr/libexec/i29-cfgexport (forced command + "restrict"). Turning it on writes
 -- that one line into authorized_keys; turning it off removes it. The public key is kept in
 -- /etc/i29pro_nasbackup.pub so it can be turned on again without pasting it.
@@ -6972,7 +6972,7 @@ local methods = {
 }
 
 -- ---------------------------------------------------------------------------------------------
--- Home Assistant over MQTT 5 (i29-mqttd, docs/MQTT_HOME_ASSISTANT_SPEC.md). Both systems (stock 4.9 and 6.12).
+-- Home Assistant over MQTT 5 (i29-mqttd, docs/reference/MQTT_HOME_ASSISTANT_SPEC.md). Both systems (stock 4.9 and 6.12).
 --   haState / haCommand: called by i29-mqttd over ubus (no session), and by nobody else in practice.
 --   getMqtt / setMqtt / testMqtt / mqttAction: the "Home Assistant" page of /pro/.
 -- The password never leaves the router: getMqtt only says whether one is set.

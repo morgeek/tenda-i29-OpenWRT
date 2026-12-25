@@ -1,8 +1,8 @@
 # Risk reduction plan — raising the odds of the three tracks
 
-> **History (2026-12-24):** plan of 2026-12-15. Since then: no SPI clip was bought, the serial console works (2026-12-20), and Linux 6.12 is installed behind the boot guard. Nothing of this page is to be run any more. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-24):** plan of 2026-12-15. Since then: no SPI clip was bought, the serial console works (2026-12-20), and Linux 6.12 is installed behind the boot guard. Nothing of this page is to be run any more. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
-> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md); where they differ, it wins.
+> The order of the work is now defined in [PLAN.md](../PLAN.md); where they differ, it wins.
 
 State: **2026-12-15**. Requested by the maintainer: raise the chance of success of every track as far as it goes, and record it in Git.
 This plan ranks the actions by what they add, says what each costs, and links the tool or the runbook that carries it out.
@@ -107,9 +107,9 @@ BusyBox guard, the library symlink case, and that no file outside the RAM direct
 
 A CH341A also works, but only a 3.3 V version: the common black board drives its data lines at 5 V.
 
-**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](../UART_AND_PORTS_2026-12-16.md)).
+**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](UART_AND_PORTS_2026-12-16.md)).
 It carries no PoE: LAN0 stays on the injector for power, and a plain Ethernet cable goes from the PC into LAN1. No DC adapter is needed. Runbook:
-[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
+[`UBOOT_RECOVERY_G2.md`](../guides/UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
 
 **Then (read-only first):** env copy B, and the ideas of axes A4–A8. The DRAM size (axis A3) is settled: 128 MiB, measured on
 2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md#7-dram-size)).

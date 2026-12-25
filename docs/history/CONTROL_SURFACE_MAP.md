@@ -1,6 +1,6 @@
 # Control Surface Map — what is still outside our control on the Tenda i29 V1.0
 
-> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Goal stated by the maintainer (2026-12-14): **total control of the device**, from the first
 instruction fetched out of SPI NOR to the last radio frame. This document maps every layer of the
@@ -9,10 +9,10 @@ first, read-only step for each. The status table is the one of 2026-12-15 (since
 the results obtained since are in §5.
 
 Base: `fix/audit-p0` @ `8f6a3bc`. Sources: [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md),
-[`HARDWARE_AND_ARCHITECTURE.md`](../HARDWARE_AND_ARCHITECTURE.md),
-[`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../FLASH_LAYOUT_AND_UBOOT_NOTES.md),
-[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md), [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md),
-[`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md), [`ROADMAP.md`](../ROADMAP.md).
+[`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md),
+[`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../reference/FLASH_LAYOUT_AND_UBOOT_NOTES.md),
+[`UBOOT_RECOVERY_G2.md`](../guides/UBOOT_RECOVERY_G2.md), [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md),
+[`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md), [`ROADMAP.md`](ROADMAP.md).
 
 ---
 
@@ -298,7 +298,7 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 
 ### A7 / A8 / A10 — Hardware inventory
 
-- **Correction (boot log, [`HARDWARE_MAP.md`](../HARDWARE_MAP.md)): one dual-band WAV600 in dual PCI
+- **Correction (boot log, [`HARDWARE_MAP.md`](../reference/HARDWARE_MAP.md)): one dual-band WAV600 in dual PCI
   mode.** The second `09d0` endpoint is its second link, not a second chip.
 - **Two WAV600 PCIe endpoints, `8086:09d0`**, one per PCIe port (this answers the open "PCI ID" question of
   `KERNEL_FEASIBILITY_G1.md` step 6; `09d0` is the ID the 6.12 `wave600_wifi` driver knows, the

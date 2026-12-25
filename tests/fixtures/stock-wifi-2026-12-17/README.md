@@ -1,6 +1,6 @@
 # Tenda's Wi-Fi at work, i29, 2026-12-17
 
-Read on the router, masked on the Mac. Explained in [`docs/STOCK_WIFI_REFERENCE_2026-12-17.md`](../../../docs/STOCK_WIFI_REFERENCE_2026-12-17.md).
+Read on the router, masked on the Mac. Explained in [`docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md`](../../../docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md).
 
 | File | Source |
 |---|---|
