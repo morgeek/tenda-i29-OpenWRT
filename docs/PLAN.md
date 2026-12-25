@@ -72,11 +72,11 @@ One line for each piece of work. A line leaves this page when its proof is in th
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| C1 | P1 | **Complete the image with [`tools/i29_wifi_fw.py`](../tools/i29_wifi_fw.py) before it is installed**, so that a factory reset keeps the Wi-Fi files. On images 13 and 14 a reset erases them: do not reset | [Before](guides/I29_TRIALS.md#the-next-image) |
+| C1 | P1 | **Complete the image with [`tools/i29_wifi_fw.py`](../tools/i29_wifi_fw.py) before it is installed**, so that a factory reset keeps the Wi-Fi files. On images 13 and 14 a reset erases them: do not reset. **Done for image 15** (§44); the reset itself is not tried | [Before](guides/I29_TRIALS.md#the-next-image) |
 | W13 | P0 | **D15**, the assert 170/18/4: `0036`. Then 24 h without it | E67 |
 | W7 | P1 | Country, scan, then the radar channels (`0032` to `0034`, `0041`). `/pro/` opens the country once parts 1 and 2 pass; the radar channels only on the maintainer's word: no trial at home shows that a real radar is heard | E66 |
 | W14 | P2 | A scan that comes back to the networks, a power that counts at once | E73 |
-| W15 | P2 | The announcement of Tenda's driver: a phone far away, **before** and after | E69 |
+| W15 | P2 | The announcement of Tenda's driver: a phone far away, **before** (done, §44) and after | E69 |
 | W3 | P1 | RTS/CTS and no fast drop of the rates (`0042`, `0043`), off | E74 |
 | A9 | P1 | One copy of a group frame for each client, `dc_mcast_fair`, off | E44 |
 | S12 | P2 | The count of what `lan0` sends | E51 |

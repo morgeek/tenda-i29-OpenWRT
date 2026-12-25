@@ -1,6 +1,6 @@
 # Image 15: the switches that are off, one at a time
 
-Asked by the maintainer on 2026-12-24, 20:27 (Paris). **Nothing here has run on the i29.** These switches are in image 15 only, which is not installed: it waits for pull requests 121 and 122, for the night of image 14, and for the maintainer's word on that precise image. Image 14 has none of them.
+Asked by the maintainer on 2026-12-24, 20:27 (Paris). **Image 15 is on the i29 since 2026-12-25, 09:22** ([hardware log §44](../reference/HW_FINDINGS_2026-12-20.md)); no switch has been tried yet. Image 14 has none of them.
 
 The commands stay in one place, [`I29_TRIALS.md`](I29_TRIALS.md#the-next-image). This page gives the order, the rules and the results.
 

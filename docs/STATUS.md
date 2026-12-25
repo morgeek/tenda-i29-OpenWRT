@@ -8,16 +8,16 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | Trial image 14, `eaf5e5e` (tag `trial-14-2026-12-24`, CI run `51505517930`), since 2026-12-24, 07:49. An unchanged CI image, installed with `sysupgrade` behind the boot guard. Linux 6.12.112, OpenWrt 25.12.6 |
+| **On the i29** | Trial image 15, `0a441b0` (CI run `51666163008`), since 2026-12-25, 09:22 (HWF §44). The CI image completed with the nine Wi-Fi files, installed with `sysupgrade` behind the boot guard. Linux 6.12.112, OpenWrt 25.12.6 |
 | **Its switches** | All the faster ways for the packets are off (`short_path` 0) |
-| **Its Wi-Fi files** | In `/overlay` only. **No factory reset and no press of 5 s on the button: they would go** (C1) |
-| **Way back** | Image 13, `5c81b79` |
+| **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
+| **Way back** | Image 14, `eaf5e5e` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | Image 15, `0a441b0` on `dev`: not installed. Then the image with T170 to T181 |
+| **Next** | The switches of image 15, one at a time. Then the image with T170 to T181 |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
-Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 719 to 898 with `short_path` 3 (§34); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), 326 down at best; 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
+Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 719 to 898 with `short_path` 3 (§34); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), 326 down at best, then once 342 down and 359 up on image 15 (§44); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
 
 ## Release criteria
 

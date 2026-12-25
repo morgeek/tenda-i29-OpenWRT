@@ -1367,3 +1367,53 @@ At 07:49 the i29 renewed the group key of both bands. **16 devices of 18 answere
 - For 2.4 GHz, `usteer` was stopped for three minutes and the Mac refused on 5 GHz for seven. `usteer` runs again.
 - Discovery of the printer, 30 mDNS questions: 28 answers from 5 GHz, 27 from 2.4 GHz, 30 by the cable.
 - **Still missing: E69, a phone far away**, which needs the maintainer.
+
+## 44. Image 15 (`0a441b0`): installed, first 42 minutes, and the phone before and after (2026-12-25, 09:13 to 10:05 local)
+
+**Image 15 runs on the i29 since 09:22, every switch off. 42 minutes without an error at the time of writing: the clean hour ends at about 10:30.** No conclusion yet about D14 or D15.
+
+### Installation
+
+- **The image was completed with the nine Wi-Fi files by `i29_wifi_fw.py image`, for the first time on this i29 (C1).** Done on the maintainer's own Linux machine, which has squashfs-tools 4.6.1. From the CI image `tenda_i29-guard-squashfs-sysupgrade.bin` (SHA-256 `cbd7f688…802a8ce7`, run 51666163008).
+  The two root file systems were unpacked and compared: nine files more, all else identical (`/dev/console` could not be unpacked there, only listed).
+- `sysupgrade -T` accepted it. The settings were kept with plain `sysupgrade`, without an archive. As for the images before, the Wi-Fi driver was unloaded first and the restart made by a panic on purpose. The `reboot -f` at the end of a plain `sysupgrade` is still not tried.
+- **SSH was back 233 s after the start of the installation**, not two minutes.
+- `first_checks.sh`: 0 failure, with `they are in the image: a factory reset keeps them`. Only the calibration copy is left in `/overlay/upper/lib/firmware`. **The factory reset itself was not tried.**
+- Kept: steering, Wi-Fi health, MQTT, root access by key.
+- What the i29 announces is what E69 and E67 expect: no RX STBC, a PPE threshold, HE MAC `0x000112801040`, no `Multi-TID`.
+- `dmesg` says three times `HE_MU_OPERATION (0x047A) enable=1 failed: -122`, and once `GET_MAC_VERSION send failed: -122`. **Image 14 said the same.**
+
+| After 42 minutes | Read |
+|---|---|
+| Asserts, kernel warnings, network stop | None |
+| `used`, both switches, every 2 minutes | 0 |
+| `lan0` (D12) | 1 drop, 10 s, at 09:35 |
+| Memory available | 21.6 to 23 MB |
+| Clients | 13 on 2.4 GHz, 2 on 5 GHz (13 and 5 before the installation) |
+| Processor, Wi-Fi chip | 68.8 °C, 56 °C at the start |
+
+### The phone: Google's test, Mb/s
+
+| Image, place | Received | Sent | Band and signal read on the i29 |
+|---|---|---|---|
+| **14, far away** (E69 "before"), 09:15 | 20.1 | 4.0 | 2.4 GHz all along, about -70 dBm |
+| 09:16 | 22.3 | 12.2 | **Four changes of band during the test**, 5 GHz at -88 and -96 dBm: hard to compare |
+| 09:19 | 31.5 | 10.6 | 2.4 GHz all along, -75 dBm |
+| **15, at 2 m**, 09:33 | 137.3 | 249.0 | 5 GHz, -46 to -55 dBm |
+| 09:34 | 302.8 | 287.0 | 5 GHz, -54 to -50 dBm |
+| 09:34 | **342.2** | **358.6** | 5 GHz, -50 dBm |
+
+- **At 2 m, no gain can be claimed for the image yet.** The last test is above the one of image 14 next to the i29 (308.1 and 273.4, §42), but the three differ by a factor of 2.5, and rates close to these were seen before (§30.10).
+- **E69 is not finished:** the "after", at the far place, is missing. Google's test was used, not `iperf3`, and 5 GHz alone was not measured there.
+
+### The phone far away: its signal does move, at a new association (T163, T183)
+
+Read every 5 s on image 14:
+
+- 09:13:05 on 5 GHz at -81 dBm, then -88, then -93: at 09:13:15 it is on 2.4 GHz. **It left at about -88 to -93, below the -85 of the threshold.**
+- 09:15:55 to 09:16:43: 2.4 to 5 GHz, back, 5 GHz again, back. No answer to an invitation is in the log at these moments, so the phone probably chose by itself. On 2.4 GHz the i29 had it at -45 to -70 dBm, and on 5 GHz at -73, then -88 to -96 dBm.
+- Between two associations the same value stays for up to a minute, as §43 says.
+
+### Next
+
+The clean hour, then the switches in the order of [`TRIAL_15_SWITCHES.md`](../guides/TRIAL_15_SWITCHES.md). **On 2026-12-25 at 09:39 the maintainer also agreed to `short_path` 3 until the evening, and to the direct way between the cables (`right_fdb`) for ten minutes.** `shortcut` 2 is not part of it.
