@@ -188,7 +188,7 @@ def main():
             vm = VM(work, image, "2027-01-10T23:05:00", False)
             vm.wait_ssh()
             time.sleep(120)
-            w.check(vm.sh(ON_AIR + "; ls /tmp/i29_time_known") in ("0", None), "two minutes after the start the Wi-Fi waits: " + str(vm.sh("cut -d. -f1 /proc/uptime")) + " s")
+            w.check(vm.sh(ON_AIR + "; ls /tmp/i29_time_known 2>/dev/null") == "0", "two minutes after the start the Wi-Fi waits: " + str(vm.sh("cut -d. -f1 /proc/uptime")) + " s")
             w.check(vm.until(ON_AIR, "^2$", 780) is not None, "and is on without the time: " + str(vm.sh("cut -d. -f1 /proc/uptime")) + " s after the start")
             vm.sh("i29-wifi-schedule off all")
             w.check(vm.until(ON_AIR, "^0$", 20) is None, "an hour 'off' of the false clock does nothing: " + str(vm.sh("logread | grep i29-wifi-schedule | tail -1")))
