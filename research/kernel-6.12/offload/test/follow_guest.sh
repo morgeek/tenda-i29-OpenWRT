@@ -10,10 +10,10 @@ f=$(ls /sys/bus/platform/drivers/grx500-dsa/*/right_auto)
 ok() { echo "TEST ok   $*"; }
 bad() { echo "TEST FAIL $* | $(tr '\n' ' ' < $f)| $(cat $p/result)"; }
 run() { echo "$*" > $p/run || bad "run $*"; }
-want() { # want <pattern> <what>: right_auto shows it within 12 s. Meanwhile devices <talk> say hello each second
+want() { # want <pattern> <what>: right_auto shows it within 12 s, or <wait>/5. Meanwhile devices <talk> say hello each second
 	w=0
 	while ! grep -qE "$1" $f; do
-		w=$((w + 1)); if [ $w -gt 60 ]; then bad "$2: no \"$1\""; return; fi
+		w=$((w + 1)); if [ $w -gt ${wait:-60} ]; then bad "$2: no \"$1\""; return; fi
 		if [ -n "$talk" ] && [ $((w % 5)) = 1 ]; then run hello $talk; fi
 		sleep 0.2
 	done
@@ -29,6 +29,11 @@ got() { # got <pattern> <what>: how the last frames arrived
 lost() { # lost <what>: every frame has arrived
 	set -- "$1" $(sed 's/[a-z]*=//g' $p/result)
 	if [ $2 -gt 0 ] && [ $2 = $(($3 + $4)) ]; then ok "$1: $2 frames, $3 without the CPU"; else bad "$1: $(($2 - $3 - $4)) lost"; fi
+}
+
+through() { # through <what>: the loud flow never had to leave the direct way for long
+	t=$(sed 's/.*through=//' $p/result)
+	if [ $t -gt 0 ] && [ $t -le 400 ]; then ok "$1: through the bridge for $t ms at most"; else bad "$1: through the bridge for $t ms"; fi
 }
 
 # Devices 0 and 1 behind lan0, 2 and 3 behind lan1, 4 and 5 on the Wi-Fi, 6 on the guest Wi-Fi
@@ -108,7 +113,7 @@ flows() {
 	run link lan0 1; run at 2 3 lan1
 
 	run at 16 215 lan1; run hello 16 215; run hello 0 5
-	want "^state=on known=128 written=128" "200 devices more: 128 are written"
+	want "^state=on known=128 written=1(19|20) " "200 devices more: 128 are written, but for the eight or nine whose turn it is"
 	run send 4 16 215 1; got "astray=0" "all are reached"; lost "200 devices"
 
 	run fault 1; ip link set phy0-ap1 up
@@ -120,15 +125,52 @@ flows() {
 	echo off > $f; want "^state=off known=0 written=0 to=$" "off"
 	echo "02:00:00:00:00:99 lan1" > ${f%auto}fdb || bad "right_fdb"
 	run count; got "entries=1" "right_fdb serves again"
-	ip link set br-lan type bridge ageing_time 800
 	echo "lan0 lan1" > $f; run hello 0 5; run count; got "entries=0" "the hand-written address is gone"
-	want "^state=on known=4 written=4" "a bridge that forgets after 8 s"
-	run flow 2 4 0; run flow 0 3 0
-	sleep 25; run stop; got "astray=0 .*breach=0 late=0" "25 s of traffic, the bridge has forgotten nobody"; lost "25 s"
-	want "^state=(on|listening) known=3 written=[03] " "device 1, silent, is forgotten"
+	want "^state=on known=4 written=4" "and the bridge is followed again"
+}
 
-	run flow 0 3 0; sleep 1; run at 3 3 phy0-ap0; sleep 8; run stop
-	run send 0 3 3 10; got "sent=10 hw=0 sw=10 astray=0" "a device moves without a word: found while listening"
+look() { # look <seconds>: what right_auto shows meanwhile, in /seen
+	n=$(($1 * 10)); : > /seen
+	while [ $n -gt 0 ]; do cat $f >> /seen; sleep 0.1; n=$((n - 1)); done
+}
+
+turns() { # each address is out for 1 s of 15
+	echo "lan0 lan1" > $f; run hello 0 5
+	want "^state=on known=4 written=4" "on"
+	run flow 0 2 0 20; run flow 1 3 0
+	look 17; run stop; got "astray=0 .*breach=0 late=0" "17 s, a loud flow to device 2 and a quiet one"; lost "17 s"
+	through "   the loud one"
+	if grep -q "written=3 " /seen; then ok "   the addresses leave in turns"; else bad "no turn: $(sort /seen | uniq -c | tr '\n' ' ')"; fi
+	if grep -qE "state=[^o]|written=[0-2] " /seen; then bad "too many at a time: $(sort /seen | uniq -c | tr '\n' ' ')"; else ok "   one at a time"; fi
+
+	ip link set br-lan type bridge ageing_time 800; run hello 0 5
+	run flow 0 2 0 20; run flow 0 3 0
+	look 20; run stop; got "astray=0 .*breach=0 late=0" "20 s with a bridge that forgets after 8 s"; lost "20 s"
+	through "   the loud flow"
+	if grep -q "known=[0-2] " /seen; then bad "the bridge forgets a device that sends"; else ok "   it has forgotten nobody who sends"; fi
+	want "^state=on known=3 written=[23] " "   and device 1, silent, is forgotten"
+}
+
+moves() { # nobody says hello: the bridge has to notice it by itself, in 15 s, while a loud flow goes to device 2
+	wait=80
+	echo "lan0 lan1" > $f; run hello 0 5
+	want "^state=on known=4 written=4" "on"
+	run flow 0 2 0 20; run flow 3 1 0; sleep 1
+	run at 3 3 phy0-ap0; want "known=3 " "device 3 goes from lan1 to the Wi-Fi without a word: found"
+	sleep 1; run stop; through "   the loud flow"
+	run send 0 3 3 10; got "sent=10 hw=0 sw=10 astray=0" "   and reached there"
+
+	want "^state=on known=3 written=3" "written again"
+	run flow 0 2 0 20; run flow 1 2 0; sleep 1
+	run at 1 1 phy0-ap0; want "known=2 " "device 1, that only sends to the busy one, goes from lan0 to the Wi-Fi: found"
+	sleep 1; run stop; through "   the loud flow"
+	run send 2 1 1 10; got "sent=10 hw=0 sw=10 astray=0" "   and reached there"
+
+	want "^state=on known=2 written=2" "written again"
+	run flow 0 2 0 20; sleep 1
+	bridge fdb del 02:00:00:00:01:02 dev lan1 master || bad "bridge fdb del"
+	run count; now "^state=listening" "the bridge has forgotten device 2: listen"
+	sleep 2; run stop; got "breach=0 late=0" "   it is there"; lost "   the loud flow"; through "   the loud flow"
 }
 
 changes() {

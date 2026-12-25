@@ -8,8 +8,11 @@
  *   at <first> <last> <interface>	plugged in there, without a word
  *   hello <first> <last>		each sends a broadcast
  *   send <from> <first> <last> <n>	n frames to each. "result" then tells how they arrived
- *   flow <a> <b> <seconds>		both ways without end, by a thread of its own; 0 seconds: until "stop"
- *   stop				ends the flows. "result" tells how all their frames arrived
+ *   flow <a> <b> <seconds> [n]	both ways without end, by a thread of its own; 0 seconds: until "stop". With n: that many
+ *					frames to b for each one back, and each counts as 64 KiB: with KASAN a PC cannot send
+ *					as many as the i29
+ *   stop				ends the flows. "result" tells how all their frames arrived, and "through" the longest
+ *					time, in ms, in which a flow with n had to go through the bridge
  *   link <interface> <0|1>		as phylink does
  *   fault <0|1>			the switch no longer answers
  *   stale <device>			the driver's list has it on the other socket, as after a race. Then all is written again
@@ -43,7 +46,8 @@ static atomic_t sent, hw, sw; /* arrived at their device without the CPU, or thr
 static atomic_t astray;	/* copies on a socket where the device is not */
 static int breach;	/* the switch sent a frame where the bridge may not. table_lock */
 static int late;	/* a change took place with addresses still in the table. rtnl */
-static char result[128] = "none";
+static int through;	/* ms */
+static char result[160] = "none";
 
 static void arrive(struct net_device *to, const u8 *dst, bool by_hw)
 {
@@ -57,6 +61,8 @@ static void arrive(struct net_device *to, const u8 *dst, bool by_hw)
 static netdev_tx_t test_xmit(struct sk_buff *skb, struct net_device *to)
 {
 	arrive(to, eth_hdr(skb)->h_dest, false);
+	DEV_STATS_INC(to, tx_packets); /* as DSA counts what the CPU sends */
+	DEV_STATS_ADD(to, tx_bytes, skb->data[ETH_HLEN] << 10);
 	dev_kfree_skb_any(skb);
 	return NETDEV_TX_OK;
 }
@@ -87,49 +93,64 @@ static struct net_device *lookup(struct net_device *from, const u8 *dst)
 	return to;
 }
 
-static void inject(const struct pc *p, const u8 *dst)
+/* A frame that counts as @kib. Returns true if the switch has forwarded it */
+static bool inject_big(const struct pc *p, const u8 *dst, int kib)
 {
 	struct net_device *from = READ_ONCE(p->at), *to;
 	struct sk_buff *skb;
 
 	if (!from || !netif_running(from) || !netif_carrier_ok(from))
-		return;
+		return false;
 	atomic_inc(&sent);
 	to = lookup(from, dst);
 	if (to) {
 		if (to != from) /* a switch does not send a frame back */
 			arrive(to, dst, true);
-		return;
+		return true;
 	}
 	skb = netdev_alloc_skb(from, ETH_ZLEN + ETH_HLEN);
 	if (!skb)
-		return;
+		return false;
 	skb_put_zero(skb, ETH_ZLEN);
 	ether_addr_copy(skb->data, dst);
 	ether_addr_copy(skb->data + ETH_ALEN, p->addr);
 	*(__be16 *)(skb->data + 2 * ETH_ALEN) = htons(ETH_P_TEST);
+	skb->data[ETH_HLEN] = kib;
 	skb->protocol = eth_type_trans(skb, from);
 	netif_rx(skb);
+	return false;
+}
+
+static void inject(const struct pc *p, const u8 *dst)
+{
+	inject_big(p, dst, 0);
 }
 
 /* ---- Flows ---- */
 static struct flow {
 	struct task_struct *task;
-	int a, b;
+	int a, b, n;
 	unsigned long end;
 } flow[FLOWS];
 
 static int flow_fn(void *data)
 {
 	struct flow *f = data;
+	unsigned long last = jiffies;
+	int i, longest = 0;
 
 	while (!kthread_should_stop()) {
 		if (!f->end || time_before(jiffies, f->end)) {
-			inject(&pc[f->a], pc[f->b].addr);
+			for (i = 0; i < max(f->n, 1); i++)
+				if (inject_big(&pc[f->a], pc[f->b].addr, f->n ? 64 : 0))
+					last = jiffies;
+			longest = max_t(int, longest, jiffies_to_msecs(jiffies - last));
 			inject(&pc[f->b], pc[f->a].addr);
 		}
 		usleep_range(2000, 3000);
 	}
+	if (f->n)
+		through = max(through, longest);
 	return 0;
 }
 
@@ -147,8 +168,8 @@ static void stop_flows(void)
 
 static void tell(void)
 {
-	snprintf(result, sizeof(result), "sent=%d hw=%d sw=%d astray=%d entries=%d breach=%d late=%d",
-		 atomic_read(&sent), atomic_read(&hw), atomic_read(&sw), atomic_read(&astray), entries(), breach, late);
+	snprintf(result, sizeof(result), "sent=%d hw=%d sw=%d astray=%d entries=%d breach=%d late=%d through=%d",
+		 atomic_read(&sent), atomic_read(&hw), atomic_read(&sw), atomic_read(&astray), entries(), breach, late, through);
 }
 
 static void clear(void)
@@ -157,6 +178,7 @@ static void clear(void)
 	atomic_set(&hw, 0);
 	atomic_set(&sw, 0);
 	atomic_set(&astray, 0);
+	through = 0;
 }
 
 /* ---- Rules that stop or change frames ---- */
@@ -189,7 +211,7 @@ static int run(const char *text, const struct kernel_param *kp)
 {
 	struct grx500_dsa *priv = platform_get_drvdata(pdev);
 	char cmd[16] = "", name[IFNAMSIZ] = "";
-	int a = 0, b = 0, c = 0, n = 0, i, j, ret = 0;
+	int a = 0, b = 0, c = 0, n = 0, loud = 0, i, j, ret = 0;
 	struct net_device *d = NULL;
 
 	if (sscanf(text, "%15s", cmd) != 1)
@@ -215,7 +237,7 @@ static int run(const char *text, const struct kernel_param *kp)
 			}
 		msleep(100);
 		tell();
-	} else if (!strcmp(cmd, "flow") && sscanf(text, "%d %d %d", &a, &b, &n) == 3) {
+	} else if (!strcmp(cmd, "flow") && sscanf(text, "%d %d %d %d", &a, &b, &n, &loud) >= 3) {
 		for (i = 0; i < FLOWS && flow[i].task; i++)
 			;
 		if (i == FLOWS)
@@ -224,6 +246,7 @@ static int run(const char *text, const struct kernel_param *kp)
 			clear();
 		flow[i].a = a;
 		flow[i].b = b;
+		flow[i].n = loud;
 		flow[i].end = n ? jiffies + n * HZ : 0;
 		flow[i].task = kthread_run(flow_fn, &flow[i], "flow%d", i);
 	} else if (!strcmp(cmd, "stop")) {

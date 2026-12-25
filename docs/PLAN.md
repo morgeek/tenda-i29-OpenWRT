@@ -24,7 +24,7 @@ One image that replaces the whole system of the i29 by Linux 6.12 (OpenWrt 25.12
 
 1. **The network must not stop** (D14): the [readings of the page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order). Nothing restarts, reloads or cuts the Wi-Fi during a watch.
 2. **Image 15** (`0a441b0`), on the i29 since 2026-12-25: its switches one at a time, then the accelerations ([order, rules, results](guides/TRIAL_15_SWITCHES.md)). An acceleration is on by default once its trial has passed, not before. Then 24 h with every switch off, without D15.
-3. **Image 16, the last one with something new:** T170 to T183, Linux 6.12.122 (T184), a build that anybody can repeat (T185), the boot guard (A43, A44, A47, A48), and what passed its trial on image 15. Every function that was [never tried](guides/I29_TRIALS.md) is tried once, on image 15 or 16: it works, or it is corrected or hidden.
+3. **Image 16, the last one with something new:** T170 to T183, Linux 6.12.122 (T184), a build that anybody can repeat (T185), `right_auto` in turns (T186), the boot guard (A43, A44, A47, A48), and what passed its trial on image 15. Every function that was [never tried](guides/I29_TRIALS.md) is tried once, on image 15 or 16: it works, or it is corrected or hidden.
 4. **Image 17: image 16 with corrections only.** It is built when no P0 line is left, when each P1 line is closed or accepted here with its reason, and when D14 is explained, or the maintainer accepts what is known of it.
 5. **The long runs** on image 17, unchanged ([E60 to E65](guides/I29_TRIALS.md#the-long-runs)): four to five days at least. A serious defect means another image, and the count starts again.
 6. **The release**, on the maintainer's word.
@@ -55,7 +55,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | W16 | P3 | Are silent devices sent away? Not seen in five and a half hours of the day, nor from 23:42 to 07:50 (§43) | E75 |
 | S0, S8 | P1 | The matrix of speeds, against Tenda's figures | E5 |
 | S13 | P1 | Slow download from the cable to 5 GHz, 122 to 154 Mb/s: [the minute that settles it](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it). Step 1 of W21 | E4 |
-| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night. **Yes, 940 Mb/s (2026-12-25, §45).** **`right_auto` works too, 82 min (§46), on for the night of 2026-12-25.** Left: the night, the count of the drops of `lan0`, the 5 s of listening that lose UDP above 400 Mb/s. | E14 |
+| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night. **Yes, 940 Mb/s (2026-12-25, §45).** **`right_auto` works too, 82 min (§46), on for the night of 2026-12-25.** Left: the night, the count of the drops of `lan0`, the 5 s of listening that lose UDP above 400 Mb/s: corrected for image 16 (S16). | E14 |
 | S2 | P1 | GRO off | E13 |
 | S4b | P1 | Load spread over the CPUs: one phone lost 7 % over the Wi-Fi ([checks](reference/PACKET_STEERING_6.12.md#checks-on-the-i29)) | E5 |
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
@@ -95,6 +95,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E43, then E79 |
+| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns), for 50 ms if the device is busy (T186, simulated). For image 16 if the night of 2026-12-25 on image 15 is good | E81 |
 | S15 | P2 | `copy_prepare`, off | E78 |
 | G9 | P2 | Programs at a random address: [two values to read](../research/kernel-6.12/README.md#programs-at-a-random-address) | — |
 | U4 | P2 | The time zone button of `/pro/`, then Save | By hand |
@@ -106,7 +107,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What | Done when |
 |---|---|---|---|
-| S16 | P1 | **`right_auto` without its 5 s of listening** (for image 16 if the night on the i29 is good). It empties the whole table every 75 s: the speed falls from 940 to about 400 Mb/s and UDP at 600 Mb/s loses 19 % for these 5 s ([§46](reference/HW_FINDINGS_2026-12-20.md)). Read the age of the entries as the vendor does, or take the addresses out a few at a time ([page](reference/HW_BRIDGE_OFFLOAD_6.12.md)). The bridge must still keep the busy devices and find one that has moved | In `offload/test/follow.sh`, a steady flow never goes back to the CPU as a whole, and a device that changes socket without a word is still found within 75 s; red with today's driver |
 | W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write yet: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only. After W19, since `usteer` decides on a frozen signal until then | A written opinion: gain, and what a device that sees 2.4 GHz only would lose |
 | W21 | P1 | **Full speed on both bands, without loss** (maintainer, 2026-12-25): [the plan, step by step](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). First suspect, read in the code: our driver tells the Wi-Fi chip to keep 32 frames for both bands, Intel's 8192. Without the router: step 2, patch `0055`, a parameter off by default, **for image 16**, with the packet buffers given back at each restart of the chip. On the i29: E4 and E43 before, E82 after | On the false firmware, ten restarts under load with 2048 frames leave as many free buffers as before, red without the return. Then E82 and the targets of the page |
 | G5 | P2 | **Reproducible build** (R14), what is left of it (lead): the CI writes the checksums of its images in an annotation, and runs `tests/test_compare_builds.py`. [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T185) | The image of the CI is the one that `tools/build_like_ci.py` builds |

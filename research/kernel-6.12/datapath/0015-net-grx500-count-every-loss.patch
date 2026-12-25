@@ -124,7 +124,7 @@ driver and DSA on an emulated MIPS). Compiled for MIPS against 6.12.112. Not on 
  	&dev_attr_rx_spread.attr,
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
 +++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
-@@ -54,19 +54,6 @@
+@@ -59,19 +59,6 @@
  	[5] = { .switch_id = 0, .switch_port = 5, .rmon_port = 5 },  /* lan1 */
  };
  
@@ -144,7 +144,7 @@ driver and DSA on an emulated MIPS). Compiled for MIPS against 6.12.112. Not on 
  struct grx500_dsa_vlan {
  	bool active;
  	u16 vid;
-@@ -946,8 +933,8 @@
+@@ -1011,8 +998,8 @@
  				   u32 stringset, u8 *data)
  {
  	if (stringset == ETH_SS_STATS)

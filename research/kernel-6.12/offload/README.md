@@ -9,6 +9,7 @@ Study, risks and router test: [`docs/reference/HW_BRIDGE_OFFLOAD_6.12.md`](../..
 | `0001` | A flowtable can bind to the Wi-Fi interfaces |
 | `0002` | `right_fdb`: MAC addresses written by hand into the right switch, for the bench |
 | `0003` | `right_auto`: the driver writes the addresses that the software bridge learns on the wired ports |
+| `0004` | Those addresses leave the table in turns, for a moment only if the device is busy: `right_auto` no longer sends everything through the CPU for 5 s out of 80 |
 
 ## Test
 
@@ -22,7 +23,7 @@ docker run --rm -v "$PWD:/r:ro" -v <port with the patches>:/port:ro wave600-mock
 
 Without `0001`, three checks fail (bind, callback, unbind). Without `0002`, its part is left out.
 
-`test/follow.sh` puts the whole switch driver in front of the **real bridge of Linux 6.12**, in four virtual machines at the same time (KASAN, lockdep, about two minutes). Devices and the
+`test/follow.sh` puts the whole switch driver in front of the **real bridge of Linux 6.12**, in six virtual machines at the same time (KASAN, lockdep, about five minutes; `PARTS="turns moves"` runs some only). Devices and the
 table of the switch are simulated; the commands are real ones (`ip`, `bridge`, `tc`), and those of the study. It needs a kernel with the bridge, built once by `test/kernel.sh`:
 
 ```sh

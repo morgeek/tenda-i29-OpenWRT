@@ -18,7 +18,7 @@ switches), and compiled for the i29. Not run on the i29.
 
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
 +++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
-@@ -834,7 +834,7 @@
+@@ -899,7 +899,7 @@
  	cfg = &grx500_dsa_ports[port];
  	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
  				  cfg->switch_id, cfg->switch_port,
@@ -27,7 +27,7 @@ switches), and compiled for the i29. Not run on the i29.
  	grx500_gswip_disable_port(priv->gswip[cfg->switch_id],
  				  cfg->switch_id, cfg->switch_port);
  }
-@@ -849,8 +849,11 @@
+@@ -914,8 +914,11 @@
  static void grx500_dsa_phylink_get_caps(struct dsa_switch *ds, int port,
  					struct phylink_config *config)
  {
@@ -41,7 +41,7 @@ switches), and compiled for the i29. Not run on the i29.
  
  	if (port == 0) {
  		__set_bit(PHY_INTERFACE_MODE_INTERNAL,
-@@ -882,7 +885,7 @@
+@@ -947,7 +950,7 @@
  	cfg = &grx500_dsa_ports[port];
  	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
  				  cfg->switch_id, cfg->switch_port,
@@ -50,7 +50,7 @@ switches), and compiled for the i29. Not run on the i29.
  }
  
  static void grx500_dsa_phylink_mac_link_down(struct dsa_switch *ds, int port,
-@@ -898,7 +901,7 @@
+@@ -963,7 +966,7 @@
  	cfg = &grx500_dsa_ports[port];
  	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
  				  cfg->switch_id, cfg->switch_port,
