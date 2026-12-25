@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 22:10 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 01:50 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## The aim: better than the i29 as Tenda sells it
 
@@ -17,7 +17,7 @@ Set by the maintainer on 2026-12-24. **What Tenda's system still does better com
 |---|---|---|
 | Internet to a 5 GHz client: 439 to 550 Mb/s, processor at 15 to 18 % (another day, another test: an order of size) | 326 Mb/s at best | T152, then the trial E4 (T154) |
 | 2.4 GHz: protects all its data by RTS/CTS, and does not lower the rate at once when some frames are lost. (The share of the air time and the sending to several devices at once are in its settings, but were never on: T167) | Neither; downloads of 31 to 62 Mb/s (D13). That this is the cause is not proven | T167 (two switches, off), then the trial E74 |
-| 127 clients for each band | 32 | T170 |
+| 127 clients for each band | 32; 64 are written, simulated | T170, then the trial E77 |
 | Announces to the devices only what its firmware takes | Announced more | T165 and T166 (corrected, to be tried) |
 
 A function that only we have does not make up for one of these lines. A line is closed by a measurement on the i29, not by code.
@@ -50,9 +50,8 @@ A function that only we have does not make up for one of these lines. A line is 
 | # | Branch | Task | Done when |
 |---|---|---|---|
 | 0 | T165, T148, T154, T152, T166, T168, T169, T167 | **Delivered.** The first three are merged (pull request 120), then T152, T166 and T168 (pull request 121), then T169 and T167 (pull request 122): all merged in `dev` on 2026-12-24 at 22:01, every test green. Do not push these branches again: a correction goes on a new branch. **Image 15 is closed with them:** what follows is for the image after it | The trials E66 to E69, E73 to E75, and E4 |
-| **1** | `agent/T170-more-clients` | **64 clients for each band** (W8, [plan](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients)), with A8, the status of `STA_ADD`. Tenda's system takes 127 | The simulated chip takes 64 on each band with the memory of the i29, a 65th is refused cleanly, nothing changes below 32 |
-| 2 | `agent/T172-copy-without-read` | S15: the copy that does not first read the memory it overwrites, off at the start | Measured in the simulator, with its trial |
-| 3 | `agent/T171-silent-device` | **A device that says nothing for five minutes may be sent away** (W16, you found it): ask the chip (`POLL_CLIENT`, `0x438`) when `hostapd` wants to know. The first reading on the i29 did not show the fault (E75): last, and only if there is time | Simulated: a silent device that is there stays, one that has gone leaves |
+| 0 | T170 to T180, T181 | **Delivered and read by the lead.** T170 to T180 are in pull request 123 (branch `agent/T180-screenshots`, which holds them all), T181 in pull request 124, both in their tests since the night of 2026-12-25. For the image after image 15. Do not push these branches again: a correction goes on a new branch | The trials E76 to E78 |
+| **1** | One branch for each | **Nothing else is reserved.** Start from `agent/T180-screenshots`, and take the next line of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) §2 that needs no router: first what brings us nearer to Tenda's system, in the table above | As in that line |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
