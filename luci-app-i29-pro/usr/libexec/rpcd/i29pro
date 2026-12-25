@@ -7784,6 +7784,7 @@ methods.setLoadBalance = {
 		if not IS_STOCK then
 			-- Limit: hostapd's max_num_sta on the two main SSIDs. Weak clients: i29-health-guard.sh, every minute.
 			fs.remove("/tmp/i29_weak.txt")
+			fs.remove("/tmp/i29_weak.sent")
 			local want = en and mc or O.MAX_STA
 			local w = exec_out("uci show wireless")
 			local cmds = {}

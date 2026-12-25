@@ -217,11 +217,12 @@ After a renewal, broadcast must still arrive: on a computer of the cable, delete
 
 ```sh
 ubus call i29pro setLoadBalance '{"enabled":true,"max_clients":32,"kick_below_rssi":-80}'; ubus call i29pro configGuard '{"action":"confirm"}'
-logread -f -e i29-health                       # "Weak client disconnected", at the second check below the threshold, one a minute
+logread -f -e i29-health                       # "Weak client disconnected", at the second check below the threshold, one check a minute
 ubus call i29pro setLoadBalance '{"enabled":false,"max_clients":32,"kick_below_rssi":-80}'
 ```
 
-A device that stays below the threshold is sent away **again every minute** (seen on the virtual machine): switch it off as soon as the line has appeared.
+Images 15 and 16 (`118c360`) send a device that stays below the threshold away **again every minute** (seen on the virtual machine): there, switch it off as soon as the line has appeared. Since T197 it is left alone when it comes back as weak: stay at the
+same place for five minutes, **one line only** is expected.
 For the limit, give `max_clients` the number of devices that the band has now: once they are back, one more must be refused. The Wi-Fi restarts at each change of the limit.
 
 **E19.** `/pro/`, *System*, processor profile *Balanced*, then `iperf3 -c SERVER -t 3600` and E2 with `3600 60` in place of `43200`. No fault, no restart, and the temperature lower at rest than before.

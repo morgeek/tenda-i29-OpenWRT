@@ -73,7 +73,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W5, W6 | P1 | Guest networks with real devices: DHCP, isolation on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
 | W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
 | W10 | P1 | WPA2 and WPA3: counts of association, renewal of the group key | E6 |
-| U1 | P1 | `/pro/`: what its [audit](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". What has no trial (W11) is hidden in image 17, or keeps its mark. To correct: a client below the *weak signals* threshold is sent away every minute | E11, E18, E21 to E37, E47, E50 |
+| U1 | P1 | `/pro/`: what its [audit](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". What has no trial (W11) is hidden in image 17, or keeps its mark. | E11, E18, E21 to E37, E47, E50 |
 | N6 | P1 | Six wrong passwords from a phone: it has to wait, the computer does not. The second factor, clients of both bands still there after a day | E27, E28 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
