@@ -45,7 +45,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | S4 | P0 | **D14, the network stop:** the reading after the night, then a day at `short_path` 3 with somebody near the i29. Then only decide on `short_path` | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
 | W1 | P0 | **D11:** a restart of the Wi-Fi chip in the middle of a reload | E12 |
 | W2 | P0 | **D7:** ping clients before and after each change of driver; if it comes back, [what to read](STATUS.md#if-d7-comes-back) | E10 |
-| W3 | P1 | **D13, slow 2.4 GHz:** the statistics of the firmware, never read yet. **E74 done on 2026-12-25 (§45): RTS/CTS and the rates are not the cause.** | E43, then E74 with image 15 |
+| W3 | P1 | **D13, slow 2.4 GHz:** the statistics of the firmware, never read yet. **E74 done on 2026-12-25 (§45): RTS/CTS and the rates are not the cause next to the i29**; a phone far away was not tried. | E43, then E74 with image 15 |
 | W5, W6 | P1 | Several networks per radio with real devices: DHCP, isolation of the guests on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
 | W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
 | W10 | P1 | WPA2/WPA3: counts of association, renewal of the group key | E6 |

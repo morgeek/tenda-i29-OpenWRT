@@ -51,7 +51,7 @@ First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](g
 | F2 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | F3 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
 | F4 | Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
-| F5 | Hardware acceleration | **Blocked** | `flow_offloading_hw` takes routed traffic only, and the i29 is a bridge. The road is the [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): **by hand it gave 940 Mb/s on 2026-12-25** ([§45](reference/HW_FINDINGS_2026-12-20.md)); the automatic version is untried (S6) |
+| F5 | Hardware acceleration | By hand, for 2 minutes, **on the i29** | `flow_offloading_hw` takes routed traffic only, and the i29 is a bridge. The road is the [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): **by hand it gave 940 Mb/s on 2026-12-25** ([§45](reference/HW_FINDINGS_2026-12-20.md)); the automatic version is untried (S6) |
 | F6 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | F7 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | F8 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
@@ -66,7 +66,7 @@ First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](g
 | **D15** | The Wi-Fi firmware crashes (`APP_FATAL` 170/18/4). The devices come back within about 20 s | Once, 2026-12-24 at 14:32, image 14 after 6 h 44 (§42), not again in the 17 h 18 after (§43). Our driver invited the Wi-Fi 6 clients to mix several kinds of traffic in one frame, and the firmware stops at such a frame ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Corrected by `0036`, in image 15, simulated | W13 |
 | **D11** | 5 GHz sends beacons but receives nothing, after a crash during a reload | Once, 2026-12-22 (§29). Only a restart cures it. `0018` keeps a reload out of a running recovery, on the i29 since image 13; the case has not come back | W1 |
 | **D7** | The Wi-Fi passes no traffic, the devices stay associated | Once, 2026-12-21 (§26). Cause unknown | [Below](#if-d7-comes-back), W2 |
-| **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases. 2.4 GHz: RTS/CTS and Tenda's rate setting were tried on 2026-12-25 and change nothing (§45), cause unknown. 5 GHz: [the causes in order](reference/WIFI_LOCAL_DOWNLOAD_6.12.md) | W3, S13 |
+| **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases. 2.4 GHz: RTS/CTS and Tenda's rate setting were tried on 2026-12-25 next to the i29 and change nothing (§45), cause unknown. 5 GHz: [the causes in order](reference/WIFI_LOCAL_DOWNLOAD_6.12.md) | W3, S13 |
 | **D12** | `lan0` loses its link for 10 to 14 s, several times a day | **Not the i29: the PoE switch it is cabled to** (§35). Another machine on that switch loses its link in the same seconds. Do not search in our driver. The same cable feeds the i29: never unplug it | N4 |
 
 ### If D7 comes back
