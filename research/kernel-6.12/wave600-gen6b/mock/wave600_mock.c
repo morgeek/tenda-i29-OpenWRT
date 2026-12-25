@@ -21,6 +21,7 @@
  *            mix <radio> <sid>                     a Wi-Fi 6 client with several kinds of traffic to send, see cmd_mix()
  *            crash                                 firmware crash and recovery
  *            hold <radio> <station> <ms>           the data path has found this client, and works with it for so long
+ *            level <sid> <a> <b> <c> <d>           what the four antennas measure from now on in the frames of this client, dBm
  *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   stats_ms   the same for its statistics only (0: answer_ms)
@@ -74,7 +75,12 @@ MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash o
 #define BAR_SIZE	0x400000
 #define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
-#define MOCK_SIDS	128	/* for each radio. The last one belongs to the log of the firmware */
+/*
+ * Station numbers. 2.4 GHz has 0 to 126 and 5 GHz 128 to 254: the firmware has one table for both, and 127 belongs to its log
+ * (i29's firmware 6.1.1.72, upper processor, read on 2026-12-25)
+ */
+#define MOCK_SIDS	256
+#define MOCK_SIDS_RADIO	128
 #define MOCK_SLOTS	2	/* requests that the firmware holds at once: boot log of the i29, "CHI MAN: Req=... (2 elements" */
 
 static struct wave600_dev *mdev;
@@ -274,6 +280,12 @@ static u64 fw_group_key(int r, u32 vap, const struct wave600_umi_set_key *k)
 #define MOCK_STATS_SIZE	114536
 static atomic_t stats_pending;	/* requests that the firmware holds */
 static u32 stats_seq;		/* answers since the firmware started: every counter grows with it */
+/*
+ * What the chip notes of the last frame of each station number (stationPhyRxStatusDb_t). It stays when the number goes to another
+ * client: whether the real firmware clears it is not known.
+ */
+static struct { s8 level[4]; u32 frames; } fw_rec[MOCK_SIDS];
+static s8 fw_level[MOCK_SIDS][4];
 
 static bool fw_is_stats(u16 id) { return gen6b && id == WAVE600_UM_MAN_GET_STATISTICS_TABLE_REQ; }
 
@@ -436,7 +448,9 @@ static void fw_statistics(const u8 *p, size_t len)
 			put_unaligned_le64((1ULL << 32) + stats_seq * 10 + i, db + 114432 + r * 48 + i * 8);
 		db[114530 + r] = fw[r].chan;
 		put_unaligned_le32(stats_seq * 1000 + r, db + 98952 + r * 4);	/* frames taken from the host */
-		for (i = 0; i < MOCK_SIDS; i++) {
+		for (i = r * MOCK_SIDS_RADIO; i < (r + 1) * MOCK_SIDS_RADIO; i++) {
+			memcpy(db + 99072 + i * 60, fw_rec[i].level, 4);
+			put_unaligned_le32(fw_rec[i].frames * 1000, db + 99072 + i * 60 + 12);	/* when it came */
 			if (!fw[r].sta[i].added)
 				continue;
 			put_unaligned_le32(stats_seq * 2, db + 31144 + i * 20);		/* MPDUs retried */
@@ -458,8 +472,6 @@ static void fw_statistics(const u8 *p, size_t len)
 			put_unaligned_le32(stats_seq * 23, db + 18560 + i * 8 + 4);	/* too old */
 			for (k = 0; k < 9; k++)						/* dropped, by reason */
 				put_unaligned_le32(stats_seq * (29 + k), db + 86512 + k * 1024 + i * 4);
-			db[99072 + i * 60] = (u8)-50;
-			db[99072 + i * 60 + 1] = (u8)-52;
 		}
 	}
 }
@@ -756,7 +768,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		struct wave600_umi_request_sid *c = (void *)cfm;
 		int s = -1;
 
-		for (i = MOCK_SIDS - 2; i >= 0; i--) {
+		for (i = (r + 1) * MOCK_SIDS_RADIO - 2; i >= r * MOCK_SIDS_RADIO; i--) {
 			if (!fw[r].sta[i].used)
 				s = i;
 			else if (ether_addr_equal(fw[r].sta[i].mac, p))
@@ -1074,6 +1086,7 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	atomic_set(&ant_pending[0], 0);
 	atomic_set(&ant_pending[1], 0);
 	stats_seq = 0;
+	memset(fw_rec, 0, sizeof(fw_rec));
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
 	held_n = mtx_out = 0;
 	memset(sids_out, 0, sizeof(sids_out));
@@ -1222,8 +1235,11 @@ static void fw_metrics(u8 *buf, u32 len)
 /* The chip notes every frame of a client, and hands over those that carry something */
 static void fw_heard(int r, u32 sid)
 {
-	if (sid < MOCK_SIDS)
-		WRITE_ONCE(fw[r].sta[sid].active, true);
+	if (sid >= MOCK_SIDS)
+		return;
+	WRITE_ONCE(fw[r].sta[sid].active, true);
+	memcpy(fw_rec[sid].level, fw_level[sid], 4);
+	WRITE_ONCE(fw_rec[sid].frames, fw_rec[sid].frames + 1);
 }
 
 static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
@@ -1529,6 +1545,21 @@ static int cmd_empty(const char *radio, const char *station)
 	return 0;
 }
 
+static int cmd_level(char **tok)
+{
+	int i, v;
+	u8 sid;
+
+	if (kstrtou8(tok[1], 0, &sid))
+		return -EINVAL;
+	for (i = 0; i < 4; i++) {
+		if (kstrtoint(tok[2 + i], 0, &v))
+			return -EINVAL;
+		fw_level[sid][i] = v;
+	}
+	return 0;
+}
+
 /* What the data path does with a client that it has found: the entry must not become the one of another client meanwhile */
 static int cmd_hold(const char *radio, const char *station, const char *time)
 {
@@ -1576,7 +1607,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
 	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
-	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold")) {
+	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold") && strcmp(tok[0], "level")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1599,6 +1630,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_empty(tok[1], tok[2]) ?: n;
 	else if (!strcmp(tok[0], "hold") && i == 4)
 		ret = cmd_hold(tok[1], tok[2], tok[3]) ?: n;
+	else if (!strcmp(tok[0], "level") && i == 6)
+		ret = cmd_level(tok) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)

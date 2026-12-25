@@ -518,6 +518,38 @@ def retries(sta):
     return tuple(int(m[1]) if m else None for m in found), out
 
 
+def at(sta, *antennas):
+    """The client moves: what the four antennas measure from now on in each of its frames."""
+    cmd(f"level {where[sta][1]} " + " ".join(map(str, antennas)))
+
+
+def signals(sta, name="wlan0"):
+    """(signal, its average) as iw, usteer and /pro/ read them."""
+    out = sh(f"iw dev {name} station get {sta}")[1]
+    found = [re.search(rf"{what}:\s*(-?\d+)", out) for what in ("signal", "signal avg")]
+    return tuple(int(m[1]) if m else None for m in found)
+
+
+def heard_at(sta, dbm, times, vap=0, bssid=HOME):
+    """So many management frames of the client, measured at so many dBm."""
+    cmd(f"signal {dbm}")
+    for _ in range(times):
+        cmd(f"rxm 0 {vap} " + mgmt(0x40, bssid, sta, ie(0, b"") + ie(1, bytes([0x8C, 0x12]))).hex())
+    cmd("signal -55")
+
+
+def new_reading():
+    time.sleep(0.25)  # an answer serves for 0.2 s
+    return fw_stats()
+
+
+heard_at(LAPTOP, -60, 40)
+near = signals(LAPTOP)
+heard_at(LAPTOP, -65, 40)
+far = signals(LAPTOP)
+check((near, far) == ((-60, -60), (-65, -65)), "a client that moves away by 5 dB: the average follows (0054)", (near, far))
+at(LAPTOP, -50, -52, 0, -128)
+receive(*where[LAPTOP], LAPTOP)
 log()
 time.sleep(2.5)
 check(not count(log(), "^STATS"), "nobody asks for them by default, with clients on the air")
@@ -549,6 +581,52 @@ if GEN6B == "1":
     (again, lost), out = retries(LAPTOP)
     check(again and again * 5 == lost * 3 and again < 1000 and re.search(r"tx bitrate:.*HE-MCS 9 HE-NSS 2 HE-GI 0 ", out),
           "stats_period=1: iw shows the retries since the first reading, and the real rate", out)
+
+    print("=== the signal of a client that sends data only (0053)")
+    set_param("stats_period", 0)
+    time.sleep(1.2)
+    new_reading()
+    heard_at(LAPTOP, -60, 1)
+    log()
+    at(LAPTOP, -83, -70, 0, -128)
+    receive(*where[LAPTOP], LAPTOP)
+    time.sleep(2.5)
+    check(signals(LAPTOP)[0] == -60 and not count(log(), "^STATS"), "nobody reads the statistics: it stays that of its last management frame", signals(LAPTOP))
+    silent = signals(LAMP, "wlan0-iot")
+    at(LAMP, -20, -20, -20, -20)
+    new_reading()
+    check(signals(LAPTOP)[0] == -70, "after a reading: that of its data, on the antenna that hears it best", signals(LAPTOP))
+    check(None not in silent and signals(LAMP, "wlan0-iot") == silent, "a client that has sent nothing keeps its own", (silent, signals(LAMP, "wlan0-iot")))
+    heard_at(LAPTOP, -40, 1)
+    new_reading()
+    check(signals(LAPTOP)[0] == -40, "a management frame came after its last data: the older measure does not come back", signals(LAPTOP))
+    at(LAPTOP, 0, -128, 0, -128)
+    receive(*where[LAPTOP], LAPTOP)
+    new_reading()
+    check(signals(LAPTOP)[0] == -40, "a frame that no antenna has measured changes nothing", signals(LAPTOP))
+    for sta, dbm in ((PHONE, -30), ("02:cc:00:00:00:06", -74)):
+        cmd(f"signal {dbm}")
+        where[sta] = sid_of(associate(2, IOT, sta, "IoT", False), sta)
+        cmd("signal -55")
+        given = where[sta][1], new_reading() and signals(sta, "wlan0-iot")[0]
+        at(sta, dbm + 8, dbm, 0, 0)
+        receive(*where[sta], sta)
+        new_reading()
+        own = signals(sta, "wlan0-iot")[0]
+        cmd("rxm 0 2 " + mgmt(0xC0, IOT, sta, struct.pack("<H", 3)).hex())
+        until(lambda seen: count(seen, r"^STA_REMOVE 0\.2 "))
+        if sta == PHONE:
+            first = where.pop(sta), given, own
+        else:
+            check(first[1] == (first[0][1], -30) and first[2] == -22 and given == (first[0][1], -74) and own == -66,
+                  "a client that gets the number of another one does not get its signal", (first, given, own))
+            del where[sta]
+    set_param("stats_period", 1)
+    at(LAPTOP, -64, -61, 0, 0)
+    for _ in range(8):
+        receive(*where[LAPTOP], LAPTOP)
+        time.sleep(0.5)
+    check(signals(LAPTOP)[0] == -61, "stats_period=1: the signal follows by itself", signals(LAPTOP))
 
 print("=== firmware crash")
 cmd("crash")
@@ -1593,11 +1671,12 @@ begun = violations()
 check("Maximum associated stations in AP mode: 64" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
 proc = start_hostapd(HEAD, FIVE_AX)
 log()
-begin = time.time()
+begin, number = time.time(), {}
 for radio in (0, 1):
     lines = arrive_all(radio, crowd[radio])
     status = {sta: answers(lines, sta) for sta in crowd[radio]}
-    sids = {int(sid) for sid in re.findall(rf"^STA_ADD {radio}\.0 sid=(\d+) ", "\n".join(lines), re.M)}
+    number[radio] = {sta: int(sid) for sid, sta in re.findall(rf"^STA_ADD {radio}\.0 sid=(\d+) (\S+) ", "\n".join(lines), re.M)}
+    sids = set(number[radio].values())
     check(all(got == [0] for got in status.values()) and len(sids) == MANY and listed(radio) == set(crowd[radio]) and reading(f"sids{radio}") == MANY,
           f"{BANDS[radio][0]}: {MANY} clients, each with its own number", (status, sorted(sids), reading(f"sids{radio}")))
 print(f"  ({time.time() - begin:.0f} s for {2 * MANY} clients)")
@@ -1624,6 +1703,15 @@ if DC == "1":
     cmd("queue -1")
 else:
     check(all(len(send(BANDS[radio][0], last[radio])) == 1 for radio in (0, 1)), "a frame for the last one goes to it")
+if GEN6B == "1":
+    new_reading()
+    for radio in (0, 1):
+        sid = number[radio][last[radio]]
+        cmd(f"level {sid} {-71 - radio} -90 0 -128")
+        cmd(f"empty {radio} {sid}")
+    new_reading()
+    got = [signals(last[radio], BANDS[radio][0])[0] for radio in (0, 1)]
+    check(got == [-71, -72], "the signal of a client of each band, from the one table of the firmware (0053)", got)
 lines = leave_all(0, crowd[0][10:20]) + arrive_all(0, [LATE])
 check(answers(lines, LATE) == [0] and reading("sids0") == MANY - 9 and len(listed(0)) == MANY - 9, "ten leave, and the one that was refused has a place", (answers(lines, LATE), reading("sids0")))
 arrive_all(0, crowd[0][10:19])

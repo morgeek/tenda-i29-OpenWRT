@@ -172,6 +172,7 @@ Une planification pour la nuit, réseau invité seulement, et le courant coupé 
 | **E76**, une image plus tard | Poser un téléphone, écran éteint, en 2,4 GHz, pendant dix minutes. Ne pas y toucher | Il est encore connecté quand vous le reprenez, sans attendre le Wi-Fi. La session voit que le i29 le sait présent |
 | **E77**, la même image | Rien : utiliser le Wi-Fi comme d'habitude pendant une journée | Tous vos appareils sont là. La session lit quatre lignes, au début et à la fin |
 | **E78**, la même image | Copier un gros fichier d'un ordinateur à l'autre, les deux reliés par câble, pendant que la session met le réglage | Le fichier copié est identique à l'original. La session voit le processeur travailler moins |
+| **E79**, la même image | Lancer un long téléchargement sur le téléphone, marcher jusqu'au bout du logement, y rester une demi-minute, revenir | La session voit le signal du téléphone baisser puis remonter. Jusqu'ici, il restait celui de son arrivée |
 
 ## Ce qu'il faut noter
 
