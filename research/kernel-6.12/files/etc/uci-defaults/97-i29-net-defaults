@@ -1,0 +1,32 @@
+#!/bin/sh
+# Set verified network defaults on Linux 6.12 (T199, image 17):
+#   - Disable GRO on wired bridge ports lan0/lan1 (E13: poll -11.6 %, rx_stack -20.5 %, cpu0 98 -> 93 %).
+#   - Enable /etc/init.d/i29-net-tune (rx_csum=2, rx_prefetch=Y, tx_short_sync=Y, copy_prepare=2, right_auto='lan0 lan1', stats_period=2).
+# Preserve any explicit owner gro setting on an existing device section.
+set_port_gro() {
+	port=$1
+	sec="i29_${port}"
+	found=""
+	for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=device$/\1/p"); do
+		if [ "$(uci -q get "network.$s.name")" = "$port" ]; then
+			found=$s
+			break
+		fi
+	done
+	if [ -n "$found" ]; then
+		uci -q get "network.$found.gro" >/dev/null || uci set "network.$found.gro=0"
+	else
+		uci set "network.$sec=device"
+		uci set "network.$sec.name=$port"
+		uci set "network.$sec.gro=0"
+	fi
+}
+
+if uci -q show network >/dev/null 2>&1; then
+	set_port_gro lan0
+	set_port_gro lan1
+	uci commit network
+fi
+
+[ -x /etc/init.d/i29-net-tune ] && /etc/init.d/i29-net-tune enable
+exit 0
