@@ -113,8 +113,13 @@ grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 [1-9][0-9]*, lan1 0, Wi-Fi [1-9]
 grep -q "^DOC queue=36 to=ep8 limit=32 .* dropped=[1-9][0-9]*,0,0,0 " /tmp/datapath.doc || fail "procedure: queues shows nothing"
 grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: the limit does not change"
 grep -q "^DOC   output queue36 to the Wi-Fi: dropped [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see the losses of the queue"
-n="[1-9][0-9]*"
-grep -qE "^DOC   out by lan0: Linux, in and out of the queue, socket $n -> $n -> $n -> $n, missing -?[0-9]\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see what lan0 sends"
+# All four counters must stay positive (fails if the socket of lan0 counts 0, T162). Because frame_losses.sh reads them
+# sequentially while traffic runs, allow proportional sampling skew on slow runners instead of a fixed <10 frame gap (T212).
+awk '/^DOC   out by lan0: Linux, in and out of the queue, socket [0-9]+ -> [0-9]+ -> [0-9]+ -> [0-9]+, missing -?[0-9]+$/ {
+	n1 = $13 + 0; n2 = $15 + 0; n3 = $17 + 0; n4 = $19; sub(/,$/, "", n4); n4 += 0; m = $21 + 0
+	lim = int(n1 / 4); if (lim < 10) lim = 10
+	if (n1 > 0 && n2 > 0 && n3 > 0 && n4 > 0 && m == n1 - n4 && (m >= 0 ? m : -m) <= lim) ok = 1
+} END { exit !ok }' /tmp/datapath.doc || fail "procedure: frame_losses does not see what lan0 sends"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
 grep -q "^DOC + net=192.0.2\$" /tmp/datapath.doc || fail "procedure: the address of the i29 is not found"
