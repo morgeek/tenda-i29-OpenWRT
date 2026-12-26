@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 10:20 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 10:40 (Paris).
 
 ## In one minute
 
@@ -25,16 +25,17 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Your next task
 
-> **Two agents use the i29** (2026-12-26, 10:20). Look for a command of the other before you start.
-> - **Image 16 (`68f444a`) is proposed to the maintainer, for today. Until this page says that it is installed: no new trial on the i29, reading only.** The agent on the serial line installs it.
-> - `right_auto` off, even for a minute, stops its guard for good: the trials of this morning left it on without a guard from 09:37 to 10:14. After such a trial, start the guard again or leave `right_auto` off.
+> **STOP, 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
+> - **Do not write to `tx_frames`, do not run E82 or E61.** With `tx_frames` at 32, the second restart of the Wi-Fi chip froze the whole i29 shortly before 10:35; the watchdog restarted it. Leave it at 0, its default.
+> - An image 16 was installed at 10:23, before the maintainer had answered. **Whoever did it: write here or in a branch which file it was, with its SHA-256, and on whose word.** Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
+> - `right_auto` is off: leave it so.
 
 **Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
 1. **Image 15 passed `24 h 00` with `0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings** ([§50](reference/HW_FINDINGS_2026-12-20.md)), E4 (§48), **E43 on both bands** (§51), **safe live trials** (§52), and **`E11`/`E12` (`3` alone + `10` reload, `0` D11, `A28` `-89` buffers)/`E21`/`E23`/`E28` + `rx_csum` corrupted-frame proof** (§53).
-   - **Next:** image 16 on the maintainer's word, then **E80 to E83**: `E82` (`tx_frames`, D13, A28) and `E81` (`right_auto` in turns). **T199 (PR 134, five switches on by default) stays a draft until then:** `right_auto` of image 16 is another version (T186), never tried; the other four ran for some ten seconds each. Each one needs a night on image 16. And `right_auto` must come back by itself when the guest network goes: it stayed off (§53). `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
+   - **Next:** the cause of the freeze of E82, by reading the code. On the i29, after the maintainer's word: E80, then E81 (`right_auto` in turns), E83. **T199 (PR 134, five switches on by default) stays a draft until then:** `right_auto` of image 16 is another version (T186), never tried; the other four ran for some ten seconds each. Each one needs a night on image 16. And `right_auto` must come back by itself when the guest network goes: it stayed off (§53). `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
 
