@@ -707,3 +707,33 @@ Proxmox → i29 (`lan0 RX → CPU`, 4 parallel `uclient-fetch` HTTP streams, `4 
 - `GRO=on + eth0_rps=e`: `495.7 Mb/s` (neutral vs `eth0_rps=2`)
 
 **Interpretation vs `HW_FINDINGS §52` (`E13`):** `GRO=off` saves `-11.6 %` cycles / `-20.5 %` `tx_sync` on **software-bridged `lan0 ↔ lan1`** (when `right_auto=off`). Once **`right_auto=on`** bypasses the bridge (`929–941 Mb/s` at `~6 %` CPU), re-test `GRO=on` vs `GRO=off` across **all three** paths (`right_auto=on` wired, local CPU TCP, and Wi-Fi ↔ Ethernet): `GRO=on` may become the better default for `T199` / image 18.
+
+### Follow-up live checks with `right_auto="lan0 lan1"` & Wi-Fi findings (`image17-rc1`, `49440d2`, 2026-12-26 `21:47–21:50`, `T231`)
+
+All switches temporarily changed were restored to the `image17-rc1` baseline (`5/7` `T199` switches on; `right_auto=off`, `gro=off`, `dc_mcast_copies=0`, `stats_period=0`, `cpu_cost=0`, `tx_frames=0`, `short_path=0`, `shortcut=0`) at `21:50:39`.
+
+**1. A-B-A-B `lan0` `GRO` with `right_auto="lan0 lan1"` active (`21:48:14–21:49:35`, 4 parallel HTTP streams from wired LAN host, normalized on `cpu_cost` `elapsed_ms`, `0` new `dmesg` lines):**
+
+| Run | `gro` | `right_auto` | Normalized Mb/s | `elapsed_ms` | `poll` ns/frame | `rx_copy` / `rx_stack` / `rx_return` | `softnet_stat` drop Δ | `queue=35` drop Δ |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `A1` | `off` | `state=on` (`12/12`) | `297.9` | `6,903` | `23,603` | `11,232` / `7,009` / `2,017` | `0` | `0` |
+| `B1` | `on` | `state=on` (`16/17`) | **`477.9` (`+60.4 %`)** | `26,442` | **`19,339` (`-18.1 %`)** | `9,711` / `5,616` / `1,749` | `0` | `0` |
+| `A2` | `off` | `state=on` (`19/20`) | `207.1` | `23,964` | `24,435` | `11,793` / `6,707` / `2,143` | **`+37` (`CPU2`)** | `0` |
+| `B2` | `on` | `state=on` (`18/20`) | **`473.0` (`+58.8 %` vs `A1`)** | `18,154` | **`21,817`** | `10,843` / `6,469` / `1,937` | `0` | `0` |
+
+- **`GRO=on` and `right_auto="lan0 lan1"` coexist cleanly** across `2.36 M` frames (~`3.5 GB`): `right_auto` remained `state=on` (`to=lan0,lan1`), `0` new `dmesg` lines, **`free_jumbo=127` immobile** under load, and `rx_csum=2` reached **`7,206,566` `good`, `0` `bad`, `0` `missed`, `0` `false_alarm`**.
+- **`softnet_stat` skew explains `lan0` drop count:** cumulative drops sit at `CPU2=0x86` (`134`) and `CPU3=0xa1` (`161`, `time_squeeze=1`), and `CPU3` receives `18x` fewer RPS deliveries (`158k` vs `2.89M` on `CPU2`). Earlier cumulative `queue=35` drops (`2,887`) did not move at idle (`5 s`) or during this run (`0` delta).
+
+**2. `dc_mcast_copies` cap sweep (`0 -> 60 -> 100 -> 0`, `21:49:48–21:50:32`, `8 s`/step, live Wi-Fi client ping):**
+
+- `cap=0`: `too_old +2,142`, `radio0 util=4 %`, `ping_ok=1/1`
+- `cap=60`: `too_old +705` (`-67 %`), `radio0 util=3 %`, **`ping_ok=0/1`** (do not adopt `60` without prolonged client-reachability testing)
+- `cap=100`: `too_old +1,023`, `radio0 util=3 %`, `ping_ok=1/1`
+- `cap=0`: `too_old +986`, `radio0 util=4 %`, `ping_ok=1/1`
+
+**3. Additional live Wi-Fi / config findings (`image17-rc1`, `3 h 59` uptime, `17` clients):**
+
+- **Band-security mismatch causing real Wi-Fi 6 client disconnects:** `phy0-ap0` (2.4 GHz) runs `wpa_key_mgmt=WPA-PSK`, `ieee80211w=0`, `okc=0`, while `phy1-ap0` (5 GHz) runs `SAE WPA-PSK WPA-PSK-SHA256`, `ieee80211w=1`, `okc=1`, `sae_require_mfp=1`. `logread` recorded `8x` `did not use EAPOL-Key descriptor version 0` and `5x` `did not use HMAC-SHA1-AES with CCMP/GCMP` followed by `usteer` disconnects on a dual-band HE client.
+- **`maxassoc` asymmetry:** `wireless.radio0_0.maxassoc=64` vs unset on `radio1_0`, so `usteer local_info` reports `max_assoc: 0` on `phy1-ap0`.
+- **`stats_period=2` (temporary `6 s`, restored to `0`):** confirmed live RSSI and TX-rate updates (`0053`/`0054`, including a 5 GHz HE client reaching `1,080.6 MBit/s`); `usteer` still reports `noise: 0, load: 0` on both radios until `dump_survey` (`F11`).
+- **`getStatus` `htmode`:** `"VHT80"` on `radio1` (`HE80`) is intentional via `htmode_for_ui()` in `luci-app-i29-pro/usr/libexec/rpcd/i29pro` (mapped back to `HE80` by `htmode_to_system()`).
