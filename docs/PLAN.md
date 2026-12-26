@@ -85,7 +85,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
 | T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The readings are done, no warning (§55). Left: 24 h | E80 |
-| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s without a dip (§55). Left: UDP, a night. Then on by default | E81 |
+| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s TCP without a dip (`min 850.7`, `avg 931.1 Mb/s`, `0 s < 800`) + UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss, §55). Left: a night. Then on by default | E81 |
 | W21 | P1 | **Full speed on both bands:** more frames in the Wi-Fi chip, `tx_frames` (T187), after E4 and E43. [The plan, step by step](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). The 100 restarts of E61 need it at 32 or more: without it each one loses up to 64 buffers (A28) | E82 |
 | W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E79 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
@@ -93,7 +93,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | T163 | P2 | Band steering, **after W19**: the thresholds that `/pro/` now proposes (-60 dBm to invite from 2.4 to 5 GHz, -85 for "weak") were chosen with a signal that did not move (§43): a night with one that does. The texts, the values and 802.11v are corrected ([T197](reference/STEERING_6.12.md#how-pro-drives-it)) | E79 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. None was sent away for nothing in the night of image 14 (§43); **on image 15, four devices 45 times in 4 h 44** (§50) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
-| S15 | P2 | `copy_prepare`, off. 8 % more on top of the switches of T199, in 10 s (§55). Left: ten minutes, no damaged frame | E78 |
+| S15 | P2 | `copy_prepare`, off. `+8.4 %` (`427.3 Mb/s`, `rx_copy -49.8 %`) on top of the switches of T199, `100 MB SHA-256` exact match (§55). Left: ten minutes, no damaged frame | E78 |
 | G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§51); **on image 16 the three programs start at a random address (§55): done** | — |
 | U4, U9, C2 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours, the question before a factory reset (answer "no") | By hand |
 

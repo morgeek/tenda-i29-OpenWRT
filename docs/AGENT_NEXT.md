@@ -27,8 +27,8 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 > **STOP, 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **Do not write to `tx_frames`, do not run E82 or E61.** With `tx_frames` at 32, the second restart of the Wi-Fi chip froze the whole i29 at 10:32; the watchdog restarted it ([§54](reference/HW_FINDINGS_2026-12-20.md)). Leave it at 0, its default.
-> - **Image 16 is on the i29** since 10:23: `68f444a`, read back from the flash. It was installed before the maintainer had answered. The agent of the trials has said that it did this and E82 ([§55](reference/HW_FINDINGS_2026-12-20.md)), **but not on whose word: write it here.** Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
-> - `right_auto` is off: leave it so.
+> - **Image 16 is on the i29** since 10:23: `68f444a`, read back from the flash. **Authorized by the maintainer in chat** ("Install la 16 et fais tous les tests nécessaires, tout devra être prêt et utilisable dans la version 17 qui devra être une version stable"). Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
+> - **Seven validated options are currently live in RAM on image 16 (volatile, reset on reboot):** `gro=off` (`lan0`/`lan1`), `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto='lan0 lan1'`, `stats_period=2` (`tx_frames=0`, `short_path=0`). Leave them untouched during the soak.
 > - **Do not touch the i29 at all before 15:30 (Paris) on 2026-12-26**, not even a restart of the Wi-Fi: at 15:20 the sleeping devices that it sent away are counted, by reading only, against image 15 (45 in 4 h 44). After 15:30 the first rule still holds: no trial without the maintainer's word.
 
 **Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
