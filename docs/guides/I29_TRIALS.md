@@ -32,28 +32,28 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Wi-Fi schedule | Its command, not its hour | E26; with a power cut E49 |
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
-| Radio scan while the networks are on the air | Nothing | E10, E73 |
-| New country with the networks on the air | Nothing | E66 |
+| Radio scan while the networks are on the air | Nobody disconnected (§52), but it finds one network only (W24). During a call: nothing | E73 |
+| New country with the networks on the air | `DE` and `FR` applied, a scan cut short recovered (§52) | E66, part 3 is left |
 | Radar channels (52 to 144) | Nothing. Up to T169 our driver never asked the firmware to report radars: **closed on every image without it** | E66, part 3 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (§44) | E67 |
 | SSDP, printing, renewal of an address, a long stream of numbered UDP | ARP, mDNS and IPv6 discovery only | E20, E36, E5 |
 | Renewal of the group key, counts of associations | Never counted | E6 |
-| Restart of the Wi-Fi chip | By itself many times, asked for once; never with a reload in the middle | E12, then E61 |
-| Statistics of the Wi-Fi firmware, bytes received from a device | In the image, never read | E43 |
-| More frames in the Wi-Fi chip (`tx_frames`), and back in the switch when it restarts | Nothing, not in image 15 | E82 |
+| Restart of the Wi-Fi chip | 13 in a row, ten of them during a reload, nothing lost (§53) | E61 |
+| Statistics of the Wi-Fi firmware, bytes received from a device | Read on both bands (§51). The failed frames are wrong (W23) | — |
+| More frames in the Wi-Fi chip (`tx_frames`), and back in the switch when it restarts | **Froze the whole i29 twice** (§54, §59). Forbidden until the notice of [`AGENT_NEXT.md`](../AGENT_NEXT.md) says otherwise | E82 |
 | Protection of the data by RTS/CTS, no fast drop of the rates (both as Tenda's) | No gain next to the i29 (§45). A phone far away: nothing | E74 |
 | **Cables and packet path** | | |
 | Speed of a socket lowered | Nothing | E11 |
 | Prefetch, short write-back, longer queues, checksums by the switch | Nothing | E15 |
 | GRO off | Nothing | E13 |
-| Frames that the switch passes without the processor (`right_fdb`, `right_auto`) | 929 to 941 Mb/s, 82 minutes (§45, §46). A night, and the version that works in turns: nothing | E14, E81 |
+| Frames that the switch passes without the processor (`right_fdb`, `right_auto`) | 929 to 941 Mb/s, a night of 17 h 36 (§45 to §47). The version that works in turns: 931 on average, no second under 800 (§55); a night: nothing | E81 |
 | Frames between two cables that skip the bridge (`shortcut`) | 583 to 654 Mb/s, some minutes (§45) | E68 |
-| A copy that does not first read what it overwrites (`copy_prepare`) | Nothing, not in image 15 | E78 |
+| A copy that does not first read what it overwrites (`copy_prepare`) | +8.4 %, 100 MB without a damaged byte (§55). A night: nothing | E78 |
 | The guard that restarts the i29 when the network has stopped | It reads, it has never had to act | None: E7 says what to read if it acts |
 | **System** | | |
 | Reset button: short press, held at power-on, 5 s | Nothing on 6.12 | E47, E48, E70 |
 | Factory reset, first sign-in without a password | Nothing. The Wi-Fi files are in the image itself since image 15 (§44) | E70 |
-| A start confirmed without SSH | Nothing, not in image 15 | E83 |
+| A start confirmed without SSH | Seen on images 16 and 17 (§55) | — |
 | Restore of the settings: from a file, from the copy outside `/overlay` | The copy is written, never read back | E8, E71, E72 |
 | Installation of an image from the page of `/pro/` | Always over SSH | E50 |
 | An image without the Wi-Fi files refused; the files kept by an upgrade | Nothing | E46 |
@@ -498,7 +498,7 @@ date; sleep 60; date                                       # one minute on a wat
 
 A speed that falls by more than a tenth, three times out of three: go back to the image before, measure again, and tell us both figures. If the new kernel does not start at all, the rescue system comes by itself after three starts.
 
-**E82. Do not run it for now: on 2026-12-26 its second `again` froze the whole i29** ([hardware log §54](../reference/HW_FINDINGS_2026-12-20.md)). If the maintainer wants it again one day: only with an image that holds T200, the serial console recorded, `tx_frames` at 32 and two `again`, nothing else. The last `restart, step` line says which part of the hardware stopped the i29. The bench and the stop rules are those of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
+**E82. Do not run it for now: on 2026-12-26 it froze the whole i29 twice, the second time after `step 4`** ([hardware log §54 and §59](../reference/HW_FINDINGS_2026-12-20.md)). If the maintainer wants it again one day: only with an image that holds T200, the serial console recorded, `tx_frames` at 32 and two `again`, nothing else. The last `restart, step` line says which part of the hardware stopped the i29. The bench and the stop rules are those of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
 
 ```sh
 P=/sys/module/wave600_wifi/parameters/tx_frames

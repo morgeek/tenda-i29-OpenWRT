@@ -36,13 +36,13 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 |---|---|
 | Automatic channel | Refused: the driver has no survey, `hostapd` would turn the band off. [F4](#f4-automatic-channel-choice-at-night) |
 | Country, radar channels | Closed until their trial has passed (W7) |
-| Guest network that reaches the Internet only | `T207` (with review fixes `T211` in PR #146): **in the code, never run on the i29** (`table bridge i29_guest_iso`, off by default). Cost (`T216`): pauses `right_auto`, taking cables from ~930 to ~400 Mb/s for the whole house while enabled. [F2](#f2-isolated-iot-network) |
-| 127 clients for each band | 32, then 64 (W8) |
+| Guest network that reaches the Internet only | `T207` (with review fixes `T211` in PR #146): in the code; its rules load on the i29 (2026-12-26), **no guest has joined** (`table bridge i29_guest_iso`, off by default). Cost (`T216`): pauses `right_auto`, taking cables from ~930 to ~400 Mb/s for the whole house while enabled. [F2](#f2-isolated-iot-network) |
+| 127 clients for each band | 64 on the i29 (W8), 127 for image 18 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 302 to 353 (W21) |
 | Client mode: joins another access point | None (W12) |
 | SNMP | RPC/UI config exists; `snmpd` package install documented (`T209`, [guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md)), **never run on the i29** (F7) |
-| Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | `T205`: active *Connection Watch* (`alert` default, `wifi_restart` / `reboot` opt-in with cooldown & anti-loop) **in the code, never run on the i29** (F8) |
-| Packet counters, time set by hand, read-only account | `T206` (`getPacketData`, `setSystemTime`) and `T210` (`viewer` read-only ACL): **in the code, never run on the i29** |
+| Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | `T205`: active *Connection Watch* (`alert` default, `wifi_restart` / `reboot` opt-in with cooldown & anti-loop): its settings answer on the i29 (2026-12-26), **it has never had to act** (F8) |
+| Packet counters, time set by hand, read-only account | `T206` (`getPacketData`, `setSystemTime`) answer on the i29 (2026-12-26). `T210` (`viewer` read-only account): its file was missing in the image, corrected by PR 155, **not tried** |
 | Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time | No control found in `/pro/` for network mode, MU-MIMO, OFDMA or air time; WMM/U-APSD exist in `setWifiTuning`. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) (F9) |
 | WEP, TKIP | **Dropped** (2026-12-26, obsolete/insecure — F13) |
 | Tenda's cloud and its AC controller | **Forbidden** by the maintainer |
@@ -53,9 +53,9 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 |---|---|
 | Router mode | `T210`: prepared for Linux 6.12 DSA (`lan1`=WAN, `lan0`=LAN), strictly opt-in behind `/etc/i29pro_router_mode.enabled` — **in the code, never run on the i29** (F12) |
 | LuCI | Left out by [decision](../PLAN.md#decisions-in-force) |
-| Fast roaming 802.11r | `T208` (with review fixes `T211` in PR #146): opt-in per primary SSID — **in the code, never run on the i29**. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
+| Fast roaming 802.11r | `T208` (with review fixes `T211` in PR #146): opt-in per primary SSID. Refused by `hostapd` on the i29 (2026-12-26), corrected by PR 155; **no device has used it**. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
 | Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver (W12, F11, F9) |
-| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. `apk` usage documented (`T209`, [guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md)), **never run on the i29** (F10) |
+| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. `apk update` failed on the i29 (2026-12-26), corrected by PR 158; **nothing has been installed yet** ([guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md), F10) |
 | Programs that need the `bpf()` call | Out of the kernel, for its size (F10) |
 | USB, containers | Impossible or out of reach: no USB port on the board, 128 MiB of memory |
 

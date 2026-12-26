@@ -5,7 +5,7 @@ Les fonctions de cette fiche ont été simulées, jamais utilisées pour de vrai
 | Quand | Essais | Temps |
 |---|---|---|
 | **N'importe quand.** Rien ne coupe le Wi-Fi | [E34, E30, E20, E36, E32, E33, E27, E28, E35, E29, E25, E4, E31](#rien-ne-coupe-le-wi-fi) | 1 h 20 |
-| **Quand la session dit que rien n'est en observation.** Le Wi-Fi s'arrête quelques secondes. Pas pendant la nuit du 25 au 26 décembre | [E21, E22, E45, E24, E26, E23, E37, E49](#le-wi-fi-sarrête-quelques-secondes) | 1 h, et une nuit |
+| **Quand la session dit que rien n'est en observation.** Le Wi-Fi s'arrête quelques secondes. Jamais pendant une nuit d'essai | [E21, E22, E45, E24, E26, E23, E37, E49](#le-wi-fi-sarrête-quelques-secondes) | 1 h, et une nuit |
 | **Avec la session** | [E67, E69, E73, puis E76 à E79, puis E47, E48, E70, E63](#avec-la-session) | Avec la session |
 
 Il faut un téléphone et un ordinateur. Vous n'avez que vingt minutes ? Faites E34, E30 et E20.

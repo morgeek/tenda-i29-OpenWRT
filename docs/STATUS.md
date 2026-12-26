@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-25. What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-26, 20:45 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | Image 16, `68f444a` (CI run `51913048332`), since 2026-12-26, 10:23, read back from the flash (HWF §54). On the maintainer's word, as the agent that installed it reports. Linux 6.12.122, OpenWrt 25.12.6. Image 15 before it: 24 h 03 without a crash (HWF §50) |
-| **Its switches** | Seven on since about 10:51, in memory only, a restart puts them back to off: `gro` off on both sockets, `rx_csum` 2, `rx_prefetch`, `tx_short_sync`, `copy_prepare` 2, `right_auto`, `stats_period` 2 (HWF §55). They need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 (HWF §54) |
+| **On the i29** | **`image17-rc1`, `49440d2`**, the first candidate of image 17, since 2026-12-26, about 18:50 (CI run `51961401323`, whole build green). On the maintainer's word, as the agent that installed it reports. After 1 h 36: no crash, no kernel error, 25 to 29 MB available instead of 19, 69 °C ([the readings](reference/IMAGE17_FIRST_CANDIDATE.md)). Image 16 before it: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
+| **Its switches** | In memory only, as reported at 20:25: `gro` off, `rx_csum` 2, `copy_prepare` 2, `rx_prefetch` and `tx_short_sync` on; `right_auto` off, `stats_period` 0, `short_path` and `shortcut` 0. So five of the seven of T199: they need a night, all seven together. **`tx_frames` stays at 0** (HWF §54, §59) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
-| **Way back** | Image 15, `0a441b0` |
+| **Way back** | Image 16, `68f444a`, then image 15, `0a441b0` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | Image 16 stays, under trial: 24 h, then a night with its seven switches. Nothing restarts it before 10:35 on 2026-12-27 ([the notice](AGENT_NEXT.md)). No sleeping device sent away in 4 h 45, 45 on image 15 (E76, §57). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **Next** | A second candidate with the corrections of PR 154, 155 and 158, then a night and 24 h on it with the seven switches, nobody changing anything meanwhile ([the order](AGENT_NEXT.md)). No night trial from the 26th to the 27th (maintainer). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
@@ -49,7 +49,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 |---|---|---|
 | Start, 4 CPUs, timers, flash | **On the i29** | — |
 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
-| Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
+| Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 64 clients per band (E77, HWF §55); 7 networks per radio |
 | Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
 | Cables without the processor | Off at the start; by hand and by itself, a night, **on the i29** (HWF §45, §46, §47) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night, 17 h 36, passed without a fault (HWF §47). `flow_offloading_hw` does not help: it takes routed traffic only |
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
@@ -66,7 +66,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | **D15** | The Wi-Fi firmware crashes (`APP_FATAL` 170/18/4). The devices come back within about 20 s | Once, 2026-12-24 at 14:32, image 14 after 6 h 44 (§42), not again in the 17 h 18 after (§43). Our driver invited the Wi-Fi 6 clients to mix several kinds of traffic in one frame, and the firmware stops at such a frame ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Corrected by `0036`: on the i29 since image 15, which no longer announces it (§44). The trial that provokes it is left | W13 |
 | **D11** | 5 GHz sends beacons but receives nothing, after a crash during a reload | Once, 2026-12-22 (§29). Only a restart cures it. `0018` keeps a reload out of a running recovery, on the i29 since image 13; the case has not come back | W1 |
 | **D7** | The Wi-Fi passes no traffic, the devices stay associated | Once, 2026-12-21 (§26). Cause unknown | [Below](#if-d7-comes-back), W2 |
-| **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases, now measured by **E43 on both bands** (§51, image 15, `right_auto=on`): **`Δmpdu÷Δppdu = 9.8–11.5`** on both bands (consistent with `numOfAllocatedTxHds=32`), and **`too_old` inside the chip makes up `67–92 %` of all `lost` frames** (`3.79 %` loss on 5 GHz 4-stream with **`82 %` idle air** and `3.0 %` retries; `4.59 %` on 2.4 GHz 4-stream with `8.6 %` retries and `48–52 %` busy air). RTS/CTS and `fast_drop` changed nothing (§45). Fix to test next on image 16: `tx_frames` (`0025`, [the plan](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss)) | W21, E82 |
+| **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases, now measured by **E43 on both bands** (§51, image 15, `right_auto=on`): **`Δmpdu÷Δppdu = 9.8–11.5`** on both bands (consistent with `numOfAllocatedTxHds=32`), and **`too_old` inside the chip makes up `67–92 %` of all `lost` frames** (`3.79 %` loss on 5 GHz 4-stream with **`82 %` idle air** and `3.0 %` retries; `4.59 %` on 2.4 GHz 4-stream with `8.6 %` retries and `48–52 %` busy air). RTS/CTS and `fast_drop` changed nothing (§45). The likely remedy, `tx_frames`, froze the i29 (§54, §59): it stays off until PR 154 is proven. Next: `tx_frames` (`0025`, [the plan](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss)) | W21, E82 |
 | **D12** | `lan0` loses its link for 10 to 14 s, several times a day | **Not the i29: the PoE switch it is cabled to** (§35). Another machine on that switch loses its link in the same seconds. Do not search in our driver. The same cable feeds the i29: never unplug it | N4 |
 
 ### If D7 comes back
