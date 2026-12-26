@@ -12,21 +12,24 @@ for f in "$ROOT"/sys/bus/platform/drivers/grx500-datapath/*/queues; do [ ! -r "$
 ROOM=$(cat "$ROOT/proc/sys/net/core/netdev_max_backlog" 2>/dev/null || echo 1000)
 
 # "place.counter value" lines. "%.0f": BusyBox writes a sum above 2^31 as 4.29497e+09
+# Read the slower/independent counters first so netdev, queues and switch losses stay close together in time.
 snap() {
+	$TC -s qdisc 2>/dev/null | awk '$1 == "qdisc" { for (i = 2; i < NF; i++) if ($i == "dev") d = $(i + 1) }
+		match($0, /dropped [0-9]+/) { lost[d] += substr($0, RSTART + 8, RLENGTH - 8) } END { for (d in lost) printf "tc_%s.dropped %.0f\n", d, lost[d] }'
 	n=0
 	# In hexadecimal: the shell reads it
 	while read -r _ refused _; do echo "cpu$n.refused $((0x$refused))"; n=$((n + 1)); done < "$ROOT/proc/net/softnet_stat"
+	if [ -n "$D" ]; then
+		awk '/^level=/ { for (i = 1; i <= NF; i++) { split($i, a, "="); print "short_path." a[1], a[2] } }' "$D/short_path" 2>/dev/null
+		awk '{ for (i = 2; i <= NF; i++) { split($i, a, "="); if (a[1] == "dropped") print "spread_" $1 ".dropped", a[2] } }' "$D/rx_spread" 2>/dev/null
+	fi
 	for d in "$ROOT"/sys/class/net/eth0 "$ROOT"/sys/class/net/lan[0-9]* "$ROOT"/sys/class/net/phy*-ap*; do
 		[ -d "$d/statistics" ] || continue
 		for f in rx_packets tx_packets rx_dropped tx_dropped rx_errors tx_errors rx_nohandler; do
 			echo "${d##*/}.$f $(cat "$d/statistics/$f" 2>/dev/null || echo 0)"
 		done
 	done
-	$TC -s qdisc 2>/dev/null | awk '$1 == "qdisc" { for (i = 2; i < NF; i++) if ($i == "dev") d = $(i + 1) }
-		match($0, /dropped [0-9]+/) { lost[d] += substr($0, RSTART + 8, RLENGTH - 8) } END { for (d in lost) printf "tc_%s.dropped %.0f\n", d, lost[d] }'
 	[ -n "$D" ] || return 0
-	awk '/^level=/ { for (i = 1; i <= NF; i++) { split($i, a, "="); print "short_path." a[1], a[2] } }' "$D/short_path" 2>/dev/null
-	awk '{ for (i = 2; i <= NF; i++) { split($i, a, "="); if (a[1] == "dropped") print "spread_" $1 ".dropped", a[2] } }' "$D/rx_spread" 2>/dev/null
 	awk 'function sum(s, v, n, i, t) { n = split(s, v, ","); for (i = 1; i <= n; i++) t += v[i]; return t }
 		/^queue=|^cpu |^all / { p = $1; sub("queue=", "queue", p); for (i = 2; i <= NF; i++) { split($i, a, "="); printf "%s.%s %.0f\n", p, a[1], sum(a[2]) } }' "$D/queues"
 	# Every port of both switches, or, before patch 0015, what ethtool shows of two of them
