@@ -1,7 +1,7 @@
 # wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0056`)
 
 **State (2026-12-24):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs on the bench i29 since 2026-12-20, on both
-bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0043` are for the next one, `0044` to `0054` for the one after it, `0055` and `0056` for image 17.
+bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0043` are for the next one, `0044` to `0056` for the one after it.
 2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash for 12 h 44, then 13 h 49, since `0019`
 with `0020`; then one of another kind after 6 h 44 on image 14, corrected by `0036` ([HW_FINDINGS §20-42](../../../docs/reference/HW_FINDINGS_2026-12-20.md)).
 Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/reference/WIFI_6.12_PARITY.md`](../../../docs/history/WIFI_6.12_PARITY.md).

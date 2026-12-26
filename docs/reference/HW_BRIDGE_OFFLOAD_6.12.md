@@ -230,7 +230,7 @@ cat $f
 
 If all this holds, leave it on for a night with the usual devices, and compare the log and the losses with the night before.
 
-**On images 15 and 16, `echo off` before `path_load.sh`, `wifi_down.sh` or a `cat` of the packet driver's file `status`** (no program of the image reads it, and `first_checks.sh` does not). To read it uses the registers of the table without its lock: an address that is written in the same
+**On image 15, `echo off` before `path_load.sh`, `wifi_down.sh` or a `cat` of the packet driver's file `status`** (no program of the image reads it, and `first_checks.sh` does not). To read it uses the registers of the table without its lock: an address that is written in the same
 fraction of a millisecond may be lost, or land in another line. The sign would be a wired device that nobody reaches from the other cable until `echo off`. Found by reading the code (T197), never seen; corrected by
 [`datapath/0026`](../../research/kernel-6.12/datapath/README.md).
 

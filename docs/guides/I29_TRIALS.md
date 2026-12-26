@@ -221,7 +221,7 @@ logread -f -e i29-health                       # "Weak client disconnected", at 
 ubus call i29pro setLoadBalance '{"enabled":false,"max_clients":32,"kick_below_rssi":-80}'
 ```
 
-Images 15 and 16 (`118c360`) send a device that stays below the threshold away **again every minute** (seen on the virtual machine): there, switch it off as soon as the line has appeared. Since T197 it is left alone when it comes back as weak: stay at the
+Image 15 sends a device that stays below the threshold away **again every minute** (seen on the virtual machine): there, switch it off as soon as the line has appeared. Since T197 it is left alone when it comes back as weak: stay at the
 same place for five minutes, **one line only** is expected.
 For the limit, give `max_clients` the number of devices that the band has now: once they are back, one more must be refused. The Wi-Fi restarts at each change of the limit.
 
@@ -279,7 +279,7 @@ SSH is back in about four minutes (233 s for image 15). `first_checks.sh` then s
 
 ## With image 15 or 16
 
-"Holds T170" to "holds T189": image 16. The others are in image 15 too.
+"Holds T170" to "holds T189", and T197: image 16. The others are in image 15 too.
 
 | # | What | Must be seen | Line |
 |---|---|---|---|
@@ -300,7 +300,7 @@ SSH is back in about four minutes (233 s for image 15). `first_checks.sh` then s
 | **E83** | With the image that holds T189: the start confirmed without SSH, and the settings after the installation, below. Nothing is cut but SSH, for two minutes | `boot confirmed` twice, nothing about settings that wait | A43, A44, A47 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
-| **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known; while no server gives it, on after 11 minutes (T197, not in image 16). The sign-in page says that the time is not known | B4, B5 |
+| **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known; while no server gives it, on after 11 minutes (T197, from image 16). The sign-in page says that the time is not known | B4, B5 |
 
 **E51.** Cuts nothing. Two wired computers, `iperf3 -s` on the `lan0` side. From the `lan1` side:
 
@@ -436,8 +436,7 @@ dmesg | grep -c 'free IPC'                                 # 0
 dmesg | grep 'cmd 0x0451'                                  # nothing: the firmware answers when it is asked about a silent device
 ```
 
-**The last line, already in the first ten minutes of image 16:** if it says `timed out`, the firmware does not know this question. Two in a row restart the Wi-Fi, and again each time two phones sleep: go back to the image before.
-Since `0056` (T197) it is asked once and the Wi-Fi goes on.
+**The last line, already in the first ten minutes of image 16:** if it says `timed out`, the firmware does not know this question. It is then asked once and the Wi-Fi goes on (`0056`, T197): write it down, and look whether sleeping phones are sent away.
 
 A phone that leaves the house without a word is still sent away, after five to ten minutes.
 
