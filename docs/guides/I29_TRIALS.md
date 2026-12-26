@@ -498,7 +498,7 @@ date; sleep 60; date                                       # one minute on a wat
 
 A speed that falls by more than a tenth, three times out of three: go back to the image before, measure again, and tell us both figures. If the new kernel does not start at all, the rescue system comes by itself after three starts.
 
-**E82. Do not run it for now: on 2026-12-26 its second `again` froze the whole i29** ([hardware log §54](../reference/HW_FINDINGS_2026-12-20.md)). The bench and the stop rules are those of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
+**E82. Do not run it for now: on 2026-12-26 its second `again` froze the whole i29** ([hardware log §54](../reference/HW_FINDINGS_2026-12-20.md)). If the maintainer wants it again one day: only with an image that holds T200, the serial console recorded, `tx_frames` at 32 and two `again`, nothing else. The last `restart, step` line says which part of the hardware stopped the i29. The bench and the stop rules are those of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
 
 ```sh
 P=/sys/module/wave600_wifi/parameters/tx_frames

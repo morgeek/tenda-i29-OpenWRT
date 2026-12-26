@@ -1860,6 +1860,23 @@ One more line of the installation: `WARNING: CPU: 1 ... at fs/super.c:647`, `VFS
 
 [The whole console](../raw/2026-12-26/image16_e82_freeze_console.txt), from the first restart by hand to the watchdog.
 
+### What the code says of this freeze (T200, read on 2026-12-26, nothing tried)
+
+Between the last line and `step 1 (isolation) complete` the driver touches the hardware in four places. Each was compared with Intel's drivers (GPL: `fw_recovery.c` and `hw_mmb.c` of iwlwav, `cbm.c` of the switch, two versions).
+
+| What `0025` does there | What Intel's drivers do |
+|---|---|
+| 1. Reads the list of the chip's frames in its memory, after its last words | The same, at the same address (`0x400000`, as in Tenda's own log) and at the same moment |
+| 2. **Reads the list of the free buffers of the switch, up to 9215 words, while the switch works** | **Never.** They write this list once, before the switch starts, and do not read it afterwards |
+| 3. Reads the ring of the chip's port | The same, when a port is emptied |
+| 4. Gives the buffers back through the port of the chip, one after the other | The same register, one after the other |
+
+- **First suspect: the second place.** It is the only one that Intel's drivers do not have. Until then all four had run on the fake firmware only. **Not proven:** none of the four said anything on the console, so it cannot tell them apart.
+- The mask of the chip's interrupts and the end of its tasklet come before the first place. Every restart does them, and those of image 15 passed (§53).
+- With `tx_frames` at 0 none of the four is reached. So the freeze does not concern image 16 or 17 as they are installed.
+- **Done:** the driver names each place on the console before it touches it (`restart, step 1` to `step 4`, `0025`). The next freeze, if there is one, says where. This is not a correction.
+- **Not done:** a way without the list. It is what tells a buffer that is free already from one that the chip still has: without it, one buffer could be given back twice.
+
 ## 55. Image 16 (`68f444a`, Linux `6.12.122`): `E46` raw refusal, `E80`, `E81`, `E78`, `E76`, `E77`, `E79`, `E83`, `G9` (2026-12-26)
 
 Companion readings from the same session that installed image 16 (§54). They do not say on whose word it was installed, nor at what time each one was made: the notice against trials of `AGENT_NEXT.md` dates from 10:35, and these were pushed at 10:41.

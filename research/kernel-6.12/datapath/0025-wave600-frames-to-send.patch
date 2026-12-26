@@ -24,7 +24,8 @@ _mtlk_mmb_cause_mac_assert() in hw_mmb.c, APP_FATAL in mhi_mac_event.h. Tenda's 
 6.1.1.72 gives this list in this place, and looks at this word, was read in the firmware itself.
 Proof: fake firmware with a model of the frames of the switch (mock/): ten restarts with up to 2080 frames held, others in use meanwhile,
 then a hundred: as many free frames as before. Restarts by hand too. Twelve drivers broken on purpose are found. Compiled for the i29 without a warning.
-Not on the i29: neither the speed, nor that the switch and the chip agree on these counters. Trial E82.
+On the i29 (E82, 2026-12-26, tx_frames=32): the second restart by hand froze the whole machine, after the last words of the chip. The console
+does not say where, so the driver now names each of its four steps before it touches the hardware (T200). Keep tx_frames at 0 until it is known.
 
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
 +++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
@@ -36,7 +37,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
  #define GRX500_DQM_CPU_DQPC	0x10004
  #define GRX500_DQM_CPU_DPTR	0x10030
  #define GRX500_DQM_CPU_BPRC	0x10034
-@@ -5060,6 +5061,152 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
+@@ -5060,6 +5061,156 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
  	wmb();
  }
  
@@ -137,6 +138,8 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
 +		ret = -ENODEV;
 +		goto out_unlock;
 +	}
++	/* Each part of the hardware is named before it is touched: E82 froze the i29 here, without a word */
++	pr_info("grx500: Wi-Fi restart, step 2: the port of the chip stops, then the list of free buffers is read\n");
 +	/* No more frames from the queue. The port still takes those that come back */
 +	regs = dp->base[GRX500_DQM] + port->tmu_port * GRX500_CBM_CPU_PORT_STRIDE;
 +	__raw_writel(__raw_readl(regs + GRX500_DQM_CPU_CFG) & ~GRX500_DQM_CPU_CFG_DQREQ, regs + GRX500_DQM_CPU_CFG);
@@ -154,6 +157,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
 +			goto out_unlock;
 +		had += ret;
 +	}
++	pr_info("grx500: Wi-Fi restart, step 3: the ring of the chip is read\n");
 +	/* The others are the last ones that the port has written in its ring */
 +	out = grx500_dcdp_frames_out(port);
 +	if (out < had || out - had > port->tx_in.entries) {
@@ -170,6 +174,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
 +		}
 +	}
 +
++	pr_info("grx500: Wi-Fi restart, step 4: %u buffers go back\n", out);
 +	/* Through the port of the chip: nobody else writes there now */
 +	for_each_set_bit(i, back, frames)
 +		__raw_writel(dp->pool_phys[GRX500_STANDARD_POOL] + i * grx500_pool_alignment[GRX500_STANDARD_POOL],
@@ -205,7 +210,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
  	u8 radio_idx;
  	bool aux;			/* parked dual-PCI AUX data endpoint */
  	char fw_version[128];
-@@ -412,6 +419,7 @@ static inline void wave600_chi_read(struct wave600_dev *wdev, void __iomem *shra
+@@ -413,6 +420,7 @@ static inline void wave600_chi_read(struct wave600_dev *wdev, void __iomem *shra
  	out->basic.rd_pool.num_mgt_rds = g.basic.rd_pool.num_mgt_rds;
  	out->basic.magic = g.basic.magic;
  	wdev->chi_pd_max = g.basic.pd_pool.max_num_pds;
@@ -234,7 +239,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
  /*
   * Group frames (broadcast, multicast) through DirectConnect carry the group flag of DW0 (W600_DC_MCF), as the vendor
   * driver of the i29's generation sets it (iwlwav ugw_8.4.2, mtlk_df_user.c). Without it the firmware reads them as
-@@ -1520,12 +1532,123 @@ struct wave600_umi_data_path_init {
+@@ -1520,12 +1532,124 @@ struct wave600_umi_data_path_init {
  	u8 reserved[3];
  } __packed;
  
@@ -331,6 +336,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
 +	if (!out)
 +		return;
 +	if (wdev->first_free_known) {
++		dev_info(wdev->dev, "restart, step 1: the memory of the chip is read\n");
 +		held = kvmalloc_array(told, sizeof(*held), GFP_KERNEL);
 +		ret = held ? wave600_dma_tx_frames_held(wdev, told, held) : -ENOMEM;
 +		if (ret >= 0)
@@ -358,7 +364,7 @@ Not on the i29: neither the speed, nor that the switch and the chip agree on the
  	memset(&p, 0, sizeof(p));
  	/*
  	 * Software data path configuration (hw_mmb.c lines 7796-7808):
-@@ -1940,6 +2063,11 @@ static ssize_t dc_diag_show(struct device *dev, struct device_attribute *attr,
+@@ -1940,6 +2064,11 @@ static ssize_t dc_diag_show(struct device *dev, struct device_attribute *attr,
  	len += sysfs_emit_at(buf, len, "mgmt waiting=%u most=%u full=%u lost=%u unknown=%u\n",
  			     dma->mgmt_tx_waiting, dma->mgmt_tx_most, dma->mgmt_tx_full,
  			     dma->mgmt_tx_lost, dma->mgmt_tx_unknown);
