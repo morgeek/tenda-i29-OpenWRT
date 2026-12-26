@@ -1644,7 +1644,7 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 
 `right_auto` on for 18 h 52: no firmware assert, no kernel warning, 22.0 MB available, 69 °C, 14 clients. **A ninth drop of `lan0`, at 07:27:24 for 11 s**; the server on the same PoE switch lost its link at 07:27:26. `right_auto` was listening, and came back by itself.
 
-## 50. Image 15 at 23 h 10, first `E43` firmware statistics reading, and `logread` findings (`0a441b0`, 2026-12-26)
+## 51. Image 15 at 23 h 10, first `E43` firmware statistics reading, and `logread` findings (`0a441b0`, 2026-12-26)
 
 Read-only SSH checks on the live i29 while leaving the passive UART logger untouched (`right_auto=on`, `stats_period=0`, zero Wi-Fi reloads).
 
@@ -1713,7 +1713,7 @@ Temporary Python TCP sender on the wired server → Mac Wi-Fi interface (`IP_BOU
 - `losses`: `driver rx_bad_descriptor=0 rx_no_memory=0 rx_unknown_sender=0 tx_no_buffer=0`; `gswipr_p15 tx_congestion_drop=25889 tx_redirect_drop=718`, `gswipl_p0 rx_tail_drop=3070 rx_crc_error=16`, `gswipl_p5 tx_congestion_drop=146`.
 - Note for `N1`: this clean 24 h run had `right_auto=on` for the last ~20 h (and `E74` reloads on `radio0` at `t=6068..6752 s`), not all switches off.
 
-## 51. Batch hardware trials on image 15: `E1`, `E8`, `E10`, `E13`, `E15`, `E20`/`E36`, `E24`, `E25`, `E27`, `E29`, `E30`, `E31`, `E32`, `E33`, `E34`, `E46`, `E51`, `E66` (1–2), `E67`, `E73` (2), `E75` (`0a441b0`, 2026-12-26)
+## 52. Batch hardware trials on image 15: `E1`, `E8`, `E10`, `E13`, `E15`, `E20`/`E36`, `E24`, `E25`, `E27`, `E29`, `E30`, `E31`, `E32`, `E33`, `E34`, `E46`, `E51`, `E66` (1–2), `E67`, `E73` (2), `E75` (`0a441b0`, 2026-12-26)
 
 All trials below ran over SSH on the live i29 (uptime `24 h 04` to `24 h 40`), with the passive UART logger untouched. Every setting was restored afterwards and verified clean: `APP_FATAL|RECOVERY = 0`, `right_auto=on` (`known=19 written=19 to=lan0,lan1,`), `rx_prefetch=N`, `tx_short_sync=N`, `rx_csum=0`, `gro=on` on `lan0`/`lan1`, `i29_pause`/`i29_storm` absent, `cake=0`, `txpower=23.00 dBm`, `getHealth 11/11 true`. All host addresses, MACs, SSIDs, and client names are omitted.
 
@@ -1739,7 +1739,7 @@ All trials below ran over SSH on the live i29 (uptime `24 h 04` to `24 h 40`), w
 - **`E20` / `E36` (wired server → Wi-Fi client):**
   - SSDP `M-SEARCH` (`239.255.255.250:1900`): **`5/5`** received.
   - Numbered multicast UDP (`239.192.0.10`, 100 frames at 25 pkt/s): **`97/100`**, `ooo=0`.
-  - Numbered broadcast UDP (`192.168.1.255`, 50 frames at 25 pkt/s): **`50/50`** unique, `ooo=0` on the Wi-Fi interface (initial double count was confirmed via `IP_RECVIF` and `tcpdump` on the server to be the Mac receiving one copy on Ethernet and one on Wi-Fi; server transmitted exactly one packet per sequence number).
+  - Numbered broadcast UDP (50 frames at 25 pkt/s): **`50/50`** unique, `ooo=0` on the Wi-Fi interface (initial double count was confirmed via `IP_RECVIF` and `tcpdump` on the server to be the Mac receiving one copy on Ethernet and one on Wi-Fi; server transmitted exactly one packet per sequence number).
 - **`E24` (`kickStation` & `managePausedMacs` on the Mac Wi-Fi interface only):**
   - `kickStation` expects the `i29pro` interface name (`wlan2.1`), **not** `phy1-ap0` (which returns `"Invalid AP interface"`); with `wlan2.1` it returned `ok: true` and disconnected the client (macOS rotated its private MAC/IP on reconnect).
   - `managePausedMacs` expects `pause`/`resume`/`clear` (not `unpause`), creates `table bridge i29_pause` (`ether saddr/daddr @paused drop`), dropped **`12` packets / `6,066` B** from the paused client, and caused `right_auto` to step aside safely (`state=waiting, br-lan has nftables rules`). After `clear`, `right_auto` returned automatically to `state=on known=19 written=19 to=lan0,lan1,`.
