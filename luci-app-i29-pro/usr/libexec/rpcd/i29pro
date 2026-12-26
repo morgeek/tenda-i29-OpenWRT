@@ -3055,6 +3055,7 @@ local function build_fast_status(cron_clean)
 	local thermal = {
 		temp_c        = hw.temp_c,
 		raw           = hw.raw,
+		soc_temp_c    = hw.soc_temp_c,
 		rf24_temp_c   = hw.rf24_temp_c,
 		rf5_temp_c    = hw.rf5_temp_c,
 		low_c         = soc_only and 110 or 105,

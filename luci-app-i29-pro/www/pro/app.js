@@ -874,15 +874,31 @@
 
   function renderOverview(d) {
     var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
-    $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
-    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105, high: th.high_c || 110 });
-    if (th.rf24_temp_c != null || th.rf5_temp_c != null) {
-      guardStr += ' · ' + t('kpi_rf_sub', {
-        t24: th.rf24_temp_c != null ? th.rf24_temp_c : '-',
-        t5: th.rf5_temp_c != null ? th.rf5_temp_c : '-'
-      });
+    var wifiC = (th.rf24_temp_c != null && th.rf5_temp_c != null)
+      ? Math.max(th.rf24_temp_c, th.rf5_temp_c)
+      : (th.rf5_temp_c != null ? th.rf5_temp_c : th.rf24_temp_c);
+    var sameChipRf = (th.rf24_temp_c != null && th.rf5_temp_c != null && th.rf24_temp_c === th.rf5_temp_c);
+    if (th.soc_temp_c != null && wifiC != null) {
+      $('kpi-temp').textContent = wifiC + '° / ' + th.soc_temp_c + '°C';
+    } else {
+      $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
     }
-    $('kpi-temp-sub').textContent = guardStr;
+    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105, high: th.high_c || 110 });
+    var parts = [];
+    if (th.rf24_temp_c != null || th.rf5_temp_c != null) {
+      if (sameChipRf && th.soc_temp_c != null) {
+        parts.push(t('kpi_wifi_cpu_sub', { wifi: wifiC, cpu: th.soc_temp_c }));
+      } else {
+        parts.push(t('kpi_rf_sub', {
+          t24: th.rf24_temp_c != null ? th.rf24_temp_c : '-',
+          t5: th.rf5_temp_c != null ? th.rf5_temp_c : '-'
+        }));
+        if (th.soc_temp_c != null) parts.push(t('kpi_cpu_temp_sub', { cpu: th.soc_temp_c }));
+      }
+    } else if (th.soc_temp_c != null) {
+      parts.push(t('kpi_cpu_temp_sub', { cpu: th.soc_temp_c }));
+    }
+    $('kpi-temp-sub').textContent = parts.length ? (parts.join(' · ') + ' · ' + guardStr) : guardStr;
     $('kpi-cpu').textContent = (sys.cpu_pct != null ? sys.cpu_pct + '%' : '—');
     var cpuPrefix = sys.cpu_freq_mhz ? (sys.cpu_freq_mhz + ' MHz ' + (sys.cpu_governor || '') + ' · ') : '';
     $('kpi-cpu-sub').textContent = cpuPrefix + t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
@@ -1170,8 +1186,14 @@
     // AP center node
     svg.appendChild(mk('rect', { x: 272, y: 78, width: 170, height: 114, rx: 12, class: 'topo-node-box topo-node-ap' }));
     svg.appendChild(mk('text', { x: 357, y: 106, 'text-anchor': 'middle', class: 'topo-lbl' }, t('topo_ap_name')));
-    svg.appendChild(mk('text', { x: 357, y: 125, 'text-anchor': 'middle', class: 'topo-sub' }, 'GRX350 AX3000'));
-    svg.appendChild(mk('text', { x: 357, y: 144, 'text-anchor': 'middle', class: 'topo-sub' }, (th.temp_c != null ? th.temp_c : '-') + '°C • CPU ' + (sys.cpu_pct != null ? sys.cpu_pct : '-') + '%'));
+    svg.appendChild(mk('text', { x: 357, y: 125, 'text-anchor': 'middle', class: 'topo-sub' }, 'GRX350 AX3000 • CPU ' + (sys.cpu_pct != null ? sys.cpu_pct : '-') + '%'));
+    var topoWifiC = (th.rf24_temp_c != null && th.rf5_temp_c != null)
+      ? Math.max(th.rf24_temp_c, th.rf5_temp_c)
+      : (th.rf5_temp_c != null ? th.rf5_temp_c : th.rf24_temp_c);
+    var topoTempLbl = (th.soc_temp_c != null && topoWifiC != null)
+      ? ('Wi-Fi ' + topoWifiC + '°C • CPU ' + th.soc_temp_c + '°C')
+      : ((th.temp_c != null ? th.temp_c : '-') + '°C');
+    svg.appendChild(mk('text', { x: 357, y: 144, 'text-anchor': 'middle', class: 'topo-sub' }, topoTempLbl));
     var hwFlows = (ppa.bridge_hw != null) ? ((ppa.bridge_hw || 0) + (ppa.route_hw || 0)) : null;
     svg.appendChild(mk('text', { x: 357, y: 163, 'text-anchor': 'middle', class: 'topo-sub' }, (sys.mem_avail_kb ? (sys.mem_avail_kb / 1024).toFixed(1) + 'M RAM' : '') + (hwFlows != null ? (' • ' + hwFlows + ' HW') : '')));
 
@@ -2735,7 +2757,7 @@
           t('cpu_clk_badge', { mhz: cf.cur_mhz, gov: cf.governor || '-' })));
       }
       var thFallback = (state.lastData && state.lastData.thermal) || {};
-      var socC = rft.soc_c != null ? rft.soc_c : thFallback.temp_c;
+      var socC = rft.soc_c != null ? rft.soc_c : (thFallback.soc_temp_c != null ? thFallback.soc_temp_c : thFallback.temp_c);
       var rf24C = rft.rf24_c != null ? rft.rf24_c : thFallback.rf24_temp_c;
       var rf5C = rft.rf5_c != null ? rft.rf5_c : thFallback.rf5_temp_c;
       if (socC != null) cpb.appendChild(ce('span', 'badge ' + (socC < 90 ? 'badge-ok' : 'badge-warn'), t('th_soc_badge', { c: socC })));
