@@ -3939,7 +3939,11 @@
     var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: band === '5g' ? 'radio1_1' : 'radio0_1' });
     askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
       if (!yes) return;
-      callApi('configureGuestSsid', { band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan }).then(function (r) {
+      callApi('configureGuestSsid', {
+        band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan,
+        block_lan: $('guest-block-lan') ? $('guest-block-lan').checked : false,
+        allow_hosts: $('guest-allow-hosts') ? $('guest-allow-hosts').value.trim() : ''
+      }).then(function (r) {
         toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
         refreshAll(true);
       });
