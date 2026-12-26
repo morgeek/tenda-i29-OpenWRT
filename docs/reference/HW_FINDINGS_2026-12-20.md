@@ -1644,6 +1644,37 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 
 `right_auto` on for 18 h 52: no firmware assert, no kernel warning, 22.0 MB available, 69 °C, 14 clients. **A ninth drop of `lan0`, at 07:27:24 for 11 s**; the server on the same PoE switch lost its link at 07:27:26. `right_auto` was listening, and came back by itself.
 
+## 50. Image 15: 24 hours, and devices sent away while they sleep (`0a441b0`, 2026-12-26, 09:26 local)
+
+**24 h 03 without a stop, without a firmware assert and without a kernel warning.** `right_auto` was on for the last 19 h 58, and before that the trials of §45 and §46 changed the switches: this is **not** the 24 h with every switch off that N1 asks for.
+
+| | |
+|---|---|
+| Firmware asserts, kernel warnings, requests refused (`free IPC`) | 0, 0, 0 |
+| Memory available | 21.2 MB; 20.0 to 22.9 since the evening, no trend |
+| Temperature | 69 °C |
+| Drops of `lan0` | 9, of 10 to 14 s. The server on the same PoE switch lost its link each time (D12) |
+| Drops of `lan1` | 2, of 4 and 5 s, not explained |
+
+### Four sleeping devices sent away 45 times in 4 h 44 (E75, W16)
+
+**W16 is real on this i29.** The log went back to 03:42 (clock of the i29). From then to 08:26, `disassociated due to inactivity`, all on 2.4 GHz:
+
+| Device | Removals | Signal | Back after |
+|---|---|---|---|
+| A | 29 | -36 dBm | 0 to 1 s |
+| B | 7 | -67 dBm | 7 to 8 s |
+| C | 6 | -93 dBm | 7 to 8 s |
+| D | 3 | -53 dBm | 7 to 8 s |
+
+- They had not left: each one came back at once. Device A is next to the i29, and was often sent away 5 to 6 minutes after it had joined (the shortest stay: 306 s), which is the limit of `hostapd`.
+- The night of image 14 (§43) had none. What differs is not known: other devices, or the same ones more silent. Not compared.
+- `0044` is not in image 15; it is in image 16. **This is the "before" of E76**: the same count, over the same length of time, must fall to about 0.
+
+### The renewal of the group key, second reading
+
+5 GHz, at 24 h 00: **4 devices of 4 answered**, the one at -73 dBm too. 2.4 GHz was not renewed at that time: the trials had restarted that network at 11:15 local on the 25th, so its 24 h end at about 11:15 on the 26th. The two devices at -75 dBm of §43 were on 2.4 GHz: **not answered yet**.
+
 ## 51. Image 15 at 23 h 10, first `E43` firmware statistics reading, and `logread` findings (`0a441b0`, 2026-12-26)
 
 Read-only SSH checks on the live i29 while leaving the passive UART logger untouched (`right_auto=on`, `stats_period=0`, zero Wi-Fi reloads).
@@ -1694,7 +1725,7 @@ Temporary Python TCP sender on the wired server → Mac Wi-Fi interface (`IP_BOU
 | Interface `tx_dropped` delta | `0` | `0` | `0` | `+2` |
 
 - **Idle peers on the same 5 GHz radio during the 4-stream download** stayed low (`Δtoo_old=+149` / `Δlost=+152` and `+136` / `+141`), proving the **`30×` spike in `too_old`** hits the downloading station only.
-- **Direct confirmation of `D13` (`W21` / `S13`) on both bands:** aggregation hits the exact same small ceiling (**`Δmpdu ÷ Δppdu = 9.8–11.5`**, consistent with `numOfAllocatedTxHds=32` on image 15), and **`too_old` inside the chip accounts for `67–92 %` of all `lost` frames** (`3.79 %` total loss on 5 GHz 4-stream with **`82 %` idle air** and `3.0 %` retries; `4.59 %` total loss on 2.4 GHz 4-stream with `8.6 %` retries and `48–52 %` busy air), matching `E4` (§48).
+- **What this says about `D13` (`W21` / `S13`), on both bands:** the frames are lost inside the chip, most of them because they waited too long. That the 32 frames announced to it are the cause is **not proven**: `E82` settles it. Aggregation hits the exact same small ceiling (**`Δmpdu ÷ Δppdu = 9.8–11.5`**, consistent with `numOfAllocatedTxHds=32` on image 15), and **`too_old` inside the chip accounts for `67–92 %` of all `lost` frames** (`3.79 %` total loss on 5 GHz 4-stream with **`82 %` idle air** and `3.0 %` retries; `4.59 %` total loss on 2.4 GHz 4-stream with `8.6 %` retries and `48–52 %` busy air), matching `E4` (§48).
 - **Still left:** on image 16 (`68f444a`), re-run `E43` on both bands with **`tx_frames` (`0025`, `E82`)** at `1024` / `2048` (and compare `right_auto=off` vs `on`, since §49 showed `84–97 Mb/s` off vs `61–75 Mb/s` on on 5 GHz).
 
 ### Log and config findings

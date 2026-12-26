@@ -142,7 +142,7 @@ silent() { for d in $(iw dev | awk '/Interface/ {print $2}'); do iw dev $d stati
 silent                                                     # for each device, how long it has said nothing
 ```
 
-Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. **Second reading, 23:42 to 07:50:** no removal at all (§43).
+Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. **Second reading, 23:42 to 07:50:** no removal at all (§43). **Third reading, image 15, 2026-12-26, 4 h 44:** 45 removals of four devices, back after 0 to 8 s: W16 (§50).
 
 After a stop of the network everybody is silent: such removals do not count. The same devices again and again on a normal day: W16 is real here. `0044` corrects it: E76.
 
@@ -283,7 +283,7 @@ SSH is back in about four minutes (233 s for image 15). `first_checks.sh` then s
 
 | # | What | Must be seen | Line |
 |---|---|---|---|
-| **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
+| **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal. Done on image 15 (§52) | S14, S15 |
 | **E66** | With the image that holds T148: a new country, a scan cut short and, **only if it holds T169 too**, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
 | **E67** | With the image that holds T165: what the beacons announce (read, §44), then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E68** | With the image that holds T152: the shortcut between two cables, below. Nothing is cut | The speed rises, or the load of the CPUs falls by half. A device that goes from the cable to the Wi-Fi keeps its network | S14 |

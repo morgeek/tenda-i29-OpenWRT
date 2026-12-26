@@ -13,7 +13,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 14, `eaf5e5e` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | Image 16, `68f444a` (CI run `51913048332`, under way), not installed. What it waits for: [stage 1a of the plan](PLAN.md#stage-1a-image-15-what-image-16-waits-for). It takes the place of `118c360`, green but never installed: that one could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)), and send a weak device away every minute (T197) |
+| **Next** | Image 16, `68f444a` (CI run `51913048332`, every check green), not installed. What it waits for: [stage 1a of the plan](PLAN.md#stage-1a-image-15-what-image-16-waits-for). It takes the place of `118c360`, green but never installed: that one could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)), and send a weak device away every minute (T197) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
