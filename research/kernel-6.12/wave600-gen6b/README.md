@@ -201,3 +201,12 @@ On the whole simulated system `hostapd` left channel 52 in the second of the rep
   others. That is why VAP 0 is never deleted.
 - hostapd must be recent. Alpine 3.20's hostapd expects a monitor interface with this driver and then never receives authentication
   frames; the commit packaged by the port (`ca266cc24d87`, 2025-08-26) works.
+
+### Live scan finding (`T226` / `W24`, `image17-rc1` `49440d2`, 2026-12-26)
+
+Per-channel read-only scan with zero client drops (`2.4 GHz`: `11->11`, `5 GHz`: `5->5`, `0` kernel errors):
+
+- `2412`, `2437`, `5180`, `5220`: `bss=0`, `probe_resp=0`, `beacon=0`.
+- `2442` (channel 7, active neighbor AP at `-66 dBm`): **`bss=1`, `probe_resp=1`, `beacon=0`** (`2462` showed the same cached `2442` Probe Response).
+- `iw dev phy0-ap0 scan dump` is empty once the 30 s `cfg80211` cache expires.
+- **Conclusion:** neighbor `Probe Response` frames addressed to our MAC reach `cfg80211_inform_bss_frame()`, whereas **neighbor `Beacon` frames never arrive** (`beacon=0` even on an active `-66 dBm` channel). Before building `F4`/`W12` scan UX, check the firmware `RX_FILTER` / `W600_SWITCH_TYPE_SCAN` behavior in `wave600_dma_mgmt_rx()` and `SET_CHAN`.
