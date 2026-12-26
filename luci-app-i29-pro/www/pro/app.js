@@ -4351,7 +4351,9 @@
         callApi('setPrimarySsid', {
           band: band, ssid: ssid, encryption: enc, key: key,
           maxassoc: Number($('pssid-max').value) || Number($('pssid-max').max) || 64,
-          disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked
+          disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked,
+          ft: $('pssid-ft') ? $('pssid-ft').checked : false,
+          mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : ''
         }).then(function (r) {
           toast(r.ok ? t('toast_pssid_ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) { $('pssid-key').value = ''; refreshAll(true); }

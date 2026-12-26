@@ -659,10 +659,12 @@
                     </div>
                   </label>
                   <label class="field"><span data-i18n="max_clients_lbl">Max Clients</span><input id="pssid-max" type="number" min="1" max="128" value="64"></label>
+                  <label class="field"><span data-i18n="ft_md_lbl">802.11r Domain (4 hex)</span><input id="pssid-md" type="text" maxlength="4" placeholder="29a0"></label>
                   <div class="row-gap">
                     <label class="check-lbl"><input id="pssid-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
                     <label class="check-lbl"><input id="pssid-hid" type="checkbox"> <span data-i18n="hidden_ssid">Hidden SSID</span></label>
                     <label class="check-lbl"><input id="pssid-iso" type="checkbox"> <span data-i18n="client_iso">Client Isolation</span></label>
+                    <label class="check-lbl"><input id="pssid-ft" type="checkbox"> <span data-i18n="ft_enable_lbl">802.11r (FT)</span></label>
                     <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
                   </div>
                 </form>
