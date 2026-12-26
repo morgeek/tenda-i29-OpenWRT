@@ -56,4 +56,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T220 (T196 to T219 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T221 (T196 to T220 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.

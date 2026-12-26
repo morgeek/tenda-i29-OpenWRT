@@ -2042,3 +2042,21 @@ Flashed the verified CI image containing **`T200` (`177d219`)** (`5463540`, run 
 - **Secondary finding (recovery #2):** `step 3` returned `-EPROTO` (`-71`) with `out = 41` and `held = 18` (`lost = 41`). Add diagnostic detail (`out`, `had`, ring slot, `mark_back` return) when `step 3` rejects.
 
 Post-reset recovery: i29 booted cleanly back up with `tx_frames=0`, `right_auto=off`, `11` clients on 2.4 GHz and `2` on 5 GHz.
+
+## 60. `image17-rc1` (`49440d2`) live verification: `T202` RAM proven, 2 real bugs caught (`J1`, 2026-12-26, 18:55 local)
+
+Flashed the verified `dev` build **`51961401323` (`49440d2`)** containing `T200`, `T202` (`+8.3 MB` RAM), and `T205`–`T216` (no `T219` yet; `tx_frames` stayed `0` throughout). CI `guard-squashfs-sysupgrade.bin` SHA-256 `c8b3bbd4…`, assembled with the 9 Wi-Fi files (`6,750,505` B, SHA-256 `ce68640e…`, authorized by maintainer in chat). Passive `J1` UART capture active throughout.
+
+| Test | Live result on `image17-rc1` | Verdict |
+|---|---|---|
+| Boot & `J1` | Clean boot (`0` `APP_FATAL`, `0` kernel warnings/faults); boot guard confirmed `0 attempt(s) not confirmed`; `11` clients 2.4 GHz / `2` on 5 GHz; `57 °C` Wi-Fi / `66 °C` SoC; `i29-mqttd` connected | **PASS** |
+| **`T202` RAM headroom** | `cbm-jumbo-pool` `size=0x00100000` (`1 MiB`), `odhcpd_running=NONE`, `odhcpd_enabled=NO`. `MemTotal`: `96,576 → 103,744 kB` (**`+7,168 kB` = `+7.0 MiB` exact**). `MemAvailable`: `19.2 MB` (image 16) → **`28.9 MB`** (**`+9.7 MB`**) | **PASS** |
+| `T198` (`cronloglevel`) | `system.@system[0].cronloglevel=9` | **PASS** |
+| `T203` (`first_checks.sh`) | `29/29` PASS after boot confirm (only temporary `stats_period=2` flagged, restored to `0` afterwards) | **PASS** |
+| `T205` (`F8` *Connection Watch*) | `4` references in `/usr/sbin/i29-health-guard.sh`; `getExtendedStatus.uplink` returns `enabled: false, action: "alert", interval_s: 60, fails_before_action: 3` | **PASS** |
+| `T206` (`getPacketData` / `setSystemTime`) | `getPacketData` returns `ok: true` with live `wired` / `band_5g` counters; `setSystemTime` rejects `2020-01-01 00:00:00` cleanly | **PASS** |
+| `T207`/`T211`/`T213`/`T216` (`F2` isolation) | Persistence hooks present in `30-i29-reapply` and `i29-health-guard.sh`; `getExtendedStatus.guest_iso` valid; exact `table bridge i29_guest_iso` loads via `nft -f`; `right_auto` transitioned **`listening → waiting (br-lan has nftables rules) → listening`** | **PASS** |
+| `rx_csum=mode=2` | `good=16,750`, `bad=0`, `missed=0`, `false_alarm=0`, `unverified=0` | **PASS** |
+| `T210` (`F12` router mode refusal) | `setDeviceMode {"mode":"router"}` cleanly refused without `/etc/i29pro_router_mode.enabled` | **PASS** |
+| **`T210` (`viewer` read-only ACL)** | `/usr/share/rpcd/acl.d/luci-app-i29-pro-viewer.json`: **No such file or directory** (`research/kernel-6.12/pro/stage.sh` only copies `luci-app-i29-pro.json`) | **BUG → `T220`** |
+| **`T208` (`F1` `802.11r` / `FT`)** | `getStatus.primary_ssids` exposes `ieee80211r`/`mobility_domain`/`maxassoc: 64`, `ft=true` on `none` refused with `guard_armed=NO`. **However**, live `hostapd v2.12-devel` rejects `802.11r` without `nas_identifier` (`FT (IEEE 802.11r) requires nas_identifier to be configured as a 1..48 octet string`), and neither `/lib/netifd/hostapd.sh` nor `rpcd/i29pro` sets `nasid`! Passing `nas_identifier` clears the FT error. *(Also note: the live 5 GHz SSID uses `psk3-mixed-aes`, which `T211` properly refuses for `ft_psk_generate_local`.)* | **BUG → `T220`** |

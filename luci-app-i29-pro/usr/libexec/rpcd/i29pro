@@ -5577,12 +5577,16 @@ local methods = {
 			end
 			if args.ft == true then
 				local use_md = (md ~= "") and md or "29a0"
+				local hn = exec_out("uci -q get system.@system[0].hostname"):gsub("[^%w%-]", ""):sub(1, 20)
+				if hn == "" then hn = "i29" end
+				local nasid = hn .. "-" .. sec .. "-" .. use_md
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211r='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_over_ds='0'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_psk_generate_local='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.mobility_domain='%s'", sec, use_md)
+				cmds[#cmds + 1] = string.format("uci set wireless.%s.nasid='%s'", sec, nasid)
 			elseif args.ft == false then
-				for _, o in ipairs({ "ieee80211r", "ft_over_ds", "ft_psk_generate_local", "mobility_domain" }) do
+				for _, o in ipairs({ "ieee80211r", "ft_over_ds", "ft_psk_generate_local", "mobility_domain", "nasid" }) do
 					cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
 				end
 			end
