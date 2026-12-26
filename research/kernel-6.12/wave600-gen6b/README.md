@@ -216,3 +216,15 @@ Per-channel read-only scan with zero client drops (`2.4 GHz`: `11->11`, `5 GHz`:
 - **What our driver sends (`0032`/`0039`/`0001`):** `wave600_scan_work()` calls only `wave600_tune(radio, &to, W600_SWITCH_TYPE_SCAN, 0)` (`UMI_SET_CHAN` `0x040B`, `216 B`) followed by broadcast `Probe Request` on active channels. `L_SET_CHAN` in `0001` copies bytes `0..35` and zeroes bytes `36..215` (no scan flags, dwell, or beacon-forward flags beyond `0..35`).
 - **Missing vs `iwlwav` (`ugw_8.4.2`):** our driver sends **no** scan-specific RX/beacon filter update, **no** `0x040C` (`GET_CHANNEL_LOAD`, `4 B`) per channel, and never flips a promiscuous/foreign-beacon forwarding flag when `W600_SWITCH_TYPE_SCAN` is active (even with `bg_scan` set).
 - **Consequence (matches `T226` live):** directed `Probe Response` frames arrive (`probe_resp=1` on `2442 MHz`), while foreign `Beacon` frames do not (`beacon=0`). Next step after image 17: inspect `core_cfg_send_set_chan` / `scan_support.c` (and the stock `mtlk.ko` `0x40b` layout beyond byte 35) to identify the exact field or command that forwards neighbor beacons during AP-mode scan.
+
+### Stock `mtlk.ko` disassembly (`_scan_do_scan` & `scan_send_get_chan_load`, `T229`)
+
+Disassembled read-only from the stock `mtlk.ko` (`MIPS32r2`, unstripped):
+
+- **No separate RX-filter command:** `UM_MAN_*` strings in stock `mtlk.ko` contain no scan RX-filter command.
+- **`_scan_do_scan` (`0x00083c80..0x00083cf0`, `UM_MAN_SET_CHAN_REQ` `0x040B`, `216 B`):** zeroes the payload, then writes:
+  - `offset 2` = `0`, `offset 34` = `0`
+  - `offset 6` = `6` (when scan state `== 4`) or `1`
+  - `offset 9` = `flags & 0x20` (`bg_scan`)
+  - **`offset 212 (0xD4)` = `wave_pdb_get_int(param_db, 142)`** — right inside bytes `36..215`, which `0001` currently zeroes unconditionally.
+- **`scan_send_get_chan_load` (`0x00081ce4..0x00081e58`, `0x040C`, `4 B`):** sends `{0, 0, 0, 0}` (`timeout 30,000 ms`) and reads a single `LE32` reply (`lwl`/`lwr` + `wsbh` + `ror 16`). Ready to wire for `F11` (`dump_survey`) and `F4` (auto-channel) after image 17.
