@@ -5897,7 +5897,7 @@ local methods = {
 					return { ok = false, error = "Invalid LAN VLAN ID (expected 0 or 2-4094)" }
 				end
 				if lan_vlan > 0 and wan_vlan == 0 then
-					return { ok = false, error = "Tagged LAN VLAN requires a tagged WAN VLAN ID on eth1" }
+					return { ok = false, error = "Tagged LAN VLAN requires a tagged WAN VLAN ID on the WAN port" }
 				end
 				if wan_vlan > 0 and lan_vlan == wan_vlan then
 					return { ok = false, error = "WAN VLAN ID and LAN VLAN ID must be distinct" }
@@ -5940,7 +5940,7 @@ local methods = {
 				end
 				fs.remove("/tmp/i29_slow.json")
 				fs.remove("/tmp/i29_med.json")
-				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/odhcpd stop 2>/dev/null; /etc/init.d/odhcpd disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
 				return { ok = true, mode = "ap", target_ip = lan_ip, guard_armed = true }
 			else
 				local wan_if, lan_if
