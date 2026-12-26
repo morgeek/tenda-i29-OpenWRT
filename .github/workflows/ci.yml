@@ -107,11 +107,12 @@ jobs:
             luci-app-i29-pro/etc/uci-defaults/99-i29-pro-init \
             research/kernel-6.12/files/usr/sbin/i29-thermal \
             research/kernel-6.12/files/etc/init.d/i29-cpufreq \
+            research/kernel-6.12/files/etc/init.d/i29-net-tune \
             research/kernel-6.12/files/usr/libexec/i29-wifi-compat \
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
             research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh tests/integration/guests612_it.sh tests/integration/upgrade612_it.sh tests/integration/schedule612_it.sh tests/integration/onechange612_it.sh tests/integration/rest612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-reload research/kernel-6.12/files/usr/sbin/i29-net-watch research/kernel-6.12/files/etc/init.d/i29-https research/kernel-6.12/files/etc/uci-defaults/93-i29-https research/kernel-6.12/files/usr/sbin/i29-factory-reset tests/integration/https612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-schedule research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule research/kernel-6.12/wave600-gen6b/check_pairs.sh \
-            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/files/etc/hotplug.d/iface/30-i29-addresses research/kernel-6.12/files/etc/hotplug.d/net/30-i29-reapply research/kernel-6.12/files/etc/rc.button/reset research/kernel-6.12/files/etc/uci-defaults/95-i29-rpcd-timeout research/kernel-6.12/files/etc/uci-defaults/96-i29-guest-isolation research/kernel-6.12/antibrick/rescue/net.sh \
+            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/files/etc/hotplug.d/iface/30-i29-addresses research/kernel-6.12/files/etc/hotplug.d/net/30-i29-reapply research/kernel-6.12/files/etc/rc.button/reset research/kernel-6.12/files/etc/uci-defaults/95-i29-rpcd-timeout research/kernel-6.12/files/etc/uci-defaults/96-i29-guest-isolation research/kernel-6.12/files/etc/uci-defaults/97-i29-net-defaults research/kernel-6.12/antibrick/rescue/net.sh \
             tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
 
       - name: Check that Windows can check out every file

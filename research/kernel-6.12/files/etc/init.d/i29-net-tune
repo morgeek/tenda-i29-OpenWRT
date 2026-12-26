@@ -1,0 +1,75 @@
+#!/bin/sh /etc/rc.common
+# Apply network packet-path and bridge-offload defaults verified on the real i29 V1.0 (T199, image 17).
+# Each switch is measured in docs/reference/HW_FINDINGS_2026-12-20.md (§45-§47, §50-§53):
+#   rx_csum=2        hardware RX checksum trust (947,751 valid + 20 bad UDP + 20 bad IPv4, missed=0, false_alarm=0)
+#   rx_prefetch=Y    prefetch while copying received frames (rx_copy -36..-38 %, poll -18..-20 %)
+#   tx_short_sync=Y  flush only sent bytes on TX (tx_sync -10..-12 %)
+#   right_auto       GSWIP-R hardware bridge offload for wired ports (940 Mb/s, cpu0 4 %; steps aside automatically)
+# Kept OFF until proven safe: short_path (0, D14), shortcut (0), rx_spread (0), dc_mcast_fair (N),
+# tx_frames (0, pending E82), stats_period (0, pending E79), copy_prepare (0, pending E78).
+# Override any knob in /etc/i29pro_net_tune.conf (key=value), e.g. right_auto=off.
+# "apply" runs without rc.common (tests); I29_SYSROOT prefixes /sys, I29_NET_TUNE replaces the config file.
+START=99
+
+apply() {
+	sys=${I29_SYSROOT:-}
+	cfg=${I29_NET_TUNE:-/etc/i29pro_net_tune.conf}
+
+	rx_csum=2
+	rx_prefetch=Y
+	tx_short_sync=Y
+	right_auto="lan0 lan1"
+
+	if [ -r "$cfg" ]; then
+		while IFS='=' read -r k v; do
+			case "$k" in
+				''|'#'*) continue ;;
+				rx_csum) rx_csum=$v ;;
+				rx_prefetch) rx_prefetch=$v ;;
+				tx_short_sync) tx_short_sync=$v ;;
+				right_auto) right_auto=$v ;;
+			esac
+		done < "$cfg"
+	fi
+
+	applied=""
+
+	for d in "$sys"/sys/bus/platform/drivers/grx500-datapath/*.datapath; do
+		[ -d "$d" ] || continue
+		if [ -w "$d/rx_csum" ]; then
+			case "$rx_csum" in
+				0|1|2) echo "$rx_csum" > "$d/rx_csum" && applied="$applied rx_csum=$rx_csum" ;;
+			esac
+		fi
+		break
+	done
+
+	mp="$sys/sys/module/grx500_datapath/parameters"
+	if [ -w "$mp/rx_prefetch" ]; then
+		case "$rx_prefetch" in
+			Y|N) echo "$rx_prefetch" > "$mp/rx_prefetch" && applied="$applied rx_prefetch=$rx_prefetch" ;;
+		esac
+	fi
+	if [ -w "$mp/tx_short_sync" ]; then
+		case "$tx_short_sync" in
+			Y|N) echo "$tx_short_sync" > "$mp/tx_short_sync" && applied="$applied tx_short_sync=$tx_short_sync" ;;
+		esac
+	fi
+
+	ra="$sys/sys/devices/platform/switch/right_auto"
+	if [ -w "$ra" ]; then
+		case "$right_auto" in
+			off|"lan0"|"lan1"|"lan0 lan1"|"lan1 lan0")
+				echo "$right_auto" > "$ra" && applied="$applied right_auto='$right_auto'" ;;
+		esac
+	fi
+
+	[ -n "$applied" ] && logger -t i29-net-tune "applied:$applied" 2>/dev/null
+	return 0
+}
+
+start() {
+	apply
+}
+
+[ "${1:-}" = apply ] && [ -z "${initscript:-}" ] && { apply; exit $?; }
