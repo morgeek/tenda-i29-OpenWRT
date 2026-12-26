@@ -4141,6 +4141,25 @@
     });
   });
 
+  if ($('sys-time-now-btn') && $('sys-manual-time')) {
+    $('sys-time-now-btn').addEventListener('click', function () {
+      var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      $('sys-manual-time').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+        p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    });
+  }
+  if ($('sys-time-form') && $('sys-manual-time')) {
+    $('sys-time-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var dt = $('sys-manual-time').value.trim();
+      if (!dt) return;
+      callApi('setSystemTime', { datetime: dt }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) refreshAll(true);
+      });
+    });
+  }
+
   $('cron-save-btn').addEventListener('click', function () {
     var content = $('cron-edit').value;
     askConfirm(t('dlg_cron_t'), t('dlg_cron_b'), t('save_cron'))
