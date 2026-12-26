@@ -10,7 +10,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 
 | # | Objective | Reached when | Today | Lines |
 |---|---|---|---|---|
-| **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
+| **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). 24 h on image 15 without one, `right_auto` on for 20 h of them (§50). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
 | **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, A43 |
 | **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | 929 to 941 with `right_auto`, switched on by hand, with 5 slow seconds in each 80. Off, about 400. A night without a fault (HWF §47) | S16 |
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550 | S13, W3, W21 |
@@ -92,7 +92,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
 | A43, A44 | P1 | A start confirmed without SSH, the settings after the installation (T189) | E83 |
 | T163 | P2 | Band steering, **after W19**: the thresholds that `/pro/` now proposes (-60 dBm to invite from 2.4 to 5 GHz, -85 for "weak") were chosen with a signal that did not move (§43): a night with one that does. The texts, the values and 802.11v are corrected ([T197](reference/STEERING_6.12.md#how-pro-drives-it)) | E79 |
-| W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. No device was sent away for nothing on image 14 (§43) | E76 |
+| W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. None was sent away for nothing in the night of image 14 (§43); **on image 15, four devices 45 times in 4 h 44** (§50) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | S15 | P2 | `copy_prepare`, off | E78 |
 | G9 | P2 | Programs at a random address: [two values to read](../research/kernel-6.12/README.md#programs-at-a-random-address) | — |
