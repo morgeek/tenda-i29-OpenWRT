@@ -283,7 +283,7 @@ SSH is back in about four minutes (233 s for image 15). `first_checks.sh` then s
 
 | # | What | Must be seen | Line |
 |---|---|---|---|
-| **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
+| **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal. Done on image 15 (§52) | S14, S15 |
 | **E66** | With the image that holds T148: a new country, a scan cut short and, **only if it holds T169 too**, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
 | **E67** | With the image that holds T165: what the beacons announce (read, §44), then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E68** | With the image that holds T152: the shortcut between two cables, below. Nothing is cut | The speed rises, or the load of the CPUs falls by half. A device that goes from the cable to the Wi-Fi keeps its network | S14 |

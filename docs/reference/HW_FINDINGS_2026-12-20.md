@@ -1674,3 +1674,159 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 ### The renewal of the group key, second reading
 
 5 GHz, at 24 h 00: **4 devices of 4 answered**, the one at -73 dBm too. 2.4 GHz was not renewed at that time: the trials had restarted that network at 11:15 local on the 25th, so its 24 h end at about 11:15 on the 26th. The two devices at -75 dBm of §43 were on 2.4 GHz: **not answered yet**.
+
+## 51. Image 15 at 23 h 10, first `E43` firmware statistics reading, and `logread` findings (`0a441b0`, 2026-12-26)
+
+Read-only SSH checks on the live i29 while leaving the passive UART logger untouched (`right_auto=on`, `stats_period=0`, zero Wi-Fi reloads).
+
+### Soak and health (23 h 10 to 23 h 14 uptime)
+
+- **`0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings / Oops / OOM** in `dmesg` from `t = 0.000000`.
+- Temperatures: SoC **`69.6 °C`**, Wi-Fi **`60.0 °C`**. Memory: **`19.9–21.7 MB` available** of `96.6 MB` (`SReclaimable 2.6 MB`, `SUnreclaim 16.0 MB`).
+- Traffic (0 interface errors): `lan0` **`67.85 GB RX / 25.22 GB TX`**, `lan1` **`17.54 GB RX / 44.89 GB TX`**, `phy0-ap0` (2.4 GHz, 12 clients) **`4.00 GB RX / 1.02 GB TX`**, `phy1-ap0` (5 GHz, 3 clients) **`3.97 GB RX / 3.16 GB TX`**.
+- `losses`: `driver rx_bad_descriptor=0 rx_no_memory=0 rx_unknown_sender=0 tx_no_buffer=0`; `gswipr_p15 tx_congestion_drop=23584 tx_redirect_drop=718`, `gswipl_p0 rx_tail_drop=3070 rx_crc_error=16`, `gswipl_p5 tx_congestion_drop=146`.
+- `ubus call i29pro getHealth`: **`11/11` `true`**, `alerts: []`.
+- `i29-mqttd`: `connected`, `sent=53495`, `refused=0`, `queued_events=0`, `trackers=19` (`named_trackers=14`).
+- `0027` (`rx bytes` in `iw station dump`): confirmed live on both bands (`2.8–122.9 MB` across active clients).
+- `gptc_clockevent_2` (`CPU2`) runs at **`~5,153 IRQs/s`** (`+10,306` in 2 s) vs `202–220 IRQs/s` on `CPU0`/`1`/`3` (consistent with the `200 µs` software UMT timer, `perd=0x9c40` at `200 MHz`).
+- Pre-T181 baseline for `G9`: `randomize_va_space=2`; `i29prod`, `i29-mqttd`, and `uhttpd` all start at fixed base `0x00400000` on image 15.
+
+### First live `E43` reading (`fw_stats` and `fw_drops`, idle/live, no `iperf3`)
+
+Both files responded cleanly with **`0` `APP_FATAL`**, `stats_period=0` kept at `0`, client addresses masked. Exact **`30.03 s`** delta (`ms 83178550` → `83208580`):
+
+- **`Δlost` (`0029`, offset `82416`) matched `Δtoo_old` (`0035`, offset `18564 + sid*8`) to within 0–4 frames on all 15 stations on both bands:**
+  - 2.4 GHz (`0.0`, 12 stations): `Δtoo_old` **`+139` to `+353`** per 30 s (`4.6–11.8 frames/s/station`). Example: strong client (`ht 20 mcs7`, `-43 dBm`) `Δmpdu=+234`, `Δok=+234`, **`Δlost=+146`**, **`Δtoo_old=+146`**; `sid 131` (`ht 20 mcs6`, `-32 dBm`) `Δmpdu=+3942`, `Δok=+3942`, **`Δlost=+178`**, **`Δtoo_old=+178`**; `sid 136` (`-78 dBm`) `Δmpdu=+61`, `Δok=+54`, **`Δlost=+352`**, **`Δtoo_old=+353`**.
+  - 5 GHz (`1.0`, 3 stations): `Δtoo_old` **`+85` to `+113`** per 30 s (`2.8–3.8 frames/s/station`). Example: Wi-Fi 6 client (`he 80 2x2 mcs11`, `-37..-44 dBm`) `Δmpdu=+635`, `Δok=+1045`, **`Δlost=+90`**, **`Δtoo_old=+90`**.
+  - All other nine `fw_drops` reasons (`classifier`, `disconnect`, `airtime`, `flush`, `rekey`, `set_key`, `discard`, `disabled`, `aggregate`) had **`Δ = 0`**, and `from_host` (`radio0=583`, `radio1=90`) had **`Δ = 0`**.
+  - Independently validates the `G6B_STA_TOO_OLD(sid)` offset in `0035` on real hardware.
+- **Background multicast-to-unicast TX load** (`dc_mcast_to_ucast=Y`, `dc_mcast_rate=100`, `dc_mcast_copies=0`, `dc_mcast_fair=N`):
+  - 10 s delta: `phy0-ap0` TX `+2,824` pkts (`23.5 pkt/s/station`, 12 clients) and `phy1-ap0` TX `+706` pkts (`23.5 pkt/s/station`, 3 clients) — identical per-station rate on both bands.
+  - 5 s delta: `phy0-ap0` TX `+1,956` pkts (`32.6 pkt/s/station`, RX `+5`), `phy1-ap0` TX `+421` pkts (`28.1 pkt/s/station`, RX `+3`), while `br-lan` multicast RX grew by `+63` (`12.6 pkt/s`, excluding broadcast).
+- `mpdu_in_ppdu` at idle/live load: **`1–2`** on 2.4 GHz, **`1–3`** on 5 GHz.
+
+### Active `E43` reading: wired server → Wi-Fi 6 client on **both bands** (`right_auto=on`)
+
+Temporary Python TCP sender on the wired server → Mac Wi-Fi interface (`IP_BOUND_IF`, `en0` steered to 2.4 GHz with a temporary 60 s `ban_time` on `phy1-ap0`, no UCI changes, no Wi-Fi reload). `stats_period=0`, `0` `APP_FATAL`, `from_host` unchanged (`radio1=90`, `radio0=593`). Each `~30 s` window compared with the idle reading above:
+
+| Metric (`~30 s` window) | 5 GHz idle (`30.03 s`) | 5 GHz 1 stream (`30.59 s`, `60.2 Mb/s`) | 5 GHz 4 streams (`31.39 s`, `62.5 Mb/s`) | 2.4 GHz 4 streams (`30.51 s`, `42.1 Mb/s`) |
+|---|---:|---:|---:|---:|
+| Mode / signal | `he 80 2x2 mcs11`, `-37..-44 dBm` | `he 80 2x2 mcs11`, `-37 dBm` | `he 80 2x2 mcs11`, `-37 dBm` | `he 20 2x2 mcs7→8`, `-31..-32 dBm` |
+| `Δbytes` (FW) | `+0.16 MB` | `+240.54 MB` (`62.9 Mb/s`) | `+252.87 MB` (`64.4 Mb/s`) | `+166.58 MB` (`43.7 Mb/s`) |
+| `Δmpdu` / `Δok` | `+635` / `+1,045` | `+138,707` / `+160,791` | `+134,871` / `+168,218` | `+94,633` / `+110,983` |
+| `Δppdu` (`Δmpdu ÷ Δppdu`) | `+15` | `+12,059` (`11.5`) | `+13,771` (`9.8`) | `+9,196` (`10.3`) |
+| `mpdu_in_ppdu` (snapshot) | `1` | `10` → `20` | `12` → `6` | `11` → `1` |
+| `Δretried` (`%` of `Δmpdu`) | `+17` (`2.7 %`) | `+3,177` (`2.3 %`) | `+4,046` (`3.0 %`) | `+8,135` (`8.6 %`) |
+| `Δlost` (`0029`, `%` of `Δmpdu`) | `+90` | **`+1,767` (`1.27 %`)** | **`+5,111` (`3.79 %`)** | **`+4,340` (`4.59 %`)** |
+| `Δtoo_old` (`0035`, `%` of `Δlost`) | `+90` (`100 %`) | **`+1,626` (`92 %`)** | **`+4,439` (`87 %`)** | **`+2,915` (`67 %`)** |
+| `Δ(lost - too_old)` | `0` | `+141` (`0.10 %` of `Δmpdu`) | `+672` (`0.50 %` of `Δmpdu`) | `+1,425` (`1.51 %` of `Δmpdu`) |
+| Other 9 `fw_drops` reasons | `0` | `0` | `0` | `discard=+41` (rest `0`) |
+| `radio` `utilization%` / TX airtime | `1 %` | `17 %` / `+2.16 s` (`7.1 %`) | `18 %` / `+3.53 s` (`11.2 %`) | `48–52 %` / `+10.77 s` (`35.3 %`) |
+| Interface `tx_dropped` delta | `0` | `0` | `0` | `+2` |
+
+- **Idle peers on the same 5 GHz radio during the 4-stream download** stayed low (`Δtoo_old=+149` / `Δlost=+152` and `+136` / `+141`), proving the **`30×` spike in `too_old`** hits the downloading station only.
+- **What this says about `D13` (`W21` / `S13`), on both bands:** the frames are lost inside the chip, most of them because they waited too long. That the 32 frames announced to it are the cause is **not proven**: `E82` settles it. Aggregation hits the exact same small ceiling (**`Δmpdu ÷ Δppdu = 9.8–11.5`**, consistent with `numOfAllocatedTxHds=32` on image 15), and **`too_old` inside the chip accounts for `67–92 %` of all `lost` frames** (`3.79 %` total loss on 5 GHz 4-stream with **`82 %` idle air** and `3.0 %` retries; `4.59 %` total loss on 2.4 GHz 4-stream with `8.6 %` retries and `48–52 %` busy air), matching `E4` (§48).
+- **Still left:** on image 16 (`68f444a`), re-run `E43` on both bands with **`tx_frames` (`0025`, `E82`)** at `1024` / `2048` (and compare `right_auto=off` vs `on`, since §49 showed `84–97 Mb/s` off vs `61–75 Mb/s` on on 5 GHz).
+
+### Log and config findings
+
+- **`crond` fills `36.7 %` of `logread`:** `420` of `1,145` lines are `cron.err crond` entries fired every minute by `i29-health-guard.sh --led` (and every 5 minutes without `--led`) because `system.@system[0].cronloglevel` is unset (OpenWrt `/etc/init.d/cron` defaults to `-l 7`). Fixed for image 17 in `research/kernel-6.12/files/etc/uci-defaults/94-i29-health` by setting `cronloglevel='9'` when unset.
+- **Roaming / reconnect churn before T197:** `i29-mqttd` reports `11/15` stations with `problem=2` (`reconnects_24h` = `7–16`, even at `-29` to `-48 dBm`), and `logread` holds `43` `disassociated due to inactivity`, `24` `deauthenticated due to inactivity`, and repeated `BSS-TM-RESP status_code=7 / 0` every `120 s` (T197 in image 16 addresses steering and weak/silent clients).
+- **`maxassoc` asymmetry in live UCI:** `phy0-ap0` has `maxassoc='64'` (`usteer` `max_assoc: 64`), whereas `phy1-ap0` has no `maxassoc` set (`usteer` `max_assoc: 0`, `hostapd` omits `max_num_sta`).
+
+### At 09:24 on the 26th (08:24 UTC), **24 h 01 min** continuous uptime (`86,485.4 s`)
+
+- **`0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings / Oops / OOM / `invalid payload_addr`** from `t = 0.000000`.
+- `right_auto=on` (`known=18 written=18 to=lan0,lan1,`, running continuously since `13:28` on the 25th across the `lan0` PoE switch drops; no new drop after `79,496 s`).
+- Temperatures: SoC **`69.2 °C`**, Wi-Fi **`60.0 °C`**. Memory: `MemFree 30.8 MB`, `MemAvailable 18.9 MB`, `SReclaimable 2.6 MB`, `SUnreclaim 16.0 MB` (stable slab).
+- `i29-state status`: `next boot: main system, 0 attempt(s) not confirmed`; `getHealth`: `11/11` `true`, `alerts: []`.
+- Traffic (0 interface errors): `lan0` **`68.84 GB RX / 25.27 GB TX`**, `lan1` **`17.54 GB RX / 44.90 GB TX`**, `phy0-ap0` (12 clients) **`4.05 GB RX / 1.35 GB TX`**, `phy1-ap0` (4 clients) **`4.02 GB RX / 3.95 GB TX`**.
+- `losses`: `driver rx_bad_descriptor=0 rx_no_memory=0 rx_unknown_sender=0 tx_no_buffer=0`; `gswipr_p15 tx_congestion_drop=25889 tx_redirect_drop=718`, `gswipl_p0 rx_tail_drop=3070 rx_crc_error=16`, `gswipl_p5 tx_congestion_drop=146`.
+- Note for `N1`: this clean 24 h run had `right_auto=on` for the last ~20 h (and `E74` reloads on `radio0` at `t=6068..6752 s`), not all switches off.
+
+## 52. Batch hardware trials on image 15: `E1`, `E8`, `E10`, `E13`, `E15`, `E20`/`E36`, `E24`, `E25`, `E27`, `E29`, `E30`, `E31`, `E32`, `E33`, `E34`, `E46`, `E51`, `E66` (1–2), `E67`, `E73` (2), `E75` (`0a441b0`, 2026-12-26)
+
+All trials below ran over SSH on the live i29 (uptime `24 h 04` to `24 h 40`), with the passive UART logger untouched. Every setting was restored afterwards and verified clean: `APP_FATAL|RECOVERY = 0`, `right_auto=on` (`known=19 written=19 to=lan0,lan1,`), `rx_prefetch=N`, `tx_short_sync=N`, `rx_csum=0`, `gro=on` on `lan0`/`lan1`, `i29_pause`/`i29_storm` absent, `cake=0`, `txpower=23.00 dBm`, `getHealth 11/11 true`. All host addresses, MACs, SSIDs, and client names are omitted.
+
+### System, `/pro/`, security, and backup checks
+
+| Trial | Result | Notes |
+|---|---|---|
+| **E1** (`first_checks.sh`) | **PASS** (1 expected FAIL) | Only `right_auto: on` differed from `off`. Boot guard confirmed, `9` Wi-Fi files in the image, `0` crashes/warnings/faults, `stuck processor: 1 1`, thermal restart `125000`, SoC `69–70 °C`, Wi-Fi `60–61 °C`, `16.7–20.5 MB` available |
+| **E8** (`i29-cfgbackup`) | **PASS** | `copy 25` (`10,180` B, slot `0`), `12` files under `etc/config/`, `40` files total |
+| **E31** (`i29-cfgexport`) | **PASS** | `SSH_ORIGINAL_COMMAND=check` → `i29-cfgexport 1 ok`; stream `6,501` B, `25` files, `13` `etc/config/*`, `shadow=0`, `audit=0` |
+| **E34** (`pro_ui_check.sh read`) | **PASS** (`0` failures) | Note: `/pro/` shows `IPv6 mode: slaac` while `network.lan6.proto` is `dhcpv6`; `conntrack` `/pro/ 60/12288` vs kernel `68/12288` |
+| **E34** (`pro_ui_check.sh write`) | **PASS** (`0` failures) | CPU profiles (`performance` `800`, `eco` `conservative 150`, `balanced` `conservative 600`; `sha256sum` `46–55` hundredths), LEDs (`off`/`on`), `cake` (`100Mbit`/`400Mbit`), `nft` storm rules (`i29_storm_bc`/`i29_storm_mc`), session timeout `900` (`rpcd` untouched at `30`), button modes (`none`/`led_stealth`), AP-only refusals (`setDhcpPool`, `setWanMacClone`, `managePortForward`, `reclaimApModules`), uplink alert (`Uplink: no answer from 192.0.2.1` after ~80 s, shown in `/pro/` and `i29prod`, recovered on gateway). Everything restored cleanly |
+| **E27** (`/ubus` failed-login limit) | **PASS** | From the wired server: tries 1–5 → `result [6]`, tries 6–7 → `-32004 "Too many failed logins, try again later"`. From the Mac (different IP): try 1 → `result [6]` (not blocked) |
+| **E29** (webhook receipt) | **PASS** | Temporary HTTP listener on the wired server received `POST /hook` (`200 OK`, `wget_rc=0`) with valid JSON `{"content":"[i29-pro] ...","text":"[i29-pro] ..."}`. Note: OpenWrt `uclient-fetch` sends `Transfer-Encoding: chunked` (standard HTTP/1.1; minimal HTTP/1.0 receivers may ignore the body) |
+| **E30** (`haCommand`) | **PASS** | `led` off (`brightness=0, trigger=none`), `led` on (`brightness=1, trigger=default-on`), `config_backup` (`copy 27`, `10,429` B, slot `0`). All three recorded in `/etc/i29pro_audit.log` |
+| **E32** (`setLed locate`) | **PASS** | `green=timer, red=timer`, restored cleanly to `green=default-on` |
+| **E33** (`sendWol`) | **PASS** | `ok: true, bytes: 102` (dummy MAC; no sleeping host woken) |
+| **E46** (radio refusals) | **PASS** | `setRadioConfig` radar channel `100` (`VHT80`) → `ok: false, refused: "radar"`; `HE160` → `ok: false`. Radio remained on channel `36` (`80 MHz`). Raw `sysupgrade -T` not run here |
+| **E75** (inactivity) | Read | `disassoc=45`, `deauth=22`, `free_ipc=0` (log window starting `03:45` due to `cron.err` churn) |
+
+### Group frames (`E20`, `E36`) and L2 client controls (`E24`)
+
+- **`E20` / `E36` (wired server → Wi-Fi client):**
+  - SSDP `M-SEARCH` (`239.255.255.250:1900`): **`5/5`** received.
+  - Numbered multicast UDP (`239.192.0.10`, 100 frames at 25 pkt/s): **`97/100`**, `ooo=0`.
+  - Numbered broadcast UDP (50 frames at 25 pkt/s): **`50/50`** unique, `ooo=0` on the Wi-Fi interface (initial double count was confirmed via `IP_RECVIF` and `tcpdump` on the server to be the Mac receiving one copy on Ethernet and one on Wi-Fi; server transmitted exactly one packet per sequence number).
+- **`E24` (`kickStation` & `managePausedMacs` on the Mac Wi-Fi interface only):**
+  - `kickStation` expects the `i29pro` interface name (`wlan2.1`), **not** `phy1-ap0` (which returns `"Invalid AP interface"`); with `wlan2.1` it returned `ok: true` and disconnected the client (macOS rotated its private MAC/IP on reconnect).
+  - `managePausedMacs` expects `pause`/`resume`/`clear` (not `unpause`), creates `table bridge i29_pause` (`ether saddr/daddr @paused drop`), dropped **`12` packets / `6,066` B** from the paused client, and caused `right_auto` to step aside safely (`state=waiting, br-lan has nftables rules`). After `clear`, `right_auto` returned automatically to `state=on known=19 written=19 to=lan0,lan1,`.
+
+### Radio checks (`E10`, `E66` parts 1–2, `E67`, `E73` part 2)
+
+- **`E10` (`scan ap-force`):** `phy0-ap0` returned `1` BSS in `4 s` (stayed ch `11`, `20 MHz`, `12` clients); `phy1-ap0` returned `1` BSS in `9 s` (stayed ch `36`, `80 MHz`, `4` clients). `APP_FATAL|RECOVERY = 0`.
+- **`E66` part 1 (`iw reg set DE` → `FR`):** both radios applied `TPC configured v3-regd-DE (code 0x30)` then `v3-regd-FR (code 0x32)` with zero disconnects (`APP_FATAL|RECOVERY = 0`).
+- **`E66` part 2 (scan cut short):** `iw dev phy1-ap0 scan trigger ap-force; sleep 1; wifi down radio1; sleep 3; wifi up radio1` came back cleanly on channel `36` (`80 MHz`, `23.00 dBm`, `AP started`, `forwarding`), `APP_FATAL|RECOVERY = 0`. (Part 3, radar channel `52`, skipped pending maintainer presence and `J1`.)
+- **`E67` (HE capabilities check):** both `phy0` and `phy1` report `HE MAC Capabilities (0x000112801040)`, `No RX STBC`, `PPE Threshold 0x79 0x1c 0xc7 0x71 0x1c 0xc7 0x71`, and **no `Multi-TID`**.
+- **`E73` part 2 (`iw phy phy1 set txpower fixed 800` → `auto`):** `TPC` dropped `184` (`23.00 dBm`) → `64` (`8.00 dBm`) and restored `184` (`23.00 dBm`). Client-side RSSI moved **`-34 dBm` → `-41 dBm` → `-34 dBm`** after settling (`APP_FATAL|RECOVERY = 0`).
+
+### Wired packet-path suite (`E51`, `E15`, `E13`): wired server (`lan0`) → wired Mac (`lan1`)
+
+4 TCP streams, `10 s` per case, `SSH ControlMaster` mux (for `B`–`F`), `APP_FATAL|RECOVERY = 0`, **`free_jumbo = 1023` unchanged across every case**:
+
+| Case | Mb/s | `cpu0` | `poll` (ns/fr) | `rx_copy` (ns/fr) | `rx_stack` (ns/fr) |
+|---|---:|---:|---:|---:|---:|
+| `right_auto=on` (baseline, `8 s`) | **`940.3`** | `4 %` | — | — | — |
+| **A.** `right_auto=off`, all off | `397.1` | `98 %` | `20,475` | `11,958` | `4,832` |
+| **B. E13** `GRO=off` (`lan0` + `lan1`) | `398.4` | `93 %` | `18,103` (`-11.6 %`) | `10,998` | `3,839` (`-20.5 %`) |
+| **C. E15** `rx_prefetch=Y` (`0002`) | `366.4` | **`84 %`** | `16,394` (`-19.9 %`) | **`7,430` (`-37.9 %`)** | `4,347` |
+| **D. E15** `rx_csum=2` trust (`0004`) | `398.6` | `94 %` | `18,788` (`-8.2 %`) | `11,171` | `4,337` (`-10.2 %`) |
+| **E.** all off again | `388.5` | `99 %` | `20,735` | `12,076` | `4,917` |
+| **F. COMBO** (`gro=off` + `prefetch` + `short_sync` + `csum=2`) | `375.8` | **`76 %`** | **`14,284` (`-30.2 %`)** | **`6,672` (`-44.2 %`)** | **`3,604` (`-25.4 %`)** |
+
+- **`E51` (`gswipr_p15` redirect counter, `0021`):** during a `10 s` `right_auto=off` run (`397.2 Mb/s`), `gswipr_p15 out` rose by **`+129,787`** (`66,759,657` → `66,889,444`) while `lan0 tx_packets` rose by **`+129,788`** (**`1` frame difference / `0.0008 %`**).
+- **`E15` `tx_short_sync=Y` (`0003`, separate `10 s` pass):** `398.1 Mb/s` (`cpu0=95 %`), `cpu2 tx_sync` **`2,366 → 2,138 ns` (`-9.6 %`)**, `cpu3 tx_sync` **`2,280 → 2,003 ns` (`-12.1 %`)**.
+- **`E15` `rx_csum` (`0004`):**
+  - Mode `1` (observe): **`good=449,444`, `unverified=0`, `bad=0`, `missed=0`, `false_alarm=0`**, `other=887` (`354.5 Mb/s` because software checks a second time).
+  - Mode `2` (trust): **`good=497,501`, `unverified=0`, `bad=0`, `missed=0`, `false_alarm=0`**, `other=165` (`398.6 Mb/s`).
+  - Total: **`946,945` frames verified, `0` unverified, `0` missed, `0` false alarms.**
+- **`E15` `rx_prefetch=Y` (initial pass):** `rx_copy` **`11,978 → 7,646 ns` (`-36.2 %`)**, `poll` **`20,487 → 16,891 ns` (`-17.6 %`)**, `cpu0` **`95 % → 80 %`** (`375.2 Mb/s`). Both passes show a massive `cpu0` saving (`-36..38 %` on `rx_copy`), while throughput stays bounded near `366–398 Mb/s` because `cpu2`/`cpu3` RPS forwarding becomes the limit.
+
+### Still not run on the live i29
+
+- `E6` (1-hour `wpa_group_rekey`), `E16` (11-min guest down alert), `E18` (weak client kick), `E19` (1-hour slow clock), `E22`/`E45` (guest isolation between real phones), `E26`/`E49` (Wi-Fi schedule), `E35` (password change), `E37` (SSID rename), `E47`/`E48`/`E70`/`E71`/`E72` (button/rescue/reset/restore), `E50` (`/pro/` upgrade), `E66` part 3 (radar ch 52), `E67` active video call + upload, `E68` (`shortcut` 1 hour/night), `E69` far phone "after", `E73` active call during scan, `E80`–`E83` (image 16).
+
+## 53. Image 15 with `J1` free: `E11`, `E12` (`3 alone` + `10 reload`), `E21`, `E23`, `E28` (`0a441b0`, 2026-12-26)
+
+Second batch of live trials, run with the Mac connected to another AP on the LAN and UART `J1` free (passive logger stopped).
+
+| Trial | Result | Measurements / notes |
+|---|---|---|
+| **E11** (`lan1` `100f` → `auto`) | **PASS** | `setLanPortSpeed` + `configGuard confirm`: `speed=1000` → **`100`** (`carrier=1`) → **`1000`** (`carrier=1`) |
+| **E28** (`manageTotp` 2FA lifecycle) | **PASS** | `setup` OK; wrong code refused on `enable`, `verify`, `disable`; valid code enabled (`getTotpStatus enabled=true`); **replay of same code refused** (`"2FA code already used; wait for the next code"`); next-window code disabled cleanly (`enabled=false`), secret removed |
+| **E12 part 1** (`recoveries.sh 3 alone`) | **PASS** | `3/3` recovered in **`2.5–3.1 s`** (`13+3 → 12+4 → 12+4 → 13+3` clients back in `20–38 s`). `MemAvailable 19.0 → 18.0 MB`. **`buffers` (`free_standard`): `9201 → 9186 → 9183 → 9183` (`9180` end, `-21` across 3 rounds)** |
+| **E12 part 2** (`recoveries.sh 10 reload`, **D11**) | **PASS** | **`10/10` recovered in `2.4–2.6 s`**, **`0` `NETWORK(S) LOST`**, **`0` `WARNING:`/`Oops`/`BUG:`**, all 16 clients reconnected every round (`20–54 s`). `MemAvailable 18.4 → 18.7 MB`. **`buffers`: `9174 → 9112` (`-62` across 10 rounds)** |
+| **E21** (`configureGuestSsid`, 2.4 GHz) | **PASS** (API/AP) | `enabled:true, isolate:true, vlanid:0` requires JSON booleans/numbers (strings are coerced to `false`). `phy0-ap1` came up on ch `11` (`20 MHz`, `ap_isolate=1`, `wpa_psk_file=/var/run/hostapd-phy0-ap1.psk`). Disabling removed `phy0-ap1` cleanly (`phy0=14, phy1=2`). `right_auto` turned `off` when `phy0-ap1` (`bridge_isolate=1`) appeared and stayed `off` after disabling |
+| **E23** (`manageMultiPsk` on guest `radio0_1`) | **PASS** (API/file) | `add` returned `ok: true, count: 1`, wrote `/etc/hostapd.psk.radio0_1` (`0600`, `81` B, `3` lines), referenced in `hostapd-phy0.conf`; `clear` returned `count: 0` and left `0` `/etc/hostapd.psk.*` files |
+
+- **Hardware proof of `A28` (`E12`):** across `13` total recoveries on image 15 (which lacks `tx_frames` / patch `0025`), `free_standard` fell from **`9,201` → `9,112` (`-89` buffers, `~6.8` buffers lost per recovery)** while `free_jumbo` stayed constant at **`1,023`**. Re-test `E82` (`tx_frames`) on **image 16 (`68f444a`, CI run `51913048332` `success`)** before running `E61` (100 recoveries).
+- **`rx_csum=1` corrupted-frame proof (`E15` follow-up, patch `0004`):** sent `20` raw UDP frames with bad UDP checksum (`0xDEAD`) and `20` raw UDP frames with bad IPv4 header checksum (`0xBEEF`) from the wired server (`lan0`) to the wired Mac (`lan1`) while `rx_csum=1`:
+  - Before: `other=13 unverified=0 good=345 bad=0 missed=0 false_alarm=0`.
+  - After: `other=44 unverified=20 good=1151 bad=20 missed=0 false_alarm=0`.
+  - All `20/20` bad-UDP frames were flagged `bad`, all `20/20` bad-IPv4 frames fell back safely to `unverified`, with **`missed=0` and `false_alarm=0`**. Combined with §52: **`947,751` valid frames + `40` corrupted frames → `0` errors**.
+- **Verified defaults staged for image 17 (PR #134, `T199`):** `GRO=off` on `lan0`/`lan1`, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, and `right_auto='lan0 lan1'` (via reversible `/etc/init.d/i29-net-tune` + `/etc/uci-defaults/97-i29-net-defaults`, overridable in `/etc/i29pro_net_tune.conf`). `short_path`, `shortcut`, `rx_spread`, `dc_mcast_fair`, `tx_frames`, `stats_period`, `copy_prepare`, and radar channels remain off.
+- **Note on `E21` + `right_auto`:** `right_auto` stayed `on` through all `13` `E12` recoveries (`known=19 written=19`), stepped aside safely when `i29_pause` appeared (`§52`) and returned to `on` after `clear`, and switched `off` (`state=off known=0 written=0`) when `phy0-ap1` was added (`bridge_isolate=1`) — it did not re-enable automatically when `phy0-ap1` was disabled (`getHealth: 11/11 true`).
+- **CI update:** image 16 **`68f444a`** build `51913048332` (`xrx500-6.12-i29-trim-research`, `90.9 MB`) completed **`success`** and is ready to install with `J1` connected and the maintainer's go-ahead.

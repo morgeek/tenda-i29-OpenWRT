@@ -49,11 +49,10 @@ In this order.
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43) | E2 |
+| N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43). **Image 15 reached `24 h 01` with `0` crashes and `0` kernel warnings** (`right_auto=on` ~20 h, §51); run cleanly with all switches off on image 16/17 (E2) | E2 |
 | W13 | P0 | **D15:** the i29 no longer announces what stopped the firmware (`0036`, read in §44). Left: a video call during an upload, on each band | E67 |
 | S4 | P0 | **D14, the network stop:** at level 0 nothing piles up in the switch over 24 h (§43). Left: a day at `short_path` 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
-| S13, W3 | P1 | **D13, slow downloads on both bands:** 2 to 5 % of the segments are lost after the output queue of the Wi-Fi, in the chip or in the air (E4 on a Mac, §48). Left: the statistics of the firmware, never read yet, and E4 with BBR. They are the "before" of W21 and W19. RTS/CTS and the fall of the rates are not the cause next to the i29 (§45) | E4, E43 |
-| S12 | P2 | The count of what `lan0` sends. S14 and S15 need it | E51 |
+| S13, W3 | P1 | **D13, slow downloads on both bands:** E4 (§48) and **E43 on both bands** (§51) are done: `too_old` inside the chip is `67–92 %` of `lost` and `Δmpdu÷Δppdu = 9.8–11.5` (`numOfAllocatedTxHds=32`). Next: E82 (`tx_frames`, image 16) and E4 with BBR | E4, E43 |
 | W15 | P2 | The phone far away: the "before" is in §44, the "after" is missing | E69 |
 
 ### Stage 1b: each function once, on image 15 or 16
@@ -62,23 +61,23 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| W1 | P0 | **D11:** a restart of the Wi-Fi chip in the middle of a reload | E12 |
+| W1 | P0 | **D11:** ~~a restart of the Wi-Fi chip in the middle of a reload~~ **Done (§53):** `3/3` alone + `10/10` with concurrent `wifi reload`, `2.4–3.1 s`, `0` lost networks, `0` warnings; `A28` confirmed (`-89` buffers across 13 recoveries, `~6.8`/round) | E12 |
 | W2 | P0 | **D7:** seen once, cannot be provoked. A scan, clients pinged before and after each restart of the Wi-Fi; if it comes back, [what to read](STATUS.md#if-d7-comes-back). Closed if the long runs pass without it | E10 |
-| W7 | P1 | The country, a scan cut short, then the radar channels. `/pro/` opens the country once parts 1 and 2 pass; the radar channels only on the maintainer's word: no trial at home shows that a real radar is heard | E66 |
-| W14 | P1 | A scan that comes back to the networks, a power that counts at once | E73 |
+| W7 | P1 | **Parts 1–2 done (§52):** `DE`/`FR` `TPC` applied cleanly, scan cut short recovered on ch `36`. Left: part 3 (radar ch `52`, maintainer word + `J1`). `/pro/` can open the country once decided | E66 |
+| W14 | P1 | **Part 2 done (§52):** `txpower fixed 800 → auto` dropped client RSSI `-34 → -41 → -34 dBm`. Left: scan during an active call | E73 |
 | S11 | P1 | An hour at the slow clock, under traffic | E19 |
 | S0, S8, S4b | P1 | The matrix of speeds against Tenda's figures, and the load spread over the processors: one phone lost 7 % over the Wi-Fi ([checks](reference/PACKET_STEERING_6.12.md#checks-on-the-i29)) | E5 |
-| S2 | P1 | GRO off | E13 |
+| S2 | P1 | **Done (§52):** `GRO=off` cuts `poll` `-11.6 %` and `rx_stack` `-20.5 %` (`cpu0` `98 → 93 %`, `398.4 Mb/s`). Combo with `prefetch`+`short_sync`+`csum=2`: `cpu0` `76 %`, `poll` `-30.2 %` | E13 |
 | W5, W6 | P1 | Guest networks with real devices: DHCP, isolation on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
-| W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
+| W9 | P1 | **Done for SSDP/UDP (§52):** SSDP `5/5`, mcast `97/100` (`ooo=0`), bcast `50/50` (`ooo=0`). Left: address renewal check | E5, E20, E36 |
 | W10 | P1 | WPA2 and WPA3: counts of association, renewal of the group key | E6 |
-| U1 | P1 | `/pro/`: what its [audit](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". What has no trial (W11) is hidden in image 17, or keeps its mark. | E11, E18, E21 to E37, E47, E50 |
-| N6 | P1 | Six wrong passwords from a phone: it has to wait, the computer does not. The second factor, clients of both bands still there after a day | E27, E28 |
+| U1 | P1 | `/pro/`: **tested in §52–§53:** `E8`, `E11` (`lan1` `100f`/`auto`), `E21` (guest AP on/off), `E23` (Multi-PSK file/clear), `E24`, `E28`, `E31`, `E32`, `E33`, `E34` (`read` + `write`, `0` failures). Left: `E18`, `E22`, `E26`, `E35`, `E37`, `E47`, `E50` | E11, E18, E21 to E37, E47, E50 |
+| N6 | P1 | **Done (§52, §53):** 6th wrong `/ubus` login returns `-32004`, other IP unaffected (`E27`); full TOTP 2FA lifecycle including replay refusal (`E28`). Left: real browser/app check | E27, E28 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
-| U6, B8 | P1 | The refusals: an image without Wi-Fi files, a radar channel | E46 |
-| U5, U8, U10 | P1 | One alert received by the webhook. Home Assistant: the maintainer sees all of it in their interface (2026-12-25); left, each command, and the old topics of the false second i29 removed. The speed limit, reached for the first time | E29, E30, E25 |
-| S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
+| U6, B8 | P1 | **Refusals done (§52):** radar ch `100` and `HE160` refused. Left: raw `sysupgrade -T` check | E46 |
+| U5, U8, U10 | P1 | **Done (§52):** webhook `POST /hook` received (`E29`, chunked JSON), `haCommand` `led` + `config_backup` (`E30`), `cake` `20 Mbit` capped `63.5 → 15.7 → 82.2 Mb/s` (`E25`). Left: HA old topics cleanup, remaining HA commands | E29, E30, E25 |
+| S7 | P2 | **Done (§52):** `rx_csum` `946,945` frames (`0` unverified/missed/false alarm), `rx_prefetch` `rx_copy` `-36..38 %`, `tx_short_sync` `-10..12 %`, `free_jumbo=1023` unchanged. Left: `lan0` detour | E15 |
 | S14 | P2 | `shortcut` 1 between the cables: 583 to 654 Mb/s instead of 341 to 400 (§45). `right_auto` does better; this one serves when it steps aside, with a guest network. Left: an hour, then a night. Mode 2 waits for D14 | E68 |
 
 ### Stage 2: image 16
@@ -95,7 +94,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. None was sent away for nothing in the night of image 14 (§43); **on image 15, four devices 45 times in 4 h 44** (§50) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | S15 | P2 | `copy_prepare`, off | E78 |
-| G9 | P2 | Programs at a random address: [two values to read](../research/kernel-6.12/README.md#programs-at-a-random-address) | — |
+| G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§51); re-check [two values](../research/kernel-6.12/README.md#programs-at-a-random-address) on image 16 | — |
 | U4, U9, C2 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours, the question before a factory reset (answer "no") | By hand |
 
 **Last of all on image 16, with the maintainer beside it and `J1` connected:**

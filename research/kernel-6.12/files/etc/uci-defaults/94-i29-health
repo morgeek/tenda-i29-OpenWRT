@@ -8,5 +8,11 @@
 mkdir -p /etc/crontabs
 grep -qF 'i29-health-guard.sh --led' /etc/crontabs/root 2>/dev/null || echo '* * * * * /usr/sbin/i29-health-guard.sh --led' >> /etc/crontabs/root
 grep -qF '/usr/sbin/i29-health-guard.sh >' /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/i29-health-guard.sh >/dev/null 2>&1' >> /etc/crontabs/root
+# Silence BusyBox crond's per-job cron.err line (default level 7 fills ~37% of the 128 KB logread ring
+# because --led runs every minute). Keep an explicit owner choice if cronloglevel is already set.
+if uci -q get system.@system[0] >/dev/null && ! uci -q get system.@system[0].cronloglevel >/dev/null; then
+	uci set system.@system[0].cronloglevel='9'
+	uci commit system
+fi
 [ -x /etc/init.d/cron ] && /etc/init.d/cron enable
 exit 0
