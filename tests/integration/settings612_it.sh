@@ -124,6 +124,20 @@ for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mg
 	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
 	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
 done
+
+echo "=== 802.11r (FT) sets unique nasid accepted by hostapd (T208 / T220)"
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":true,"mobility_domain":"29a0"}'; good "setPrimarySsid ft=true"; confirm
+ft_nasid=$(uci -q get wireless.radio1_0.nasid)
+case "$ft_nasid" in i29ft-*) ok "nasid generated: $ft_nasid" ;; *) ko "nasid missing or wrong: '$ft_nasid'" ;; esac
+ap radio1_0 "5 GHz 802.11r FT" "wpa_key_mgmt=WPA-PSK FT-PSK" "mobility_domain=29a0" "nas_identifier=$ft_nasid" "ft_over_ds=0" "ft_psk_generate_local=1"
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":false}'; good "setPrimarySsid ft=false"; confirm
+[ -z "$(uci -q get wireless.radio1_0.nasid)" ] && ok "generated nasid removed on ft=false" || ko "generated nasid left behind: $(uci -q get wireless.radio1_0.nasid)"
+uci set wireless.radio1_0.nasid='custom-ap-nas'; uci commit wireless
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":true,"mobility_domain":"29a0"}'; good "ft=true keeps custom nasid"; confirm
+[ "$(uci -q get wireless.radio1_0.nasid)" = "custom-ap-nas" ] && ok "custom nasid kept on ft=true" || ko "custom nasid overwritten"
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":false}'; good "ft=false keeps custom nasid"; confirm
+[ "$(uci -q get wireless.radio1_0.nasid)" = "custom-ap-nas" ] && ok "custom nasid kept on ft=false" || ko "custom nasid removed"
+uci -q delete wireless.radio1_0.nasid; uci commit wireless
 [ "$(uci -q get wireless.radio1.country)" = FR ] && ok "country set as /pro/ shows it" || ko "country: '$(uci -q get wireless.radio1.country)'"
 call setPrimarySsid '{"band":"24g","ssid":"Open","encryption":"none","disabled":false}'; good "setPrimarySsid none"; confirm
 ap radio0_0 "2.4 GHz open" wpa=0; grep -q passphrase /tmp/ap.conf && ko "key left on an open SSID"
