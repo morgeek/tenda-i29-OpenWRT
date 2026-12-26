@@ -671,3 +671,69 @@ In [the plan](../PLAN.md#what-is-left), nowhere else. What the i29 has answered:
 - Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Once it is on, each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
 - Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.
+
+### Splitting `IRQ 47` (`grx500-ports`) onto Core 1 (`CPU2`) — live test on `image17-rc1` (`49440d2`, 2026-12-26, `T231`)
+
+Under a 5 s mono-flow HTTP download (`uclient-fetch`, `lan0 RX -> CPU`, `right_auto=off`, `rx_csum=2`, `copy_prepare=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `gro=off`):
+
+- Default `smp_affinity=f`: **100 % of `IRQ 47` (`grx500-ports`) and `IRQ 38` (`wave600_wifi`) land on `CPU0`** (Core 0 VPE 0), saturating **`cpu0=99.8 %`** (or `cpu1=99.2 %` on Core 0 VPE 1) while a Core 1 thread stays largely idle.
+- Writing `4` (`CPU2`, Core 1 VPE 0) to `/proc/irq/47/smp_affinity` is **honored by `MIPS GIC 187`**: `100 %` of `IRQ 47` moved to `CPU2` (`+4,551` on `CPU2`, `0` on `CPU0`), leaving `IRQ 38` (Wi-Fi) alone on `CPU0` (`+34`).
+- Reversible A/B and A-B-A-B runs (`0` kernel/FW errors, restored to `f`):
+  - `f` (`CPU0`): `174.1`, `185.8`, `177.2 Mb/s` (**median `177.2 Mb/s`**, `+5,403` IRQ/5 s)
+  - `4` (`CPU2`, Core 1): `223.4`, `203.2`, `177.8 Mb/s` (**median `203.2 Mb/s`**, **`+14.7 %`**, `+4,551` IRQ/5 s)
+- **4-stream (`-P 4` equivalent, `uclient-fetch x4`, `5 s`):** **REGRESSION — DO NOT PIN `IRQ 47` TO `CPU2`!**
+  - `f` (`CPU0`, default): **`294.5 Mb/s`** (`188.1 MB`), all 4 CPUs balanced (**`cpu0=98.9 % cpu1=95.9 % cpu2=98.9 % cpu3=99.6 %`**, `+4,094` IRQs on `CPU0`).
+  - `4` (`CPU2`, Core 1): **`179.6 Mb/s` (`-39.0 %`)** (`115.1 MB`), `cpu2=99.4 %` pinned in NAPI (`+82` IRQs/5 s) while `cpu0=53.2 % cpu1=42.3 % cpu3=55.5 %` sit half-idle.
+- **Verdict:** **keep `IRQ 47` at default `f` (`CPU0`).** The real cure for Core 0 saturation on wired traffic is `right_auto='lan0 lan1'` (`929–941 Mb/s` at `~6 %` CPU, `T199`); for Wi-Fi ↔ Ethernet, test `W22` (`wave600_vif_find_sta`) and `tx_frames` (`E82` after `T224`/`T228`).
+
+### 10-case 4-stream tuning sweep & `GRO=on` local-TCP A-B-A-B (`image17-rc1`, `49440d2`, 2026-12-26, `T231`)
+
+Wired LAN host → i29 (`lan0 RX → CPU`, 4 parallel `uclient-fetch` HTTP streams, `4 s` each, `right_auto=off`, `IRQ 47=f`, `0` errors, all restored afterwards):
+
+| Case | Throughput | vs baseline |
+|---|---:|---:|
+| Baseline (`eth0=2 lan0=c gro=off budget=300 backlog=1000 rmem=180224`) | `293.1` / `279.2 Mb/s` | — |
+| `eth0_rps=c` (Core 1) | `288.3 Mb/s` | neutral |
+| `eth0_rps=e` (`CPU1+2+3`) | `313.8 Mb/s` | `+7.1 %` (with `gro=off`) |
+| `eth0_rps=0` (off) | `298.5 Mb/s` | neutral |
+| `lan0_rps=e` (`CPU1+2+3`) | `258.2 Mb/s` | `-11.9 %` |
+| `netdev_budget=600` | `268.9` / `271.7 Mb/s` | `-8 %` |
+| `backlog=4096 + tcp_rmem=1M` | `269.1 Mb/s` | `-8 %` |
+| **`GRO=on` on `lan0`** | **`462.1 Mb/s`** | **`+57.7 %`** |
+
+**A-B-A-B confirmation (`lan0` `GRO` for local CPU-terminated TCP, `0` errors, restored to `gro=off eth0_rps=2`):**
+- `GRO=off`: `298.9`, `282.4 Mb/s` (**avg `290.7 Mb/s`**)
+- `GRO=on`: **`488.9`, `503.7 Mb/s`** (**avg `496.3 Mb/s`, `+70.7 %`**)
+- `GRO=on + eth0_rps=e`: `495.7 Mb/s` (neutral vs `eth0_rps=2`)
+
+**Interpretation vs `HW_FINDINGS §52` (`E13`):** `GRO=off` saves `-11.6 %` cycles / `-20.5 %` `tx_sync` on **software-bridged `lan0 ↔ lan1`** (when `right_auto=off`). Once **`right_auto=on`** bypasses the bridge (`929–941 Mb/s` at `~6 %` CPU), re-test `GRO=on` vs `GRO=off` across **all three** paths (`right_auto=on` wired, local CPU TCP, and Wi-Fi ↔ Ethernet): `GRO=on` may become the better default for `T199` / image 18.
+
+### Follow-up live checks with `right_auto="lan0 lan1"` & Wi-Fi findings (`image17-rc1`, `49440d2`, 2026-12-26 `21:47–21:50`, `T231`)
+
+All switches temporarily changed were restored to the `image17-rc1` baseline (`5/7` `T199` switches on; `right_auto=off`, `gro=off`, `dc_mcast_copies=0`, `stats_period=0`, `cpu_cost=0`, `tx_frames=0`, `short_path=0`, `shortcut=0`) at `21:50:39`.
+
+**1. A-B-A-B `lan0` `GRO` with `right_auto="lan0 lan1"` active (`21:48:14–21:49:35`, 4 parallel HTTP streams from wired LAN host, normalized on `cpu_cost` `elapsed_ms`, `0` new `dmesg` lines):**
+
+| Run | `gro` | `right_auto` | Normalized Mb/s | `elapsed_ms` | `poll` ns/frame | `rx_copy` / `rx_stack` / `rx_return` | `softnet_stat` drop Δ | `queue=35` drop Δ |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `A1` | `off` | `state=on` (`12/12`) | `297.9` | `6,903` | `23,603` | `11,232` / `7,009` / `2,017` | `0` | `0` |
+| `B1` | `on` | `state=on` (`16/17`) | **`477.9` (`+60.4 %`)** | `26,442` | **`19,339` (`-18.1 %`)** | `9,711` / `5,616` / `1,749` | `0` | `0` |
+| `A2` | `off` | `state=on` (`19/20`) | `207.1` | `23,964` | `24,435` | `11,793` / `6,707` / `2,143` | **`+37` (`CPU2`)** | `0` |
+| `B2` | `on` | `state=on` (`18/20`) | **`473.0` (`+58.8 %` vs `A1`)** | `18,154` | **`21,817`** | `10,843` / `6,469` / `1,937` | `0` | `0` |
+
+- **`GRO=on` and `right_auto="lan0 lan1"` coexist cleanly** across `2.36 M` frames (~`3.5 GB`): `right_auto` remained `state=on` (`to=lan0,lan1`), `0` new `dmesg` lines, **`free_jumbo=127` immobile** under load, and `rx_csum=2` reached **`7,206,566` `good`, `0` `bad`, `0` `missed`, `0` `false_alarm`**.
+- **`softnet_stat` skew explains `lan0` drop count:** cumulative drops sit at `CPU2=0x86` (`134`) and `CPU3=0xa1` (`161`, `time_squeeze=1`), and `CPU3` receives `18x` fewer RPS deliveries (`158k` vs `2.89M` on `CPU2`). Earlier cumulative `queue=35` drops (`2,887`) did not move at idle (`5 s`) or during this run (`0` delta).
+
+**2. `dc_mcast_copies` cap sweep (`0 -> 60 -> 100 -> 0`, `21:49:48–21:50:32`, `8 s`/step, live Wi-Fi client ping):**
+
+- `cap=0`: `too_old +2,142`, `radio0 util=4 %`, `ping_ok=1/1`
+- `cap=60`: `too_old +705` (`-67 %`), `radio0 util=3 %`, **`ping_ok=0/1`** (do not adopt `60` without prolonged client-reachability testing)
+- `cap=100`: `too_old +1,023`, `radio0 util=3 %`, `ping_ok=1/1`
+- `cap=0`: `too_old +986`, `radio0 util=4 %`, `ping_ok=1/1`
+
+**3. Additional live Wi-Fi / config findings (`image17-rc1`, `3 h 59` uptime, `17` clients):**
+
+- **Band-security mismatch causing real Wi-Fi 6 client disconnects:** `phy0-ap0` (2.4 GHz) runs `wpa_key_mgmt=WPA-PSK`, `ieee80211w=0`, `okc=0`, while `phy1-ap0` (5 GHz) runs `SAE WPA-PSK WPA-PSK-SHA256`, `ieee80211w=1`, `okc=1`, `sae_require_mfp=1`. `logread` recorded `8x` `did not use EAPOL-Key descriptor version 0` and `5x` `did not use HMAC-SHA1-AES with CCMP/GCMP` followed by `usteer` disconnects on a dual-band HE client.
+- **`maxassoc` asymmetry:** `wireless.radio0_0.maxassoc=64` vs unset on `radio1_0`, so `usteer local_info` reports `max_assoc: 0` on `phy1-ap0`.
+- **`stats_period=2` (temporary `6 s`, restored to `0`):** confirmed live RSSI and TX-rate updates (`0053`/`0054`, including a 5 GHz HE client reaching `1,080.6 MBit/s`); `usteer` still reports `noise: 0, load: 0` on both radios until `dump_survey` (`F11`).
+- **`getStatus` `htmode`:** `"VHT80"` on `radio1` (`HE80`) is intentional via `htmode_for_ui()` in `luci-app-i29-pro/usr/libexec/rpcd/i29pro` (mapped back to `HE80` by `htmode_to_system()`).
