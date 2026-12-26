@@ -681,4 +681,7 @@ Under a 5 s mono-flow HTTP download (`uclient-fetch`, `lan0 RX -> CPU`, `right_a
 - Reversible A/B and A-B-A-B runs (`0` kernel/FW errors, restored to `f`):
   - `f` (`CPU0`): `174.1`, `185.8`, `177.2 Mb/s` (**median `177.2 Mb/s`**, `+5,403` IRQ/5 s)
   - `4` (`CPU2`, Core 1): `223.4`, `203.2`, `177.8 Mb/s` (**median `203.2 Mb/s`**, **`+14.7 %`**, `+4,551` IRQ/5 s)
-- **Next step (after image 17):** measure real Wi-Fi ↔ Ethernet concurrent `iperf3` with `IRQ 47` pinned to `CPU2` (`smp_affinity=4`) vs default `f`; if consistently faster with zero issues, pin it in `packet-steering.sh` / `i29-net-tune`.
+- **4-stream (`-P 4` equivalent, `uclient-fetch x4`, `5 s`):** **REGRESSION — DO NOT PIN `IRQ 47` TO `CPU2`!**
+  - `f` (`CPU0`, default): **`294.5 Mb/s`** (`188.1 MB`), all 4 CPUs balanced (**`cpu0=98.9 % cpu1=95.9 % cpu2=98.9 % cpu3=99.6 %`**, `+4,094` IRQs on `CPU0`).
+  - `4` (`CPU2`, Core 1): **`179.6 Mb/s` (`-39.0 %`)** (`115.1 MB`), `cpu2=99.4 %` pinned in NAPI (`+82` IRQs/5 s) while `cpu0=53.2 % cpu1=42.3 % cpu3=55.5 %` sit half-idle.
+- **Verdict:** **keep `IRQ 47` at default `f` (`CPU0`).** The real cure for Core 0 saturation on wired traffic is `right_auto='lan0 lan1'` (`929–941 Mb/s` at `~6 %` CPU, `T199`); for Wi-Fi ↔ Ethernet, test `W22` (`wave600_vif_find_sta`) and `tx_frames` (`E82` after `T224`/`T228`).
