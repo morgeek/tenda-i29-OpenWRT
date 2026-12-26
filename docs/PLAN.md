@@ -61,7 +61,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| W1 | P0 | **D11:** a restart of the Wi-Fi chip in the middle of a reload | E12 |
+| W1 | P0 | **D11:** ~~a restart of the Wi-Fi chip in the middle of a reload~~ **Done (§53):** `3/3` alone + `10/10` with concurrent `wifi reload`, `2.4–3.1 s`, `0` lost networks, `0` warnings; `A28` confirmed (`-89` buffers across 13 recoveries, `~6.8`/round) | E12 |
 | W2 | P0 | **D7:** seen once, cannot be provoked. A scan, clients pinged before and after each restart of the Wi-Fi; if it comes back, [what to read](STATUS.md#if-d7-comes-back). Closed if the long runs pass without it | E10 |
 | W7 | P1 | **Parts 1–2 done (§52):** `DE`/`FR` `TPC` applied cleanly, scan cut short recovered on ch `36`. Left: part 3 (radar ch `52`, maintainer word + `J1`). `/pro/` can open the country once decided | E66 |
 | W14 | P1 | **Part 2 done (§52):** `txpower fixed 800 → auto` dropped client RSSI `-34 → -41 → -34 dBm`. Left: scan during an active call | E73 |
@@ -71,8 +71,8 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W5, W6 | P1 | Guest networks with real devices: DHCP, isolation on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
 | W9 | P1 | **Done for SSDP/UDP (§52):** SSDP `5/5`, mcast `97/100` (`ooo=0`), bcast `50/50` (`ooo=0`). Left: address renewal check | E5, E20, E36 |
 | W10 | P1 | WPA2 and WPA3: counts of association, renewal of the group key | E6 |
-| U1 | P1 | `/pro/`: **tested in §52:** `E8`, `E24`, `E31`, `E32`, `E33`, `E34` (`read` + `write`, `0` failures). Left: `E11`, `E18`, `E21–E23`, `E26`, `E28`, `E35`, `E37`, `E47`, `E50` | E11, E18, E21 to E37, E47, E50 |
-| N6 | P1 | **`E27` done (§52):** 6th wrong `/ubus` login returns `-32004`, other IP unaffected. Left: TOTP 2FA (`E28`) | E27, E28 |
+| U1 | P1 | `/pro/`: **tested in §52–§53:** `E8`, `E11` (`lan1` `100f`/`auto`), `E21` (guest AP on/off), `E23` (Multi-PSK file/clear), `E24`, `E28`, `E31`, `E32`, `E33`, `E34` (`read` + `write`, `0` failures). Left: `E18`, `E22`, `E26`, `E35`, `E37`, `E47`, `E50` | E11, E18, E21 to E37, E47, E50 |
+| N6 | P1 | **Done (§52, §53):** 6th wrong `/ubus` login returns `-32004`, other IP unaffected (`E27`); full TOTP 2FA lifecycle including replay refusal (`E28`). Left: real browser/app check | E27, E28 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
 | U6, B8 | P1 | **Refusals done (§52):** radar ch `100` and `HE160` refused. Left: raw `sysupgrade -T` check | E46 |

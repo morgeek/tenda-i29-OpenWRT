@@ -1807,4 +1807,21 @@ All trials below ran over SSH on the live i29 (uptime `24 h 04` to `24 h 40`), w
 
 ### Still not run on the live i29
 
-- `E6` (1-hour `wpa_group_rekey`), `E11` (`lan1` 100 Mb/s), `E12` (10× firmware recovery + reload), `E16` (11-min guest down alert), `E18` (weak client kick), `E19` (1-hour slow clock), `E21`/`E22`/`E45` (guest SSID + isolation), `E23` (multi-PSK), `E26`/`E49` (Wi-Fi schedule), `E28` (TOTP 2FA), `E35` (password change), `E37` (SSID rename), `E47`/`E48`/`E70`/`E71`/`E72` (button/rescue/reset/restore), `E50` (`/pro/` upgrade), `E66` part 3 (radar ch 52), `E67` active video call + upload, `E68` (`shortcut` 1 hour/night), `E69` far phone "after", `E73` active call during scan, `E80`–`E83` (image 16).
+- `E6` (1-hour `wpa_group_rekey`), `E16` (11-min guest down alert), `E18` (weak client kick), `E19` (1-hour slow clock), `E22`/`E45` (guest isolation between real phones), `E26`/`E49` (Wi-Fi schedule), `E35` (password change), `E37` (SSID rename), `E47`/`E48`/`E70`/`E71`/`E72` (button/rescue/reset/restore), `E50` (`/pro/` upgrade), `E66` part 3 (radar ch 52), `E67` active video call + upload, `E68` (`shortcut` 1 hour/night), `E69` far phone "after", `E73` active call during scan, `E80`–`E83` (image 16).
+
+## 53. Image 15 with `J1` free: `E11`, `E12` (`3 alone` + `10 reload`), `E21`, `E23`, `E28` (`0a441b0`, 2026-12-26)
+
+Second batch of live trials, run with the Mac connected to another AP on the LAN and UART `J1` free (passive logger stopped).
+
+| Trial | Result | Measurements / notes |
+|---|---|---|
+| **E11** (`lan1` `100f` → `auto`) | **PASS** | `setLanPortSpeed` + `configGuard confirm`: `speed=1000` → **`100`** (`carrier=1`) → **`1000`** (`carrier=1`) |
+| **E28** (`manageTotp` 2FA lifecycle) | **PASS** | `setup` OK; wrong code refused on `enable`, `verify`, `disable`; valid code enabled (`getTotpStatus enabled=true`); **replay of same code refused** (`"2FA code already used; wait for the next code"`); next-window code disabled cleanly (`enabled=false`), secret removed |
+| **E12 part 1** (`recoveries.sh 3 alone`) | **PASS** | `3/3` recovered in **`2.5–3.1 s`** (`13+3 → 12+4 → 12+4 → 13+3` clients back in `20–38 s`). `MemAvailable 19.0 → 18.0 MB`. **`buffers` (`free_standard`): `9201 → 9186 → 9183 → 9183` (`9180` end, `-21` across 3 rounds)** |
+| **E12 part 2** (`recoveries.sh 10 reload`, **D11**) | **PASS** | **`10/10` recovered in `2.4–2.6 s`**, **`0` `NETWORK(S) LOST`**, **`0` `WARNING:`/`Oops`/`BUG:`**, all 16 clients reconnected every round (`20–54 s`). `MemAvailable 18.4 → 18.7 MB`. **`buffers`: `9174 → 9112` (`-62` across 10 rounds)** |
+| **E21** (`configureGuestSsid`, 2.4 GHz) | **PASS** (API/AP) | `enabled:true, isolate:true, vlanid:0` requires JSON booleans/numbers (strings are coerced to `false`). `phy0-ap1` came up on ch `11` (`20 MHz`, `ap_isolate=1`, `wpa_psk_file=/var/run/hostapd-phy0-ap1.psk`). Disabling removed `phy0-ap1` cleanly (`phy0=14, phy1=2`). `right_auto` turned `off` when `phy0-ap1` (`bridge_isolate=1`) appeared and stayed `off` after disabling |
+| **E23** (`manageMultiPsk` on guest `radio0_1`) | **PASS** (API/file) | `add` returned `ok: true, count: 1`, wrote `/etc/hostapd.psk.radio0_1` (`0600`, `81` B, `3` lines), referenced in `hostapd-phy0.conf`; `clear` returned `count: 0` and left `0` `/etc/hostapd.psk.*` files |
+
+- **Hardware proof of `A28` (`E12`):** across `13` total recoveries on image 15 (which lacks `tx_frames` / patch `0025`), `free_standard` fell from **`9,201` → `9,112` (`-89` buffers, `~6.8` buffers lost per recovery)** while `free_jumbo` stayed constant at **`1,023`**. Re-test `E82` (`tx_frames`) on **image 16 (`68f444a`, CI run `51913048332` `success`)** before running `E61` (100 recoveries).
+- **Note on `E21` + `right_auto`:** `right_auto` stayed `on` through all `13` `E12` recoveries (`known=19 written=19`), stepped aside safely when `i29_pause` appeared (`§52`) and returned to `on` after `clear`, and switched `off` (`state=off known=0 written=0`) when `phy0-ap1` was added (`bridge_isolate=1`) — it did not re-enable automatically when `phy0-ap1` was disabled (`getHealth: 11/11 true`).
+- **CI update:** image 16 **`68f444a`** build `51913048332` (`xrx500-6.12-i29-trim-research`, `90.9 MB`) completed **`success`** and is ready to install with `J1` connected and the maintainer's go-ahead.

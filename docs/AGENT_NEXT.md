@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 10:05 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 10:17 (Paris).
 
 ## In one minute
 
@@ -29,7 +29,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
-1. **Image 15 reached `24 h 01` with `0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings**, `69.2 °C` SoC / `60.0 °C` Wi-Fi, `right_auto=on` (~20 h, [§51](reference/HW_FINDINGS_2026-12-20.md)). E4 (§48), **E43 on both bands** (§51: `too_old` is `67–92 %` of `lost`, `Δmpdu÷Δppdu = 9.8–11.5`), and **a batch of safe live trials** (**§52**: `E1`, `E8`, `E10`, `E13`, `E15`, `E20`/`E36`, `E24`, `E25`, `E27`, `E29`, `E30`, `E31`, `E32`, `E33`, `E34`, `E46`, `E51`, `E66` 1–2, `E67`, `E73` 2, `E75`) are done. Next: install image 16 (`68f444a`, run `51913048332`, green), on the maintainer's word, with the maintainer and `J1` connected, and run **E80–E83** (`E82` `tx_frames`, W21). `echo off` to `right_auto` before
+1. **Image 15 passed `24 h 00` with `0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings** ([§50](reference/HW_FINDINGS_2026-12-20.md)), E4 (§48), **E43 on both bands** (§51), **safe live trials** (§52), and **`E11`/`E12` (`3` alone + `10` reload, `0` D11, `A28` `-89` buffers)/`E21`/`E23`/`E28`** (§53). Next: install image 16 (`68f444a`, run `51913048332`, green), on the maintainer's word, with the maintainer and `J1` connected, and run **E80–E83** (`E82` `tx_frames`, W21). `echo off` to `right_auto` before
    `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
