@@ -112,8 +112,12 @@
 			alignment = <0x00000800>;
 		};
 
+		/* free_jumbo stayed at 1023 (0 frames used) across images 15 and 16
+		 * (HW_FINDINGS §52, §55, §56). Keep 1 MiB (128 x 8 KiB frames, accepted
+		 * by datapath/0005) and return 7 MiB of RAM to Linux (T202).
+		 */
 		cbm_jumbo_pool: cbm-jumbo-pool {
-			size = <0x00800000>;
+			size = <0x00100000>;
 			alignment = <0x00002000>;
 		};
 	};

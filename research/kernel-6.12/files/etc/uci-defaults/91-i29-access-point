@@ -6,9 +6,31 @@
 # "ignore" for lan, so a value, even 0, is a choice already made, here or in /pro/.
 [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "tenda,i29-guard" ] || exit 0
 uci -q get dhcp.lan >/dev/null || exit 0
-uci -q get dhcp.lan.ignore >/dev/null && exit 0
-uci set dhcp.lan.ignore='1'
-uci set dhcp.lan.ra='disabled'
-uci set dhcp.lan.dhcpv6='disabled'
-uci commit dhcp
+if ! uci -q get dhcp.lan.ignore >/dev/null; then
+	uci set dhcp.lan.ignore='1'
+	uci set dhcp.lan.ra='disabled'
+	uci set dhcp.lan.dhcpv6='disabled'
+	uci commit dhcp
+fi
+# Stop odhcpd (~1.3 MB RSS) when AP mode has both RA and DHCPv6 disabled on every dhcp section;
+# the binary stays installed for future router mode (F12).
+if [ "$(uci -q get dhcp.lan.ignore)" = "1" ] &&
+   [ "$(uci -q get dhcp.lan.ra)" = "disabled" ] &&
+   [ "$(uci -q get dhcp.lan.dhcpv6)" = "disabled" ]; then
+	other_v6=0
+	for s in $(uci -q show dhcp | sed -n 's/^dhcp\.\([^.=]*\)=dhcp$/\1/p'); do
+		[ "$s" = "lan" ] && continue
+		ra=$(uci -q get "dhcp.$s.ra")
+		d6=$(uci -q get "dhcp.$s.dhcpv6")
+		if { [ -n "$ra" ] && [ "$ra" != "disabled" ]; } ||
+		   { [ -n "$d6" ] && [ "$d6" != "disabled" ]; }; then
+			other_v6=1
+			break
+		fi
+	done
+	if [ "$other_v6" = "0" ] && [ -x /etc/init.d/odhcpd ]; then
+		/etc/init.d/odhcpd disable >/dev/null 2>&1 || true
+		/etc/init.d/odhcpd stop >/dev/null 2>&1 || true
+	fi
+fi
 exit 0
