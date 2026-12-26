@@ -1978,3 +1978,31 @@ umt_sw en=1 dq_idx=222669 ticks=6163359 writes=251298 last_cnt=1 last_dqpc=22266
   - `Radio 0/1 HE_MU_OPERATION (0x047A) enable=1 failed: -122` (unsupported on gen6b 6.1.1.72 — skip sending).
 - **Unknown-unicast flood observation (`dc_diag`):** both `phy0-ap0` and `phy1-ap0` showed `tx_dropped=402,262 / 402,266` frozen after the `E81` `UDP 600 Mb/s` run (`RECV_UNIQ=402,090` before `right_auto` learned the port), proving that when a high-rate wired flow is flooded by `br-lan`, both Wi-Fi radios drop it too — reinforcing why `right_auto` with turns (`E81`) matters.
 - **Live soak health during sweep** (`gro=off`, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto=on`, `stats_period=2`, `tx_frames=0`, `short_path=0`): `rx_csum: good=33,879 unverified=0 bad=0 missed=0 false_alarm=0`, `right_auto: state=on known=16 written=15`, `app_fatal=0`, `warnings=0`, `59 °C` Wi-Fi / `69.6 °C` SoC, `MemAvailable: 18.8 MB`.
+
+## 57. Image 16: no sleeping device sent away in 4 h 45 (E76, W16, 2026-12-26, 15:31 local)
+
+Read-only count, over SSH, against the "before" of §50. Nothing was changed on the i29.
+
+| | Image 15 (§50) | Image 16 |
+|---|---|---|
+| Length | 4 h 44 | 4 h 45, from the last restart of the Wi-Fi by hand (10:46) to 15:31 |
+| Clients at the reading | not noted here | 12 on 2.4 GHz, 3 on 5 GHz |
+| `disassociated due to inactivity` | **45**, four devices | **0** |
+
+- **The same four devices were there all along.** A, B, C and D of §50 joined within 13 s of that restart and never left: one connection each, of 4 h 45, on 2.4 GHz. A was sent away 29 times on image 15. Signals now: -37, -68, -47 and -53 dBm.
+- Every client had been heard less than 10 s before the reading. Image 15 let that figure grow to 221 s (§55).
+- `cmd 0x0451`: no message, so the firmware has not refused the question about a silent device. `free IPC`: 0.
+- `deauthenticated due to inactivity` does appear in the log. It is the second line of `hostapd`, 30 s after a device has gone by itself: one phone that moved 12 times between the two bands, and one 2.4 GHz device that left at 15:04 and came back 3 s later. Not W16.
+
+**What this does not prove.** Image 16 also ran with other options than image 15 did, `stats_period=2` among them, and by day instead of by night. One night of image 14, without `0044`, had no removal either (§43). The fault is gone with this image and these options; that `0044` alone does it is likely, not shown. Left for E76: a phone, screen off, for ten minutes.
+
+### Health at the same time (uptime 4 h 59)
+
+| | |
+|---|---|
+| Firmware asserts, kernel warnings | 0, 0. The three `RECOVERY START` of the log are the three restarts by hand, 10:44 to 10:46 |
+| Memory available | 20.1 MB (19.6 MB at 11:13) |
+| Drops of `lan0`, `lan1` | 0, 0 (image 15 had 9 and 2 in 24 h) |
+| `rx_csum` | `good=3850703 bad=0 missed=0 false_alarm=0` |
+| `right_auto` | `state=on known=20 written=19` |
+| Options | All seven still on (`gro=off` on both ports, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto`, `stats_period=2`). `tx_frames`, `short_path`, `shortcut`, `rx_spread` at 0 |
