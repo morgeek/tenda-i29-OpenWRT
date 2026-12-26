@@ -210,3 +210,9 @@ Per-channel read-only scan with zero client drops (`2.4 GHz`: `11->11`, `5 GHz`:
 - `2442` (channel 7, active neighbor AP at `-66 dBm`): **`bss=1`, `probe_resp=1`, `beacon=0`** (`2462` showed the same cached `2442` Probe Response).
 - `iw dev phy0-ap0 scan dump` is empty once the 30 s `cfg80211` cache expires.
 - **Conclusion:** neighbor `Probe Response` frames addressed to our MAC reach `cfg80211_inform_bss_frame()`, whereas **neighbor `Beacon` frames never arrive** (`beacon=0` even on an active `-66 dBm` channel). Before building `F4`/`W12` scan UX, check the firmware `RX_FILTER` / `W600_SWITCH_TYPE_SCAN` behavior in `wave600_dma_mgmt_rx()` and `SET_CHAN`.
+
+### What our driver sends vs Intel `iwlwav` during scan (`T229`, reading only)
+
+- **What our driver sends (`0032`/`0039`/`0001`):** `wave600_scan_work()` calls only `wave600_tune(radio, &to, W600_SWITCH_TYPE_SCAN, 0)` (`UMI_SET_CHAN` `0x040B`, `216 B`) followed by broadcast `Probe Request` on active channels. `L_SET_CHAN` in `0001` copies bytes `0..35` and zeroes bytes `36..215` (no scan flags, dwell, or beacon-forward flags beyond `0..35`).
+- **Missing vs `iwlwav` (`ugw_8.4.2`):** our driver sends **no** scan-specific RX/beacon filter update, **no** `0x040C` (`GET_CHANNEL_LOAD`, `4 B`) per channel, and never flips a promiscuous/foreign-beacon forwarding flag when `W600_SWITCH_TYPE_SCAN` is active (even with `bg_scan` set).
+- **Consequence (matches `T226` live):** directed `Probe Response` frames arrive (`probe_resp=1` on `2442 MHz`), while foreign `Beacon` frames do not (`beacon=0`). Next step after image 17: inspect `core_cfg_send_set_chan` / `scan_support.c` (and the stock `mtlk.ko` `0x40b` layout beyond byte 35) to identify the exact field or command that forwards neighbor beacons during AP-mode scan.
