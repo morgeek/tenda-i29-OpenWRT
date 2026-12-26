@@ -5558,13 +5558,16 @@ local methods = {
 			elseif enc == "none" then
 				cmds[#cmds + 1] = string.format("uci -q delete wireless.%s.key || true", sec)
 			end
-			if args.ft == true and enc ~= "none" then
+			if args.ft == true then
+				if enc == "none" then
+					return { ok = false, error = "802.11r requires WPA2/WPA3 encryption" }
+				end
 				local use_md = (md ~= "") and md or "29a0"
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211r='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_over_ds='0'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_psk_generate_local='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.mobility_domain='%s'", sec, use_md)
-			elseif args.ft == false or enc == "none" then
+			elseif args.ft == false then
 				for _, o in ipairs({ "ieee80211r", "ft_over_ds", "ft_psk_generate_local", "mobility_domain" }) do
 					cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
 				end
