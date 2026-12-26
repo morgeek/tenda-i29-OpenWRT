@@ -53,3 +53,28 @@ Router mode (`F12`) is kept for **after image 17** as a distinct operating mode 
 ## 4. Dropped obsolete features (`F13`)
 
 - **WEP and TKIP:** officially dropped on 2026-12-26 (maintainer decision: obsolete everywhere and cryptographically broken).
+
+### Full Router Mode functional spec (`F12`, post-image-17)
+
+| Area | Required capabilities | Current state / Notes |
+|---|---|---|
+| **WAN connectivity** | DHCPv4 client, static IPv4, **PPPoE** (with optional FTTH VLAN tag), MAC clone (`setWanMacClone`), IPv6 Dual-Stack (DHCPv6-PD / SLAAC) | `setWanMacClone` coded; PPPoE/FTTH UI & live tests pending |
+| **LAN & DHCP/DNS** | DHCPv4 pool (`setDhcpPool`), static DHCP leases, local DNS resolver (optional DoT/ad-block), explicit `br-lan` (`lan0` + Wi-Fi) vs WAN (`lan1`) | `setDhcpPool` coded; static leases UI pending |
+| **Zones & IoT isolation** | Distinct `fw4` zones: `wan`, `lan`, **`iot`**, **`guest`**. Default policy: `lan -> iot` (established/related return only), `guest -> wan` only, optional targeted mDNS/printer rule | `96-i29-guest-isolation` + `i29_guest_iso` coded; real client & VLAN-per-SSID proof pending (`E21`/`E22`/`E45`) |
+| **NAT & Port Forwarding** | IPv4 masquerading, port forwards (`managePortForward`), optional DMZ, UPnP **off by default** | `managePortForward` coded; live proof pending |
+| **Acceleration vs SQM** | Validate `grx500_pae` hardware NAT offload live; document mutual exclusion with `cake`/SQM (SQM for bufferbloat on lower WAN rates, PAE for high-rate fiber) | `grx500_pae` present in kernel, untested with real NAT flows |
+| **Memory & safety** | Size `nf_conntrack_max` safely for 128 MB RAM (e.g. `4096–8192`); monitor `MemAvailable` (`~21–25 MB` est. free in router mode) over 24 h; note `tx_frames` shares the `18 MiB` `cbm-standard-pool` | Baseline AP `MemAvailable` proven `27–29 MB` on `image17-rc1` |
+| **Dedicated UI/UX** | Startup wizard (*"Comment souhaitez-vous utiliser ce produit ?"*); AP UI hides WAN/PPPoE/NAT/DHCP; Router UI surfaces WAN, leases, zones, port forwards, PAE hit rate, `conntrack` count; AP ↔ Router switcher with clear disclaimer (port `lan1` role swap, double-DHCP warning, reboot) | Product decision locked (2026-12-26) |
+
+## 5. VLAN & IoT isolation status (`F2`, `F6`, `W5`, `W6`)
+
+- **Already implemented in the image:**
+  - **VLAN-aware bridge (`owrt_apply_vlans()` in `rpcd/i29pro`):** converts `/etc/config/vlan` (`setQvlanConfig`) into `bridge-vlan` entries on `br-lan` (`vlan_filtering=1`), trunk/access on `lan0`/`lan1`, management VLAN/PVID, and per-SSID `vlanid`.
+  - **Intra- and inter-band L2 client isolation (`96-i29-guest-isolation`):** `isolate=1` + `bridge_isolate=1` on `radio0_1`/`radio1_1`.
+  - **Guest/IoT-to-LAN bridge block (`table bridge i29_guest_iso`):** pauses `right_auto` cleanly while active and restores it when removed (live-checked on `image17-rc1`, `T216`).
+  - **802.1Q VLAN + `nftables`:** spot-checked from RAM (`HW_FINDINGS §18`).
+- **Still missing / caveats:**
+  - **No real device end-to-end proof yet:** no phone/ESP has joined an isolated guest/IoT SSID or crossed a tagged VLAN end-to-end (`E21`, `E22`, `E45`).
+  - **Hardware offload interaction (`right_auto`):** without per-VLAN FIDs in the switch (`HW_BRIDGE_OFFLOAD_6.12.md`), any guest/IoT isolation table pauses `right_auto` globally (cable traffic falls back from `~930` to `~400 Mb/s`).
+  - **mDNS/SSDP discovery:** fully isolating IoT blocks broadcast discovery (printers, Cast); plan an explicit policy (`LAN -> IoT` + optional targeted reflector) before enforcing it on home IoT.
+  - **Tagged-frame copy cost:** cable frames with a VLAN tag currently take a 4-byte copy (`HARDWARE_MAX_6.12.md`); revisit after `D14`.
