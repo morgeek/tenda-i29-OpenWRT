@@ -671,3 +671,14 @@ In [the plan](../PLAN.md#what-is-left), nowhere else. What the i29 has answered:
 - Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Once it is on, each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
 - Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.
+
+### Splitting `IRQ 47` (`grx500-ports`) onto Core 1 (`CPU2`) — live test on `image17-rc1` (`49440d2`, 2026-12-26, `T231`)
+
+Under a 5 s mono-flow HTTP download (`uclient-fetch`, `lan0 RX -> CPU`, `right_auto=off`, `rx_csum=2`, `copy_prepare=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `gro=off`):
+
+- Default `smp_affinity=f`: **100 % of `IRQ 47` (`grx500-ports`) and `IRQ 38` (`wave600_wifi`) land on `CPU0`** (Core 0 VPE 0), saturating **`cpu0=99.8 %`** (or `cpu1=99.2 %` on Core 0 VPE 1) while a Core 1 thread stays largely idle.
+- Writing `4` (`CPU2`, Core 1 VPE 0) to `/proc/irq/47/smp_affinity` is **honored by `MIPS GIC 187`**: `100 %` of `IRQ 47` moved to `CPU2` (`+4,551` on `CPU2`, `0` on `CPU0`), leaving `IRQ 38` (Wi-Fi) alone on `CPU0` (`+34`).
+- Reversible A/B and A-B-A-B runs (`0` kernel/FW errors, restored to `f`):
+  - `f` (`CPU0`): `174.1`, `185.8`, `177.2 Mb/s` (**median `177.2 Mb/s`**, `+5,403` IRQ/5 s)
+  - `4` (`CPU2`, Core 1): `223.4`, `203.2`, `177.8 Mb/s` (**median `203.2 Mb/s`**, **`+14.7 %`**, `+4,551` IRQ/5 s)
+- **Next step (after image 17):** measure real Wi-Fi ↔ Ethernet concurrent `iperf3` with `IRQ 47` pinned to `CPU2` (`smp_affinity=4`) vs default `f`; if consistently faster with zero issues, pin it in `packet-steering.sh` / `i29-net-tune`.
