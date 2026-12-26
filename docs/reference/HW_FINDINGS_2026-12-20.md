@@ -1672,7 +1672,27 @@ Both files responded cleanly with **`0` `APP_FATAL`**, `stats_period=0` kept at 
 - **Background multicast-to-unicast TX load** (`dc_mcast_to_ucast=Y`, `dc_mcast_rate=100`, `dc_mcast_copies=0`, `dc_mcast_fair=N`):
   - 10 s delta: `phy0-ap0` TX `+2,824` pkts (`23.5 pkt/s/station`, 12 clients) and `phy1-ap0` TX `+706` pkts (`23.5 pkt/s/station`, 3 clients) — identical per-station rate on both bands.
   - 5 s delta: `phy0-ap0` TX `+1,956` pkts (`32.6 pkt/s/station`, RX `+5`), `phy1-ap0` TX `+421` pkts (`28.1 pkt/s/station`, RX `+3`), while `br-lan` multicast RX grew by `+63` (`12.6 pkt/s`, excluding broadcast).
-- `mpdu_in_ppdu` at idle/live load: **`1–2`** on 2.4 GHz, **`1–3`** on 5 GHz. Still to read during an active `iperf3 -R` download for `E43` (`W3`/`D13`/`S13`).
+- `mpdu_in_ppdu` at idle/live load: **`1–2`** on 2.4 GHz, **`1–3`** on 5 GHz.
+
+### Active `E43` reading: wired server → 5 GHz Wi-Fi 6 client (`he 80 2x2 mcs11`, `-37 dBm`, `right_auto=on`)
+
+Temporary Python TCP sender on the wired server → Mac 5 GHz interface (`IP_BOUND_IF`), `stats_period=0`, `0` `APP_FATAL`, `0` `phy1-ap0` `tx_dropped`, `0` drops on all 9 non-`too_old` `fw_drops` counters (`classifier`..`aggregate`, `from_host=90` unchanged). Two 30 s windows, compared with the idle reading of the same station above:
+
+| Metric (`30 s` window) | Idle (`30.03 s`) | 1 stream (`30.59 s`, `60.2 Mb/s`) | 4 streams (`31.39 s`, `62.5 Mb/s`) |
+|---|---:|---:|---:|
+| `Δbytes` (FW) | `+0.16 MB` | `+240.54 MB` (`62.9 Mb/s`) | `+252.87 MB` (`64.4 Mb/s`) |
+| `Δmpdu` / `Δok` | `+635` / `+1,045` | `+138,707` / `+160,791` | `+134,871` / `+168,218` |
+| `Δppdu` / (`Δmpdu ÷ Δppdu`) | `+15` | `+12,059` (`11.5`) | `+13,771` (`9.8`) |
+| `mpdu_in_ppdu` (snapshot) | `1` | `10` → `20` | `12` → `6` |
+| `Δretried` (`%` of `Δmpdu`) | `+17` (`2.7 %`) | `+3,177` (`2.3 %`) | `+4,046` (`3.0 %`) |
+| `Δlost` (`0029`, `%` of `Δmpdu`) | `+90` | **`+1,767` (`1.27 %`)** | **`+5,111` (`3.79 %`)** |
+| `Δtoo_old` (`0035`, `%` of `Δlost`) | `+90` (`100 %`) | **`+1,626` (`92 %`)** | **`+4,439` (`87 %`)** |
+| `Δ(lost - too_old)` | `0` | `+141` (`0.10 %` of `Δmpdu`) | `+672` (`0.50 %` of `Δmpdu`) |
+| `radio1` `utilization%` / TX airtime | `1 %` | `17 %` / `+2.16 s` (`7.1 %`) | `18 %` / `+3.53 s` (`11.2 %`) |
+
+- **Idle peers on the same 5 GHz radio during the 4-stream download** stayed low (`Δtoo_old=+149` / `Δlost=+152` and `+136` / `+141`), proving the **`30×` spike in `too_old`** hits the downloading station only.
+- **Direct confirmation of `D13` (`W21` / `S13`):** even on an **`82–83 %` idle** 5 GHz channel (`7.1–11.2 %` TX airtime, `2.3–3.0 %` air retries, `1200 Mb/s` PHY link), **`87–92 %` of lost frames (`1.17–3.29 %` of `mpdu`) expire as `too_old` inside the chip**, matching the `2–5 %` TCP segment loss seen in `E4` (§48) and the `3×` ratio between 4 streams and 1 stream. Aggregation stays small (`Δmpdu ÷ Δppdu = 9.8–11.5`, `numOfAllocatedTxHds=32` on image 15).
+- **Still left:** repeat `E43` on 2.4 GHz during an active download, and re-measure 5 GHz with `tx_frames` (`0025`, `E82`) on image 16 (also compare `right_auto=off` vs `on`, since §49 showed `84–97 Mb/s` off vs `61–75 Mb/s` on).
 
 ### Log and config findings
 
