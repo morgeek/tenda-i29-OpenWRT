@@ -221,6 +221,30 @@ call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode
 call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode ap"; confirm; apply
 ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "access point mode applied" || ko "AP: $(ip -4 addr show br-lan)"
 
+echo "=== router mode opt-in on Linux 6.12 DSA (F12 / T210 / T214)"
+echo 1 > /etc/i29pro_router_mode.enabled
+had_dnsmasq=0; [ -e /usr/sbin/dnsmasq ] && had_dnsmasq=1
+if [ "$had_dnsmasq" = 0 ]; then
+	call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode refused without dnsmasq" "dnsmasq"
+	printf '#!/bin/sh\nexit 0\n' > /usr/sbin/dnsmasq; chmod 755 /usr/sbin/dnsmasq
+fi
+call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1","lan_vlan":10}'; bad "tagged LAN without WAN VLAN refused" "WAN port"
+call setDeviceMode '{"mode":"router","wan_proto":"dhcp","lan_ip":"192.168.10.1","lan_mask":"255.255.255.0","dhcp_start":100,"dhcp_limit":150}'; good "setDeviceMode router (DSA)"
+sleep 2
+[ "$(uci -q get network.@device[0].ports)" = "lan0" ] && [ "$(uci -q get network.wan.device)" = "lan1" ] && [ -z "$(uci -q get network.wan.ifname)" ] && [ "$(uci -q get network.lan.ipaddr)" = "192.168.10.1" ] && [ -z "$(uci -q get dhcp.lan.ignore)" ] && [ "$(uci -q get system.@system[0].workmode)" = "router" ] && ok "router mode writes DSA lan0=LAN, lan1=WAN, DHCP on" || ko "router uci: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device) ifname=$(uci -q get network.wan.ifname) ip=$(uci -q get network.lan.ipaddr) ignore=$(uci -q get dhcp.lan.ignore) mode=$(uci -q get system.@system[0].workmode)"
+apply
+[ -e /sys/class/net/br-lan/brif/lan0 ] && [ ! -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.10.1/24' && ok "netifd applies router topology (lan0 in br-lan, lan1 out)" || ko "router netifd: $(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
+confirm
+call setDeviceMode '{"mode":"router","wan_proto":"static","wan_ip":"10.20.30.2","wan_mask":"255.255.255.0","wan_gw":"10.20.30.1","wan_vlan":35,"lan_vlan":10,"lan_ip":"192.168.10.1","lan_mask":"255.255.255.0"}'; good "setDeviceMode router (tagged VLAN)"
+sleep 2
+[ "$(uci -q get network.@device[0].ports)" = "lan0.10" ] && [ "$(uci -q get network.wan.device)" = "lan1.35" ] && [ "$(uci -q get network.wan.proto)" = "static" ] && ok "tagged VLAN router mode uses lan0.10 / lan1.35" || ko "router vlan: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device)"
+call configGuard '{"action":"rollback"}'; good "rollback unconfirmed tagged router mode"; sleep 2
+[ "$(uci -q get network.@device[0].ports)" = "lan0" ] && [ "$(uci -q get network.wan.device)" = "lan1" ] && ok "rollback restored untagged router mode" || ko "rollback router: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device)"
+rm -f /etc/i29pro_router_mode.enabled
+call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode back to ap"; confirm; sleep 2; apply
+[ "$(uci -q get network.@device[0].ports)" = "lan0 lan1" ] && [ -z "$(uci -q get network.wan)" ] && [ "$(uci -q get dhcp.lan.ignore) $(uci -q get dhcp.lan.ra) $(uci -q get dhcp.lan.dhcpv6)" = "1 disabled disabled" ] && [ "$(uci -q get system.@system[0].workmode)" = "ap" ] && [ -e /sys/class/net/br-lan/brif/lan0 ] && [ -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "back to AP mode: lan0+lan1 bridged, wan removed, DHCP/RA off" || ko "back to AP: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan) dhcp=$(uci -q get dhcp.lan.ignore) brif=$(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
+[ "$had_dnsmasq" = 0 ] && rm -f /usr/sbin/dnsmasq || true
+
 mv /etc/config/dhcp /tmp/dhcp-aside; call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; confirm
 [ "$(sed -n "s/.*option ipaddr '\\(.*\\)'/\\1/p" /etc/config/network)" = 192.168.77.3 ] && ok "address written even without a DHCP configuration" || ko "not committed: $(cat /etc/config/network)"
 mv /tmp/dhcp-aside /etc/config/dhcp
