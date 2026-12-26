@@ -2037,9 +2037,9 @@ Flashed the verified CI image containing **`T200` (`177d219`)** (`5463540`, run 
 
 **Root cause isolated (`datapath/0025-wave600-frames-to-send.patch`):**
 - `step 1` (chip SHRAM), `step 2` (`DQREQ` clear + `GRX500_FSQM_RAM` walk), and `step 3` (ring descriptor read) all completed on real silicon without freezing.
-- The freeze occurs **inside `step 4`**, where `grx500_dcdp_frames_back()` writes buffer addresses directly with `__raw_writel(..., regs + GRX500_DQM_CPU_PTR_RTN)` on **`tmu_port = 8` (the DirectConnect PCIe port)** after clearing `GRX500_DQM_CPU_CFG_DQREQ`.
-- Everywhere else in `grx500-datapath.c`, buffers are returned through a **CPU return port (`0..3`)** via `grx500_cbm_cpu_return()` / `grx500_give_back()`. `wave600_mock.c` missed this because it accepted `GRX500_DQM_CPU_PTR_RTN` writes on `SW_PORT` (`tmu_port = 8`).
-- **Secondary finding (recovery #2):** `step 3` returned `-EPROTO` (`-71`) with `out = 41` and `held = 18` (`lost = 41`). Add diagnostic detail (`out`, `had`, ring slot, `mark_back` return) when `step 3` rejects.
+- The freeze occurs **inside `step 4`**, where `grx500_dcdp_frames_back()` writes buffer addresses directly with `__raw_writel(..., regs + GRX500_DQM_CPU_PTR_RTN)` on **`tmu_port = 4` (`ep = 8`, the DirectConnect PCIe port)** after clearing `GRX500_DQM_CPU_CFG_DQREQ`.
+- Everywhere else in `grx500-datapath.c`, buffers are returned through a **CPU return port (`0..3`)** via `grx500_cbm_cpu_return()` / `grx500_give_back()`. `wave600_mock.c` missed this because it accepted `GRX500_DQM_CPU_PTR_RTN` writes on `SW_PORT` (`tmu_port = 4`, `ep = 8`).
+- **Secondary finding (recovery #2, `T228`):** `step 3` returned `-EPROTO` (`-71`) with `out = 41` (`lost = 41`; note `held = 18` was read *after* recovery, not before). Live checks on `image17-rc1` proved `(dptr >> 16) & 0x1f == dqpc & 0x1f` (`7/7`, `T224`), ruling out a misaligned `dptr`. Since `-EEXIST` (`-17`) and `-ERANGE` (`-34`) did not occur, only two `step 3` branches return `-71`: **(A)** `out - had > 32` (`had <= 8` when `out = 41`), or **(B)** a ring slot `(at - i) & 0x1f` whose buffer is already in the switch free list (`grx500_dcdp_mark_back() == 0`, strongest suspect). Both are now provoked in `wave600_mock.c` (`pd_bad = 4` and `5`), and `PR #154` logs which branch fires.
 
 Post-reset recovery: i29 booted cleanly back up with `tx_frames=0`, `right_auto=off`, `11` clients on 2.4 GHz and `2` on 5 GHz.
 

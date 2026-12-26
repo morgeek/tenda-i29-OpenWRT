@@ -1607,6 +1607,20 @@ static u32 pd_stop(void)
 		__raw_writel(pd_free_first, pd_at(pd_free_last) + PD_NEXT);
 	else if (pd_bad == 3 && a < PD_MOST)
 		__raw_writel(0x1000, pd_at(first + a * size) + PD_PAYLOAD);
+	else if (pd_bad == 4) {
+		/* Step 3 -EPROTO (-71) case A: out - had > SW_RING_SIZE */
+		u32 dqpc = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DQPC));
+
+		sw_set(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DQPC), dqpc + 1);
+	} else if (pd_bad == 5) {
+		/* Step 3 -EPROTO (-71) case B: ring slot holds an already-free buffer */
+		u32 rat = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DPTR)) >> 16;
+		u32 slot = (rat - 1) & (SW_RING_SIZE - 1);
+		u32 free_frame = sw_get(GRX500_FSQM0, GRX500_FSQM_OFSQ) & 0x7fff;
+
+		sw_set(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_DESC) + slot * 16 + 8,
+		       g_grx500_dp->pool_phys[GRX500_STANDARD_POOL] + free_frame * 0x800 + 0xc0);
+	}
 	return pd_free_first;
 }
 
