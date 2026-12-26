@@ -29,7 +29,7 @@ diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave60
 index 7789d81..1f4a20d 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
-@@ -257,13 +257,19 @@ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_statio
+@@ -257,14 +257,20 @@ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_statio
  	struct wave600_stats *stats = &wdev->stats;
  	u32 retries = g6b_u32(stats, G6B_BAA_STA(sta->sid) + BAA_RETRY);
  	u32 failed = g6b_sta_u32(stats, G6B_STA_EXHAUSTED, sta->sid);
