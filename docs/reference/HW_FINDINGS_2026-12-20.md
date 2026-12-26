@@ -2006,3 +2006,20 @@ Read-only count, over SSH, against the "before" of §50. Nothing was changed on 
 | `rx_csum` | `good=3850703 bad=0 missed=0 false_alarm=0` |
 | `right_auto` | `state=on known=20 written=19` |
 | Options | All seven still on (`gro=off` on both ports, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto`, `stats_period=2`). `tx_frames`, `short_path`, `shortcut`, `rx_spread` at 0 |
+
+## 58. Image 16: read-only hardware and feature confirmations (2026-12-26, 15:52 local)
+
+Read-only sweep over SSH at uptime `5 h 20` (`load 0.03 / 0.07 / 0.07`, no writes, no restarts). `E76` remained at `0` `disassociated due to inactivity` (`deauthenticated due to inactivity`: `10`, unchanged since §57).
+
+| Area | Live reading on image 16 | Impact |
+|---|---|---|
+| `wpad-mbedtls` (`802.11r` / RADIUS) | Strings in `/usr/sbin/wpad`: `mobility_domain` (2), `ft_over_ds` (1), `ft_psk_generate_local` (1), `FT-PSK` (4), `SAE-EXT-KEY` (8), `RADIUS` (73), `eap_server` (4) | `F1` (`802.11r`) and EAP/RADIUS are compiled in (`ieee80211r` string = 0 was a false negative) |
+| Guest isolation (`F2`) | Modules loaded: `nf_tables`, `nf_conntrack_bridge`, `nft_meta_bridge`, `nft_reject_bridge` (`table inet fw4` active) | No extra kernel module needed for image 17 |
+| RAM headroom (`T202`) | DTB `cbm-jumbo-pool` `size=0x00800000` (`8 MiB`), `cbm-standard-pool` `0x01200000` (`18 MiB`); `odhcpd` RSS `1,324 kB` | Confirms `+7.0 MiB` + `1.3 MB` ≈ `+8.3 MB` over today's `19.2 MB` `MemAvailable` |
+| Idle `wpa_supplicant` | `procd` instance `wpad.supplicant` (`-n -s -g /var/run/wpa_supplicant/global`, empty socket), RSS `3,252 kB` | Extra `+3.2 MB` reserve if ever needed for router mode (`F12`), without removing the binary |
+| Userland binaries & flash | Present: `nft`, `dnsmasq`, `odhcpd`, `apk`, `iperf3`, `tc`, `ethtool`, `hostapd`, `wpa_supplicant`. Absent: `snmpd`, `opkg`, `iptables`, `switch_cli`. `/overlay`: `5.1 MB` free of `5.4 MB` (`6 %` used) | Room for optional `snmpd` (`F7`) via `apk` |
+| `wave600` caps (`W8`/`W12`) | `phy0` and `phy1` report `managed` + `AP` (`<= 8`), `Maximum associated stations in AP mode: 64` | `64`-client cap confirmed; real STA flow (`W12`), `dump_survey` (`F11`) and `127` clients remain for image 18 |
+| PCIe & IRQ affinity | PCIe `5.0 GT/s x1` (endpoint max `8.0 GT/s x2`). `IRQ 38` (`wave600_wifi`: `106,682`) and `IRQ 47` (`grx500-ports`: `3,804,101`) have `affinity=0-3` but land 100 % on `CPU0` | Expected on this SoC |
+| Datapath & `right_auto` | `rx_csum=mode=2`: `good=4,081,220`, `bad=0`, `missed=0`, `false_alarm=0`, `unverified=1`; `right_auto`: `state=on known=19 written=18 to=lan0,lan1,`; `queue=35` (`to=ep0`): `dropped=0,2263,0,0` unchanged over 5 s (`+813` in / `+813` out / `+0` drop) | `queue=35` drops are historical from earlier bursts/floods; zero live drops on `lan0`/`lan1`/`Wi-Fi` |
+| Watchdog & boot warnings | `grx500-wdt` active (`last reset: watchdog`, ~10 s); `gen6b: request 0x0458 has 4 bytes, 8.4.2 expects 8` (23 PSDB tables confirmed OK); `Radio 0/1 HE_MU_OPERATION (0x047A) enable=1 failed: -122` | Confirms `10:32` `E82` watchdog reset; `0x047A` unsupported on `gen6b 6.1.1.72` |
+| `usteer` & thermals | `enabled=1`, `local_mode=1`, `assoc_steering=0` (`T197` active); `userspace` at `800 MHz`; CPU `69.2 °C`, `hwmon0` `60.0 °C`, `hwmon1` `70.0 °C` | Healthy and stable |
