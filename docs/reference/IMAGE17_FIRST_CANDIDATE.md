@@ -13,6 +13,8 @@
 | Drops, bad checksums, pause frames of the sockets | 0. `rx_csum`: 205,474 good, 0 bad |
 | Answers of `/pro/` | The 20 readings answer |
 
+These hours ran with five of the seven switches of T199 on ([which ones](../STATUS.md#what-runs)): they say nothing of an image with every switch off.
+
 ## Tried once, with success
 
 | What | Seen | What it does not prove |
