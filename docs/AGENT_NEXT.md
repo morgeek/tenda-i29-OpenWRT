@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 23:10 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 23:45 (Paris).
 
 ## In one minute
 
@@ -27,9 +27,9 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **Tonight, 2026-12-26: without the router.** The readings of T222 are in `dev`, in order on [their own page](reference/IMAGE17_FIRST_CANDIDATE.md). They were useful; the i29 now stays as it is until the maintainer's word.
 
-T224 to T231 are done, but for T229. **What is left tonight, without the router:**
+T224 to T231 are done, and T233. **What is left tonight, without the router:**
 
-1. **T229:** why no beacon comes in during a scan (W24). Reading only, a draft for after image 17.
+1. T229 is done (PR 162).
 2. **T232:** a warning in `/pro/` when two bands with the same name have different kinds of WPA (seen in T231, clients are cut). A draft for after image 17, with its test.
 
 **T231, read:** useful, and the interrupt rightly left on processor 0. Two remarks. The gain of GRO (+60 to +70 %) is measured on downloads that end in the i29: it says nothing yet of a phone behind it, so **T199 keeps `gro` off**; the trial that decides is cable to Wi-Fi, off, on, off, on, after the night. And switches were changed on the i29 until about 22:50 (its clock said 21:50, at 3 h 59 of uptime) although this page says that nobody touches it tonight: **the undisturbed hours start again at 22:50.** Confirmed by maintainer (2026-12-26): the `T231` live checks (`21:47-21:50` / `22:50` Paris) ran on the maintainer's request (*"Fais les vérifications nécessaires sur le i29 pour avancer"*).
@@ -38,21 +38,16 @@ T224 to T231 are done, but for T229. **What is left tonight, without the router:
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State at 23:10 | Remark |
+| PR | State at 23:45 | Remark |
 |---|---|---|
-| **154**, **155** | Merged at 21:02 | E82 stays forbidden |
-| **159** (T224), **160** (T227; 158 closes with it) | **ALL GREEN (`kernel` passed)** | Ready to batch-merge with `#161` and `#166` for `image17-rc2` |
-| **163** (T228) | Merged at 22:16 | The cause is still one of two; the next E82 will say which |
-| **164** (T230) | **Merged** (`4d744b4`) | `night.sh` ready for the next night soak (not in the image) |
-| **161** (T225) | Read, right; `mock` green, `kernel` runs | **Taken into the second candidate**, not after image 17: PR 134 turns `stats_period` on, and the wrong count with it |
-| **162** (T226, T229) | Draft, after image 17 | Includes stock `mtlk.ko` disassembly: `SET_CHAN` offset `212` (`param 142`) and `0x040C` `4 B -> LE32` wire format |
-| **165** (T231) | **Merged** (`cb4780b`) | `IRQ 47=CPU2` `-39 %` counter-proof (keep `f`), `GRO=on + right_auto=on` `+59-60 %`, `softnet_stat` skew, Wi-Fi findings |
-| **166** (T233) | **Ready — approved for `image17-rc2`** | Obsidian/Porcelain `/pro/` CSS redesign (~9.4 KB gz) + `soc_temp_c` in `getStatus`; `e2e-demo` & `validate` green |
-| **134** (T199) | Draft, `kernel` running | After a good night with the seven switches (decide `GRO=on` vs `GRO=off` with `right_auto=on`) |
+| **154, 155, 158 to 161, 163 to 167** | **Merged** | `d143147` is the code of the **second candidate**: its kernel builds from 23:45. **Merge no code before its end**: documents only, with `[skip ci]` |
+| **166** (T233, the new look of `/pro/`) | Merged at 23:42 | Read, and looked at on a wide screen and a phone, dark and light: right. On the i29: `getStatus` gives `soc_temp_c`, and the page opens on a phone |
+| **162** (T226, T229) | Draft, after image 17 | What the disassembly of `mtlk.ko` says is to be tried in the fake firmware first |
+| **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. `dev` builds with 154, 155, 159, 160, 161 and 166: the **second candidate**. `first_checks.sh`, then nobody changes anything.
+1. `d143147`, the **second candidate**, once every job is green. `first_checks.sh`, then nobody changes anything.
 2. The seven switches of T199 on, with `night.sh start`, and **a whole night**.
 3. PR 134 merged: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
 4. With a phone, when nothing is being watched: a guest (E45), the read-only account, ten minutes with the screen off (E76: none sent away in 4 h 45, §57).
