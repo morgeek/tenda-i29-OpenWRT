@@ -43,7 +43,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
 1. **Image 15 passed `24 h 00` with `0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings** ([§50](reference/HW_FINDINGS_2026-12-20.md)), E4 (§48), **E43 on both bands** (§51), **safe live trials** (§52), and **`E11`/`E12` (`3` alone + `10` reload, `0` D11, `A28` `-89` buffers)/`E21`/`E23`/`E28` + `rx_csum` corrupted-frame proof** (§53).
-   - **Next:** the cause of the freeze of E82. `T200` (PR #135) is in `dev` since 13:19: it names each step before the hardware is touched, it corrects nothing. E82 stays forbidden until an image that holds it, a serial console and the maintainer's word. On the i29, with the maintainer's word: start a guard before the night, complete the 24 h of `E80` and night of `E81` (§55), and re-check §53 `E21`/`right_auto` (`state=off` implies `auto_ports == 0`, not `waiting`). **PR #134 (`T199`, draft, 7 defaults including `copy_prepare=2` & `stats_period=2`)** stays a draft until the soak and `E21` check pass. `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
+   - **Next:** **`E82` root cause isolated (`§59`, `T200` on `J1`):** `step 1`–`3` pass; freeze happens **inside `step 4`** writing `__raw_writel(..., regs + GRX500_DQM_CPU_PTR_RTN)` on DirectConnect port `tmu_port = 8` (plus secondary `-EPROTO` `-71` at `step 3` on recovery #2 with `41` frames). Fix `datapath/0025` to return buffers via a CPU return port (`0..3`, `grx500_cbm_cpu_return()`) and reject `SW_PORT` `PTR_RTN` writes in `wave600_mock.c`. Keep `tx_frames=0` until that fix is built and tested! `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
 
@@ -51,4 +51,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T218 (T196 to T217 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T219 (T196 to T218 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
