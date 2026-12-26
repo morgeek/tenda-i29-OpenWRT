@@ -840,6 +840,10 @@ O.PROTECTED = { ["i29-rollback"] = true, ["i29-cfgbackup"] = true }
 function O.is_procd(name)
 	return (fs.readfile("/etc/init.d/" .. name) or ""):find("USE_PROCD=1", 1, true) ~= nil
 end
+function O.router_enabled()
+	return (readfile("/etc/i29pro_router_mode.enabled") or ""):match("^1") ~= nil
+end
+
 O.NOT_ON_AP = "Not available on this system: the i29 is an access point here, the router of the network does this"
 function O.phy_info(band)
 	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
@@ -875,7 +879,7 @@ function O.caps()
 	if IS_STOCK then return nil end
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	return {
-		router_mode  = false,
+		router_mode  = O.router_enabled(),
 		ppa          = false,
 		ap_modules   = false,
 		wmm_switch   = false,
@@ -5754,8 +5758,8 @@ local methods = {
 			if mode ~= "ap" and mode ~= "router" then
 				return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
 			end
-			if mode == "router" and not IS_STOCK then
-				return { ok = false, error = "Router mode is not available on this system: the i29 stays an access point" }
+			if mode == "router" and not IS_STOCK and not O.router_enabled() then
+				return { ok = false, error = "Router mode is not available on this system: the i29 stays an access point (create /etc/i29pro_router_mode.enabled with '1' to opt in)" }
 			end
 			-- Router mode serves DHCP/DNS with dnsmasq, optional since 2026-12-16 (packages/optional/).
 			if mode == "router" and not (fs.access("/usr/sbin/dnsmasq") and true or false) then
@@ -5855,11 +5859,25 @@ local methods = {
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
 				return { ok = true, mode = "ap", target_ip = lan_ip, guard_armed = true }
 			else
-				local wan_if = (wan_vlan > 0) and string.format("eth1.%d", wan_vlan) or "eth1"
-				local lan_if = (wan_vlan > 0 and lan_vlan > 0) and string.format("eth1.%d eth0_4", lan_vlan) or "eth0_4"
-				exec_out(string.format("uci set network.lan.type='bridge' && uci set network.lan.ifname='%s' && uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_if, lan_ip, lan_mask))
-				exec_out("uci -q delete network.lan.gateway || true; uci -q delete network.lan.dns || true")
-				exec_out(string.format("uci set network.wan=interface && uci set network.wan.ifname='%s'", wan_if))
+				local wan_if, lan_if
+				if IS_STOCK then
+					wan_if = (wan_vlan > 0) and string.format("eth1.%d", wan_vlan) or "eth1"
+					lan_if = (wan_vlan > 0 and lan_vlan > 0) and string.format("eth1.%d eth0_4", lan_vlan) or "eth0_4"
+					exec_out(string.format("uci set network.lan.type='bridge' && uci set network.lan.ifname='%s' && uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_if, lan_ip, lan_mask))
+					exec_out("uci -q delete network.lan.gateway || true; uci -q delete network.lan.dns || true")
+					exec_out(string.format("uci set network.wan=interface && uci set network.wan.ifname='%s'", wan_if))
+				else
+					-- Linux 6.12 DSA (F12 / T210): lan1 = WAN, lan0 = LAN bridge port (br-lan)
+					local br = owrt_bridge_section()
+					wan_if = (wan_vlan > 0) and string.format("lan1.%d", wan_vlan) or "lan1"
+					lan_if = (wan_vlan > 0 and lan_vlan > 0) and string.format("lan0.%d", lan_vlan) or "lan0"
+					if br then
+						exec_out(string.format("uci -q delete %s.ports || true; uci add_list %s.ports='%s'", br, br, lan_if))
+					end
+					exec_out(string.format("uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_ip, lan_mask))
+					exec_out("uci -q delete network.lan.gateway || true; uci -q delete network.lan.dns || true")
+					exec_out(string.format("uci set network.wan=interface && uci -q delete network.wan.ifname || true; uci set network.wan.device='%s'", wan_if))
+				end
 				if wan_proto == "dhcp" then
 					exec_out("uci set network.wan.proto='dhcp' && uci -q delete network.wan.ipaddr || true; uci -q delete network.wan.netmask || true; uci -q delete network.wan.gateway || true; uci -q delete network.wan.dns || true")
 				else
@@ -5879,7 +5897,11 @@ local methods = {
 				exec_out("uci set system.@system[0].workmode='router' && uci commit network && uci commit dhcp && uci commit system")
 				fs.remove("/tmp/i29_slow.json")
 				fs.remove("/tmp/i29_med.json")
-				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/td_client_ip stop 2>/dev/null; /etc/init.d/td_client_ip disable 2>/dev/null; killall td_client_ip 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
+				if IS_STOCK then
+					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/td_client_ip stop 2>/dev/null; /etc/init.d/td_client_ip disable 2>/dev/null; killall td_client_ip 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
+				else
+					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null; /etc/init.d/odhcpd enable 2>/dev/null; /etc/init.d/odhcpd restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
+				end
 				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, guard_armed = true }
 			end
 		end
@@ -7460,7 +7482,7 @@ methods.getExtendedStatus = {
 methods.setDhcpPool = {
 	args = { enabled = "boolean", start = "number", limit = "number", leasetime = "string" },
 	call = function(args)
-		if not IS_STOCK then return { ok = false, error = O.NOT_ON_AP } end
+		if not IS_STOCK and not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
 		local en = (args.enabled ~= false) and "0" or "1"
 		local st = math.floor(tonumber(args.start) or 100)
 		local lm = math.floor(tonumber(args.limit) or 150)
@@ -7481,7 +7503,7 @@ methods.setDhcpPool = {
 methods.managePortForward = {
 	args = { action = "string", section = "string", name = "string", proto = "string", src_dport = "number", dest_ip = "string", dest_port = "number" },
 	call = function(args)
-		if not IS_STOCK and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
+		if not IS_STOCK and not O.router_enabled() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
 		local act = tostring(args.action or "")
 		if act == "add" then
 			local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
@@ -7530,7 +7552,7 @@ methods.managePortForward = {
 methods.setWanMacClone = {
 	args = { mac = "string" },
 	call = function(args)
-		if not IS_STOCK then return { ok = false, error = O.NOT_ON_AP } end
+		if not IS_STOCK and not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
 		local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 		if mac ~= "" and not valid_mac(mac) then
 			return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }

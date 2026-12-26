@@ -29,3 +29,18 @@ Reference guide for **Option A** (maintainer, 2026-12-26): bring **image 17** to
 | Optional future lever (`wpa_supplicant` stopped when AP-only) | **`+3.25 MB`** | [HW_FINDINGS §56](../reference/HW_FINDINGS_2026-12-20.md#56-deep-hardware-reconnaissance-on-image-16-68f444a-612122-big-levers-for-image-17-2026-12-26) |
 
 `grx500_pae` hardware offload, `fw4`/`nftables`, `dnsmasq`, and `odhcpd` are already installed in the image, so router mode becomes testable on real hardware once image 17 stability passes.
+
+### Opt-in activation & DSA port mapping (`T210`)
+
+- **Default:** off (`router_mode = false`, AP mode stays untouched and all AP-mode tests remain valid).
+- **Opt in on the live router (after image 17 is running):** `echo 1 > /etc/i29pro_router_mode.enabled`.
+- **DSA mapping on Linux 6.12:** `lan1` (or `lan1.<vlan>`) becomes `network.wan.device`; `lan0` (or `lan0.<vlan>`) + Wi-Fi stay in `br-lan`. Switching to `router` enables `dnsmasq`, `odhcpd`, and `firewall` (`fw4`).
+- **Rollback to AP mode:** remove `/etc/i29pro_router_mode.enabled` and call `setDeviceMode` with `mode="ap"` (restores `lan0` + `lan1` on `br-lan`, disables DHCP server and `odhcpd`).
+
+## 3. Read-only `viewer` account ACL (`F9` / `T210`)
+
+[`luci-app-i29-pro-viewer.json`](../../luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro-viewer.json) grants **read-only** access to all `i29pro`/`i29prod` telemetry RPCs with **zero write methods**. Assign it to a non-root `rpcd` login entry in `/etc/config/rpcd` (`list read 'luci-app-i29-pro-viewer'`).
+
+## 4. Dropped obsolete features (`F13`)
+
+- **WEP and TKIP:** officially dropped on 2026-12-26 (maintainer decision: obsolete everywhere and cryptographically broken).

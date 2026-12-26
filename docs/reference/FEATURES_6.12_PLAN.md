@@ -41,7 +41,7 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 | SNMP | None (F7) |
 | Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | *Connection Watch* only warns (F8) |
 | Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time; the time set by hand; a read-only account | No control found in `/pro/`, or hidden. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) (F9) |
-| WEP, TKIP | None (F13) |
+| WEP, TKIP | **Dropped** (2026-12-26, obsolete/insecure — F13) |
 | Tenda's cloud and its AC controller | **Forbidden** by the maintainer |
 
 **OpenWrt has it, we do not**
