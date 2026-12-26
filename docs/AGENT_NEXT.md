@@ -35,7 +35,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
 1. **Image 15 passed `24 h 00` with `0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings** ([§50](reference/HW_FINDINGS_2026-12-20.md)), E4 (§48), **E43 on both bands** (§51), **safe live trials** (§52), and **`E11`/`E12` (`3` alone + `10` reload, `0` D11, `A28` `-89` buffers)/`E21`/`E23`/`E28` + `rx_csum` corrupted-frame proof** (§53).
-   - **Next:** the cause of the freeze of E82, by reading the code. On the i29, after the maintainer's word: E80, then E81 (`right_auto` in turns), E83. **T199 (PR 134, five switches on by default) stays a draft until then:** `right_auto` of image 16 is another version (T186), never tried; the other four ran for some ten seconds each. Each one needs a night on image 16. And `right_auto` must come back by itself when the guest network goes: it stayed off (§53). `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
+   - **Next:** the freeze of E82 was read in the code (T200, [§54](reference/HW_FINDINGS_2026-12-20.md#what-the-code-says-of-this-freeze-t200-read-on-2026-12-26-nothing-tried)): a first suspect, no proof. Only a trial with the serial console and an image that holds T200 can tell, if the maintainer wants it. On the i29, after the maintainer's word: E80, then E81 (`right_auto` in turns), E83. **T199 (PR 134, five switches on by default) stays a draft until then:** `right_auto` of image 16 is another version (T186), never tried; the other four ran for some ten seconds each. Each one needs a night on image 16. And `right_auto` must come back by itself when the guest network goes: it stayed off (§53). `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
 
@@ -43,4 +43,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T200 (T196 to T199 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T201 (T196 to T200 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.

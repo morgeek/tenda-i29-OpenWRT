@@ -2047,6 +2047,9 @@ if GEN6B == "1" and DC == "1":
     now = frames()
     check(back and had["chip"] == 2048 and reading("stops") == 1 and now["lost"] == start["lost"] and dc_diag()["back"] == line["back"] + 2080 and "2080 frames of the chip are back" in " ".join(words)
           and violations() == begun, "a restart by hand: the chip is asked to stop, and its frames are back too", (start, now, words, reading("stops")))
+    text = sh("dmesg")[1]
+    said = re.findall(r"restart, step (\d): .*", text[text.rindex("triggering hardware fault recovery"):])
+    check(said == ["1", "2", "3", "4"], "each part of the hardware is named before it is read or written: a freeze says where (E82)", said)
     cmd("load 2500")
     cmd("load 0")
     cmd("hang")
