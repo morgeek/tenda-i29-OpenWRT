@@ -27,15 +27,16 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 > **STOP, 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **Do not write to `tx_frames`, do not run E82 or E61.** With `tx_frames` at 32, the second restart of the Wi-Fi chip froze the whole i29 at 10:32; the watchdog restarted it ([§54](reference/HW_FINDINGS_2026-12-20.md)). Leave it at 0, its default.
-> - **Image 16 is on the i29** since 10:23: `68f444a`, read back from the flash. It was installed before the maintainer had answered. **Whoever did it: write here or in a branch on whose word.** Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
+> - **Image 16 is on the i29** since 10:23: `68f444a`, read back from the flash. It was installed before the maintainer had answered. The agent of the trials has said that it did this and E82 ([§55](reference/HW_FINDINGS_2026-12-20.md)), **but not on whose word: write it here.** Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
 > - `right_auto` is off: leave it so.
+> - **Do not touch the i29 at all before 15:30 (Paris) on 2026-12-26**, not even a restart of the Wi-Fi: at 15:20 the sleeping devices that it sent away are counted, by reading only, against image 15 (45 in 4 h 44). After 15:30 the first rule still holds: no trial without the maintainer's word.
 
 **Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
 1. **Image 15 passed `24 h 00` with `0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings** ([§50](reference/HW_FINDINGS_2026-12-20.md)), E4 (§48), **E43 on both bands** (§51), **safe live trials** (§52), and **`E11`/`E12` (`3` alone + `10` reload, `0` D11, `A28` `-89` buffers)/`E21`/`E23`/`E28` + `rx_csum` corrupted-frame proof** (§53).
-   - **Next:** the cause of the freeze of E82, by reading the code. On the i29, after the maintainer's word: E80, then E81 (`right_auto` in turns), E83. **T199 (PR 134, five switches on by default) stays a draft until then:** `right_auto` of image 16 is another version (T186), never tried; the other four ran for some ten seconds each. Each one needs a night on image 16. And `right_auto` must come back by itself when the guest network goes: it stayed off (§53). `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
+   - **Next:** the cause of the freeze of E82, by reading the code. On the i29, after the maintainer's word: the 24 h of E80, then the night and the UDP of E81 (§55). **T199 (PR 134, five switches on by default) stays a draft until then:** `right_auto` of image 16 is another version (T186), never tried; the other four ran for some ten seconds each. Each one needs a night on image 16. And `right_auto` must come back by itself when the guest network goes: it stayed off (§53). `echo off` to `right_auto` before `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
 
@@ -43,4 +44,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T200 (T196 to T199 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T202 (T196 to T201 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
