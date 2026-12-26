@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 12:20 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 12:50 (Paris).
 
 ## In one minute
 
@@ -31,21 +31,12 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 > - **Seven validated options are currently live in RAM on image 16 (volatile, reset on reboot):** `gro=off` (`lan0`/`lan1`), `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto='lan0 lan1'`, `stats_period=2` (`tx_frames=0`, `short_path=0`). Leave them untouched during the soak. **`right_auto` runs without a guard since about 10:51:** nothing puts it back to off by itself if the network stops. Start one before the night, after 15:35 and with the maintainer's word.
 > - **Do not touch the i29 at all before 15:35 (Paris) on 2026-12-26**, not even a restart of the Wi-Fi: at 15:31 the sleeping devices that it sent away are counted, by reading only, against image 15 (45 in 4 h 44). The three restarts of the chip by hand, the last at 10:46, set the count back. Image 15 ran without most of the seven options: a good count will say that the fault is gone with the whole, not that `0044` alone cured it. After 15:35 the first rule still holds: no trial without the maintainer's word.
 
-**First, without the router: T211, the faults found by reading T207, T208 and T210** (2026-12-26, 12:20). T207 and T210 are in `dev`, so image 17 is not built before the first three are corrected. None of this has run on an i29.
+**First, without the router: finish T211 (PR 146)**, read on 2026-12-26, 12:50. It corrects what was found in T207 (guest and IoT isolation) and T208 (802.11r, merged as PR 143). `nft` accepts the new rules. Image 17 is not built before the first two points below are corrected. None of this has run on an i29.
 
-- **Guest and IoT isolation (T207, PR 142, merged):**
-  1. A restart of the i29 removes it and nobody is told: `30-i29-reapply` calls `--reapply` only if one of four files exists, and `/etc/i29pro_guest_iso.conf` is not among them. Same list to check in `i29-health-guard.sh`.
-  2. `/pro/` does not read the present state: the box `guest-block-lan` starts empty, so to save the guest network again for another reason switches the isolation off.
-  3. The home stays open in IPv6: only `fc00::/7` is dropped. Public addresses of the home's prefix and `fe80::/10` pass.
-  4. The result of `owrt_apply_guest_iso` is not read: if `nft` refuses the rules, `/pro/` still answers `ok`.
-  5. In router mode the i29 is the resolver, and the `input` chain drops the DNS questions of the guests.
-  6. No test loads the rules. Wanted: a guest that reaches Home Assistant and nothing else of the home, in IPv4 and IPv6, before and after a restart.
-- **802.11r (T208, PR 143, open): to correct, then merge.**
-  1. The same fault as the second above: `pssid-ft` and `pssid-md` are never filled from the i29, so to save the main network for another reason switches 802.11r off.
-  2. "802.11r requires WPA2/WPA3" is answered after `do_config_guard("arm")`: refuse before it.
-  3. `ft_psk_generate_local` is made for WPA2-PSK. To check with WPA3 (SAE) before `/pro/` offers it there.
-- **Router mode (T210, PR 145, merged):** off unless a file is written by hand, so an access point is not touched. No test calls it on 6.12: a virtual machine first, with the way back to access point.
-- **Read, no fault found:** T202 (PR 137), T203 (138), T205 (140), T206 (141, but no test of its two functions), the read-only account of T210.
+1. **The box follows the wrong band.** `guest-block-lan` and `guest-allow-hosts` are filled by the refresh only, and not while the form has the focus. Choose 5 GHz in `guest-band` and save: the state of 2.4 GHz is sent, and the isolation of 5 GHz is switched off or on by mistake. Fill both from `state.guestIso` on the `change` of `guest-band`.
+2. **The home may stay open in IPv6.** The prefix is read once, about 10 s after the Wi-Fi starts, when the i29 may have no IPv6 address yet, and `--reapply` does not write the table again once it exists; nor when the provider changes the prefix. And `proto kernel` may not list the prefix that `lan6` gets by `dhcpv6`: not checked. Simplest: with the isolation on, drop all IPv6 of the guests (`ether type ip6`); they keep the Internet by IPv4.
+3. **Still no test** that loads the rules: a guest that reaches Home Assistant and nothing else of the home, in IPv4 and IPv6, before and after a restart (`tests/vm/wifi612_vm.py` has the radios and the client).
+4. **Router mode (T210, merged)** is off unless a file is written by hand. No test calls it on 6.12: a virtual machine first, with the way back to access point.
 
 **Then:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
