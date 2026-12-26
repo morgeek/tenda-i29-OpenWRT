@@ -5577,17 +5577,37 @@ local methods = {
 			end
 			if args.ft == true then
 				local use_md = (md ~= "") and md or "29a0"
-				local hn = exec_out("uci -q get system.@system[0].hostname"):gsub("[^%w%-]", ""):sub(1, 20)
-				if hn == "" then hn = "i29" end
-				local nasid = hn .. "-" .. sec .. "-" .. use_md
+				local cur_nasid = exec_out("uci -q get wireless." .. sec .. ".nasid"):gsub("%s+", "")
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211r='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_over_ds='0'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_psk_generate_local='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.mobility_domain='%s'", sec, use_md)
-				cmds[#cmds + 1] = string.format("uci set wireless.%s.nasid='%s'", sec, nasid)
+				-- OpenWrt 25.12 hostapd requires nas_identifier for 802.11r (T220). Keep a custom owner value;
+				-- derive ours from BSSID (fallback: eth0 MAC + section) so two i29s never collide.
+				if cur_nasid == "" or cur_nasid:match("^i29ft%-") then
+					local real = wifi_real(SECTION_SLOT[sec] or sec)
+					local mac = (readfile("/sys/class/net/" .. real .. "/address") or ""):gsub("[:%s]+", ""):lower()
+					local nasid
+					if mac:match("^[0-9a-f]+$") and #mac == 12 then
+						nasid = "i29ft-" .. mac
+					else
+						local emac = (readfile("/sys/class/net/eth0/address") or ""):gsub("[:%s]+", ""):lower()
+						if emac:match("^[0-9a-f]+$") and #emac == 12 then
+							nasid = "i29ft-" .. emac .. "-" .. sec
+						else
+							nasid = "i29ft-" .. sec .. "-" .. use_md
+						end
+					end
+					cmds[#cmds + 1] = string.format("uci set wireless.%s.nasid='%s'", sec, nasid)
+				end
 			elseif args.ft == false then
-				for _, o in ipairs({ "ieee80211r", "ft_over_ds", "ft_psk_generate_local", "mobility_domain", "nasid" }) do
+				for _, o in ipairs({ "ieee80211r", "ft_over_ds", "ft_psk_generate_local", "mobility_domain" }) do
 					cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+				end
+				-- Only remove nasid if we generated it (preserve owner-configured nasid).
+				local cur_nasid = exec_out("uci -q get wireless." .. sec .. ".nasid"):gsub("%s+", "")
+				if cur_nasid:match("^i29ft%-") then
+					cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.nasid || true; }", sec)
 				end
 			end
 			cmds[#cmds + 1] = "uci commit wireless"
