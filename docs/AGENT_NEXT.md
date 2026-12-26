@@ -33,10 +33,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **Without the router, first**, read on 2026-12-26, 19:10.
 
-1. **PR 155 (T220), read at 19:10:** both faults are real, and found on the i29. OpenWrt 25.12.6 gives no `nas_identifier` by itself, and `nasid` is another name for it in its scripts (read in `wifi-scripts`), so the correction acts. Before the merge:
-   - **The name must differ from one i29 to the next.** `<hostname>-<sec>-<md>` is the same on two i29 that kept their host name, and two i29 are what 802.11r is for. Take the address of the network (BSSID) without colons, as a name that nobody has to choose.
-   - A test: `setPrimarySsid` with `ft` writes `nasid`, and `hostapd -t` accepts the file made from it. That would have found the fault without the i29.
-   - `ft=false` removes `nasid` whatever wrote it: only remove ours.
+1. **PR 155 (T220), read again at `9352185`, 19:15: the three remarks are answered.** The name comes from the address of the network, one that the owner wrote stays, and `settings612_it.sh` gives the 802.11r file to `hostapd`. Nothing more to change: it is merged once every job is green on that commit, `integration` among them, and the build of `dev` has ended. Not proven yet: a phone that moves between two i29.
 2. **Every other PR of image 17 is in `dev` but 134.** `49440d2` is green to its end. The build of `8ec91d0`, the last code of `dev`, still runs: merge no code before its end, documents only, with `[skip ci]`.
 3. **T207 to T216 are in `dev`** (PR 146, 148 to 151). The isolation of the guests passes its test with real frames in a container, in IPv4 and IPv6, and after `--reapply` ("guest networks PASSED", `integration`). `allow_hosts` is a text with commas, not a list: the test sent a list, corrected in `0f81909`. Not seen there: the Wi-Fi chip, `hostapd`, a real restart. E45 on the i29 is what proves it.
 4. **PR 134 (T199):** every job is green, no conflict with `dev`. It stays a draft until a good night with its options on.
