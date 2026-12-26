@@ -1908,3 +1908,73 @@ Companion readings from the same session that installed image 16 (§54). They do
 - Baseline: `tx_frames param=0 told=32 held=9 free=9199 back=0 lost=0` (`free_standard=9199`).
 - 1st `echo 32 > tx_frames; echo 1 > recovery_trigger`: recovered cleanly (`held=9 free=9189 back=0 lost=0`).
 - 2nd `echo 32 > tx_frames; echo 1 > recovery_trigger`: froze silently right after `[359.199319]` (§54) until hardware watchdog reset. `T200` (`3e37d94`) adds step-by-step tracing before each hardware access in `0025` to isolate the exact offending read/write.
+
+### Head-to-head comparison: image 16 (`68f444a`, `6.12.122`) vs image 15 (`0a441b0`, `6.12.112`)
+
+| Metric / Trial | Image 15 (`6.12.112`) | Image 16 (`6.12.122`) | Verdict |
+|---|---|---|---|
+| **Kernel / build** | `6.12.112` (`runner@…`) | `6.12.122` (`i29@i29`, reproducible) | **16 better** |
+| **Memory (`MemAvailable` / `SUnreclaim`)** | `18.0 MB` / `16.2 MB` | **`20.5 MB` / `14.9 MB`** | **16 better (`+2.5 MB` free)** |
+| **PIE / ASLR (`G9`, `T181`)** | Fixed `0x00400000` | Randomized per start (`i29prod`, `i29-mqttd`, `uhttpd`) | **16 better** |
+| **APK keys (`T185`)** | `openwrt-25.12.pem` + `public-key.pem` | `openwrt-25.12.pem` only | **16 better** |
+| **Client limit (`E77`)** | `32` (`caps.max_clients: 32`) | **`64`** (`caps.max_clients: 64`) | **16 better** |
+| **Silent clients (`E76`, `0056`)** | Idle up to `221 s`, `disassoc=45` | **All 12 clients `0–6 s`, `disassoc=0`, `cmd_0451=0`, `free_ipc=0`** | **16 much better** |
+| **Live signal updates (`E79`, `0053`/`0054`)** | Not present | `stats_period=2` live updates every `2 s`, `0` errors | **16 better** |
+| **Wired offload (`E81`, `offload/0004`)** | `5 s` dip every `80 s` | **`min 850.7`, `avg 931.1`, `max 956.4 Mb/s`, `0 s < 800`** | **16 much better** |
+| **`E81` UDP `600 Mb/s` (5 s, `16 MB` buf)** | — | **`262,604 / 262,604` (`0.000 %` loss)**, `0` driver/switch drops | **PASS** |
+| **Software bridge (`E78`, `copy_prepare=2` + `T199`)** | `398.6 Mb/s` max (no `copy_prepare`) | **`427.3 Mb/s`, `rx_copy -49.8 %`, `100 MB SHA-256` exact match** | **16 better** |
+| **`pro_ui_check.sh` `read` / `write`** | `0` / `0` failures | **`0` / `0` failures** | **Parity** |
+| **`E8` (`i29-cfgbackup`) / `E10` (scan)** | `copy 25` (`40` files) / `1` BSS `4 s`/`9 s` | `copy 32` (`42` files, `12` config) / `1` BSS `4 s`/`10 s` | **Parity** |
+| **`E12` (`3 alone`, `tx_frames=0`)** | `2.5–3.1 s`, `buffers -21` (`9201 → 9180`) | `4.0–4.2 s`, `buffers -37` (`9203 → 9166`), `MemAvailable 20.4 → 19.8 MB` | **Parity (needs `T200` for `A28`)** |
+| **`E82` (`tx_frames > 0`, `0025`)** | Not present | **P0 watchdog reset on 2nd recovery (§54)** | **Regression risk only if `tx_frames > 0`** |
+
+*(Note: initial `E81` UDP run with an `8 MB` Mac socket buffer and Python `recvfrom()`/`unpack()` showed `48.9 %` loss in user space; re-running with a `16 MB` buffer and `recv()` delivered **`262,604 / 262,604` (`0.000 %` loss)** with only `+1,038` `lan0` RX packets hitting the CPU. Also note on §53 `E21`: reading `offload/0003` shows `state=off known=0 written=0 to=` only appears when `auto_ports == 0`, not when the bridge rule sets `state=waiting`; the cause of that transition on image 15 remains to be verified after the 15:30 window.)*
+
+### Live options enabled on image 16 for soak validation (volatile, reset on reboot)
+
+Activated and verified healthy (`app_fatal=0`, `getHealth: 11/11 true`, `12 + 3` clients):
+- `gro=off` on `lan0` + `lan1`, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto='lan0 lan1'`, `stats_period=2`.
+- **Kept off for safety:** `tx_frames=0` (`0025` P0 freeze, §54) and `short_path=0` (`D14`).
+
+## 56. Deep hardware reconnaissance on image 16 (`68f444a`, `6.12.122`): big levers for image 17 (2026-12-26)
+
+Read-only sweep of `/proc/interrupts`, PCIe links, reserved RAM, process RSS, flash, netdev/sysctls, `dc_diag`, `status`, and the image 16 UART boot log (`uart-image15.txt` lines 2140–2650).
+
+### 1. Memory headroom: **`+11.5 to +12.3 MB` recoverable** (unlocks image 17 stability & `F12` router mode)
+
+`MemTotal: 96,576 kB` (`94,380K/131,072K` at boot, `35,744K` reserved, `0K` CMA; physical DDR is `128 MiB`, U-Boot's `224 MiB` aliases above `128 MiB` — never use `mem=224M`).
+
+| Source | Current cost | Action for image 17 / `F12` |
+|---|---|---|
+| `cbm-jumbo-pool` (`0x21992000`, `8,192 KiB`) | **`8.00 MB` reserved, NEVER used** (`free_jumbo=1023` across all tests on images 15–16) | Shrink via patch `0005` (`cbm_jumbo_pool`) to `1 MiB` (`+7.0 MB`) or `256 KiB` (`+7.75 MB`) |
+| `/usr/sbin/wpa_supplicant` | **`3,252 KB` RSS** | Not needed on AP-only images (driver lacks client mode `W12`): disable/omit until `W12` lands |
+| `/usr/sbin/odhcpd` | **`1,316 KB` RSS** | `ra`/`dhcpv6` are disabled in AP mode (`91-i29-access-point`): stop in AP mode |
+| Top remaining daemons | `hostapd 3,956 KB`, `netifd 2,304 KB`, `uhttpd 1,944 KB`, `i29-mqttd 1,748 KB`, `i29prod 1,544 KB`, `dnsmasq 1,488 KB`, `procd 1,384 KB`, `i29-cfgbackup 1,376 KB`, `i29-thermal 1,368 KB`, `logd 1,268 KB`, `rpcd 1,232 KB`, `ubusd 1,200 KB`, `usteerd 1,196 KB`, `ntpd 1,188 KB` | Converting `i29-cfgbackup watch` / `i29-thermal` to C later could save another `~2 MB` if needed |
+
+Flash: `mtd10 rootfs_data` is `5.4 MB` (`308 KB` used, `6 %`, `5.1 MB` free).
+
+### 2. Interrupts & `umt_sw`: **96 % wasted timer IRQs**
+
+```
+17: 2,674,358  c0  gptc_clockevent_0   (~5,137 IRQs/s in 2 s sample)
+20: 3,872,757  c3  gptc_clockevent_3
+38:    23,431  c0  wave600_wifi        (INTx)
+47:   413,091  c0  grx500-ports        (DMA RX)
+umt0 gctrl=a000ff05 mux=3210a987 dest=b82570c8 perd=00009c40 sw_mode=00000003
+umt_sw en=1 dq_idx=222669 ticks=6163359 writes=251298 last_cnt=1 last_dqpc=222669 total=611486 dst_pa=b82570cc
+```
+
+- **`umt_sw` fired `6,163,359` times to deliver `251,298` doorbell writes (`95.9 %` wasted interrupts!).** An adaptive poll interval (or hardware `umt0` once understood; note `dest=b82570c8` vs `dst_pa=b82570cc`) would eliminate thousands of IRQs/s.
+- **`CPU0` handles ALL of `wave600_wifi` (`IRQ 38`), `grx500-ports` (`IRQ 47`), and `spi_rx`/`spi_tx` (`31`/`32`).** Pinning `IRQ 38` to `CPU1` (lightest core) is a clean candidate measurement for image 17.
+- Note `rps_cpus`: `eth0=2`, `lan0=c`, `lan1=c`, `phy0-ap0=4`, `phy1-ap0=4`, `rps_flow_cnt=0`, `rps_sock_flow_entries=0`, `netdev_max_backlog=1000`, `tcp_congestion_control=cubic` (no BBR module loaded).
+
+### 3. PCIe, GPHY, and Wi-Fi boot log findings
+
+- **PCIe links:** both `0000:01:00.0` (`BAR0 0xb8000000`, `32 MB`, `IRQ 38`, active) and `0000:03:00.0` (`BAR0 0xb4000000`, `32 MB`, `IRQ 43`, parked AUX) run at `5.0 GT/s PCIe x1` (`4.000 Gb/s`, GRX500 root port max; WAV654 chip max is `8.0 GT/s x2`).
+- **GPHYs:** `grx500-gswip-mdio` boots all `5` integrated GPHYs (`GPHY0..GPHY4` from `0x24300000`), although only `lan0` (`1a000000.gswitch:01`) and `lan1` (`1c000000.gswitch:05`) exist on the i29. Leaving unused GPHYs powered down may trim minor power/heat.
+- **Watchdog:** `grx500-wdt` resets the SoC after **`~10 s`** without a sign of life (`last reset: watchdog (0xd3c00c08)`).
+- **`wave600` boot warnings to clean up in image 17:**
+  - `gen6b: request 0x0458 has 4 bytes, 8.4.2 expects 8` (length mismatch on `0x0458`).
+  - `Radio 0/1 HE_MU_OPERATION (0x047A) enable=1 failed: -122` (unsupported on gen6b 6.1.1.72 — skip sending).
+- **Unknown-unicast flood observation (`dc_diag`):** both `phy0-ap0` and `phy1-ap0` showed `tx_dropped=402,262 / 402,266` frozen after the `E81` `UDP 600 Mb/s` run (`RECV_UNIQ=402,090` before `right_auto` learned the port), proving that when a high-rate wired flow is flooded by `br-lan`, both Wi-Fi radios drop it too — reinforcing why `right_auto` with turns (`E81`) matters.
+- **Live soak health during sweep** (`gro=off`, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto=on`, `stats_period=2`, `tx_frames=0`, `short_path=0`): `rx_csum: good=33,879 unverified=0 bad=0 missed=0 false_alarm=0`, `right_auto: state=on known=16 written=15`, `app_fatal=0`, `warnings=0`, `59 °C` Wi-Fi / `69.6 °C` SoC, `MemAvailable: 18.8 MB`.

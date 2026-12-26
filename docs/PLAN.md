@@ -1,6 +1,6 @@
 # The plan
 
-The goal, the order, and **the only list of open work**. State: 2026-12-25. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
+The goal, the order, and **the only list of open work**. State: 2026-12-26. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
 
 ## The goal
 
@@ -12,10 +12,10 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 |---|---|---|---|---|
 | **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). 24 h on image 15 without one, `right_auto` on for 20 h of them (§50). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
 | **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, A43 |
-| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | 929 to 941 with `right_auto`, switched on by hand, with 5 slow seconds in each 80. Off, about 400. A night without a fault (HWF §47) | S16 |
-| **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550 | S13, W3, W21 |
-| **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | Written, not tried: country and radar channels, power, 64 clients for each band (Tenda's 127), slow clock, heat | W7, W14, W8, S11, B6 |
-| **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Some thirty functions only simulated | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
+| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | **Image 16 (`offload/0004`, §55): `min 850.7 / avg 931.1 / max 956.4 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss).** Left: night soak + boot default (PR #134) | S16 |
+| **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550. **Blocked on `E82` / `0025` freeze (PR #135, `T200`)** | S13, W3, W21 |
+| **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | **Done on image 15/16 (§52, §55):** `64` clients/band (`E77`), `DE`/`FR` `TPC` (`E66` 1–2), `txpower` (`E73` 2), `G9` ASLR. Left: radar ch `52` (`E66` 3), slow clock (`E19`), `B6` decision | W7, W14, W8, S11, B6 |
+| **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | `E8`, `E11`, `E21`, `E23`, `E24`, `E28`, `E31`–`E34` (`0` failures on 15 & 16) done (§52–§55). Left: `E18`, `E22`, `E26`, `E35`, `E37`, `E47`, `E50` | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
 | **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | GitHub and a PC build the same bytes. The [guide](guides/FIRST_FLASH_6.12.md) and the [folder to publish](../research/kernel-6.12/README.md#the-folder-of-a-release) are written, tried by nobody else. No download yet | A16, G7, A15 |
 | **8** | **Every function that Tenda's system had, but its cloud and its controller, and the ones wanted from OpenWrt** (maintainer, 2026-12-25): 802.11r, client mode, channel load, RTS threshold; router mode if the memory allows it | Each line of [the comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt) is proven on the i29, or taken out by the maintainer | Not started for most | F1, F2, F4, F7, F8, F9, F11, F12, F13, W12 |
 
@@ -25,9 +25,9 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 
 | Stage | What it is | It ends when |
 |---|---|---|
-| **1. Image 15** (`0a441b0`), on the i29 now | Nothing new. [1a](#stage-1a-image-15-what-image-16-waits-for): the readings that image 16 waits for. [1b](#stage-1b-each-function-once-on-image-15-or-16): each function tried once, on image 15 or 16 | The lines of 1a are read |
-| **2. [Image 16](#stage-2-image-16)**, the last one with something new | T170 to T189: Linux 6.12.122, `right_auto` in turns, more frames in the Wi-Fi chip, 64 clients, the boot guard, a build that anybody can repeat. Installed when its build is green and 1a is read | 24 h without a fault, 1b and 2 are done, no P0 line is left, each P1 line is closed or accepted here with its reason |
-| **3. [Image 17](#stage-3-image-17)**: image 16 with corrections only | What passed its trial is on by default, the rest is off or hidden. Built once D14 is explained, or the maintainer accepts what is known of it | The [long runs](guides/I29_TRIALS.md#the-long-runs) pass, four to five days on one image. A serious defect: another image, and the count starts again |
+| **1. Image 15** (`0a441b0`), done | `24 h 03` clean (§50), `E43` both bands (§51), safe live trials (§52), `E11`/`E12`/`E21`/`E23`/`E28` (§53) | **Done** — kept as rollback image |
+| **2. [Image 16](#stage-2-image-16)** (`68f444a`), **on the i29 now** | Linux `6.12.122`, `right_auto` with turns, `64` clients, `copy_prepare=2`, `stats_period=2`, boot guard, reproducible build (§54–§56). Seven validated options live in RAM | `15:31` reading (`E76`), 24 h (`E80`) + night (`E81`), `T200` diagnosis of `E82` (`0025`) |
+| **3. [Image 17](#stage-3-image-17)**: image 16 with corrections + verified defaults | Staged PRs: **#134** (`T199`, 7 defaults), **#135** (`T200`, `0025` trace), **#137** (`T202`, **`+8.3 MB` RAM**), **#138** (`T203`, `first_checks.sh`). Built once `E82` (`0025`) is fixed and `D14` is explained or accepted | The [long runs](guides/I29_TRIALS.md#the-long-runs) pass, four to five days on one image. A serious defect: another image, and the count starts again |
 | **4. The release** | Image 17, its source, its licences, its guides | The [release criteria](STATUS.md#release-criteria) hold, and the maintainer says yes |
 
 - **An acceleration is on by default once its trial has passed,** one at a time, never before.
@@ -85,15 +85,15 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
 | T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The readings are done, no warning (§55). Left: 24 h | E80 |
-| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s without a dip (§55). Left: UDP, a night. Then on by default | E81 |
-| W21 | P1 | **Full speed on both bands:** more frames in the Wi-Fi chip, `tx_frames` (T187), after E4 and E43. [The plan, step by step](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). The 100 restarts of E61 need it at 32 or more: without it each one loses up to 64 buffers (A28) | E82 |
-| W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E79 |
-| W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
-| A43, A44 | P1 | A start confirmed without SSH, the settings after the installation (T189) | E83 |
+| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s TCP without a dip (`min 850.7`, `avg 931.1 Mb/s`, `0 s < 800`) + UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss, §55). Left: a night. Then on by default | E81 |
+| W21 | P1 | **Full speed on both bands:** `tx_frames` (`0025`, `E82`) froze the SoC on the 2nd recovery (§54). **PR #135 (`T200`)** adds step-by-step tracing before each hardware access to isolate the offending read/write (primary suspect: live `GRX500_FSQM_RAM` walk). Keep `tx_frames=0` until fixed | E82 |
+| W19 | P1 | **Initial reading passed (§55):** `stats_period=2` updates live RSSI every `2 s`, `0` errors. Staged in **PR #134 (`T199`)** pending night soak | E79 |
+| W8, A8 | P1 | **Verified (§55):** `64` clients/band reported on both radios, `mgmt full=0 lost=0 unknown=0`. Left: night soak | E77 |
+| A43, A44 | P1 | **Verified (§55):** `i29-confirm: boot confirmed`, `0` unconfirmed, `copy 32` | E83 |
 | T163 | P2 | Band steering, **after W19**: the thresholds that `/pro/` now proposes (-60 dBm to invite from 2.4 to 5 GHz, -85 for "weak") were chosen with a signal that did not move (§43): a night with one that does. The texts, the values and 802.11v are corrected ([T197](reference/STEERING_6.12.md#how-pro-drives-it)) | E79 |
-| W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. None was sent away for nothing in the night of image 14 (§43); **on image 15, four devices 45 times in 4 h 44** (§50) | E76 |
+| W16, W17 | P2 | Sleeping devices (`0044`, `cmd 0x0451`): `0` disassoc in early reading (§55), `8/8` concurrent temp reads OK. **Formal comparison read-only at `15:31` Paris (2026-12-26)** vs image 15 (`45` in `4 h 44`, §50) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
-| S15 | P2 | `copy_prepare`, off. 8 % more on top of the switches of T199, in 10 s (§55). Left: ten minutes, no damaged frame | E78 |
+| S15 | P2 | `copy_prepare`, off. `+8.4 %` (`427.3 Mb/s`, `rx_copy -49.8 %`) on top of the switches of T199, `100 MB SHA-256` exact match (§55). Left: ten minutes, no damaged frame | E78 |
 | G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§51); **on image 16 the three programs start at a random address (§55): done** | — |
 | U4, U9, C2 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours, the question before a factory reset (answer "no") | By hand |
 

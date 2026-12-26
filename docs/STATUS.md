@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | Image 16, `68f444a` (CI run `51913048332`), since 2026-12-26, 10:23, read back from the flash (HWF §54). Installed before the maintainer had answered. Linux 6.12.122, OpenWrt 25.12.6. Image 15 before it: 24 h 03 without a crash (HWF §50) |
-| **Its switches** | All off, `right_auto` too. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 (HWF §54) |
+| **On the i29** | Image 16, `68f444a` (CI run `51913048332`), since 2026-12-26, 10:23, read back from the flash (HWF §54). On the maintainer's word, as the agent that installed it reports. Linux 6.12.122, OpenWrt 25.12.6. Image 15 before it: 24 h 03 without a crash (HWF §50) |
+| **Its switches** | Seven on since about 10:51, in memory only, a restart puts them back to off: `gro` off on both sockets, `rx_csum` 2, `rx_prefetch`, `tx_short_sync`, `copy_prepare` 2, `right_auto`, `stats_period` 2 (HWF §55). They need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 (HWF §54) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 15, `0a441b0` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | Keep image 16 or go back to 15: the maintainer decides. No trial until then ([the notice](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **Next** | Image 16 stays, under trial: 24 h, then a night with its seven switches. Nobody touches it before 15:35 on 2026-12-26 ([the notice](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
