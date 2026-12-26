@@ -44,6 +44,7 @@
 #define EVQ_MAX 50		/* events kept while the broker is away */
 #define RECENT_MAX 20
 #define BACKOFF_MAX 300
+#define STABLE_S 60	/* a link that lasted this long was a good one: the next try comes at once */
 
 #define WAIT_LAN "waiting for the address of br-lan"
 
@@ -64,6 +65,7 @@ static struct {
 	bool connected, first_connect_done, removing;
 	int remove_mid;
 	int backoff;
+	time_t connected_at;
 	char status[16], reason[96];
 	time_t since, last_pub, last_fast, last_slow;
 	time_t last_announce;	/* CLOCK_MONOTONIC, 0: none yet */
@@ -738,7 +740,7 @@ static void on_connect(struct mosquitto *m, void *ud, int rc, int flags, const m
 		return;
 	}
 	g.connected = true;
-	g.backoff = 0;
+	g.connected_at = mono();
 	g_unacked = 0;
 	set_status("connected", NULL);
 	logm(LOG_INFO, "connected to %s:%d as %s", g.host, g.port, g.client_id);
@@ -776,6 +778,9 @@ static void on_disconnect(struct mosquitto *m, void *ud, int rc, const mosquitto
 	(void)m;
 	(void)ud;
 	(void)props;
+	/* A broker that lets us in and drops us each time gets the longer waits too, not all our topics every 2 s */
+	if (g.connected && mono() - g.connected_at >= STABLE_S)
+		g.backoff = 0;
 	g.connected = false;
 	if (strcmp(g.status, "refused"))
 		set_status("connecting", rc ? mosquitto_reason_string(rc) : "closed");

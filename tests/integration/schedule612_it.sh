@@ -23,16 +23,17 @@ printf '#!/bin/sh\n[ "$1" != commit ] || [ ! -e /tmp/full ] || exit 1\nexec /sbi
 export PATH=/tmp/bin:$PATH
 STATE=/etc/i29pro_wifi_sched.state
 
-fresh() { # HOUR: four networks on, nothing left from before
-	echo "$1" > /tmp/hour; rm -f $STATE /tmp/i29_time_known /etc/config/wireless; : > /tmp/calls
+fresh() { # HOUR: four networks on, nothing left from before, an i29 that knows the time
+	echo "$1" > /tmp/hour; rm -f $STATE /etc/config/wireless; : > /tmp/i29_time_known; : > /tmp/calls; up 90000
 	echo '*/5 * * * * /usr/sbin/i29-health-guard.sh >/dev/null 2>&1' > /etc/crontabs/root
 	touch /etc/config/wireless
 	for s in radio0_0 radio1_0 radio0_1 radio1_1; do uci set wireless.$s=wifi-iface; uci set wireless.$s.disabled=0; done; uci commit wireless
 }
 save() { echo "{\"enabled\":$1,\"target\":\"$2\",\"off_hour\":$3,\"on_hour\":$4}" | lua $PLUGIN call setWifiSchedule; }
 cron() { sed -n "/BEGIN i29-wifi-sched/,/END i29-wifi-sched/s/^0 $1 \* \* \* //p" /etc/crontabs/root > /tmp/job; sh /tmp/job; } # what crond runs at that hour
-ntp() { ACTION=$1 stratum=$2 sh "$HOOK"; }
-reboot() { rm -f /tmp/i29_time_known; }
+up() { echo "$1.42 100.00" > /tmp/up; }
+ntp() { ACTION=$1 stratum=$2 UPTIME=/tmp/up sh "$HOOK"; }
+reboot() { rm -f /tmp/i29_time_known; up 20; }
 nets() { for s in radio0_0 radio1_0 radio0_1 radio1_1; do [ "$(uci -q get wireless.$s.disabled)" = 1 ] && printf 0 || printf 1; done; }	# main 2.4, main 5, guest 2.4, guest 5
 is() { [ "$(nets)" = "$1" ] && ok "$2" || ko "$2: $(nets), $1 expected"; }
 quiet() { : > /tmp/calls; "$@"; [ ! -s /tmp/calls ]; }
@@ -56,6 +57,17 @@ fresh 23; save true all 23 7 >/dev/null; cron 23; reboot; echo 04 > /tmp/hour; n
 is 0000 "back at 04:00: still off"; echo 07 > /tmp/hour; cron 7; is 1111 "and on at 07:00"
 fresh 12; save true all 23 7 >/dev/null; reboot; echo 02 > /tmp/hour; ntp stratum 3; is 0000 "cut from 22:00 to 02:00, the hour 'off' missed: off"
 echo 08 > /tmp/hour; ntp periodic 3; is 1111 "the hour 'on' missed by crond without a restart: caught up"
+
+echo "=== a power cut, and no server gives the time"
+fresh 23; save true all 23 7 >/dev/null; cron 23; reboot; up 90; ntp periodic 16; is 0000 "a minute and a half after the start: it waits"
+up 660; ntp stratum 16; ntp unsync 16; is 0000 "only the call that comes every 11 minutes counts"
+ntp periodic 16; is 1111 "11 minutes after the start: the Wi-Fi is on, with an hour that is false"; [ ! -e $STATE ] && ok "the list is empty" || ko "list left"
+quiet ntp periodic 16 && ok "and it is not restarted every 11 minutes" || ko "calls: $(cat /tmp/calls)"
+cron 23; is 1111 "the false clock says 23:00: nothing goes off"
+echo 02 > /tmp/hour; ntp step 3; is 0000 "the time comes in the end, 02:00: off for the rest of the night"; echo 07 > /tmp/hour; cron 7; is 1111 "and on in the morning"
+fresh 23; save true all 23 7 >/dev/null; uci set wireless.radio1_1.disabled=1; uci commit wireless; cron 23; reboot; up 700; ntp periodic 16
+is 1110 "a guest network switched off by hand stays off"
+fresh 23; save true all 23 7 >/dev/null; cron 23; up 90000; ntp periodic 16; is 0000 "Internet lost during the night, without a restart: the hour is still right, off"
 
 echo "=== what the owner does by hand"
 fresh 12; save true guest 23 7 >/dev/null

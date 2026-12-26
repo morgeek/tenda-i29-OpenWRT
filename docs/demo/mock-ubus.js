@@ -515,7 +515,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
     },
@@ -540,7 +540,7 @@
     if (m === 'getExtendedStatus') return { conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
-    if (m === 'setBandSteering') OW.steer = !!a.enable;
+    if (m === 'setBandSteering') { OW.steer = !!a.enable; window.lastSteer = a; }
     if (m === 'restoreBackup') return { ok: true, entries: 12, guard_armed: true, replaced: [{ radio: 'radio1', option: 'channel', from: '100', to: '36' }] };
     if (m === 'setSystemSettings') { OW.tz = a.timezone; OW.utc = a.timezone === 'GMT0' ? '+0000' : '-0330'; return { ok: true }; }
     if (m === 'getSystemOverview') body = Object.assign({}, body, { timezone: OW.tz });
@@ -566,7 +566,7 @@
     if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
     if (m === 'getStatus') {
       body.caps = OW.caps; body.web_timeout_s = OW.webTimeout; body.utc_offset = OW.utc;
-      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: OW.steer });
+      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: OW.steer, lrssi_2: -60, lrssi_5: -85 });
       ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(64, body.primary_ssids[b].maxassoc); });
     }
     if (m === 'getHardwareOverview') {

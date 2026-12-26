@@ -12,7 +12,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 15 is on the maintainer's i29 and is being read. Image 16 is written, its whole build is green (`118c360`), and it is closed to anything new; it is not installed. Image 17 takes corrections only and must be near a production image.
+- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 15 is on the maintainer's i29 and is being read. Image 16 is written, its whole build is green (`118c360`), and it is closed to anything new; it is not installed. Which build of it to install: [`STATUS.md`](STATUS.md). Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
 - **What we lack is trials on the i29, not code.** Do not add a function before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
 
@@ -29,7 +29,8 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
-1. The night of `right_auto` is read: 17 h 36 without a fault ([§47](reference/HW_FINDINGS_2026-12-20.md)). It stays on, with its guard. Next: E4 and E43, why the Wi-Fi receives slowly (W21). E43 waits for the maintainer's word.
+1. The night of `right_auto` is read: 17 h 36 without a fault ([§47](reference/HW_FINDINGS_2026-12-20.md)). It stays on, with its guard. Next: E4 and E43, why the Wi-Fi receives slowly (W21). E43 waits for the maintainer's word. `echo off` to `right_auto` before
+   `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
 
@@ -37,4 +38,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T197 (T192 to T196 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
+Branches start from `dev`. Next free: task T198 (T196 and T197 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.

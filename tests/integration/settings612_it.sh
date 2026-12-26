@@ -314,6 +314,7 @@ echo "=== band steering: usteer"
 uci -q get usteer.@usteer[0] >/dev/null && ok "usteer comes with the image" || ko "no usteer"
 sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"
 [ "$(uci get usteer.@usteer[0].enabled) $(uci get usteer.@usteer[0].local_mode)" = "0 1" ] && ok "off at first, never on the network" || ko "$(uci show usteer)"
+[ "$(uci get usteer.@usteer[0].band_steering_min_snr) $(uci get usteer.@usteer[0].i29_lrssi_5)" = "-60 -85" ] && ok "with the thresholds tried on the i29" || ko "$(uci show usteer)"
 printf '#!/bin/sh\necho "usteer $*" >> /tmp/initd.log\n' > /etc/init.d/usteer
 cp /etc/config/usteer /tmp/us-before
 call setBandSteering '{"enable":true,"en_btm":true,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "setBandSteering"
@@ -322,13 +323,25 @@ u() { uci -q get "usteer.@usteer[0].$1"; }
 case $R in *'"lrssi_5":-72'*) ok "and shown again by /pro/" ;; *) ko "shown: $R" ;; esac
 call configGuard '{"action":"rollback"}'; sleep 3
 cmp -s /etc/config/usteer /tmp/us-before && grep -q "usteer restart" /tmp/initd.log && ok "the Config Guard puts it back and restarts usteer" || ko "guard: $(tail -3 /tmp/initd.log)"
-call setBandSteering '{"enable":true,"en_btm":false,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "without 802.11v"; confirm
-[ "$(u band_steering_interval) $(u roam_trigger_snr) $(u assoc_steering)" = "0 0 1" ] && ok "only at association then" || ko "$(uci show usteer)"
-case $R in *'"en_btm":false'*'"lrssi_5":-72'*|*'"lrssi_5":-72'*'"en_btm":false'*) ok "5 GHz threshold remembered" ;; *) ko "shown: $R" ;; esac
-cp /etc/config/usteer /tmp/us-before; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"
+cp /etc/config/usteer /tmp/us-before; call setBandSteering '{"enable":true,"en_btm":false,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'
+case $R in *'"ok":false'*802.11v*) cmp -s /etc/config/usteer /tmp/us-before ;; *) false ;; esac && ok "without 802.11v: refused, nothing written" || ko "without 802.11v: $R"
+call setBandSteering '{"enable":true,"en_btm":true,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "on again"; confirm
+upg() { sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"; echo "$(u enabled) $(u band_steering_min_snr) $(u i29_lrssi_5) $(u roam_trigger_snr) $(u band_steering_interval) $(u assoc_steering)"; }
+cp /etc/config/usteer /tmp/us-before; upg > /dev/null
 cmp -s /etc/config/usteer /tmp/us-before && ok "an upgrade leaves it on, with its thresholds" || ko "after an upgrade: $(uci show usteer)"
+uci batch <<U >/dev/null
+set usteer.@usteer[0].band_steering_interval=0
+set usteer.@usteer[0].roam_trigger_snr=0
+set usteer.@usteer[0].assoc_steering=1
+commit usteer
+U
+r=$(upg); [ "$r" = "1 -64 -72 -72 120000 0" ] && ok "on without 802.11v before the upgrade: devices are invited, no longer refused" || ko "refusals after an upgrade: $r"
 call setBandSteering '{"enable":false}'; good "off again"; confirm
 [ "$(u enabled)" = 0 ] && ok "usteer off" || ko "still on"
+uci set usteer.@usteer[0].band_steering_min_snr=-67; uci set usteer.@usteer[0].i29_lrssi_5=-75; r=$(upg)
+case $r in "0 -60 -85 "*) ok "the former proposals, never switched on, become the new ones" ;; *) ko "former proposals: $r" ;; esac
+uci set usteer.@usteer[0].band_steering_min_snr=-70; uci set usteer.@usteer[0].i29_lrssi_5=-75; r=$(upg)
+case $r in "0 -70 -75 "*) ok "a value typed by hand stays" ;; *) ko "typed by hand: $r" ;; esac
 call setHttpsRedirect '{"enabled":true}'; good "setHttpsRedirect"; confirm
 [ "$(uci get uhttpd.main.redirect_https)" = 1 ] && ok "redirect on" || ko "redirect"
 

@@ -35,6 +35,7 @@
  *   lose_stats the firmware keeps the next n requests for its statistics, without an answer
  *   refuse_chan, lose_chan  the n-th SET_CHAN from now on is refused, or kept without an answer (1: the next one)
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
+ *   lose_poll  the firmware keeps the next n questions about a silent client, without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
  *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
  *   crash_at  the firmware crashes at the n-th request from now on that is not the recovery's (1: the next one)
@@ -110,7 +111,7 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, lose_poll, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
@@ -961,6 +962,10 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 	if ((id == WAVE600_UM_SET_CHAN_REQ && lose_chan && !--lose_chan) ||
 	    (id == WAVE600_UM_MAN_SET_TPC_CONFIG_REQ && lose_power && !--lose_power))
 		dead = true;
+	if (id == WAVE600_UM_MAN_POLL_CLIENT_REQ && lose_poll) {
+		lose_poll--;
+		dead = true;
+	}
 	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
 		violation("request %04x from outside while the recovery restarts the firmware", id);
 	if (!ours && crash_at && !--crash_at) {
@@ -2221,6 +2226,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("refuse_chan", 0600, mdir, &refuse_chan);
 	debugfs_create_u32("lose_chan", 0600, mdir, &lose_chan);
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
+	debugfs_create_u32("lose_poll", 0600, mdir, &lose_poll);
 	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
 	debugfs_create_u32("refuse_reports", 0600, mdir, &refuse_reports);
 	debugfs_create_u32("refuse_sta", 0600, mdir, &refuse_sta);

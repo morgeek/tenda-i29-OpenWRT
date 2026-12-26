@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The Wi-Fi schedule of /pro/, and its 2FA, through a real power cut, on OpenWrt 25.12 / Linux 6.12 in a virtual machine.
 
-    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp]      # needs what wifi612_vm.py needs, and root (UDP port 123)
+    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp | --notime]      # needs what wifi612_vm.py needs, and root (UDP port 123)
 
 Real: crond, ntpd and its hotplug call, uci, netifd, hostapd on simulated radios (mac80211_hwsim), and the cut (the machine
 is killed). The time comes from a small NTP server here, that says the hour the test wants. The machine starts again with the
 hour of the cut, as the i29 does without a clock of its own.
 --old: the repository given by I29_REPO_ROOT has no i29-wifi-schedule; the Wi-Fi is then expected to stay off (the defect).
 --totp: 2FA instead of the schedule: a start without network time, then with it.
+--notime: the power comes back in the night and no server gives the time: 15 minutes, for the 11 of the real ntpd.
 """
 import argparse
 import base64
@@ -130,6 +131,7 @@ def main():
     ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "i29-vm-cache"))
     ap.add_argument("--old", action="store_true")
     ap.add_argument("--totp", action="store_true")
+    ap.add_argument("--notime", action="store_true")
     a = ap.parse_args()
     w.REPO = os.environ.get("I29_REPO_ROOT", w.REPO)
     os.makedirs(a.cache, exist_ok=True)
@@ -173,11 +175,28 @@ def main():
         w.check(r.get("ok") is True and r["wifi_schedule"]["off_hour"] == 23, "schedule 23:00 to 07:00, all networks")
 
         print("=== 23:00, crond", flush=True)
-        clock.set("2027-01-10 22:59:30")
+        # Not 30 s before: crond skips what a jump of more than an hour passed over, and sees the jump up to a minute late
+        clock.set("2027-01-10 22:58:30")
         vm.sh("/etc/init.d/sysntpd restart")
-        w.check(vm.until(ON_AIR, "^0$", 150) is not None, "the Wi-Fi goes off: " + vm.sh("date"))
+        w.check(vm.until(ON_AIR, "^0$", 210) is not None, "the Wi-Fi goes off: " + vm.sh("date"))
         time.sleep(5)
         vm.sh("sync")
+
+        if a.notime:
+            print("=== power cut, power back at once, no server gives the time", flush=True)
+            vm.cut()
+            clock.mute = True
+            vm = VM(work, image, "2027-01-10T23:05:00", False)
+            vm.wait_ssh()
+            time.sleep(120)
+            w.check(vm.sh(ON_AIR + "; ls /tmp/i29_time_known 2>/dev/null") == "0", "two minutes after the start the Wi-Fi waits: " + str(vm.sh("cut -d. -f1 /proc/uptime")) + " s")
+            w.check(vm.until(ON_AIR, "^2$", 780) is not None, "and is on without the time: " + str(vm.sh("cut -d. -f1 /proc/uptime")) + " s after the start")
+            vm.sh("i29-wifi-schedule off all")
+            w.check(vm.until(ON_AIR, "^0$", 20) is None, "an hour 'off' of the false clock does nothing: " + str(vm.sh("logread | grep i29-wifi-schedule | tail -1")))
+            clock.set("2027-01-11 02:00:00")
+            clock.mute = False
+            w.check(vm.until("ls /tmp/i29_time_known", "^/tmp/i29_time_known$", 400) is not None and vm.until(ON_AIR, "^0$", 60) is not None, "the time comes, 02:00: off: " + str(vm.sh("date")))
+            return
 
         print("=== power cut, power back at 09:00", flush=True)
         vm.cut()
@@ -204,9 +223,9 @@ def main():
             vm.wait_ssh()
             w.check(vm.until("date '+%F %H'", "2027-01-12 01", 120) is not None and vm.until(ON_AIR, "^0$", 90) is not None, "the hour 'off' was missed: the Wi-Fi goes off")
             print("=== 07:00, crond", flush=True)
-            clock.set("2027-01-12 06:59:30")
+            clock.set("2027-01-12 06:58:30")
             vm.sh("/etc/init.d/sysntpd restart")
-            w.check(vm.until(ON_AIR, "^2$", 150) is not None, "and comes back in the morning: " + vm.sh("date"))
+            w.check(vm.until(ON_AIR, "^2$", 210) is not None, "and comes back in the morning: " + vm.sh("date"))
         if w.failures:
             print(vm.sh("date; cat /etc/crontabs/root /etc/i29pro_wifi_sched.state; uci show wireless; logread | grep -vi dnsmasq | tail -40"))
     finally:

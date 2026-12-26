@@ -536,24 +536,23 @@ local function owrt_no_dhcp_server()
 	exec_out("uci set dhcp.lan.ignore='1' && uci set dhcp.lan.ra='disabled' && uci set dhcp.lan.dhcpv6='disabled' && uci commit dhcp")
 end
 
--- Band steering: usteer in place of steerd (docs/reference/STEERING_6.12.md). The /pro/ settings keep their meaning:
---   2.4 GHz threshold  a client at least this strong on 2.4 GHz is invited to 5 GHz   band_steering_min_snr
---   5 GHz threshold    a client weaker than this is invited to a better band          roam_trigger_snr
---   difference         how much better the other band must be                         signal_diff_threshold
--- Without 802.11v there is nothing to invite with: usteer only turns down an association when the
--- other band hears the client better.
-local function owrt_steering_cmds(en, btm, l5, l2, delta)
+-- Band steering: usteer in place of steerd (docs/reference/STEERING_6.12.md). The /pro/ settings:
+--   lrssi_2     a client at least this strong on 2.4 GHz is invited to 5 GHz                band_steering_min_snr
+--   lrssi_5     a client weaker than this, on either band, is invited to a better one       roam_trigger_snr
+--   rssi_delta  how much better the other band must be                                      signal_diff_threshold
+-- Never assoc_steering: it refuses a client on the band that hears it less, so on 5 GHz most of the time,
+-- and goes on for as long as the client asks (T197). Without 802.11v there is no steering.
+local function owrt_steering_cmds(en, l5, l2, delta)
 	local u = "usteer.@usteer[0]."
 	local set = {
 		enabled = en, local_mode = 1, signal_diff_threshold = delta,
-		band_steering_min_snr = l2, band_steering_interval = btm == 1 and 120000 or 0,
-		roam_trigger_snr = btm == 1 and l5 or 0, assoc_steering = btm == 1 and 0 or 1
+		band_steering_min_snr = l2, band_steering_interval = 120000, roam_trigger_snr = l5, assoc_steering = 0
 	}
 	local keys, cmds = {}, { "[ -f /etc/config/usteer ] || { touch /etc/config/usteer; uci add usteer usteer; uci set " .. u .. "network=lan; }" }
 	for k in pairs(set) do keys[#keys + 1] = k end
 	table.sort(keys)
 	for _, k in ipairs(keys) do cmds[#cmds + 1] = string.format("uci set %s%s='%d'", u, k, set[k]) end
-	-- off: the threshold stays readable for /pro/
+	-- 92-i29-steering reads it too: a choice was made
 	cmds[#cmds + 1] = string.format("uci set %si29_lrssi_5='%d'", u, l5)
 	cmds[#cmds + 1] = "uci commit usteer"
 	return table.concat(cmds, "; ")
@@ -821,6 +820,7 @@ function O.caps()
 		wmm_switch   = false,
 		frag         = false,
 		rts          = false, -- see setWifiTuning
+		btm_switch   = false, -- without 802.11v usteer has nothing to do, see owrt_steering_cmds
 		acs          = false, -- see O.radio_plan
 		radar        = false, -- channels 52 to 140 and 160 MHz, see O.radio_refused
 		country      = false, -- another country than the one in use, see O.radio_refused
@@ -1756,7 +1756,7 @@ local function owrt_read_steering()
 		en_btm     = num("band_steering_interval", 120000) > 0,
 		dot11r     = roaming.dot11r,
 		dot11k     = roaming.dot11k,
-		lrssi_5    = num("i29_lrssi_5", -75),
+		lrssi_5    = num("i29_lrssi_5", -85),
 		lrssi_2    = num("band_steering_min_snr", -60),
 		rssi_delta = num("signal_diff_threshold", 0),
 		td_enable  = false,
@@ -5064,8 +5064,8 @@ local methods = {
 		call = function(args)
 			local en    = (args.enable == true) and 1 or 0
 			local btm   = (args.en_btm == true) and 1 or 0
-			local l5    = math.floor(tonumber(args.lrssi_5) or -75)
-			local l2    = math.floor(tonumber(args.lrssi_2) or -67)
+			local l5    = math.floor(tonumber(args.lrssi_5) or (IS_STOCK and -75 or -85))
+			local l2    = math.floor(tonumber(args.lrssi_2) or (IS_STOCK and -67 or -60))
 			local delta = math.floor(tonumber(args.rssi_delta) or 7)
 			if l5 < -95 then l5 = -95 elseif l5 > -50 then l5 = -50 end
 			if l2 < -95 then l2 = -95 elseif l2 > -50 then l2 = -50 end
@@ -5075,8 +5075,11 @@ local methods = {
 				if not fs.stat("/etc/init.d/usteer") then
 					return { ok = false, error = "usteer is not installed" }
 				end
+				if en == 1 and args.en_btm == false then
+					return { ok = false, error = "Band steering needs 802.11v: it is the only way to invite a device" }
+				end
 				do_config_guard("arm")
-				exec_out("sh -c " .. shq(owrt_steering_cmds(en, btm, l5, l2, delta)))
+				exec_out("sh -c " .. shq(owrt_steering_cmds(en, l5, l2, delta)))
 				fs.remove("/tmp/i29_slow.json")
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '/etc/init.d/usteer enable; /etc/init.d/usteer restart' >/dev/null 2>&1 </dev/null &")
 				return { ok = true, guard_armed = true, steering = read_steering_cfg() }
@@ -7784,6 +7787,7 @@ methods.setLoadBalance = {
 		if not IS_STOCK then
 			-- Limit: hostapd's max_num_sta on the two main SSIDs. Weak clients: i29-health-guard.sh, every minute.
 			fs.remove("/tmp/i29_weak.txt")
+			fs.remove("/tmp/i29_weak.sent")
 			local want = en and mc or O.MAX_STA
 			local w = exec_out("uci show wireless")
 			local cmds = {}

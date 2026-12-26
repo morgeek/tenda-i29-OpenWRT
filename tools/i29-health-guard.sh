@@ -251,23 +251,36 @@ uplink_check() {
 
 # Weak clients (6.12, "Disconnect below" of /pro/, /etc/i29pro_loadbal.conf): a client under the threshold at two
 # checks in a row, one minute apart, is disconnected through hostapd. It may come back, on a better band if it can.
+# One that comes back as weak has nothing better: it stays, and is sent away again only once it has been heard well
+# since, an hour later at the earliest, or after a day (T197: it lost the network every minute).
 weak_clients() {
 	_lc=/etc/i29pro_loadbal.conf
 	grep -qs '^enabled=1' "$_lc" || return 0
 	_min=$(sed -n 's/^kick_below_rssi=\(-[0-9]*\)$/\1/p' "$_lc")
 	[ -n "$_min" ] || return 0
-	: > /tmp/i29_weak.new
+	_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
 	for _wif in $(iw dev 2>/dev/null | awk '$1 == "Interface" { print $2 }'); do
-		iw dev "$_wif" station dump 2>/dev/null | awk -v i="$_wif" -v m="$_min" '
+		iw dev "$_wif" station dump 2>/dev/null | awk -v i="$_wif" '
 			$1 == "Station" { mac = $2 }
-			$1 == "signal:" && ($2 + 0) < (m + 0) && mac ~ /^[0-9a-f:]+$/ { print i, mac, $2 }'
-	done > /tmp/i29_weak.new
-	while read -r _wi _wm _ws; do
-		grep -qF "$_wi $_wm " /tmp/i29_weak.txt 2>/dev/null || continue
-		ubus call "hostapd.$_wi" del_client "{\"addr\":\"$_wm\",\"reason\":5,\"deauth\":true,\"ban_time\":0}" >/dev/null 2>&1 &&
-			logger -t i29-health "Weak client disconnected: $_wm ($_ws dBm, limit $_min dBm)"
-	done < /tmp/i29_weak.new
-	mv /tmp/i29_weak.new /tmp/i29_weak.txt
+			$1 == "signal:" && mac ~ /^[0-9a-f:]+$/ { print i, mac, $2 }'
+	done > /tmp/i29_weak.all
+	: >> /tmp/i29_weak.txt; : >> /tmp/i29_weak.sent
+	# i29_weak.txt: weak at the last check. i29_weak.sent: address, uptime when sent away, heard well since (0 or 1).
+	awk -v m="$_min" -v now="${_up:-0}" '
+		step == 1 { if (now - $2 < 86400) { sent[$1] = $2; well[$1] = $3 + 0 }; next }
+		step == 2 { last[$1 " " $2] = 1; next }
+		$3 + 0 >= m + 0 { well[$2] = 1; next }
+		{ print "weak", $0
+		  if ((($1 " " $2) in last) && (!($2 in sent) || (well[$2] && now - sent[$2] >= 3600))) print "go", $0 }
+		END { for (a in sent) print "sent", a, sent[a], well[a] + 0 }
+	' step=1 /tmp/i29_weak.sent step=2 /tmp/i29_weak.txt step=3 /tmp/i29_weak.all > /tmp/i29_weak.new
+	sed -n 's/^weak //p' /tmp/i29_weak.new > /tmp/i29_weak.txt
+	sed -n 's/^sent //p' /tmp/i29_weak.new > /tmp/i29_weak.sent
+	sed -n 's/^go //p' /tmp/i29_weak.new | while read -r _wi _wm _ws; do
+		ubus call "hostapd.$_wi" del_client "{\"addr\":\"$_wm\",\"reason\":5,\"deauth\":true,\"ban_time\":0}" >/dev/null 2>&1 || continue
+		logger -t i29-health "Weak client disconnected: $_wm ($_ws dBm, limit $_min dBm)"
+		sed -i "/^$_wm /d" /tmp/i29_weak.sent; echo "$_wm ${_up:-0} 0" >> /tmp/i29_weak.sent
+	done
 }
 
 case "${1:-}" in

@@ -542,6 +542,47 @@ class ProSettings612(Sandbox):
         self.assertIn("call hostapd.phy1-ap0 del_client", self.text("ubus"))
         self.assertIn("02:00:00:00:00:01", self.text("ubus"))
 
+    def test_weak_client_that_comes_back_as_weak(self):
+        """It has nothing better: before T197 it lost the network every minute."""
+        sent = lambda: len(self.text("ubus").splitlines())
+
+        def at(uptime, dbm, checks=1):
+            write(os.path.join(self.d, "proc/uptime"), f"{uptime}.00 1.00\n")
+            self.weak(dbm)
+            for _ in range(checks):
+                self.led()
+        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
+        at(1000, -88, 2)
+        self.assertEqual(sent(), 1)
+        at(1100, -88, 5)
+        self.assertEqual(sent(), 1, "back and still weak: it stays")
+        at(9000, -88, 3)
+        self.assertEqual(sent(), 1, "an hour changes nothing while it stays weak")
+        at(9100, -80)
+        at(9200, -88)
+        self.assertEqual(sent(), 1, "weak once")
+        at(9260, -88)
+        self.assertEqual(sent(), 2, "heard well since, more than an hour ago: sent away again")
+        at(9300, -80)
+        at(9400, -88, 5)
+        self.assertEqual(sent(), 2, "in and out of the threshold: once an hour at most")
+        at(9260 + 3600, -88)
+        self.assertEqual(sent(), 3)
+        at(9260 + 3600 + 86399, -88, 2)
+        self.assertEqual(sent(), 3)
+        at(9260 + 3600 + 86400, -88)
+        self.assertEqual(sent(), 4, "always weak: once a day")
+
+    def test_weak_client_that_hostapd_does_not_know(self):
+        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
+        write(os.path.join(self.d, "proc/uptime"), "1000.00 1.00\n")
+        self.weak(-88)
+        self.exe("ubus", f'echo "$*" >> "{self.d}/ubus"; exit 4')
+        for _ in range(3):
+            self.led()
+        self.assertEqual(len(self.text("ubus").splitlines()), 2, "a refused request does not count: asked again")
+        self.assertNotIn("Weak client", self.text("log"))
+
     def test_stock_does_neither(self):
         self.platform(None)
         self.weak(-88)

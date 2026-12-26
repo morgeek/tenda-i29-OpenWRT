@@ -629,6 +629,8 @@ async function main() {
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
+    assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
     // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
     await o.click('#wsub-tab-fleet');
     assert(await o.isVisible('#nr-off') && !(await o.isVisible('#nr-steer')), '6.12: steering is off, the neighbours card says otherwise');
@@ -640,7 +642,9 @@ async function main() {
       await o.locator('#nr-steer').waitFor({ state: on ? 'visible' : 'hidden', timeout: 8000 });
       assert.equal(await o.isVisible('#nr-off'), !on, '6.12: 802.11k said to be off while steering uses it');
     };
+    await o.evaluate(() => { document.querySelector('#steer-btm').checked = false; });
     await steer(true);
+    assert.equal(await o.evaluate(() => window.lastSteer && window.lastSteer.en_btm), true, '6.12: a box that nobody sees switches 802.11v off');
     await steer(false);
     await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');

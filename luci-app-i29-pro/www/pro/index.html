@@ -809,7 +809,7 @@
                 <label class="field"><span data-i18n="steer_delta">RSSI Delta (dB)</span><input id="steer-delta" type="number" min="2" max="20" value="7"></label>
                 <div class="row-gap">
                   <label class="check-lbl"><input id="steer-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
-                  <label class="check-lbl"><input id="steer-btm" type="checkbox" checked> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+                  <label class="check-lbl" data-cap="btm_switch"><input id="steer-btm" type="checkbox" checked> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
                   <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
                 </div>
               </form>
@@ -923,7 +923,7 @@
             </article>
             <article class="card">
               <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
-              <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs. After a power cut, the right state comes back once the time is known.</p>
+              <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs. After a power cut, the right state comes back once the time is known. If no time server answers, the Wi-Fi is on after about ten minutes.</p>
               <p class="muted tz-hint" hidden><span></span></p>
               <form id="wsched-form" class="row-gap">
                 <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
@@ -1211,7 +1211,7 @@
           </article>
           <article class="card">
             <h2 data-untried data-i18n="ext_adv_title">Client Limit &amp; Weak Signals</h2>
-            <p class="muted" data-i18n="ext_lb_desc">Limits the devices on each band, and disconnects those whose signal stays under the threshold so that they come back on a better band.</p>
+            <p class="muted" data-i18n="ext_lb_desc">Limits the devices on each band, and disconnects those whose signal stays under the threshold so that they come back on a better band. One that comes back as weak is left alone.</p>
             <form id="lb-form" class="guest-grid mb-10">
               <label class="field"><span data-i18n="ext_lb_max">Max devices per band</span><input id="lb-max" type="number" min="1" max="128" value="32"></label>
               <label class="field"><span data-i18n="ext_lb_rssi">Disconnect below (dBm)</span><input id="lb-rssi" type="number" min="-95" max="-50" value="-82"></label>

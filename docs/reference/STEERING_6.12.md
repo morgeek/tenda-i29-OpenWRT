@@ -17,11 +17,14 @@ Status: **it works between the two bands of the i29** since 2026-12-24 (hardware
 
 | Setting in `/pro/` | `usteer` | Effect |
 |---|---|---|
-| 2.4 GHz threshold | `band_steering_min_snr` | A client at least this strong on 2.4 GHz for two minutes is invited to 5 GHz |
-| 5 GHz threshold | `roam_trigger_snr` | A client weaker than this is invited to a better band. **On both bands**, in spite of its name |
-| Difference | `signal_diff_threshold` | How much better the other band must be |
-| 802.11v off | `assoc_steering` | No invitations. An association is turned down when the other band hears the client better |
+| Invite from 2.4 to 5 GHz, -60 dBm | `band_steering_min_snr` | A client at least this strong on 2.4 GHz for two minutes is invited to 5 GHz |
+| Weak on either band, -85 dBm | `roam_trigger_snr` | A client weaker than this is invited to a better band. **On both bands** |
+| The other band is better by, 7 dB | `signal_diff_threshold` | How much better the other band must be |
 
+- **The texts and the values are those of T197** (2026-12-25). Before, the page kept Tenda's words ("5 GHz threshold") and proposed -67 and -75, with which devices went back and forth ([§41, §42](HW_FINDINGS_2026-12-20.md)). An i29 where steering
+  was never switched on takes the new values at its next upgrade; values that somebody chose stay.
+- **802.11v is no longer a choice.** Without it there is nobody to invite: the box made `usteer` turn associations down instead (`assoc_steering`, [below](#a-phone-that-refuses-the-invitations-do-not-refuse-it-in-return)). `/pro/` never
+  sets that now, and an upgrade turns it into invitations.
 - **Off by default.** The image includes `usteer`, but its UCI configuration starts with `enabled=0`, so the daemon does not run until `/pro/` enables band steering. `/pro/` sets `local_mode=1`; this keeps steering local to the i29 instead of exchanging peer state with other access points. When enabled, `usteer` may still bind UDP port 16720, but `local_mode` suppresses that peer exchange. The default and the first-start behavior are recorded in [`92-i29-steering`](../../research/kernel-6.12/files/etc/uci-defaults/92-i29-steering) and [`wifi612_vm.py`](../../tests/vm/wifi612_vm.py).
 - It switches 802.11v and 802.11k on in hostapd by itself, without stopping the Wi-Fi. This is why the image has the full hostapd (`wpad-mbedtls`).
 - Both bands need the same SSID name.
@@ -40,7 +43,7 @@ calls to hostapd without arguments were refused, and the extra keys of an SSID w
 
 ## A phone that refuses the invitations: do not refuse it in return
 
-Opinion asked by W20, written on 2026-12-25 (T196). Read in the source of `usteer` and in the hardware log, nothing tried. The case: a phone at 2 m, on 2.4 GHz, answered eight invitations with `status_code` 1, and
+Opinion asked by W20, written on 2026-12-25 (T196). Read in the source of `usteer` and in the hardware log. The case: a phone at 2 m, on 2.4 GHz, answered eight invitations with `status_code` 1, and
 was on 5 GHz 5 s after it had been refused on 2.4 GHz by hand ([§46](HW_FINDINGS_2026-12-20.md)).
 
 **Advice: do not write an automatic refusal.**
@@ -52,7 +55,13 @@ was on 5 GHz 5 s after it had been refused on 2.4 GHz by hand ([§46](HW_FINDING
 - **`usteer` has decided the same:** when a device answers anything but 0, it cancels the disconnection that it had planned (`usteer_handle_bss_tm_response`).
 
 **`assoc_steering` is not a way round**, though it needs no code: it turns an association down when the other band heard the device better by more than the *Difference*, whichever band that is. 5 GHz often arrives 15 to 20 dB
-weaker here (§41), so it would mostly turn devices down **on 5 GHz**, and it has no limit of tries: `max_retry_band` only changes the message of the log. `/pro/` switches it on when 802.11v is off: to look at with T163.
+weaker here (§41), so it would mostly turn devices down **on 5 GHz**, and it has no limit of tries: `max_retry_band` only changes the message of the log.
+Tried in the virtual machine (T197): a client heard at -42 dBm on 2.4 GHz and -65 on 5 GHz, which asks for 5 GHz, is refused four times in 12 s, in three tries out of three, for as long as it asks. With `assoc_steering` 0 it joins at once.
+
+**The invitation that comes back every two minutes** to a device that accepts and never moves (34 in 70 minutes, §41) costs one frame each time: leave it. If it ever has to be spaced out, `band_steering_interval` does it for all devices.
+
+**The beacon reports that come back empty** (§42): `usteer` always asks for the American classes of channels, 1 and 12 (`usteer_ubus_trigger_client_scan`). A phone sold in Europe may not answer for them. Read in the source, not tried;
+it only matters for a device under the "weak" threshold.
 
 **What to do instead:** choose 5 GHz once on the phone itself, or forget the network there and join it again near the i29. If several phones do the same one day, the rule to try, off by default, would be: three answers 1 within ten
 minutes, heard on 5 GHz at -60 dBm or better in the last 30 s, already seen connected on 5 GHz, one refusal of 10 s at most, once a day for each device.

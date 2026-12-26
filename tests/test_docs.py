@@ -146,13 +146,16 @@ def broken(names, pages):
         assert old in pages[page], (page, old)
         return dict(pages, **{page: pages[page].replace(old, new, 1)})
     plus = lambda page, text: dict(pages, **{page: pages.get(page, "") + "\n" + text + "\n"})
+    # Lines leave the plan when their work is done: take those that are there
+    line = re.search(r"^\| ([A-Z]\d+) \| P\d \|", pages[PLAN], re.M)[1]
+    goal = re.search(r"^\| \*\*1\*\* \|.*(?= \|$)", pages[PLAN], re.M)[0]
     faults = [
         ("a link to a page that has moved", but(NEXT, "(PLAN.md)", "(PLAN_OLD.md)"), "no such file"),
         ("a link to a heading that has changed", but(NEXT, "(PLAN.md#the-goal)", "(PLAN.md#the-aim)"), "no such heading"),
-        ("a second line for one piece of work", plus(PLAN, "| S6 | P1 | again | E14 |"), "S6 has two lines"),
+        ("a second line for one piece of work", plus(PLAN, "| %s | P1 | again | E14 |" % line), line + " has two lines"),
         ("a trial that nobody wrote", plus(PLAN, "| Z9 | P1 | new | E999 |"), "E999 is not in"),
         ("a trial that serves nothing", plus(TRIALS, "| **E998** | something | Z8 |"), "E998 serves no line"),
-        ("an objective without a line", but(PLAN, "| S6, S16 |", "| S6, S16, Z7 |"), "names Z7"),
+        ("an objective without a line", but(PLAN, goal, goal + ", Z7"), "names Z7"),
         ("the image of the day in a guide", plus("docs/guides/HOME_ASSISTANT.md", "The i29 runs image 14."), "in %s only" % STATUS),
         ("an order of work in a reference page", plus("docs/reference/STEERING_6.12.md", "## Next steps\n\n1. Do this."), "is an order of work"),
         ("a report with a date in its name", dict(pages, **{"docs/reference/AUDIT_2026-12-31.md": "x"}), "with a date in its name"),
