@@ -1114,6 +1114,11 @@
                   <span id="upd-status" class="muted mono"></span>
                 </div>
               </form>
+              <form id="sys-time-form" class="row-gap mt-10">
+                <label class="inline-lbl"><span data-i18n="sys_manual_time">Manual Time</span><input id="sys-manual-time" type="text" maxlength="19" placeholder="YYYY-MM-DD HH:MM:SS"></label>
+                <button id="sys-time-now-btn" type="button" class="btn btn-sm" data-i18n="sys_time_now">Use Browser Time</button>
+                <button type="submit" class="btn btn-sm" data-i18n="sys_time_apply">Set Clock</button>
+              </form>
             </article>
             <article class="card">
               <div class="card-head">
@@ -1123,6 +1128,10 @@
               <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab" data-i18n-aria="aria_cron_edit"></textarea>
             </article>
           </div>
+          <article id="pkt-data-card" class="card">
+            <h2 id="pkt-data-cap" data-i18n="pkt_data_title">Packet Counters by Interface &amp; Band</h2>
+            <div tabindex="0" role="region" aria-labelledby="pkt-data-cap" class="table-wrapper"><table class="tbl"><thead><tr><th data-i18n="th_iface">Interface</th><th>RX pkts</th><th>TX pkts</th><th>RX</th><th>TX</th><th>Err</th><th>Drop</th></tr></thead><tbody id="pkt-data-body"></tbody></table></div>
+          </article>
           <article id="cpu-profile-card" class="card">
             <h2 data-i18n="cpu_prof_title">CPU Frequency, Power Profile &amp; 3-Sensor Thermal</h2>
             <p class="muted" data-i18n="cpu_prof_desc">Changes the processor clock without a restart, and shows the processor and radio temperatures.</p>

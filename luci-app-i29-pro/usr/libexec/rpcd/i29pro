@@ -4669,6 +4669,72 @@ local methods = {
 			return { ok = true, active = true }
 		end
 	},
+	getPacketData = {
+		call = function()
+			local function read_num(path)
+				local v = fs.readfile(path)
+				return tonumber((v or ""):match("(%d+)")) or 0
+			end
+			local order = {
+				{ name = "lan0", group = "wired" },
+				{ name = "lan1", group = "wired" },
+				{ name = "br-lan", group = "bridge" },
+				{ name = "phy0-ap0", group = "band_24g" },
+				{ name = "phy0-ap1", group = "band_24g" },
+				{ name = "phy1-ap0", group = "band_5g" },
+				{ name = "phy1-ap1", group = "band_5g" }
+			}
+			local rows = {}
+			local totals = {
+				wired    = { rx_packets = 0, tx_packets = 0, rx_bytes = 0, tx_bytes = 0, rx_errors = 0, tx_errors = 0, rx_dropped = 0, tx_dropped = 0 },
+				band_24g = { rx_packets = 0, tx_packets = 0, rx_bytes = 0, tx_bytes = 0, rx_errors = 0, tx_errors = 0, rx_dropped = 0, tx_dropped = 0 },
+				band_5g  = { rx_packets = 0, tx_packets = 0, rx_bytes = 0, tx_bytes = 0, rx_errors = 0, tx_errors = 0, rx_dropped = 0, tx_dropped = 0 }
+			}
+			for _, item in ipairs(order) do
+				local base = "/sys/class/net/" .. item.name .. "/statistics"
+				if fs.stat(base) then
+					local r = {
+						iface      = item.name,
+						group      = item.group,
+						rx_packets = read_num(base .. "/rx_packets"),
+						tx_packets = read_num(base .. "/tx_packets"),
+						rx_bytes   = read_num(base .. "/rx_bytes"),
+						tx_bytes   = read_num(base .. "/tx_bytes"),
+						rx_errors  = read_num(base .. "/rx_errors"),
+						tx_errors  = read_num(base .. "/tx_errors"),
+						rx_dropped = read_num(base .. "/rx_dropped"),
+						tx_dropped = read_num(base .. "/tx_dropped")
+					}
+					rows[#rows + 1] = r
+					local tg = totals[item.group]
+					if tg then
+						for _, k in ipairs({ "rx_packets", "tx_packets", "rx_bytes", "tx_bytes", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped" }) do
+							tg[k] = tg[k] + r[k]
+						end
+					end
+				end
+			end
+			return { ok = true, interfaces = rows, totals = totals }
+		end
+	},
+	setSystemTime = {
+		args = { datetime = "string" },
+		call = function(args)
+			local dt = tostring(args.datetime or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local y, mo, d, h, mi, s = dt:match("^(%d%d%d%d)%-(%d%d)%-(%d%d) (%d%d):(%d%d):(%d%d)$")
+			y, mo, d, h, mi, s = tonumber(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber(s)
+			if not y or y < 2024 or y > 2099 or mo < 1 or mo > 12 or d < 1 or d > 31 or h > 23 or mi > 59 or s > 59 then
+				return { ok = false, error = "Invalid datetime (expected YYYY-MM-DD HH:MM:SS, 2024-2099)" }
+			end
+			local clean = string.format("%04d-%02d-%02d %02d:%02d:%02d", y, mo, d, h, mi, s)
+			local rc = os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin date -s '%s' >/dev/null 2>&1", clean))
+			if rc ~= 0 and rc ~= true then
+				return { ok = false, error = "Failed to set system time" }
+			end
+			local now = exec_out("date '+%Y-%m-%d %H:%M:%S'"):gsub("%s+$", "")
+			return { ok = true, datetime = clean, system_date = now }
+		end
+	},
 	setSystemSettings = {
 		args = {
 			hostname = "string", timezone = "string",
@@ -8017,12 +8083,13 @@ O.AUD = {
 	setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
 	factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
 	setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
-	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1, setSettingsCopy=1
+	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1, setSettingsCopy=1, setSystemTime=1
 }
 -- Of these, the ones that write no setting, or that last: they do not wait for the others (O.change_lock)
 O.NO_LOCK = {
 	steerStation=1, manageTotp=1, serviceAction=1, rebootSystem=1, startIperf3=1, mqttAction=1,
-	checkFirmwareImage=1, applyFirmwareUpgrade=1, factoryReset=1, createBackup=1, saveConfigBaseline=1
+	checkFirmwareImage=1, applyFirmwareUpgrade=1, factoryReset=1, createBackup=1, saveConfigBaseline=1,
+	setSystemTime=1
 }
 O.READ_ACTIONS = { list=1, status=1, get=1 }
 

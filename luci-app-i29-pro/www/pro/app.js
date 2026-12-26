@@ -2979,10 +2979,27 @@
       renderDaemonStats();
     });
   }
+  function loadPacketData() {
+    var tb = $('pkt-data-body');
+    if (!tb) return;
+    callApi('getPacketData').then(function (r) {
+      if (!r || !r.ok || !Array.isArray(r.interfaces)) return;
+      clearEl(tb);
+      r.interfaces.forEach(function (row) {
+        var tr = document.createElement('tr');
+        [row.iface, String(row.rx_packets || 0), String(row.tx_packets || 0), fmtBytes(row.rx_bytes || 0), fmtBytes(row.tx_bytes || 0),
+          String((row.rx_errors || 0) + (row.tx_errors || 0)), String((row.rx_dropped || 0) + (row.tx_dropped || 0))].forEach(function (val) {
+          tr.appendChild(ce('td', 'mono', val));
+        });
+        tb.appendChild(tr);
+      });
+    }).catch(function () {});
+  }
   function loadSystemTab() {
     callApi('getSystemOverview').then(renderSystemData).catch(function () {});
     loadHardwareOverview();
     loadDaemonStats();
+    loadPacketData();
   }
 
   function renderWalkTest(d) {
@@ -4144,6 +4161,25 @@
       refreshAll(true);   // the clock of the router may have changed
     });
   });
+
+  if ($('sys-time-now-btn') && $('sys-manual-time')) {
+    $('sys-time-now-btn').addEventListener('click', function () {
+      var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      $('sys-manual-time').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+        p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    });
+  }
+  if ($('sys-time-form') && $('sys-manual-time')) {
+    $('sys-time-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var dt = $('sys-manual-time').value.trim();
+      if (!dt) return;
+      callApi('setSystemTime', { datetime: dt }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) refreshAll(true);
+      });
+    });
+  }
 
   $('cron-save-btn').addEventListener('click', function () {
     var content = $('cron-edit').value;
