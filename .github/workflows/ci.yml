@@ -77,6 +77,7 @@ jobs:
           python3 tests/test_fw_upload.py
           python3 tests/test_dump_check.py
           python3 tests/test_leds.py
+          python3 tests/test_night.py
           python3 tests/test_hwtest.py
           python3 tests/test_local_download.py
           python3 tests/test_phy_line.py
