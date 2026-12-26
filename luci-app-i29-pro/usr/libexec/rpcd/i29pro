@@ -2794,11 +2794,13 @@ local function read_primary_ssids()
 			disabled        = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
 			hidden          = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
 			isolate         = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
-			ieee80211r      = (unquote(u:match("wireless%." .. sec .. "%.ieee80211r=([^\n]+)")) == "1"),
-			mobility_domain = unquote(u:match("wireless%." .. sec .. "%.mobility_domain=([^\n]+)")),
 			maxassoc        = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or (IS_STOCK and 64 or O.MAX_STA)
 		}
-		if not IS_STOCK then s.maxassoc = math.min(s.maxassoc, O.MAX_STA) end -- the driver stops there anyway
+		if not IS_STOCK then
+			s.maxassoc = math.min(s.maxassoc, O.MAX_STA) -- the driver stops there anyway
+			s.ieee80211r = (unquote(u:match("wireless%." .. sec .. "%.ieee80211r=([^\n]+)")) == "1")
+			s.mobility_domain = unquote(u:match("wireless%." .. sec .. "%.mobility_domain=([^\n]+)"))
+		end
 		return s
 	end
 	return {
