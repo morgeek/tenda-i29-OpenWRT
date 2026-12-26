@@ -47,7 +47,7 @@ These hours ran with five of the seven switches of T199 on ([which ones](../STAT
 - `survey dump` is empty although `fw_stats` has the load, the use and the noise of the channel: the base of F11.
 - The driver announces the client mode (`managed`) and has none (W12).
 
-## Follow-up live checks (`21:47–21:50`, uptime `3 h 59`, `T231` / PR 165)
+## Follow-up live checks (`21:47–21:50`, uptime `3 h 59`, `T231` / PR 165, on maintainer request)
 
 All temporary toggles were restored to the `5/7` `T199` baseline at `21:50:39` (Paris `22:50`; undisturbed hours restart from `22:50`) (`right_auto=off`, `gro=off`, `dc_mcast_copies=0`, `stats_period=0`, `cpu_cost=0`, `tx_frames=0`, `short_path=0`, `shortcut=0`).
 

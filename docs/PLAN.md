@@ -130,8 +130,8 @@ Written on 2026-12-26 after the readings of the first candidate of image 17. **T
 
 | ID | Prio | To decide |
 |---|---|---|
-| A47 | P2 | **The guard and the rescue system of an i29 already installed are never replaced.** What T189 corrected in them (a failed read of the count of starts, the refusal of another layout, `nosettings` after a failed image) only reaches new installations. Write a way to replace the rescue system alone, from the main system that works? The guard's block would stay out of it. If yes: the power cut at every write in the emulator first |
-| B6 | P1 | The restart when a processor is stuck or at 125 °C, and the Wi-Fi off at 120 °C, are in the image and were tried on virtual machines. Provoked on the i29, the risk is for nothing: accept it as it is? |
+| A47 | P2 | **Decided (2026-12-26, maintainer):** new installations only. Existing installed units keep their current rescue/guard block |
+| B6 | P1 | **Decided (2026-12-26, maintainer):** accepted without provoking 120/125 °C on real hardware (VM-proven only); `i29-thermal` active thresholds remain `105/110 °C` (Wi-Fi antennas) and `110/115 °C` (SoC 150 MHz) |
 | A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
 
 | ID | Prio | To do |
