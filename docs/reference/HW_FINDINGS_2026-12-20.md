@@ -291,7 +291,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - `. /lib/functions.sh` (PR #57) is present, and manual extraction from `/dev/mtd3` (`wlanconfig.gz` → `/lib/firmware/cal_wlan0.bin`, `2048 B`) succeeds cleanly.
   - However, line 29 hooks `preinit_mount_root`, which OpenWrt skips during `initramfs` RAM boots. Fixed to `preinit_main` in `research/kernel-6.12/port/apply.sh`.
 - **Plan B (`mtlk` / MaxLinear `wlan_7.2.300@r1044+a+233+a+37-78e07d`) tested live on hardware:**
-  - `i29-wifi-b.cpio` built on Proxmox `LXC 110` (`4,994,560 B`, SHA-256 `945706272899c8f499935d7053c7a29972139d0ea469802edbd922bd02492893`).
+  - `i29-wifi-b.cpio` built on a local build machine (`4,994,560 B`, SHA-256 `945706272899c8f499935d7053c7a29972139d0ea469802edbd922bd02492893`).
   - Passed PCIe `0x0910` (`DUAL PCI mode`), `cal_wlan0.bin`, `PSD.bin`, `ProgModel`, and created `wlan0` and `wlan2`.
   - **Failed at `data_path_init` (`MSG id = 0x0407`, `size = 92`):**
     - `mtlkE(_rcvry_process_mac_code:2830): CID-00: MAC event: From FW_CORE0: FW Error Code: [GroupID: 74, FileID: 2, Line: 57], TS 0x66445`
@@ -389,7 +389,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - **Wired AP → wired LAN host**: **`0% loss`**, **`5.5 ms`**.
   - Note: the `fw4` firewall does not filter bridged L2 frames (`net.bridge` / `bridge-nf-call-*` absent, `i29_ratelimit` drops = `0`). `br-lan` has `multicast_snooping=0`, `hairpin_mode=1` on both AP ports, `ap_isolate=0`.
   - Root-cause suspect: in `dc_mode0`, `wave600_dma_start_xmit()` passes `subif_id = (vap_id << 8) | 0xff` (`0x00ff`), whereas `gen6b` firmware uses `WAVE600_GEN6_ALL_STA_SID = 0x1FF` for group operations — or the GTK / group queue drops `0x00ff`.
-  - Diagnostic `wave600_wifi.ko` built on Proxmox `LXC 110` with writable module param `dc_mcast_sid` (default `0xff`, allows testing `0x00`/`0x7f`/`0x80`/`0xfe`/`0x1ff` live without reboot) and deployed to the router (SHA-256 `0ebca2ed540244b1c08a1d8e4bbd7c79a68f53df01778faee1a3957d3693fdb6`).
+  - Diagnostic `wave600_wifi.ko` built on a local build machine with writable module param `dc_mcast_sid` (default `0xff`, allows testing `0x00`/`0x7f`/`0x80`/`0xfe`/`0x1ff` live without reboot) and deployed to the router (SHA-256 `0ebca2ed540244b1c08a1d8e4bbd7c79a68f53df01778faee1a3957d3693fdb6`).
 - **EU/FR regulatory max TX power applied:**
   - Raised from `14 dBm` (2.4 GHz) / `16 dBm` (5 GHz) to **`20 dBm` (2.4 GHz ch 11, HE20)** / **`23 dBm` (5 GHz ch 36, HE80)**, verified live in TPC (`v3-regd-FR, loop closed`) and saved via `i29-cfgbackup save`.
 - **Minor telemetry defect noted:**
@@ -1876,3 +1876,35 @@ Between the last line and `step 1 (isolation) complete` the driver touches the h
 - With `tx_frames` at 0 none of the four is reached. So the freeze does not concern image 16 or 17 as they are installed.
 - **Done:** the driver names each place on the console before it touches it (`restart, step 1` to `step 4`, `0025`). The next freeze, if there is one, says where. This is not a correction.
 - **Not done:** a way without the list. It is what tells a buffer that is free already from one that the chip still has: without it, one buffer could be given back twice.
+
+## 55. Image 16 (`68f444a`, Linux `6.12.122`): `E46` raw refusal, `E80`, `E81`, `E78`, `E76`, `E77`, `E79`, `E83`, `G9` (2026-12-26)
+
+Companion readings from the same session that installed image 16 (§54). They do not say on whose word it was installed, nor at what time each one was made: the notice against trials of `AGENT_NEXT.md` dates from 10:35, and these were pushed at 10:41.
+
+- **`E46` (`raw.bin` before upgrade):** `sysupgrade -T` → `accepted`; `sysupgrade -T -n` → **`refused`** (exact missing-Wi-Fi-firmware message).
+- **Prepared image hash (for §54 record):** `tools/i29_wifi_fw.py image` produced `image16-i29.bin` (`6,750,505` B, `firmware: 9 files, 1,865,116 bytes, all as expected`, SHA-256 `88db71f4995f0f718c1b7db6dfe463860156946614f7defab5d9f264ca376ce7`). SSH returned in **`225 s`** on **Linux `6.12.122`**.
+- **`E1` (`first_checks.sh`):** **`0 failure(s)`** both at boot (`up 2 min`) and after the watchdog reboot (`up 7 min`, `tx_frames=0`, `right_auto=off`, `58 °C` Wi-Fi, `67 °C` SoC, `20.3 MB` available).
+- **`E80` (`6.12.122` vs `6.12.112`):** `4` CPUs, `MemAvailable: 20,540 kB` (vs `18,020 kB` on image 15), `SUnreclaim: 14,884 kB` (vs `16,172 kB`), `0` warnings/BUG/Oops/rcu, `apk keys: openwrt-25.12.pem` alone (`T185` ✅).
+- **`E77` (64 clients per band):** `Maximum associated stations in AP mode: 64` on both radios; `mgmt waiting=0 most=2 full=0 lost=0 unknown=0`.
+- **`E76` (`cmd 0x0451` + 8 concurrent temperature reads):** `free_ipc=0` before/after, `cmd_0451=0` at `7+ min` uptime, 8/8 concurrent reads returned `56000–57000`.
+- **`G9` (PIE/ASLR, `T181`):** `randomize_va_space=2`; `i29prod`, `i29-mqttd` and `uhttpd` each start at a random address (fixed `0x00400000` on image 15, §51).
+- **`E79` (`stats_period=2`):** live station signals updated every `2 s` (`-67/-68 → -65/-66`, `-46/-40 → -42/-42`, `-28/-28 → -32/-30`), **`0` `APP_FATAL` / `statistics: no answer`**, restored to `0`.
+- **`E83` (boot guard confirmation):** `i29-confirm: boot confirmed`, `i29-state status`: `next boot: main system, 0 attempt(s) not confirmed`, `i29-cfgbackup`: `copy 32` (`10,931` B, slot `1`).
+- **`E81` (`right_auto` with turns, `offload/0004`, 85 s continuous, 1 s samples, `lan0` → `lan1`, 4 TCP streams):** **`min=850.7 Mb/s`, `avg=931.1 Mb/s`, `max=956.4 Mb/s`, `below_800=0`** (`state=on known=18 written=17 to=lan0,lan1,`, `APP_FATAL|RECOVERY = 0`). No `5 s` dip in these 85 s, where image 15 had one every 75 to 80 s: that is one turn. The night and the UDP reading of E81 are left.
+- **`E78` (`copy_prepare`, `0024`) + `T199` combo on `6.12.122` (`lan0` → `lan1`, 4 TCP streams, `10 s`, `free_jumbo=1023` constant):**
+
+| Case | Mb/s | `cpu0` | `poll` (ns/fr) | `rx_copy` (ns/fr) | `rx_stack` (ns/fr) |
+|---|---:|---:|---:|---:|---:|
+| **A.** all off | `364.2` | `96 %` | `23,456` | `13,910` | `5,445` |
+| **B.** `copy_prepare=1` (`cycles_per_us=291`) | `388.1` | `97 %` | `31,653` | `19,092` | `7,122` |
+| **C.** `copy_prepare=2` | `392.5` | `96 %` | `23,092` | `13,598` | `5,262` |
+| **D1.** `T199` combo (`gro=off, csum=2, prefetch=Y, short_sync=Y`) | `394.2` | **`79 %`** | `15,461` (`-34.1 %`) | `7,261` (`-47.8 %`) | `4,314` |
+| **D2.** `T199` combo + `copy_prepare=2` | **`427.3`** (`+17.3 %`) | **`79 %`** | **`14,940` (`-36.3 %`)** | **`6,978` (`-49.8 %`)** | **`4,284`** |
+
+`B` had a brief `cycles_per_us=291` measurement artifact; `D1` and `D2` both ran cleanly at `cycles_per_us=400` (`+33.1 Mb/s` / `+8.4 %` from `copy_prepare=2` on top of `T199`).
+
+### `E82` sequence context for §54
+
+- Baseline: `tx_frames param=0 told=32 held=9 free=9199 back=0 lost=0` (`free_standard=9199`).
+- 1st `echo 32 > tx_frames; echo 1 > recovery_trigger`: recovered cleanly (`held=9 free=9189 back=0 lost=0`).
+- 2nd `echo 32 > tx_frames; echo 1 > recovery_trigger`: froze silently right after `[359.199319]` (§54) until hardware watchdog reset. `T200` (`3e37d94`) adds step-by-step tracing before each hardware access in `0025` to isolate the exact offending read/write.

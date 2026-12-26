@@ -75,7 +75,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | N6 | P1 | **Done (§52, §53):** 6th wrong `/ubus` login returns `-32004`, other IP unaffected (`E27`); full TOTP 2FA lifecycle including replay refusal (`E28`). Left: real browser/app check | E27, E28 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
-| U6, B8 | P1 | **Refusals done (§52):** radar ch `100` and `HE160` refused. Left: raw `sysupgrade -T` check | E46 |
+| U6, B8 | P1 | **Refusals done (§52):** radar ch `100` and `HE160` refused. The raw image is refused with `-n`, accepted without it (§55): done | E46 |
 | U5, U8, U10 | P1 | **Done (§52):** webhook `POST /hook` received (`E29`, chunked JSON), `haCommand` `led` + `config_backup` (`E30`), `cake` `20 Mbit` capped `63.5 → 15.7 → 82.2 Mb/s` (`E25`). Left: HA old topics cleanup, remaining HA commands | E29, E30, E25 |
 | S7 | P2 | **Done (§52):** `rx_csum` `946,945` frames (`0` unverified/missed/false alarm), `rx_prefetch` `rx_copy` `-36..38 %`, `tx_short_sync` `-10..12 %`, `free_jumbo=1023` unchanged. Left: `lan0` detour | E15 |
 | S14 | P2 | `shortcut` 1 between the cables: 583 to 654 Mb/s instead of 341 to 400 (§45). `right_auto` does better; this one serves when it steps aside, with a guest network. Left: an hour, then a night. Mode 2 waits for D14 | E68 |
@@ -84,8 +84,8 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The same readings and speeds as before the installation, then 24 h | E80 |
-| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). Then on by default | E81 |
+| T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The readings are done, no warning (§55). Left: 24 h | E80 |
+| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s without a dip (§55). Left: UDP, a night. Then on by default | E81 |
 | W21 | P1 | **Full speed on both bands:** more frames in the Wi-Fi chip, `tx_frames` (T187), after E4 and E43. [The plan, step by step](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). The 100 restarts of E61 need it at 32 or more: without it each one loses up to 64 buffers (A28) | E82 |
 | W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E79 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
@@ -93,8 +93,8 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | T163 | P2 | Band steering, **after W19**: the thresholds that `/pro/` now proposes (-60 dBm to invite from 2.4 to 5 GHz, -85 for "weak") were chosen with a signal that did not move (§43): a night with one that does. The texts, the values and 802.11v are corrected ([T197](reference/STEERING_6.12.md#how-pro-drives-it)) | E79 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. None was sent away for nothing in the night of image 14 (§43); **on image 15, four devices 45 times in 4 h 44** (§50) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
-| S15 | P2 | `copy_prepare`, off | E78 |
-| G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§51); re-check [two values](../research/kernel-6.12/README.md#programs-at-a-random-address) on image 16 | — |
+| S15 | P2 | `copy_prepare`, off. 8 % more on top of the switches of T199, in 10 s (§55). Left: ten minutes, no damaged frame | E78 |
+| G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§51); **on image 16 the three programs start at a random address (§55): done** | — |
 | U4, U9, C2 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours, the question before a factory reset (answer "no") | By hand |
 
 **Last of all on image 16, with the maintainer beside it and `J1` connected:**
