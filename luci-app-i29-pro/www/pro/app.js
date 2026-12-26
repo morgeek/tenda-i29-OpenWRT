@@ -2979,10 +2979,27 @@
       renderDaemonStats();
     });
   }
+  function loadPacketData() {
+    var tb = $('pkt-data-body');
+    if (!tb) return;
+    callApi('getPacketData').then(function (r) {
+      if (!r || !r.ok || !Array.isArray(r.interfaces)) return;
+      clearEl(tb);
+      r.interfaces.forEach(function (row) {
+        var tr = document.createElement('tr');
+        [row.iface, String(row.rx_packets || 0), String(row.tx_packets || 0), fmtBytes(row.rx_bytes || 0), fmtBytes(row.tx_bytes || 0),
+          String((row.rx_errors || 0) + (row.tx_errors || 0)), String((row.rx_dropped || 0) + (row.tx_dropped || 0))].forEach(function (val) {
+          tr.appendChild(ce('td', 'mono', val));
+        });
+        tb.appendChild(tr);
+      });
+    }).catch(function () {});
+  }
   function loadSystemTab() {
     callApi('getSystemOverview').then(renderSystemData).catch(function () {});
     loadHardwareOverview();
     loadDaemonStats();
+    loadPacketData();
   }
 
   function renderWalkTest(d) {
