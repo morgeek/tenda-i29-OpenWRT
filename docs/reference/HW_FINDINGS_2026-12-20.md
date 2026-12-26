@@ -1673,7 +1673,7 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 
 ### The renewal of the group key, second reading
 
-5 GHz, at 24 h 00: **4 devices of 4 answered**, the one at -73 dBm too. 2.4 GHz was not renewed at that time: the trials had restarted that network at 11:15 local on the 25th, so its 24 h end at about 11:15 on the 26th. The two devices at -75 dBm of §43 were on 2.4 GHz: **not answered yet**.
+5 GHz, at 24 h 00: **4 devices of 4 answered**, the one at -73 dBm too. 2.4 GHz was not renewed at that time: the trials had restarted that network at 11:15 local on the 25th, so its 24 h end at about 11:15 on the 26th. The two devices at -75 dBm of §43 were on 2.4 GHz: **not answered yet**. That renewal never came: the trials of §52 and §53 restarted the network again. E6 answers sooner.
 
 ## 51. Image 15 at 23 h 10, first `E43` firmware statistics reading, and `logread` findings (`0a441b0`, 2026-12-26)
 
@@ -1830,3 +1830,28 @@ Second batch of live trials, run with the Mac connected to another AP on the LAN
 - **Verified defaults staged for image 17 (PR #134, `T199`):** `GRO=off` on `lan0`/`lan1`, `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, and `right_auto='lan0 lan1'` (via reversible `/etc/init.d/i29-net-tune` + `/etc/uci-defaults/97-i29-net-defaults`, overridable in `/etc/i29pro_net_tune.conf`). `short_path`, `shortcut`, `rx_spread`, `dc_mcast_fair`, `tx_frames`, `stats_period`, `copy_prepare`, and radar channels remain off.
 - **Note on `E21` + `right_auto`:** `right_auto` stayed `on` through all `13` `E12` recoveries (`known=19 written=19`), stepped aside safely when `i29_pause` appeared (`§52`) and returned to `on` after `clear`, and switched `off` (`state=off known=0 written=0`) when `phy0-ap1` was added (`bridge_isolate=1`) — it did not re-enable automatically when `phy0-ap1` was disabled (`getHealth: 11/11 true`).
 - **CI update:** image 16 **`68f444a`** build `51913048332` (`xrx500-6.12-i29-trim-research`, `90.9 MB`) completed **`success`** and is ready to install with `J1` connected and the maintainer's go-ahead.
+
+## 54. Image 16: E82 froze the whole i29, seen on the serial console (2026-12-26, 10:32 local)
+
+**Do not run E82, and do not write to `tx_frames`, until this is explained.** The second restart of the Wi-Fi chip by hand with `tx_frames` set stopped the processors too: the watchdog restarted the i29.
+
+The console was recorded. The installation and the trial were not made from the serial line; who asked for them, and the exact commands, are not known here.
+
+| Clock of the i29 | What the console says |
+|---|---|
+| 09:23:35 to 09:24:58 | `sysupgrade`, from image 15. Then Linux 6.12.122, with `tx_frames`: image 16. The commit was not checked |
+| 313.9 s after the start | First restart by hand. `the chip may hold 32 frames to send (tx_frames=32)`; completed in 3.9 s, both bands back |
+| 359.1 s | Second restart by hand |
+| 359.159 s | `the chip is asked to stop, and which frames it has` |
+| 359.176 s | `MAC_EVENT_IND`, `core=2 line/cause=830`: the stop that E82 announces, not a fault |
+| 359.199 s | `recovery already in progress (ignoring trigger: FW MAC_EVENT_IND APP_FATAL)`: **the last line** |
+| Next start | `grx500-wdt watchdog: last reset: watchdog` |
+
+- No kernel warning, no trace and no `step 1 (isolation) complete` before the silence. In the first restart, that line came 79 ms after the start.
+- The first restart did not ask the chip to stop: it had been started with `tx_frames` at 0. The second is the first time that `0025` ran this path on the i29.
+- **Supposed, not proven:** the stop is where `wave600_dma_tx_frames_back()` reads the memory of the chip and the counters of the switch. A read that the hardware never answers would stop a processor without a word.
+- **With `tx_frames` at 0, the default, this path is not used** (`wave600_dma_tx_frames_ask()` and `_back()` return at once). A restart of the chip on image 16 with 0 has been seen once, the first one above.
+
+After the freeze, at 10:35 local: `tx_frames` 0, `right_auto` off, no assert, `getHealth` 11 of 11, 22 MB available, 14 clients on 2.4 GHz.
+
+One more line of the installation: `WARNING: CPU: 1 ... at fs/super.c:647`, `VFS: Busy inodes after unmount of jffs2`, in the last seconds of image 15, while `sysupgrade` was leaving the old system. The writing then went to its end.
