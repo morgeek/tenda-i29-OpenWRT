@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 17:20 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 17:20 (Paris), after the maintainer's answer about the night.
 
 ## In one minute
 
@@ -28,7 +28,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **Do not write to `tx_frames`, do not run E82 or E61 again.** It froze the whole i29 twice on 2026-12-26: at 10:32 on image 16 ([§54](reference/HW_FINDINGS_2026-12-20.md)), at 16:24 on the image below (§59). Not again before PR 154 is merged and the point on restart 2 below is answered, and then only with the maintainer's word on that day, with the serial console.
 > - **On the i29 since about 16:20: the CI image of `5463540`** (image 16's kernel and driver, plus the messages of T200, and `/pro/` with T205 to T210 but without the corrections of T211). Installed on the maintainer's word, as the agent that did it reports. It is a trial image, not image 17. **The 24 h of image 16 (E80) and the night (E81) stopped there, after about 6 h: they start again.**
-> - **All the options of T199 are off** since the restart (§59 says `right_auto=off`, `tx_frames=0`; the others were in memory only). For the night the maintainer is asked: until the answer nobody turns one on, installs an image or restarts the i29.
+> - **All the options of T199 are off** since the restart (§59 says `right_auto=off`, `tx_frames=0`; the others were in memory only). **No night trial from 2026-12-26 to 27: the maintainer's choice, 17:17.** Nobody turns an option on, installs an image or restarts the i29 for a trial that night. The night (E81) and the 24 h (E80) are to be asked for again, on one image that stays.
 > - **Do not turn the guest isolation on with this image:** it has the faults that T211 corrected. After a restart it is gone.
 > - **E76** ([§57](reference/HW_FINDINGS_2026-12-20.md)): 0 sleeping devices sent away in 4 h 45, 45 in 4 h 44 on image 15. `0044` is the likely cause, not the proven one. Left: a phone, screen off, for ten minutes.
 
