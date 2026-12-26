@@ -25,6 +25,10 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Your next task
 
+> **Two agents use the i29** (2026-12-26, 10:20). Look for a command of the other before you start.
+> - **Image 16 (`68f444a`) is proposed to the maintainer, for today. Until this page says that it is installed: no new trial on the i29, reading only.** The agent on the serial line installs it.
+> - `right_auto` off, even for a minute, stops its guard for good: the trials of this morning left it on without a guard from 09:37 to 10:14. After such a trial, start the guard again or leave `right_auto` off.
+
 **Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
