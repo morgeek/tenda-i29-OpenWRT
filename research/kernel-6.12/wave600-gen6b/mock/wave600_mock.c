@@ -1364,6 +1364,7 @@ struct grx500_datapath {
 	struct mutex dcdp_lock;
 	struct device *dev;
 	bool started;
+	bool own_ports;
 	void __iomem *base[GRX500_RESOURCE_COUNT];
 	phys_addr_t pool_phys[GRX500_POOL_COUNT];
 	resource_size_t pool_size[GRX500_POOL_COUNT];
@@ -1509,12 +1510,17 @@ static u32 sw_read(const void __iomem *reg)
 
 static void sw_write(u32 val, void __iomem *reg)
 {
-	unsigned long flags, at = (unsigned long)reg - (unsigned long)(g_grx500_dp->base[GRX500_DQM] + SW_DQM(0));
+	unsigned long flags, off = (unsigned long)reg - (unsigned long)g_grx500_dp->base[GRX500_DQM];
+	unsigned long at = off - SW_DQM(0);
 	int i;
 
 	spin_lock_irqsave(&sw_lock, flags);
-	if (at == GRX500_DQM_CPU_PTR_RTN) {
+	if (off >= GRX500_DQM_CPU_PTR_RTN &&
+	    off < GRX500_DQM_CPU_PTR_RTN + GRX500_CBM_CPU_PORTS * GRX500_CBM_CPU_PORT_STRIDE &&
+	    (off - GRX500_DQM_CPU_PTR_RTN) % GRX500_CBM_CPU_PORT_STRIDE == 0) {
 		sw_back(val);
+	} else if (at == GRX500_DQM_CPU_PTR_RTN) {
+		violation("buffer %08x returned through DirectConnect port %u instead of a CPU port (E82)", val, SW_PORT);
 	} else {
 		__raw_writel(val, reg);
 		if (at == GRX500_DQM_CPU_DPTR) {	/* the port starts again: nobody knows any more what the chip had */

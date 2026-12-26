@@ -37,7 +37,7 @@ does not say where, so the driver now names each of its four steps before it tou
  #define GRX500_DQM_CPU_DQPC	0x10004
  #define GRX500_DQM_CPU_DPTR	0x10030
  #define GRX500_DQM_CPU_BPRC	0x10034
-@@ -5060,6 +5061,156 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
+@@ -5060,6 +5061,168 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
  	wmb();
  }
  
@@ -161,24 +161,36 @@ does not say where, so the driver now names each of its four steps before it tou
 +	/* The others are the last ones that the port has written in its ring */
 +	out = grx500_dcdp_frames_out(port);
 +	if (out < had || out - had > port->tx_in.entries) {
++		pr_info("grx500: Wi-Fi restart, step 3 rejected: out=%u had=%u ring=%u\n",
++			out, had, port->tx_in.entries);
 +		ret = -EPROTO;
 +		goto out_unlock;
 +	}
 +	at = (__raw_readl(regs + GRX500_DQM_CPU_DPTR) >> 16) & 0x1f;
 +	for (i = 1; i <= out - had; i++) {
-+		ret = grx500_dcdp_mark_back(dp, free, back,
-+					    __raw_readl(regs + GRX500_DQM_CPU_DESC + ((at - i) & 0x1f) * 16 + 8));
++		u32 addr = __raw_readl(regs + GRX500_DQM_CPU_DESC + ((at - i) & 0x1f) * 16 + 8);
++
++		ret = grx500_dcdp_mark_back(dp, free, back, addr);
 +		if (ret <= 0) {
++			pr_info("grx500: Wi-Fi restart, step 3 ring slot %u (at=%u out=%u had=%u) rejected: addr=0x%08x ret=%d\n",
++				(at - i) & 0x1f, at, out, had, addr, ret);
 +			ret = ret ?: -EPROTO;
 +			goto out_unlock;
 +		}
 +	}
 +
 +	pr_info("grx500: Wi-Fi restart, step 4: %u buffers go back\n", out);
-+	/* Through the port of the chip: nobody else writes there now */
-+	for_each_set_bit(i, back, frames)
-+		__raw_writel(dp->pool_phys[GRX500_STANDARD_POOL] + i * grx500_pool_alignment[GRX500_STANDARD_POOL],
-+			     regs + GRX500_DQM_CPU_PTR_RTN);
++	/* Return through a CPU CBM port (0..3), never DirectConnect port tmu_port (E82 froze the SoC there) */
++	for_each_set_bit(i, back, frames) {
++		phys_addr_t frame = dp->pool_phys[GRX500_STANDARD_POOL] +
++				    i * grx500_pool_alignment[GRX500_STANDARD_POOL];
++		u32 rtn_cpu;
++
++		local_bh_disable();
++		rtn_cpu = READ_ONCE(dp->own_ports) ? raw_smp_processor_id() % GRX500_CBM_CPU_PORTS : 1;
++		grx500_cbm_cpu_return(dp, rtn_cpu, frame);
++		local_bh_enable();
++	}
 +	wmb();	/* before the caller resets the port */
 +	ret = out;
 +
