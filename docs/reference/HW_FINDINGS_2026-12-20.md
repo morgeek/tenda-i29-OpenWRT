@@ -2023,3 +2023,21 @@ Read-only sweep over SSH at uptime `5 h 20` (`load 0.03 / 0.07 / 0.07`, no write
 | Datapath & `right_auto` | `rx_csum=mode=2`: `good=4,081,220`, `bad=0`, `missed=0`, `false_alarm=0`, `unverified=1`; `right_auto`: `state=on known=19 written=18 to=lan0,lan1,`; `queue=35` (`to=ep0`): `dropped=0,2263,0,0` unchanged over 5 s (`+813` in / `+813` out / `+0` drop) | `queue=35` drops are historical from earlier bursts/floods; zero live drops on `lan0`/`lan1`/`Wi-Fi` |
 | Watchdog & boot warnings | `grx500-wdt` active (`last reset: watchdog`, ~10 s); `gen6b: request 0x0458 has 4 bytes, 8.4.2 expects 8` (23 PSDB tables confirmed OK); `Radio 0/1 HE_MU_OPERATION (0x047A) enable=1 failed: -122` | Confirms `10:32` `E82` watchdog reset; `0x047A` unsupported on `gen6b 6.1.1.72` |
 | `usteer` & thermals | `enabled=1`, `local_mode=1`, `assoc_steering=0` (`T197` active); `userspace` at `800 MHz`; CPU `69.2 °C`, `hwmon0` `60.0 °C`, `hwmon1` `70.0 °C` | Healthy and stable |
+
+## 59. `E82` (`tx_frames=32`) freeze isolated at `T200` step 4 (`J1`, 2026-12-26, 16:24 local)
+
+Flashed the verified CI image containing **`T200` (`177d219`)** (`5463540`, run `51950857358`, `guard-squashfs-sysupgrade.bin` SHA-256 `d0275760…`, assembled with the 9 Wi-Fi files: `6,750,505` B, SHA-256 `22e060ce…`, authorized by maintainer in chat). Boot guard confirmed (`0 attempt(s) not confirmed`) and `right_auto=off` before starting. Passive `J1` UART capture active throughout.
+
+| Restart | `tx_frames` | Trace on `J1` | Result |
+|---|---|---|---|
+| **#1** | `32` | `the chip may hold 32 frames to send (tx_frames=32)` (`first_free_known` armed) | **Clean recovery** (`told=32 held=12 free=9191 back=0 lost=0`) |
+| **#2** | `32` | `step 1` (chip SHRAM) → `step 2` (`DQREQ` off + `GRX500_FSQM_RAM` walk) → `step 3` (ring read) → `41 frames of the chip are lost for the switch (-71), which has 9145 free` | **No freeze** (`-EPROTO` at step 3 skipped step 4; `held=18 free=9144 back=0 lost=41`) |
+| **#3** | `32` | `step 1` → `step 2` → `step 3` → **`grx500: Wi-Fi restart, step 4: 25 buffers go back`** → **`ROM VER: 2.1.0`** | **Instant SoC freeze inside step 4**, reset by `grx500-wdt` (~10 s, `last reset: watchdog (0xd3c00c08)`) |
+
+**Root cause isolated (`datapath/0025-wave600-frames-to-send.patch`):**
+- `step 1` (chip SHRAM), `step 2` (`DQREQ` clear + `GRX500_FSQM_RAM` walk), and `step 3` (ring descriptor read) all completed on real silicon without freezing.
+- The freeze occurs **inside `step 4`**, where `grx500_dcdp_frames_back()` writes buffer addresses directly with `__raw_writel(..., regs + GRX500_DQM_CPU_PTR_RTN)` on **`tmu_port = 8` (the DirectConnect PCIe port)** after clearing `GRX500_DQM_CPU_CFG_DQREQ`.
+- Everywhere else in `grx500-datapath.c`, buffers are returned through a **CPU return port (`0..3`)** via `grx500_cbm_cpu_return()` / `grx500_give_back()`. `wave600_mock.c` missed this because it accepted `GRX500_DQM_CPU_PTR_RTN` writes on `SW_PORT` (`tmu_port = 8`).
+- **Secondary finding (recovery #2):** `step 3` returned `-EPROTO` (`-71`) with `out = 41` and `held = 18` (`lost = 41`). Add diagnostic detail (`out`, `had`, ring slot, `mark_back` return) when `step 3` rejects.
+
+Post-reset recovery: i29 booted cleanly back up with `tx_frames=0`, `right_auto=off`, `11` clients on 2.4 GHz and `2` on 5 GHz.
