@@ -3,7 +3,9 @@
 #
 # OpenWrt 25.12 does not publish a lantiq/xrx500 target or mips_interaptiv package feed (HTTP 404).
 # mips_24kc is compiled with MIPS16e (e_flags=0x74001005) and crashes with SIGBUS on this CPU.
-# mips_mips32 is big-endian MIPS32r2 without MIPS16e (e_flags=0x50001005), matching the i29 ABI.
+# mips_mips32 is big-endian MIPS32 release 1 without MIPS16e (e_flags=0x50001005), which this CPU runs.
+# Note: apk upgrade --simulate against mips_mips32 would replace 7 packages including our patched usteer
+# (100-band-steering-valid-dialog-token.patch + PIE); do not run blind apk upgrade without pinning usteer.
 # Keep mips_interaptiv as the primary entry in /etc/apk/arch so already-installed base packages
 # and custom CI kernel modules remain valid, and append mips_mips32 so userland packages resolve.
 

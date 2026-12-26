@@ -284,4 +284,19 @@ uci revert network
 rm -rf "$Q/sys/class/net/lan1"; I29_SYSROOT=$Q I29_STEERING=/tmp/steering "$P" "" 2>/tmp/steering.err && [ ! -s /tmp/steering.err ] \
 	&& ok "a port missing: no error" || ko "missing port: $(cat /tmp/steering.err)"
 
+echo "=== 7. apk feeds for OpenWrt 25.12 (98-i29-apk-feeds, T223/T227)"
+AK=/tmp/apk98; rm -rf "$AK"; mkdir -p "$AK/etc/apk/repositories.d"
+printf 'mips_interaptiv' > "$AK/etc/apk/arch"
+cat > "$AK/etc/apk/repositories.d/distfeeds.list" <<'EOF2'
+https://downloads.openwrt.org/releases/25.12.6/targets/lantiq/xrx500/packages/packages.adb
+https://downloads.openwrt.org/releases/25.12.6/packages/mips_interaptiv/base/packages.adb
+https://downloads.openwrt.org/releases/25.12.6/packages/mips_interaptiv/luci/packages.adb
+https://downloads.openwrt.org/releases/25.12.6/packages/mips_interaptiv/packages/packages.adb
+EOF2
+I29_APK_ROOT="$AK" sh "$F/etc/uci-defaults/98-i29-apk-feeds" && I29_APK_ROOT="$AK" sh "$F/etc/uci-defaults/98-i29-apk-feeds"
+[ "$(cat "$AK/etc/apk/arch")" = "$(printf 'mips_interaptiv
+mips_mips32')" ] && ok "apk arch keeps mips_interaptiv and appends mips_mips32 once (no trailing newline input)" || ko "apk arch: $(cat "$AK/etc/apk/arch")"
+[ "$(grep -c '^# https://downloads.openwrt.org/releases/25.12.6/targets/lantiq/xrx500/' "$AK/etc/apk/repositories.d/distfeeds.list")" = 1 ] 	&& [ "$(grep -c '/mips_mips32/' "$AK/etc/apk/repositories.d/distfeeds.list")" = 3 ] 	&& ! grep -q '/mips_interaptiv/' "$AK/etc/apk/repositories.d/distfeeds.list" 	&& ok "distfeeds rewritten once to mips_mips32 with xrx500 target commented out" || ko "distfeeds: $(cat "$AK/etc/apk/repositories.d/distfeeds.list")"
+rm -rf "$AK"
+
 [ "$fail" = 0 ] && echo "6.12 image files test PASSED" || { echo "6.12 image files test FAILED"; exit 1; }
