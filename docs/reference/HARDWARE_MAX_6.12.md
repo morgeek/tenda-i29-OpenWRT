@@ -688,7 +688,7 @@ Under a 5 s mono-flow HTTP download (`uclient-fetch`, `lan0 RX -> CPU`, `right_a
 
 ### 10-case 4-stream tuning sweep & `GRO=on` local-TCP A-B-A-B (`image17-rc1`, `49440d2`, 2026-12-26, `T231`)
 
-Proxmox → i29 (`lan0 RX → CPU`, 4 parallel `uclient-fetch` HTTP streams, `4 s` each, `right_auto=off`, `IRQ 47=f`, `0` errors, all restored afterwards):
+Wired LAN host → i29 (`lan0 RX → CPU`, 4 parallel `uclient-fetch` HTTP streams, `4 s` each, `right_auto=off`, `IRQ 47=f`, `0` errors, all restored afterwards):
 
 | Case | Throughput | vs baseline |
 |---|---:|---:|
