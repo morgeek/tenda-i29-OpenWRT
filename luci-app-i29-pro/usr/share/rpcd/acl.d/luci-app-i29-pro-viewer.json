@@ -1,0 +1,46 @@
+{
+	"luci-app-i29-pro-viewer": {
+		"description": "Tenda i29 Pro read-only viewer role (telemetry and status, no write methods)",
+		"read": {
+			"ubus": {
+				"i29pro": [
+					"getStatus",
+					"getFastStatus",
+					"getHealth",
+					"getLogs",
+					"getProcesses",
+					"getDmesg",
+					"getNetworkOverview",
+					"getFirewallOverview",
+					"getSystemOverview",
+					"getHardwareOverview",
+					"getRoamingEvents",
+					"getStaDetails",
+					"getRadioAdvanced",
+					"getTotpStatus",
+					"getAuditLog",
+					"auditClientsHe",
+					"getConfigDiff",
+					"getMqtt",
+					"getExtendedStatus",
+					"getQosConfig"
+				],
+				"i29prod": [
+					"getFast",
+					"getHistory",
+					"getStats"
+				],
+				"session": [
+					"destroy"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"session": [
+					"destroy"
+				]
+			}
+		}
+	}
+}
