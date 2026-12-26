@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 22:20 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 23:10 (Paris).
 
 ## In one minute
 
@@ -27,16 +27,21 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **Tonight, 2026-12-26: without the router.** The readings of T222 are in `dev`, in order on [their own page](reference/IMAGE17_FIRST_CANDIDATE.md). They were useful; the i29 now stays as it is until the maintainer's word.
 
-T224 to T230 have their pull requests, but for T229: **why no beacon comes in during a scan** (W24), reading only, a draft for after image 17. What it is: [the plan](PLAN.md#without-the-router). **No other new thing in image 17.** Nothing else is asked tonight.
+T224 to T231 are done, but for T229. **What is left tonight, without the router:**
+
+1. **T229:** why no beacon comes in during a scan (W24). Reading only, a draft for after image 17.
+2. **T232:** a warning in `/pro/` when two bands with the same name have different kinds of WPA (seen in T231, clients are cut). A draft for after image 17, with its test.
+
+**T231, read:** useful, and the interrupt rightly left on processor 0. Two remarks. The gain of GRO (+60 to +70 %) is measured on downloads that end in the i29: it says nothing yet of a phone behind it, so **T199 keeps `gro` off**; the trial that decides is cable to Wi-Fi, off, on, off, on, after the night. And switches were changed on the i29 until about 22:50 (its clock said 21:50, at 3 h 59 of uptime) although this page says that nobody touches it tonight: **the undisturbed hours start again at 22:50.** Write in the pull request on whose word a live trial is made.
 
 `night.sh` (T230): the four remarks are answered, right. I corrected one thing on the branch: a stall is a queue that waits at **two** readings, or one frame that has just come into an idle queue would end the night.
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State at 22:20 | Remark |
+| PR | State at 23:10 | Remark |
 |---|---|---|
 | **154**, **155** | Merged at 21:02 | E82 stays forbidden |
-| **159** (T224), **160** (T227; 158 closes with it) | Read, right. They pointed at the branches of 154 and 158, where **the CI does not run**: `dev` merged into them, base changed to `dev`, jobs started at 21:03 | A branch for image 17 starts from `dev`, or its base is changed as soon as the other is merged. |
+| **159** (T224), **160** (T227; 158 closes with it) | Read, right. They pointed at the branches of 154 and 158, where **the CI does not run**: `dev` merged into them, base changed to `dev`, every job green | A branch for image 17 starts from `dev`, or its base is changed as soon as the other is merged. |
 | **163** (T228) | Merged at 22:16 | The cause is still one of two; the next E82 will say which |
 | **164** (T230) | Merged when `validate` is green on the last commit | Not in the image |
 | **161** (T225) | Read, right; `mock` green, `kernel` runs | **Taken into the second candidate**, not after image 17: PR 134 turns `stats_period` on, and the wrong count with it |
@@ -58,4 +63,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T231 (T196 to T230 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.
+Branches start from `dev`. Next free: task T233 (T196 to T232 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.

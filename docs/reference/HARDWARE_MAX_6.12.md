@@ -706,6 +706,8 @@ Wired LAN host → i29 (`lan0 RX → CPU`, 4 parallel `uclient-fetch` HTTP strea
 - `GRO=on`: **`488.9`, `503.7 Mb/s`** (**avg `496.3 Mb/s`, `+70.7 %`**)
 - `GRO=on + eth0_rps=e`: `495.7 Mb/s` (neutral vs `eth0_rps=2`)
 
+**What this measures (lead agent, 23:10):** here the i29 itself is the end of the download. An access point passes frames on, it does not keep them: this gain is not the one of a phone or of a computer behind it. `gro` stays off in T199 until the same A-B-A-B is made from the cable to a Wi-Fi client, with the load of the processors beside it.
+
 **Interpretation vs `HW_FINDINGS §52` (`E13`):** `GRO=off` saves `-11.6 %` cycles / `-20.5 %` `tx_sync` on **software-bridged `lan0 ↔ lan1`** (when `right_auto=off`). Once **`right_auto=on`** bypasses the bridge (`929–941 Mb/s` at `~6 %` CPU), re-test `GRO=on` vs `GRO=off` across **all three** paths (`right_auto=on` wired, local CPU TCP, and Wi-Fi ↔ Ethernet): `GRO=on` may become the better default for `T199` / image 18.
 
 ### Follow-up live checks with `right_auto="lan0 lan1"` & Wi-Fi findings (`image17-rc1`, `49440d2`, 2026-12-26 `21:47–21:50`, `T231`)
@@ -733,7 +735,7 @@ All switches temporarily changed were restored to the `image17-rc1` baseline (`5
 
 **3. Additional live Wi-Fi / config findings (`image17-rc1`, `3 h 59` uptime, `17` clients):**
 
-- **Band-security mismatch causing real Wi-Fi 6 client disconnects:** `phy0-ap0` (2.4 GHz) runs `wpa_key_mgmt=WPA-PSK`, `ieee80211w=0`, `okc=0`, while `phy1-ap0` (5 GHz) runs `SAE WPA-PSK WPA-PSK-SHA256`, `ieee80211w=1`, `okc=1`, `sae_require_mfp=1`. `logread` recorded `8x` `did not use EAPOL-Key descriptor version 0` and `5x` `did not use HMAC-SHA1-AES with CCMP/GCMP` followed by `usteer` disconnects on a dual-band HE client.
+- **Two bands of one name with different kinds of WPA disturb a Wi-Fi 6 client:** when one band has WPA2 alone and the other WPA2 with WPA3, `logread` shows `did not use EAPOL-Key descriptor version 0` (8 times) and `did not use HMAC-SHA1-AES with CCMP/GCMP` (5 times), then disconnections, when the client goes from one band to the other. `/pro/` should say so when the two bands share a name (T232).
 - **`maxassoc` asymmetry:** `wireless.radio0_0.maxassoc=64` vs unset on `radio1_0`, so `usteer local_info` reports `max_assoc: 0` on `phy1-ap0`.
 - **`stats_period=2` (temporary `6 s`, restored to `0`):** confirmed live RSSI and TX-rate updates (`0053`/`0054`, including a 5 GHz HE client reaching `1,080.6 MBit/s`); `usteer` still reports `noise: 0, load: 0` on both radios until `dump_survey` (`F11`).
 - **`getStatus` `htmode`:** `"VHT80"` on `radio1` (`HE80`) is intentional via `htmode_for_ui()` in `luci-app-i29-pro/usr/libexec/rpcd/i29pro` (mapped back to `HE80` by `htmode_to_system()`).
