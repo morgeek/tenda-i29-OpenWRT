@@ -3948,6 +3948,14 @@
   });
 
   // Guest SSID
+  function syncGuestIsoForm() {
+    var gi = state.guestIso;
+    if (!gi) return;
+    var gb = ($('guest-band') && $('guest-band').value) || '24g';
+    if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? gi.block_5g : gi.block_24g);
+    if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
+  }
+  if ($('guest-band')) $('guest-band').addEventListener('change', syncGuestIsoForm);
   $('guest-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var band = $('guest-band').value, en = $('guest-en').checked;
@@ -5149,11 +5157,7 @@
       }
       if (r.guest_iso) {
         state.guestIso = r.guest_iso;
-        if ($('guest-form') && !editing('guest-form')) {
-          var gb = ($('guest-band') && $('guest-band').value) || '24g';
-          if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? r.guest_iso.block_5g : r.guest_iso.block_24g);
-          if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(r.guest_iso.allow_hosts) ? r.guest_iso.allow_hosts.join(',') : '';
-        }
+        if ($('guest-form') && !editing('guest-form')) syncGuestIsoForm();
       }
       if (r.uplink && $('uplink-form')) {
         if (!editing('uplink-form')) {

@@ -599,12 +599,6 @@ local function owrt_apply_guest_iso(cfg)
 	if cfg.block_5g  then ifaces[#ifaces + 1] = '"phy1-ap1"' end
 	local lines = { "table bridge i29_guest_iso", "delete table bridge i29_guest_iso" }
 	if #ifaces > 0 then
-		-- Collect global IPv6 prefixes on br-lan so home IPv6 hosts are blocked too (not just ULA)
-		local ip6_blocks = { "fc00::/7", "fe80::/10" }
-		local g6 = exec_out("ip -6 route show dev br-lan proto kernel 2>/dev/null || true")
-		for pfx in g6:gmatch("([0-9a-fA-F:]+/%d+)") do
-			if pfx:match("^[23]") and #ip6_blocks < 6 then ip6_blocks[#ip6_blocks + 1] = pfx end
-		end
 		lines[#lines + 1] = "table bridge i29_guest_iso {"
 		lines[#lines + 1] = "\tset guest_if { type ifname; elements = { " .. table.concat(ifaces, ", ") .. " } }"
 		if #cfg.allow_hosts > 0 then
@@ -612,22 +606,21 @@ local function owrt_apply_guest_iso(cfg)
 		end
 		lines[#lines + 1] = "\tchain input {"
 		lines[#lines + 1] = "\t\ttype filter hook input priority -10; policy accept;"
-		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68, 546, 547 } accept"
+		lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
+		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
-		lines[#lines + 1] = "\t\tiifname @guest_if icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if counter drop"
 		lines[#lines + 1] = "\t}"
 		lines[#lines + 1] = "\tchain forward {"
 		lines[#lines + 1] = "\t\ttype filter hook forward priority -10; policy accept;"
-		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68, 546, 547 } accept"
+		lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
+		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
-		lines[#lines + 1] = "\t\tiifname @guest_if icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept"
 		if #cfg.allow_hosts > 0 then
 			lines[#lines + 1] = "\t\tiifname @guest_if ip daddr @allow_v4 accept"
 			lines[#lines + 1] = "\t\toifname @guest_if ip saddr @allow_v4 accept"
 		end
 		lines[#lines + 1] = "\t\tiifname @guest_if ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } counter drop"
-		lines[#lines + 1] = "\t\tiifname @guest_if ip6 daddr { " .. table.concat(ip6_blocks, ", ") .. " } counter drop"
 		lines[#lines + 1] = "\t}"
 		lines[#lines + 1] = "}"
 	end
