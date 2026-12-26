@@ -7,12 +7,12 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 16:05 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 17:20 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a` (T197 in it, whole build green), is on the maintainer's i29 since 2026-12-26 and closed to anything new. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
+- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a`, ran on the maintainer's i29 on 2026-12-26 from 10:23 to about 16:20; a trial image, `5463540`, is there now. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
 - **What we lack is trials on the i29, not code.** The functions of Option A (T205 to T208, T210) are in image 17 by [the plan](PLAN.md#the-order), written there as the maintainer's choice of 2026-12-26; nothing else is added before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
 
@@ -26,17 +26,22 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 ## Your next task
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
-> - **Do not write to `tx_frames`, do not run E82 or E61.** With `tx_frames` at 32, the second restart of the Wi-Fi chip froze the whole i29 at 10:32; the watchdog restarted it ([§54](reference/HW_FINDINGS_2026-12-20.md)). Leave it at 0, its default.
-> - **Image 16 is on the i29** since 10:23: `68f444a`, read back from the flash. **Authorized by the maintainer in chat** ("Install la 16 et fais tous les tests nécessaires, tout devra être prêt et utilisable dans la version 17 qui devra être une version stable"). Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
-> - **Seven validated options are currently live in RAM on image 16 (volatile, reset on reboot):** `gro=off` (`lan0`/`lan1`), `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto='lan0 lan1'`, `stats_period=2` (`tx_frames=0`, `short_path=0`). Leave them untouched during the soak. **`right_auto` runs without a guard since about 10:51:** nothing puts it back to off by itself if the network stops. Start one before the night, with the maintainer's word.
-> - **The count of 15:31 is done (E76, [§57](reference/HW_FINDINGS_2026-12-20.md)):** 0 sleeping devices sent away in 4 h 45, 45 in 4 h 44 on image 15, the same four devices there all along. The options differ from image 15's, so `0044` is the likely cause, not the proven one. Left: a phone, screen off, for ten minutes. **Nothing restarts the i29, its Wi-Fi or its chip before 2026-12-27, 10:35 (Paris)**, unless the maintainer asks for it: the 24 h of image 16 (E80) count from the restart of 10:32.
+> - **Do not write to `tx_frames`, do not run E82 or E61 again.** It froze the whole i29 twice on 2026-12-26: at 10:32 on image 16 ([§54](reference/HW_FINDINGS_2026-12-20.md)), at 16:24 on the image below (§59). Not again before PR 154 is merged and the point on restart 2 below is answered, and then only with the maintainer's word on that day, with the serial console.
+> - **On the i29 since about 16:20: the CI image of `5463540`** (image 16's kernel and driver, plus the messages of T200, and `/pro/` with T205 to T210 but without the corrections of T211). Installed on the maintainer's word, as the agent that did it reports. It is a trial image, not image 17. **The 24 h of image 16 (E80) and the night (E81) stopped there, after about 6 h: they start again.**
+> - **All the options of T199 are off** since the restart (§59 says `right_auto=off`, `tx_frames=0`; the others were in memory only). For the night the maintainer is asked: until the answer nobody turns one on, installs an image or restarts the i29.
+> - **Do not turn the guest isolation on with this image:** it has the faults that T211 corrected. After a restart it is gone.
+> - **E76** ([§57](reference/HW_FINDINGS_2026-12-20.md)): 0 sleeping devices sent away in 4 h 45, 45 in 4 h 44 on image 15. `0044` is the likely cause, not the proven one. Left: a phone, screen off, for ten minutes.
 
-**Without the router, first**, read on 2026-12-26, 16:05.
+**Without the router, first**, read on 2026-12-26, 17:20.
 
 1. **Every PR of image 17 is in `dev` but 134.** PR 147 (T212) was merged at 16:03, every job green. **Let `dev` build now:** each merge that touches the code cancels the build of the kernel that runs; the last one that went to its end on `dev`, green, is `0bdd371` (12:13). Until `kernel` and `mock` are green on `8ec91d0`, push documents only, with `[skip ci]`.
 2. **T207 to T216 are in `dev`** (PR 146, 148 to 151). The isolation of the guests passes its test with real frames in a container, in IPv4 and IPv6, and after `--reapply` ("guest networks PASSED", `integration`). `allow_hosts` is a text with commas, not a list: the test sent a list, corrected in `0f81909`. Not seen there: the Wi-Fi chip, `hostapd`, a real restart. E45 on the i29 is what proves it.
-3. **PR 134 (T199):** every job is green, no conflict with `dev`. It stays a draft until a good night on image 16.
-4. **Then stop adding to image 17.** What is left is on the i29, with the maintainer's word. After image 17: whether rules that name only a Wi-Fi interface may leave `right_auto` on (T216).
+3. **PR 134 (T199):** every job is green, no conflict with `dev`. It stays a draft until a good night with its options on.
+4. **PR 154 (T219), read on 2026-12-26, 17:20: the direction is right, not to be merged before `kernel` and `mock` are green.** To say or to answer:
+   - §59 clears my first suspect, the list of the free buffers (step 2): it passed twice. It shows that the i29 stops after "step 4" is written, and before anything else is. It does not show that the first write does it, nor that the port is the cause: say "likely" until a restart passes. In restart 1 nothing went back (`back=0`), so step 4 has never worked on the i29.
+   - **Restart 2 is a second fault, and 154 only logs it:** the count of step 3 did not agree (`-71`) and 41 buffers were lost for good, more than the 32 that the chip may hold. With 1024 or 2048 frames, that empties the switch. Find why before the next E82.
+   - The answer of `grx500_cbm_cpu_return()` is not read, although a refusal loses the buffer: count it.
+5. **Then stop adding to image 17.** What is left is on the i29, with the maintainer's word. After image 17: whether rules that name only a Wi-Fi interface may leave `right_auto` on (T216).
 
 **Then:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
@@ -51,4 +56,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T219 (T196 to T218 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T220 (T196 to T219 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.

@@ -1871,6 +1871,7 @@ Between the last line and `step 1 (isolation) complete` the driver touches the h
 | 3. Reads the ring of the chip's port | The same, when a port is emptied |
 | 4. Gives the buffers back through the port of the chip, one after the other | The same register, one after the other |
 
+- **Answered by §59: it was not the second place. The i29 stops at the fourth.** What follows is what was thought before.
 - **First suspect: the second place.** It is the only one that Intel's drivers do not have. Until then all four had run on the fake firmware only. **Not proven:** none of the four said anything on the console, so it cannot tell them apart.
 - The mask of the chip's interrupts and the end of its tasklet come before the first place. Every restart does them, and those of image 15 passed (§53).
 - With `tx_frames` at 0 none of the four is reached. So the freeze does not concern image 16 or 17 as they are installed.

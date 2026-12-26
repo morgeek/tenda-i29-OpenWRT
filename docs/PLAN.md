@@ -86,7 +86,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 |---|---|---|---|
 | T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The readings are done, no warning (§55). Left: 24 h | E80 |
 | S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s TCP without a dip (`min 850.7`, `avg 931.1 Mb/s`, `0 s < 800`) + UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss, §55). Left: a night. Then on by default | E81 |
-| W21 | P1 | **Full speed on both bands:** `tx_frames` (`0025`, `E82`) froze the SoC on the 2nd recovery (§54). **PR #135 (`T200`)** adds step-by-step tracing before each hardware access to isolate the offending read/write (primary suspect: live `GRX500_FSQM_RAM` walk). Keep `tx_frames=0` until fixed | E82 |
+| W21 | P1 | **Full speed on both bands:** `tx_frames` (`0025`, `E82`) froze the SoC on the 2nd recovery (§54). **PR #135 (`T200`)** adds step-by-step tracing before each hardware access ; the second trial stopped after step 4, where the buffers go back (§59). **PR #154 (`T219`)** returns them by another port. Keep `tx_frames=0` | E82 |
 | W19 | P1 | **Initial reading passed (§55):** `stats_period=2` updates live RSSI every `2 s`, `0` errors. Staged in **PR #134 (`T199`)** pending night soak | E79 |
 | W8, A8 | P1 | **Verified (§55):** `64` clients/band reported on both radios, `mgmt full=0 lost=0 unknown=0`. Left: night soak | E77 |
 | A43, A44 | P1 | **Verified (§55):** `i29-confirm: boot confirmed`, `0` unconfirmed, `copy 32` | E83 |

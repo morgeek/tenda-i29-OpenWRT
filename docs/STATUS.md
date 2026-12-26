@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | Image 16, `68f444a` (CI run `51913048332`), since 2026-12-26, 10:23, read back from the flash (HWF §54). On the maintainer's word, as the agent that installed it reports. Linux 6.12.122, OpenWrt 25.12.6. Image 15 before it: 24 h 03 without a crash (HWF §50) |
-| **Its switches** | Seven on since about 10:51, in memory only, a restart puts them back to off: `gro` off on both sockets, `rx_csum` 2, `rx_prefetch`, `tx_short_sync`, `copy_prepare` 2, `right_auto`, `stats_period` 2 (HWF §55). They need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 (HWF §54) |
+| **On the i29** | A trial image, `5463540` (CI run `51950857358`), since 2026-12-26, about 16:20, for E82 (HWF §59). On the maintainer's word, as the agent that installed it reports. Kernel and driver of image 16, plus the messages of T200; `/pro/` with T205 to T210. Before it: image 16, `68f444a`, from 10:23, about 6 h without a crash after the freeze of 10:32 (HWF §54, §57); image 15, 24 h 03 without a crash (HWF §50) |
+| **Its switches** | Off since the restart of 16:24: they are in memory only. The seven of T199 ran for about 5 h 30 on image 16 (HWF §55, §57, §58) and need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 twice (HWF §54, §59) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
-| **Way back** | Image 15, `0a441b0` |
+| **Way back** | Image 16, `68f444a`, then image 15, `0a441b0` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | Image 16 stays, under trial: 24 h, then a night with its seven switches. Nothing restarts it before 10:35 on 2026-12-27 ([the notice](AGENT_NEXT.md)). No sleeping device sent away in 4 h 45, 45 on image 15 (E76, §57). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **Next** | A night with the seven switches of T199, then 24 h, on one image that nobody changes meanwhile ([the notice](AGENT_NEXT.md)). No sleeping device sent away in 4 h 45 on image 16, 45 on image 15 (E76, §57). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
