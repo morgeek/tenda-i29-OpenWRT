@@ -724,7 +724,7 @@ fi
 
 # 11-bis. 6.12: rules and limits that live only in memory (paused clients, storm limit, rate limit, 802.11k neighbours)
 if [ "$OWRT" = "1" ] && [ -x /usr/libexec/rpcd/i29pro ] &&
-   { [ -s "$PAUSE_FILE" ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ]; }; then
+   { [ -s "$PAUSE_FILE" ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ] || [ -s /etc/i29pro_guest_iso.conf ]; }; then
 	/usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 fi
 

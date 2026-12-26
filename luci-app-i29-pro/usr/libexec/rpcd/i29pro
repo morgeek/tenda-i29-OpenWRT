@@ -606,11 +606,14 @@ local function owrt_apply_guest_iso(cfg)
 		end
 		lines[#lines + 1] = "\tchain input {"
 		lines[#lines + 1] = "\t\ttype filter hook input priority -10; policy accept;"
+		lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
 		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
+		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if counter drop"
 		lines[#lines + 1] = "\t}"
 		lines[#lines + 1] = "\tchain forward {"
 		lines[#lines + 1] = "\t\ttype filter hook forward priority -10; policy accept;"
+		lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
 		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
 		if #cfg.allow_hosts > 0 then
@@ -618,7 +621,6 @@ local function owrt_apply_guest_iso(cfg)
 			lines[#lines + 1] = "\t\toifname @guest_if ip saddr @allow_v4 accept"
 		end
 		lines[#lines + 1] = "\t\tiifname @guest_if ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } counter drop"
-		lines[#lines + 1] = "\t\tiifname @guest_if ip6 daddr fc00::/7 counter drop"
 		lines[#lines + 1] = "\t}"
 		lines[#lines + 1] = "}"
 	end
@@ -2782,12 +2784,16 @@ local function read_primary_ssids()
 			section    = sec,
 			ssid       = unquote(u:match("wireless%." .. sec .. "%.ssid=([^\n]+)")),
 			encryption = enc_for_ui(unquote(u:match("wireless%." .. sec .. "%.encryption=([^\n]+)"))),
-			disabled   = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
-			hidden     = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
-			isolate    = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
-			maxassoc   = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or (IS_STOCK and 64 or O.MAX_STA)
+			disabled        = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
+			hidden          = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
+			isolate         = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
+			maxassoc        = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or (IS_STOCK and 64 or O.MAX_STA)
 		}
-		if not IS_STOCK then s.maxassoc = math.min(s.maxassoc, O.MAX_STA) end -- the driver stops there anyway
+		if not IS_STOCK then
+			s.maxassoc = math.min(s.maxassoc, O.MAX_STA) -- the driver stops there anyway
+			s.ieee80211r = (unquote(u:match("wireless%." .. sec .. "%.ieee80211r=([^\n]+)")) == "1")
+			s.mobility_domain = unquote(u:match("wireless%." .. sec .. "%.mobility_domain=([^\n]+)"))
+		end
 		return s
 	end
 	return {
@@ -3942,7 +3948,10 @@ local methods = {
 				writefile_atomic("/etc/i29pro_guest_iso.conf",
 					string.format("block_24g=%d\nblock_5g=%d\nallow_hosts=%s\n",
 						iso.block_24g and 1 or 0, iso.block_5g and 1 or 0, table.concat(iso.allow_hosts, ",")), 600)
-				owrt_apply_guest_iso(iso)
+				if not owrt_apply_guest_iso(iso) then
+					O.wifi_reload()
+					return { ok = false, section = sec, enabled = enabled, guard_armed = true, error = "nftables refused the guest isolation rules (kmod-nft-bridge missing?)" }
+				end
 			end
 			O.wifi_reload()
 			return { ok = true, section = sec, enabled = enabled, guard_armed = true }
@@ -5538,6 +5547,9 @@ local methods = {
 			if md ~= "" and not md:match("^[0-9a-f][0-9a-f][0-9a-f][0-9a-f]$") then
 				return { ok = false, error = "Invalid mobility_domain (expected 4 hex characters, e.g. 29a0)" }
 			end
+			if args.ft == true and enc ~= "psk2-aes" then
+				return { ok = false, error = "802.11r (ft_psk_generate_local) requires WPA2-PSK (psk2-aes)" }
+			end
 
 			backup_once("wireless")
 			do_config_guard("arm")
@@ -5563,9 +5575,6 @@ local methods = {
 				cmds[#cmds + 1] = string.format("uci -q delete wireless.%s.key || true", sec)
 			end
 			if args.ft == true then
-				if enc == "none" then
-					return { ok = false, error = "802.11r requires WPA2/WPA3 encryption" }
-				end
 				local use_md = (md ~= "") and md or "29a0"
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211r='1'", sec)
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_over_ds='0'", sec)
@@ -7553,6 +7562,7 @@ methods.getExtendedStatus = {
 			dhcp_pool       = dhcp_pool,
 			wan_mac         = wan_mac,
 			port_forwards   = pfs,
+			guest_iso       = read_guest_iso(),
 			uplink          = uplink,
 			web_timeout_s   = web_to,
 			load_balance    = load_balance,
