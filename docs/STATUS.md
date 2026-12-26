@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-26, 21:20 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-26, 23:12 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,7 +8,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`image17-rc1`, `49440d2`**, the first candidate of image 17, since 2026-12-26, about 18:50 (CI run `51961401323`, whole build green). On the maintainer's word, as the agent that installed it reports. After 2 h 29, at 21:20, read by another session: no crash, no kernel warning, no sleeping device sent away, 29.2 MB available instead of 19; the serial console shows a normal restart at 18:51 ([the readings](reference/IMAGE17_FIRST_CANDIDATE.md)). Image 16 before it: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
+| **On the i29** | **`image17-rc1`, `49440d2`**, the first candidate of image 17, since 2026-12-26, about 18:50 (CI run `51961401323`, whole build green). On the maintainer's word, as the agent that installed it reports. After 2 h 29, at 21:20, read again at 21:50 (uptime `3 h 59`, 17 clients): no crash, 0 new kernel warnings, no sleeping device sent away, 27.0-29.2 MB available instead of 19, `rx_csum=2` at `7,206,566` `good` / `0` `bad`/`missed`/`false_alarm`, `free_jumbo=127` immobile under ~3.5 GB 4-stream load; the serial console shows a normal restart at 18:51 ([the readings](reference/IMAGE17_FIRST_CANDIDATE.md)). Image 16 before it: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
 | **Its switches** | In memory only, lost at each restart. **Five of the seven of T199 are on**, read again at 21:20 over SSH: `gro` off on both sockets, `rx_csum` 2, `rx_prefetch` and `tx_short_sync` on, `copy_prepare` 2. Off: `right_auto`, `stats_period`, and `short_path`, `shortcut`. `rx_csum` was already at 2 in the first checks after the installation (HWF §60), and the agent that has the router lists the five as the values it put back (T222): it does not say when it turned them on. They need a night, all seven together. **`tx_frames` stays at 0** (HWF §54, §59) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 16, `68f444a`, then image 15, `0a441b0` |
