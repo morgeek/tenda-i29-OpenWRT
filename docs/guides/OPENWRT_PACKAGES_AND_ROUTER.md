@@ -1,0 +1,31 @@
+# OpenWrt packages (`apk`), SNMP (`F7`), and router mode budget (`F12`)
+
+Reference guide for **Option A** (maintainer, 2026-12-26): bring **image 17** to **~85–90 % Tenda parity and ≥ 75 % useful OpenWrt parity**, while keeping heavy `wave600` C driver work (`W12` client mode, `F11` `dump_survey`, `set_wiphy_params`, `127` clients) for **image 18**.
+
+## 1. OpenWrt 25.12 packages (`F10`)
+
+- **Signing key:** images built from `dev` trust only OpenWrt's official `openwrt-25.12.pem` key (`T185`, verified on image 16 `E80`).
+- **Flash headroom:** `mtd10 rootfs_data` (`/overlay`) has **`5.1 MB` free** on image 16 (`6 %` used, [HW_FINDINGS §56](../reference/HW_FINDINGS_2026-12-20.md#56-deep-hardware-reconnaissance-on-image-16-68f444a-612122-big-levers-for-image-17-2026-12-26)).
+- **What installs from OpenWrt 25.12 feeds:** pure userland `mips_24kc` packages (CLI tools, `nano`, `tcpdump`, `mtr`, `curl`, `snmpd` / `mini-snmpd` for `F7`) — to be smoke-tested individually on the i29 after image 17.
+- **What cannot come from OpenWrt servers:**
+  - Any `kmod-*` kernel module: OpenWrt does not publish a `lantiq/xrx500` `6.12.122` kernel matching our custom `grx500` / `wave600` build. Kernel modules must come from our CI build.
+  - eBPF programs requiring `CONFIG_BPF_SYSCALL` (`# CONFIG_BPF_SYSCALL is not set` in [`config-i29-trim`](../../research/kernel-6.12/config-i29-trim); `CONFIG_BPF_JIT=y` is enabled).
+
+### Enabling SNMP (`F7`)
+
+`/pro/` already implements `setSnmpConfig` and hides the card until `snmpd` is present (`O.caps().snmp = O.has_cmd("snmpd")`). Installing `snmpd` in `/overlay` (or adding a small SNMP package in a later build) automatically activates the card in `/pro/`. Keep read-only community restricted to the LAN.
+
+## 2. Router mode memory budget (`F12`)
+
+`/pro/` already includes `setDhcpPool`, `managePortForward`, and `setWanMacClone` (currently gated off by `router_mode = false` in AP mode).
+
+| Item | Current / Estimate | Source |
+|---|---:|---|
+| Image 16 baseline `MemAvailable` | **`18.8–20.5 MB`** | [HW_FINDINGS §55–§56](../reference/HW_FINDINGS_2026-12-20.md#55-image-16-68f444a-linux-612122-e46-raw-refusal-e80-e81-e78-e76-e77-e79-e83-g9-2026-12-26) |
+| PR #137 (`T202`) `cbm-jumbo-pool` `8 → 1 MiB` | **`+7.0 MB`** | `grx500_tenda_i29.dts` + `datapath/0005` |
+| PR #137 (`T202`) stop idle `odhcpd` in AP mode | **`+1.3 MB`** | `91-i29-access-point` (binary kept for `F12`) |
+| **Projected image 17 `MemAvailable` (AP mode)** | **`~27–29 MB`** | Sum |
+| Router mode overhead (`dnsmasq` DHCP, `odhcpd` RA/DHCPv6, `conntrack`/NAT) | `~3–6 MB` est. | To be measured live on image 17 |
+| Optional future lever (`wpa_supplicant` stopped when AP-only) | **`+3.25 MB`** | [HW_FINDINGS §56](../reference/HW_FINDINGS_2026-12-20.md#56-deep-hardware-reconnaissance-on-image-16-68f444a-612122-big-levers-for-image-17-2026-12-26) |
+
+`grx500_pae` hardware offload, `fw4`/`nftables`, `dnsmasq`, and `odhcpd` are already installed in the image, so router mode becomes testable on real hardware once image 17 stability passes.
