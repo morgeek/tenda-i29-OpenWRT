@@ -685,3 +685,25 @@ Under a 5 s mono-flow HTTP download (`uclient-fetch`, `lan0 RX -> CPU`, `right_a
   - `f` (`CPU0`, default): **`294.5 Mb/s`** (`188.1 MB`), all 4 CPUs balanced (**`cpu0=98.9 % cpu1=95.9 % cpu2=98.9 % cpu3=99.6 %`**, `+4,094` IRQs on `CPU0`).
   - `4` (`CPU2`, Core 1): **`179.6 Mb/s` (`-39.0 %`)** (`115.1 MB`), `cpu2=99.4 %` pinned in NAPI (`+82` IRQs/5 s) while `cpu0=53.2 % cpu1=42.3 % cpu3=55.5 %` sit half-idle.
 - **Verdict:** **keep `IRQ 47` at default `f` (`CPU0`).** The real cure for Core 0 saturation on wired traffic is `right_auto='lan0 lan1'` (`929–941 Mb/s` at `~6 %` CPU, `T199`); for Wi-Fi ↔ Ethernet, test `W22` (`wave600_vif_find_sta`) and `tx_frames` (`E82` after `T224`/`T228`).
+
+### 10-case 4-stream tuning sweep & `GRO=on` local-TCP A-B-A-B (`image17-rc1`, `49440d2`, 2026-12-26, `T231`)
+
+Proxmox → i29 (`lan0 RX → CPU`, 4 parallel `uclient-fetch` HTTP streams, `4 s` each, `right_auto=off`, `IRQ 47=f`, `0` errors, all restored afterwards):
+
+| Case | Throughput | vs baseline |
+|---|---:|---:|
+| Baseline (`eth0=2 lan0=c gro=off budget=300 backlog=1000 rmem=180224`) | `293.1` / `279.2 Mb/s` | — |
+| `eth0_rps=c` (Core 1) | `288.3 Mb/s` | neutral |
+| `eth0_rps=e` (`CPU1+2+3`) | `313.8 Mb/s` | `+7.1 %` (with `gro=off`) |
+| `eth0_rps=0` (off) | `298.5 Mb/s` | neutral |
+| `lan0_rps=e` (`CPU1+2+3`) | `258.2 Mb/s` | `-11.9 %` |
+| `netdev_budget=600` | `268.9` / `271.7 Mb/s` | `-8 %` |
+| `backlog=4096 + tcp_rmem=1M` | `269.1 Mb/s` | `-8 %` |
+| **`GRO=on` on `lan0`** | **`462.1 Mb/s`** | **`+57.7 %`** |
+
+**A-B-A-B confirmation (`lan0` `GRO` for local CPU-terminated TCP, `0` errors, restored to `gro=off eth0_rps=2`):**
+- `GRO=off`: `298.9`, `282.4 Mb/s` (**avg `290.7 Mb/s`**)
+- `GRO=on`: **`488.9`, `503.7 Mb/s`** (**avg `496.3 Mb/s`, `+70.7 %`**)
+- `GRO=on + eth0_rps=e`: `495.7 Mb/s` (neutral vs `eth0_rps=2`)
+
+**Interpretation vs `HW_FINDINGS §52` (`E13`):** `GRO=off` saves `-11.6 %` cycles / `-20.5 %` `tx_sync` on **software-bridged `lan0 ↔ lan1`** (when `right_auto=off`). Once **`right_auto=on`** bypasses the bridge (`929–941 Mb/s` at `~6 %` CPU), re-test `GRO=on` vs `GRO=off` across **all three** paths (`right_auto=on` wired, local CPU TCP, and Wi-Fi ↔ Ethernet): `GRO=on` may become the better default for `T199` / image 18.
