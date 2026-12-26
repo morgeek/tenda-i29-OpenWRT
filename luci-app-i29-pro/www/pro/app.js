@@ -1777,6 +1777,8 @@
     $('pssid-en').checked = !cfg.disabled;
     $('pssid-hid').checked = !!cfg.hidden;
     $('pssid-iso').checked = !!cfg.isolate;
+    if ($('pssid-ft')) $('pssid-ft').checked = !!cfg.ieee80211r;
+    if ($('pssid-md')) $('pssid-md').value = cfg.mobility_domain || '';
     if (force) $('pssid-key').value = '';
   }
 
@@ -5144,6 +5146,14 @@
         });
         if (r.lan_ports.some(function (p) { return p.iface === pcur; })) psel.value = pcur;
         if (!editing('port-spd-form')) syncPortMode();
+      }
+      if (r.guest_iso) {
+        state.guestIso = r.guest_iso;
+        if ($('guest-form') && !editing('guest-form')) {
+          var gb = ($('guest-band') && $('guest-band').value) || '24g';
+          if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? r.guest_iso.block_5g : r.guest_iso.block_24g);
+          if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(r.guest_iso.allow_hosts) ? r.guest_iso.allow_hosts.join(',') : '';
+        }
       }
       if (r.uplink && $('uplink-form')) {
         if (!editing('uplink-form')) {
