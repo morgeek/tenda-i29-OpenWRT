@@ -5485,7 +5485,7 @@ local methods = {
 		end
 	},
 	setPrimarySsid = {
-		args = { band = "string", ssid = "string", encryption = "string", key = "string", hidden = "boolean", isolate = "boolean", maxassoc = "number", disabled = "boolean" },
+		args = { band = "string", ssid = "string", encryption = "string", key = "string", hidden = "boolean", isolate = "boolean", maxassoc = "number", disabled = "boolean", ft = "boolean", mobility_domain = "string" },
 		call = function(args)
 			local band = tostring(args.band or "")
 			local sec = (band == "5g") and "radio1_0" or ((band == "24g") and "radio0_0" or nil)
@@ -5530,6 +5530,10 @@ local methods = {
 			local hid = (args.hidden == true) and "1" or "0"
 			local iso = (args.isolate == true) and "1" or "0"
 			local dis = (args.disabled == true) and "1" or "0"
+			local md = tostring(args.mobility_domain or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+			if md ~= "" and not md:match("^[0-9a-f][0-9a-f][0-9a-f][0-9a-f]$") then
+				return { ok = false, error = "Invalid mobility_domain (expected 4 hex characters, e.g. 29a0)" }
+			end
 
 			backup_once("wireless")
 			do_config_guard("arm")
@@ -5553,6 +5557,17 @@ local methods = {
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.key='%s'", sec, key)
 			elseif enc == "none" then
 				cmds[#cmds + 1] = string.format("uci -q delete wireless.%s.key || true", sec)
+			end
+			if args.ft == true and enc ~= "none" then
+				local use_md = (md ~= "") and md or "29a0"
+				cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211r='1'", sec)
+				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_over_ds='0'", sec)
+				cmds[#cmds + 1] = string.format("uci set wireless.%s.ft_psk_generate_local='1'", sec)
+				cmds[#cmds + 1] = string.format("uci set wireless.%s.mobility_domain='%s'", sec, use_md)
+			elseif args.ft == false or enc == "none" then
+				for _, o in ipairs({ "ieee80211r", "ft_over_ds", "ft_psk_generate_local", "mobility_domain" }) do
+					cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+				end
 			end
 			cmds[#cmds + 1] = "uci commit wireless"
 			exec_out(table.concat(cmds, " && "))
