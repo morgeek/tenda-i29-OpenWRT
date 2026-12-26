@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-25. What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-26 (19:50 Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,8 +8,8 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | `image17-rc1`, `49440d2` (CI run `51961401323`, whole build green), since 2026-12-26, about 18:50. On the maintainer's word, as the agent that installed it reports ([PR 155](https://github.com/morgeek/tenda-i29-OpenWRT/pull/155)). 28.9 MB available instead of 19.2. Before it on the same day: a trial image for E82, `5463540` (HWF §59), and image 16, `68f444a`, about 6 h without a crash after the freeze of 10:32 (HWF §54, §57). Image 15: 24 h 03 without a crash (HWF §50) |
-| **Its switches** | Off since the restart of 16:24: they are in memory only. The seven of T199 ran for about 5 h 30 on image 16 (HWF §55, §57, §58) and need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 twice (HWF §54, §59) |
+| **On the i29** | `image17-rc1`, `49440d2` (CI run `51961401323`, whole build green), since 2026-12-26, about 18:50. On the maintainer's word, as the agent that installed it reports ([PR 155](https://github.com/morgeek/tenda-i29-OpenWRT/pull/155)). Live health check at `58 min` uptime: `getHealth` `11/11` `true`, `MemTotal 103,744 kB` (`cbm-jumbo-pool` `1 MiB`, `odhcpd` stopped/disabled), `MemAvailable 25.1–28.9 MB`, `68.8 °C` SoC / `59.0 °C` Wi-Fi, `11` clients 2.4 GHz / `5` 5 GHz, `0` `APP_FATAL`/`RECOVERY`, `rx_csum=2` (`90,212` good, `0` bad). Before it on the same day: a trial image for E82, `5463540` (HWF §59), and image 16, `68f444a`, about 6 h without a crash after the freeze of 10:32 (HWF §54, §57). Image 15: 24 h 03 without a crash (HWF §50) |
+| **Its switches** | Restored to safe defaults (`right_auto=off`, `stats_period=0`, `tx_frames=0`, `short_path=0`, `shortcut=0`, `cpufreq=800 MHz`, `cronloglevel=9`, `gro=off` on `lan0`/`lan1`, `rx_csum=2`, `copy_prepare=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `dc_group_flag=Y`, `dc_mcast_to_ucast=Y`, `interferer_detect=Y`). **No night trial 2026-12-26 → 27** (maintainer's choice). The seven of T199 ran for about 5 h 30 on image 16 (HWF §55, §57, §58) and need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 twice (HWF §54, §59). Dynamic `cpufreq` switching logs `R4K timer is unstable due to CPU frequency change` |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 16, `68f444a`, then image 15, `0a441b0` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
