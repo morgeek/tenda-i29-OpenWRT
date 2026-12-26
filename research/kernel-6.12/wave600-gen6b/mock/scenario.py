@@ -2066,6 +2066,14 @@ if GEN6B == "1" and DC == "1":
         now = frames()
         check(back and had["chip"] == 1500 and now["lost"] == start["lost"] + 1500 and "are lost" in words[0] and violations() == begun,
               f"its memory says {what}: the driver gives back none", (start, had, now, words))
+    for wrong, expect in ((4, "step 3 rejected: out="), (5, "rejected: addr=")):
+        knob("pd_bad", wrong)
+        cmd("load 1500")
+        had, back, words = again()
+        text = sh("dmesg")[1]
+        tail = text[text.rindex("triggering hardware fault recovery"):]
+        check(back and expect in tail and "(-71)" in " ".join(words) and "step 4:" not in tail and violations() == begun,
+              f"step 3 -71 ({expect}): skips step 4 and logs the reason (T228)", (had, words, tail[-400:]))
     knob("pd_bad", 0)
     set_param("tx_frames", 0)
     again()
