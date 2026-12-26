@@ -8,7 +8,7 @@
 #       * APP_FATAL or RECOVERY (with dmesg ring-rotation handling),
 #       * kernel WARNING:/Oops/BUG:/Call Trace (with dmesg ring-rotation handling),
 #       * rx_csum missed or false_alarm increase (bad is logged only: damaged frames can arrive from anywhere),
-#       * D14 queue stall (waiting > 0 while out did not move since the previous reading),
+#       * D14 queue stall (waiting > 0 at two readings while out did not move),
 #       * sustained network loss >= NIGHT_NET_GRACE_S (default 60 s, tolerates D12 10-14 s PoE switch cuts),
 #         checking both link carrier / Wi-Fi interfaces AND gateway ping,
 #       * stop signal, explicit "stop", or morning deadline (NIGHT_SECONDS, default 32400 s = 9 h).
@@ -184,7 +184,7 @@ net_alive() {
 	return 0
 }
 
-# Detect D14: any queue with waiting > 0 whose "out" counter did not move since previous sample.
+# Detect D14: any queue with waiting > 0 at two samples in a row, whose "out" counter did not move between them.
 check_queues_moving() {
 	[ -n "$DP" ] && [ -r "$DP/queues" ] || return 0
 	cur_state=$(awk '/^queue=/{
@@ -202,8 +202,9 @@ check_queues_moving() {
 			cq=${cur%%:*}; rest=${cur#*:}; cw=${rest%%:*}; co=${rest#*:}
 			[ "$cw" -gt 0 ] || continue
 			for prev in $PREV_Q_STATE; do
-				pq=${prev%%:*}; prest=${prev#*:}; po=${prest#*:}
-				if [ "$pq" = "$cq" ] && [ "$co" = "$po" ]; then
+				pq=${prev%%:*}; prest=${prev#*:}; pw=${prest%%:*}; po=${prest#*:}
+				# Frames waiting at both readings: one that has just come into an idle queue is no stall
+				if [ "$pq" = "$cq" ] && [ "$pw" -gt 0 ] && [ "$co" = "$po" ]; then
 					stalled="$stalled q$cq(wait=$cw,out=$co)"
 				fi
 			done
