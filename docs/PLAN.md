@@ -12,7 +12,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 |---|---|---|---|---|
 | **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
 | **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, A43 |
-| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | 929 to 941 with `right_auto`, switched on by hand, with 5 slow seconds in each 80. Off, about 400 | S6, S16 |
+| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | 929 to 941 with `right_auto`, switched on by hand, with 5 slow seconds in each 80. Off, about 400. A night without a fault (HWF §47) | S16 |
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550 | S13, W3, W21 |
 | **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | Written, not tried: country and radar channels, power, 64 clients for each band (Tenda's 127), slow clock, heat | W7, W14, W8, S11, B6 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Some thirty functions only simulated | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
@@ -49,7 +49,6 @@ In this order.
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| S6 | P1 | `right_auto`, on since 2026-12-25, 13:28 (§46): read the night, and count the drops of `lan0` beside those of the other machine on that switch. If it is good, S16 goes into image 16 as it is | E14 |
 | N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43) | E2 |
 | W13 | P0 | **D15:** the i29 no longer announces what stopped the firmware (`0036`, read in §44). Left: a video call during an upload, on each band | E67 |
 | S4 | P0 | **D14, the network stop:** at level 0 nothing piles up in the switch over 24 h (§43). Left: a day at `short_path` 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
@@ -132,7 +131,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 |---|---|---|
 | A16, G7 | P1 | **Somebody outside the project installs with the pages alone**: [the guide](guides/FIRST_FLASH_6.12.md), then [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release). Both are written and tried on virtual machines (T192). A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) |
 | A15 | P1 | Fork [`mordesku/openwrt-tp-link-ax50`](https://github.com/mordesku/openwrt-tp-link-ax50) on the project's account: the whole build depends on one repository of a third party. Decided on 2026-12-23, still to be made |
-| N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day |
+| N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day: 8 times in 21 h 40 on image 15, the other machine too each time (HWF §47) |
 | F5 | P2 | The logs sent to the NAS, ten minutes ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)): a restart no longer erases them. Useful for D14 and D15 |
 | O1, O2 | P2 | Send the [patches](upstream/patches/README.md) and the [`usteer` report](upstream/usteer-dialog-token.md) |
 | O4 | P3 | Tenda's GPL sources: asked, no answer recorded |

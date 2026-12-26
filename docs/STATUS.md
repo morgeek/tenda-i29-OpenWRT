@@ -9,7 +9,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | | |
 |---|---|
 | **On the i29** | Trial image 15, `0a441b0` (CI run `51666163008`), since 2026-12-25, 09:22 (HWF §44). The CI image completed with the nine Wi-Fi files, installed with `sysupgrade` behind the boot guard. Linux 6.12.112, OpenWrt 25.12.6 |
-| **Its switches** | All off, but one: `right_auto`, the cables without the processor, on since 2026-12-25, 13:28, for its first night, with a guard (HWF §46). A restart puts it back to off |
+| **Its switches** | All off, but one: `right_auto`, the cables without the processor, on since 2026-12-25, 13:28, with a guard; its first night passed without a fault (HWF §47). A restart puts it back to off |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 14, `eaf5e5e` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
@@ -51,7 +51,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
 | Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
-| Cables without the processor | Off at the start; by hand and by itself, 82 minutes, **on the i29** (HWF §45, §46) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night is under way (S6). `flow_offloading_hw` does not help: it takes routed traffic only |
+| Cables without the processor | Off at the start; by hand and by itself, a night, **on the i29** (HWF §45, §46, §47) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night, 17 h 36, passed without a fault (HWF §47). `flow_offloading_hw` does not help: it takes routed traffic only |
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |

@@ -161,7 +161,7 @@ After a stop of the network everybody is silent: such removals do not count. The
 | **E15** | Each switch of the packet path, one after the other, 4 minutes: [step 1](../reference/HARDWARE_MAX_6.12.md#test-on-the-i29) | Nothing expected | S7 |
 | **E13** | GRO off: [commands](../reference/HARDWARE_MAX_6.12.md#gro-off-without-a-new-image) | The cables, some seconds, twice | S2 |
 | **E11** | `lan1` at 100 Mb/s, then automatic | `lan1`, some seconds, twice | U1 |
-| **E14** | `lan0` and `lan1` without the processor: [test](../reference/HW_BRIDGE_OFFLOAD_6.12.md#test-on-the-i29). Done on 2026-12-25 (§45, §46); left: a night of `right_auto`. No guest network | Nothing expected | S6 |
+| **E14** | `lan0` and `lan1` without the processor: [test](../reference/HW_BRIDGE_OFFLOAD_6.12.md#test-on-the-i29). Done on 2026-12-25 (§45, §46), and a night of `right_auto` (§47). No guest network | Nothing expected | S16 |
 | **E12** | The Wi-Fi chip restarted on purpose, then with a reload in the middle | All the Wi-Fi, about 5 s each time | W1, D11, R8 |
 | **E50** | The same image installed again from `/pro/` | Everything, about two minutes | U1 |
 
@@ -295,7 +295,7 @@ SSH is back in about four minutes (233 s for image 15). `first_checks.sh` then s
 | **E78** | With the image that holds T172: the copy that does not first read what it overwrites, below. Nothing is cut | The CPUs work less for the same traffic, and no frame is damaged | S15 |
 | **E79** | With the image that holds T183, **after E43**: the signal of a phone that walks away while it downloads, below. Nothing is cut | It falls and comes back within some seconds | W19, T163 |
 | **E80** | With the image that holds T184: Linux 6.12.122 in place of 6.12.112, below. Nothing is cut | The same readings and the same speeds as before the installation, then 24 h without a line of the kernel | T184 |
-| **E81** | With the image that holds T186: `right_auto` with its addresses that leave in turns, [on its page](../reference/HW_BRIDGE_OFFLOAD_6.12.md#with-the-turns-e81). Nothing is cut | No second under 800 Mb/s from cable to cable, less than 1 % lost by UDP at 600 Mb/s, then a night | S16, S6 |
+| **E81** | With the image that holds T186: `right_auto` with its addresses that leave in turns, [on its page](../reference/HW_BRIDGE_OFFLOAD_6.12.md#with-the-turns-e81). Nothing is cut | No second under 800 Mb/s from cable to cable, less than 1 % lost by UDP at 600 Mb/s, then a night | S16 |
 | **E82** | With the image that holds T187, **after E4 and E43**: the Wi-Fi chip may keep 1024 frames, then 2048, instead of 32, below. The Wi-Fi is cut for about 5 s at each change | 2.4 GHz first: more than 45 Mb/s down, with larger aggregates and fewer segments sent again. The free buffers come back | W21, D13, S13 |
 | **E83** | With the image that holds T189: the start confirmed without SSH, and the settings after the installation, below. Nothing is cut but SSH, for two minutes | `boot confirmed` twice, nothing about settings that wait | A43, A44, A47 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |

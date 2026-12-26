@@ -1546,3 +1546,49 @@ Steadier, but three tests prove no gain. Tenda: 439 to 550 down.
 It stayed on 2.4 GHz at 2 m (-46 dBm there, -33 dBm heard on 5 GHz). `usteer` invited it nine times from 11:28 to 11:45: **eight answers `status_code=1`, one `status_code=7`**. Refused on 2.4 GHz for 30 minutes (`del_client`, `ban_time` 1800000), it was on 5 GHz within 5 s.
 Before that, from 11:18 to 11:22, it changed band nine times by itself, a few minutes after our last restart of the 2.4 GHz.
 So an invitation is not enough for such a phone. A short refusal after several `status_code` 1, only for a device well heard on 5 GHz, is an idea to weigh: not written, not tried. This is separate from the frozen signal of T183.
+
+## 47. Image 15: the first night of `right_auto` (`0a441b0`, 2026-12-25, 13:28 to 2026-12-26, 07:04 local)
+
+**The direct way held for 17 h 36: no stop, no firmware assert, no kernel warning, and its guard never had to turn it off.** `lan0` lost its link four times; each time the server on the same PoE switch lost its own in the same seconds. None of the drops of the day was ours alone.
+Ordinary traffic of the house, `short_path` and `shortcut` at 0. The i29 had been up for 21 h 40 at 07:02, not yet the 24 h.
+
+| | At 07:02 | The day before |
+|---|---|---|
+| `right_auto` | `state=on`, 20 addresses; 15 to 22 in the night | 12 to 22 (§46) |
+| Firmware asserts, kernel warnings | 0, 0 | 0, 0 |
+| Memory available | 22.0 MB; 20.0 to 22.9 since 16:18, no trend | 23.2 MB at 09:25, before the tests |
+| Slab, not reclaimable | 16.0 MB, the same as at 23:00 | |
+| Processor | 69 °C | 69 °C at 23:00 |
+| Clients, `phy0` and `phy1` | 11 and 3 | 11 and 6 at 20:36 |
+| Gateway, a ping every 20 s | Never silent for a minute | |
+
+At 23:00, with the ordinary traffic of the evening, each of the four processors was about 3 % busy over one minute.
+
+### Every drop of `lan0` since the start of image 15
+
+Times of the i29 worked out from its uptime; the two clocks were not compared.
+
+| `lan0` | The server on the same switch | `right_auto` |
+|---|---|---|
+| 09:35:37 | 09:35:36 | Off |
+| 11:54:34 | 11:54:34 | On |
+| 11:59:50 | 11:59:49 | On |
+| 12:16:13 | 12:16:13 | On |
+| 18:20:05 | 18:20:05 | On |
+| 20:53:47 | 20:53:48 | On |
+| 21:22:33 | 21:22:32 | On |
+| 22:57:02 | 22:57:02 | On, listening |
+
+Eight in 21 h 40, none from 22:57 to 07:02, against 22 in 24 h on image 14, where `right_auto` does not exist (§43). **Nothing points to `right_auto`: fewer drops than without it, and never ours alone. S6 is answered.** The suspect is still the PoE switch (D12, N4).
+`lan1`, the cable of the PC, lost its link twice for 4 to 5 s, at 11:05:02 (off) and 13:56:51 (on). Not explained; nothing since.
+
+### Speed after the night
+
+One run of 20 s each way, 4 connections: **933 Mb/s to `lan0`**, every CPU at 2 % or less; **795 Mb/s to `lan1`** (median second 944, worst 356), `cpu0` 27 %, `cpu2` 28 %. The slow seconds are like the 5 s of listening of §46, not checked in this run. T186 removes them, in image 16.
+
+### What this night does not say
+
+- Nothing about D14: `short_path` stayed at 0.
+- Nothing about N1, which asks for 24 h with every switch off.
+- Nothing about a guest network: `right_auto` waits when there is one, not tried.
+- The recorder on the PC stopped from 18:44 to 20:37. The guard on the i29 and the kernel log cover that time.
