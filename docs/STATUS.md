@@ -8,7 +8,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | A trial image, `5463540` (CI run `51950857358`), since 2026-12-26, about 16:20, for E82 (HWF §59). On the maintainer's word, as the agent that installed it reports. Kernel and driver of image 16, plus the messages of T200; `/pro/` with T205 to T210. Before it: image 16, `68f444a`, from 10:23, about 6 h without a crash after the freeze of 10:32 (HWF §54, §57); image 15, 24 h 03 without a crash (HWF §50) |
+| **On the i29** | `image17-rc1`, `49440d2` (CI run `51961401323`, whole build green), since 2026-12-26, about 18:50. On the maintainer's word, as the agent that installed it reports ([PR 155](https://github.com/morgeek/tenda-i29-OpenWRT/pull/155)). 28.9 MB available instead of 19.2. Before it on the same day: a trial image for E82, `5463540` (HWF §59), and image 16, `68f444a`, about 6 h without a crash after the freeze of 10:32 (HWF §54, §57). Image 15: 24 h 03 without a crash (HWF §50) |
 | **Its switches** | Off since the restart of 16:24: they are in memory only. The seven of T199 ran for about 5 h 30 on image 16 (HWF §55, §57, §58) and need a night. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 twice (HWF §54, §59) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 16, `68f444a`, then image 15, `0a441b0` |
