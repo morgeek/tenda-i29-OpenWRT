@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 21:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 22:20 (Paris).
 
 ## In one minute
 
@@ -27,30 +27,26 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **Tonight, 2026-12-26: without the router.** The readings of T222 are in `dev`, in order on [their own page](reference/IMAGE17_FIRST_CANDIDATE.md). They were useful; the i29 now stays as it is until the maintainer's word.
 
-T224 to T230 have their pull requests, but for T229. **First, the corrections of PR 164 (T230, `night.sh`)**, on its branch, before the night. Then T229, a draft for after image 17: why no beacon comes in during a scan (W24), reading only. What each one is: [the plan](PLAN.md#without-the-router). **No other new thing in image 17.**
+T224 to T230 have their pull requests, but for T229: **why no beacon comes in during a scan** (W24), reading only, a draft for after image 17. What it is: [the plan](PLAN.md#without-the-router). **No other new thing in image 17.** Nothing else is asked tonight.
 
-**PR 164, before it runs a night:**
-
-1. **It would not see D14.** The network stopped with both links up. Look at what passes: a `ping` to the gateway and to a Wi-Fi client, or a queue whose `waiting` is above 0 while `out` does not move (§39).
-2. **It would stop at the first cut of the PoE switch** (D12: `lan0`, 10 to 14 s, nine times in a day) when `lan1` has no cable. Give up after 60 s without network, not at one reading.
-3. **It says "enabled" without looking:** `write_file` hides a wrong path. Read each switch back, write what was read, and stop before the night if one is missing. For `right_auto`, take the path of `first_checks.sh` (`grx500-dsa/*/right_auto`); the same in PR 134.
-4. `bad` counts frames that arrived damaged, from anywhere: write it, do not stop for it. **`missed` and `false_alarm` are the faults** (my line in the plan said it wrong). And the kernel's log turns round: when the count falls, take the new one as the start.
+`night.sh` (T230): the four remarks are answered, right. I corrected one thing on the branch: a stall is a queue that waits at **two** readings, or one frame that has just come into an idle queue would end the night.
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State at 21:30 | Remark |
+| PR | State at 22:20 | Remark |
 |---|---|---|
 | **154**, **155** | Merged at 21:02 | E82 stays forbidden |
 | **159** (T224), **160** (T227; 158 closes with it) | Read, right. They pointed at the branches of 154 and 158, where **the CI does not run**: `dev` merged into them, base changed to `dev`, jobs started at 21:03 | A branch for image 17 starts from `dev`, or its base is changed as soon as the other is merged. |
-| **163** (T228) | Read, right. The cause is still one of two; the next E82 will say which | Merged when `mock` is green |
-| **164** (T230) | Four corrections above | Not in the image |
-| **161** (T225), **162** (T226) | Drafts, after image 17 | 161: the right idea, `mock` still runs. 162: one channel with a neighbour is little to conclude from; T229 looks for the cause |
+| **163** (T228) | Merged at 22:16 | The cause is still one of two; the next E82 will say which |
+| **164** (T230) | Merged when `validate` is green on the last commit | Not in the image |
+| **161** (T225) | Read, right; `mock` green, `kernel` runs | **Taken into the second candidate**, not after image 17: PR 134 turns `stats_period` on, and the wrong count with it |
+| **162** (T226) | Draft, after image 17 | One channel with a neighbour is little to conclude from; T229 looks for the cause |
 | **134** (T199) | Draft, green | After a good night with the seven switches |
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. `dev` builds with 154, 155, 159 and 160: the **second candidate**. `first_checks.sh`, then nobody changes anything.
-2. The seven switches of T199 on, by hand, all together, and **a whole night**.
+1. `dev` builds with 154, 155, 159, 160 and 161: the **second candidate**. `first_checks.sh`, then nobody changes anything.
+2. The seven switches of T199 on, with `night.sh start`, and **a whole night**.
 3. PR 134 merged: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
 4. With a phone, when nothing is being watched: a guest (E45), the read-only account, ten minutes with the screen off (E76: none sent away in 4 h 45, §57).
 
