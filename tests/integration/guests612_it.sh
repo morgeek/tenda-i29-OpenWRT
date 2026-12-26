@@ -95,7 +95,7 @@ echo "=== guest LAN isolation in nftables (F2 / T207 / T211 / T213)"
 if nft add table bridge i29_probe >/dev/null 2>&1; then
 	nft delete table bridge i29_probe >/dev/null 2>&1
 	guest_lan() { # BAND SSID BLOCK_LAN ALLOW
-		R=$(echo "{\"band\":\"$1\",\"enabled\":true,\"ssid\":\"$2\",\"key\":\"guest-key-1\",\"isolate\":false,\"block_lan\":$3,\"allow_hosts\":$4}" | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+		R=$(echo "{\"band\":\"$1\",\"enabled\":true,\"ssid\":\"$2\",\"key\":\"guest-key-1\",\"isolate\":false,\"block_lan\":$3,\"allow_hosts\":\"$4\"}" | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
 		case $R in *'"ok":true'*) ok "guest $1 block_lan=$3" ;; *) ko "guest $1 block_lan=$3: $R" ;; esac
 		echo '{"action":"confirm"}' | lua /usr/libexec/rpcd/i29pro call configGuard >/dev/null 2>&1
 	}
@@ -117,8 +117,8 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	yes6() { can6 "$1" "$2" && ok "$3" || ko "NOT: $3"; }
 	no6()  { can6 "$1" "$2" && ko "NOT: $3" || ok "$3"; }
 
-	guest_lan 24g guest0 true '["192.168.10.10"]'
-	guest_lan 5g  guest1 true '["192.168.10.10"]'
+	guest_lan 24g guest0 true 192.168.10.10
+	guest_lan 5g  guest1 true 192.168.10.10
 	nft list table bridge i29_guest_iso | grep -q 'guest0' && nft list table bridge i29_guest_iso | grep -q 'guest1' && ok "nft table uses live guest interfaces (guest0, guest1)" || ko "nft set: $(nft list table bridge i29_guest_iso 2>&1)"
 	nft list chain bridge i29_guest_iso input | grep -q 'dport 53 accept' && nft list chain bridge i29_guest_iso input | grep -q 'ether type ip6' && ok "input chain allows DNS and drops IPv6" || ko "input chain: $(nft list chain bridge i29_guest_iso input 2>&1)"
 
@@ -145,8 +145,8 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	no6  guest0 fd00:29::20   "after --reapply: guest still blocked from LAN (IPv6)"
 
 	# Disable isolation: table removed and LAN reachable again
-	guest_lan 24g guest0 false '[]'
-	guest_lan 5g  guest1 false '[]'
+	guest_lan 24g guest0 false ''
+	guest_lan 5g  guest1 false ''
 	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
 	yes4 guest0 192.168.10.20 "after disabling: guest reaches LAN again"
 else
