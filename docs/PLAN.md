@@ -91,7 +91,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W8, A8 | P1 | **Verified (§55):** `64` clients/band reported on both radios, `mgmt full=0 lost=0 unknown=0`. Left: night soak | E77 |
 | A43, A44 | P1 | **Verified (§55):** `i29-confirm: boot confirmed`, `0` unconfirmed, `copy 32` | E83 |
 | T163 | P2 | Band steering, **after W19**: the thresholds that `/pro/` now proposes (-60 dBm to invite from 2.4 to 5 GHz, -85 for "weak") were chosen with a signal that did not move (§43): a night with one that does. The texts, the values and 802.11v are corrected ([T197](reference/STEERING_6.12.md#how-pro-drives-it)) | E79 |
-| W16, W17 | P2 | Sleeping devices (`0044`, `cmd 0x0451`): `0` disassoc in early reading (§55), `8/8` concurrent temp reads OK. **Formal comparison read-only at `15:31` Paris (2026-12-26)** vs image 15 (`45` in `4 h 44`, §50) | E76 |
+| W16, W17 | P2 | Sleeping devices (`0044`, `cmd 0x0451`): `0` disassoc in early reading (§55), `8/8` concurrent temp reads OK. **Count of 2026-12-26, 15:31: `0` removals in `4 h 45`**, against `45` in `4 h 44` on image 15 (§50), the same four devices connected all along (§57). Left: a phone, screen off, for ten minutes | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | S15 | P2 | `copy_prepare`, off. `+8.4 %` (`427.3 Mb/s`, `rx_copy -49.8 %`) on top of the switches of T199, `100 MB SHA-256` exact match (§55). Left: ten minutes, no damaged frame | E78 |
 | G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§51); **on image 16 the three programs start at a random address (§55): done** | — |
