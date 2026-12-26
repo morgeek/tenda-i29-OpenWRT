@@ -1839,7 +1839,7 @@ The console was recorded. The installation and the trial were not made from the 
 
 | Clock of the i29 | What the console says |
 |---|---|
-| 09:23:35 to 09:24:58 | `sysupgrade`, from image 15. Then Linux 6.12.122, with `tx_frames`: image 16. The commit was not checked |
+| 09:23:35 to 09:24:58 | `sysupgrade`, from image 15. Then Linux 6.12.122, with `tx_frames`: image 16, commit checked below |
 | 313.9 s after the start | First restart by hand. `the chip may hold 32 frames to send (tx_frames=32)`; completed in 3.9 s, both bands back |
 | 359.1 s | Second restart by hand |
 | 359.159 s | `the chip is asked to stop, and which frames it has` |
@@ -1855,3 +1855,7 @@ The console was recorded. The installation and the trial were not made from the 
 After the freeze, at 10:35 local: `tx_frames` 0, `right_auto` off, no assert, `getHealth` 11 of 11, 22 MB available, 14 clients on 2.4 GHz.
 
 One more line of the installation: `WARNING: CPU: 1 ... at fs/super.c:647`, `VFS: Busy inodes after unmount of jffs2`, in the last seconds of image 15, while `sysupgrade` was leaving the old system. The writing then went to its end.
+
+**The image is `68f444a`, checked in the flash.** The kernel in the flash is, byte for byte, that of the `guard-squashfs-sysupgrade.bin` of build 51913048332 (SHA-256 of the file `c56bf969...`, of the kernel `ac2f2dc0...`). The system part is, byte for byte, that of the file prepared from it with the Wi-Fi files on the computer that installed it (`f2560105...`); that this preparation added nothing else was not checked.
+
+[The whole console](../raw/2026-12-26/image16_e82_freeze_console.txt), from the first restart by hand to the watchdog.
