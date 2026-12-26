@@ -128,7 +128,7 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	yes4 guest0 203.0.113.1   "guest reaches non-RFC1918 Internet address (IPv4)"
 	no4  guest0 192.168.10.20 "guest 2.4 GHz blocked from other LAN host (IPv4)"
 	no4  guest1 192.168.10.20 "guest 5 GHz blocked from other LAN host (IPv4)"
-	no4  guest0 192.168.10.31 "guest 2.4 GHz blocked from guest 5 GHz (RFC1918)"
+	no4  guest0 192.168.10.40 "guest 2.4 GHz blocked from guest 5 GHz (RFC1918)"
 	no4  guest0 192.168.10.254 "guest blocked from i29 admin IP (input)"
 	no6  guest0 fd00:29::10   "guest 2.4 GHz blocked from HA/MQTT host (IPv6)"
 	no6  guest0 fd00:29::20   "guest 2.4 GHz blocked from other LAN host (IPv6)"
@@ -150,7 +150,7 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
 	yes4 guest0 192.168.10.20 "after disabling: guest reaches LAN again"
 else
-	echo "  skipped: nftables bridge table not supported by this kernel"
+	ko "nftables bridge table not supported by this kernel"
 fi
 
 [ "$fail" = 0 ] && echo "guest networks PASSED" || { echo "guest networks FAILED"; exit 1; }
