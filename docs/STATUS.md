@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | Trial image 15, `0a441b0` (CI run `51666163008`), since 2026-12-25, 09:22 (HWF §44). The CI image completed with the nine Wi-Fi files, installed with `sysupgrade` behind the boot guard. Linux 6.12.112, OpenWrt 25.12.6 |
-| **Its switches** | All off, but one: `right_auto`, the cables without the processor, on since 2026-12-25, 13:28, with a guard; its first night passed without a fault (HWF §47). A restart puts it back to off |
+| **On the i29** | Image 16, `68f444a` (CI run `51913048332`), since 2026-12-26, 10:23, read back from the flash (HWF §54). Installed before the maintainer had answered. Linux 6.12.122, OpenWrt 25.12.6. Image 15 before it: 24 h 03 without a crash (HWF §50) |
+| **Its switches** | All off, `right_auto` too. **`tx_frames` stays at 0**: with it, a restart of the Wi-Fi chip froze the whole i29 (HWF §54) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
-| **Way back** | Image 14, `eaf5e5e` |
+| **Way back** | Image 15, `0a441b0` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | Image 16, `68f444a` (CI run `51913048332`, every check green), not installed. What it waits for: [stage 1a of the plan](PLAN.md#stage-1a-image-15-what-image-16-waits-for). It takes the place of `118c360`, green but never installed: that one could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)), and send a weak device away every minute (T197) |
+| **Next** | Keep image 16 or go back to 15: the maintainer decides. No trial until then ([the notice](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 

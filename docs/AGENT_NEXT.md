@@ -12,7 +12,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). An image 16 is on the maintainer's i29 since 2026-12-26, probably `68f444a` (T197 in it, whole build green), which is closed to anything new. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
+- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a` (T197 in it, whole build green), is on the maintainer's i29 since 2026-12-26 and closed to anything new. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
 - **What we lack is trials on the i29, not code.** Do not add a function before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
 
@@ -27,7 +27,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 > **STOP, 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **Do not write to `tx_frames`, do not run E82 or E61.** With `tx_frames` at 32, the second restart of the Wi-Fi chip froze the whole i29 at 10:32; the watchdog restarted it ([§54](reference/HW_FINDINGS_2026-12-20.md)). Leave it at 0, its default.
-> - **An image 16 is on the i29** since 10:23. It was installed before the maintainer had answered, and its commit was not checked. **Whoever did it: write here or in a branch which file it was, with its SHA-256, and on whose word.** Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
+> - **Image 16 is on the i29** since 10:23: `68f444a`, read back from the flash. It was installed before the maintainer had answered. **Whoever did it: write here or in a branch on whose word.** Nobody installs another image, nor goes back to image 15, before the maintainer has decided.
 > - `right_auto` is off: leave it so.
 
 **Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
