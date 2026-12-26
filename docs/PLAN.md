@@ -49,7 +49,7 @@ In this order.
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43) | E2 |
+| N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43). **Image 15 reached `24 h 01` with `0` crashes and `0` kernel warnings** (`right_auto=on` ~20 h, §50); run cleanly with all switches off on image 16/17 (E2) | E2 |
 | W13 | P0 | **D15:** the i29 no longer announces what stopped the firmware (`0036`, read in §44). Left: a video call during an upload, on each band | E67 |
 | S4 | P0 | **D14, the network stop:** at level 0 nothing piles up in the switch over 24 h (§43). Left: a day at `short_path` 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
 | S13, W3 | P1 | **D13, slow downloads on both bands:** E4 (§48) and **E43 on both bands** (§50) are done: `too_old` inside the chip is `67–92 %` of `lost` and `Δmpdu÷Δppdu = 9.8–11.5` (`numOfAllocatedTxHds=32`). Next: E82 (`tx_frames`, image 16) and E4 with BBR | E4, E43 |

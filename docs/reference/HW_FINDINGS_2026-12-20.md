@@ -1702,3 +1702,13 @@ Temporary Python TCP sender on the wired server → Mac Wi-Fi interface (`IP_BOU
 - **`crond` fills `36.7 %` of `logread`:** `420` of `1,145` lines are `cron.err crond` entries fired every minute by `i29-health-guard.sh --led` (and every 5 minutes without `--led`) because `system.@system[0].cronloglevel` is unset (OpenWrt `/etc/init.d/cron` defaults to `-l 7`). Fixed for image 17 in `research/kernel-6.12/files/etc/uci-defaults/94-i29-health` by setting `cronloglevel='9'` when unset.
 - **Roaming / reconnect churn before T197:** `i29-mqttd` reports `11/15` stations with `problem=2` (`reconnects_24h` = `7–16`, even at `-29` to `-48 dBm`), and `logread` holds `43` `disassociated due to inactivity`, `24` `deauthenticated due to inactivity`, and repeated `BSS-TM-RESP status_code=7 / 0` every `120 s` (T197 in image 16 addresses steering and weak/silent clients).
 - **`maxassoc` asymmetry in live UCI:** `phy0-ap0` has `maxassoc='64'` (`usteer` `max_assoc: 64`), whereas `phy1-ap0` has no `maxassoc` set (`usteer` `max_assoc: 0`, `hostapd` omits `max_num_sta`).
+
+### At 09:24 on the 26th (08:24 UTC), **24 h 01 min** continuous uptime (`86,485.4 s`)
+
+- **`0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings / Oops / OOM / `invalid payload_addr`** from `t = 0.000000`.
+- `right_auto=on` (`known=18 written=18 to=lan0,lan1,`, running continuously since `13:28` on the 25th across the `lan0` PoE switch drops; no new drop after `79,496 s`).
+- Temperatures: SoC **`69.2 °C`**, Wi-Fi **`60.0 °C`**. Memory: `MemFree 30.8 MB`, `MemAvailable 18.9 MB`, `SReclaimable 2.6 MB`, `SUnreclaim 16.0 MB` (stable slab).
+- `i29-state status`: `next boot: main system, 0 attempt(s) not confirmed`; `getHealth`: `11/11` `true`, `alerts: []`.
+- Traffic (0 interface errors): `lan0` **`68.84 GB RX / 25.27 GB TX`**, `lan1` **`17.54 GB RX / 44.90 GB TX`**, `phy0-ap0` (12 clients) **`4.05 GB RX / 1.35 GB TX`**, `phy1-ap0` (4 clients) **`4.02 GB RX / 3.95 GB TX`**.
+- `losses`: `driver rx_bad_descriptor=0 rx_no_memory=0 rx_unknown_sender=0 tx_no_buffer=0`; `gswipr_p15 tx_congestion_drop=25889 tx_redirect_drop=718`, `gswipl_p0 rx_tail_drop=3070 rx_crc_error=16`, `gswipl_p5 tx_congestion_drop=146`.
+- Note for `N1`: this clean 24 h run had `right_auto=on` for the last ~20 h (and `E74` reloads on `radio0` at `t=6068..6752 s`), not all switches off.
