@@ -1621,3 +1621,25 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 - **Mostly not the order:** few segments sent again had arrived already, 0 to 19 in a download. On 2.4 GHz the server saw some out of order, 31 to 73 in a download, none on 5 GHz.
 - **Bursts count for a part:** sent evenly, a third less is lost, not three times less.
 - **The window stays at 10 to 18 segments with 4 connections**, with 5 to 8 ms of round trip: TCP slows down for each loss. One connection alone loses three times less, and keeps 30 to 38.
+
+## 49. Image 15: the load of the four processors, with and without `right_auto` (`0a441b0`, 2026-12-25 and 26)
+
+**With `right_auto` no processor is full in what was measured. Without it, `cpu0` is, as soon as the cables are loaded.** The runs are those of §45 and §46, read again for all four processors; the lowest and the highest of each series.
+
+| Path | `right_auto` | Mb/s | `cpu0` | `cpu1` | `cpu2` | `cpu3` |
+|---|---|---|---|---|---|---|
+| `lan0` to `lan1`, 4 connections, 110 s, four runs | Off | 373 to 383 | **97 to 98 %** | 74 to 78 % | 69 to 79 % | 55 to 66 % |
+| The same | On | 832 to 911 | 7 to 21 % | 6 to 15 % | 5 to 6 % | 6 to 22 % |
+| Mac on 5 GHz to `lan0`, three runs | Off | 188 to 217 | 41 to 47 % | 7 to 10 % | 27 to 32 % | 7 to 10 % |
+| The same | On | 145 to 240 | 10 to 12 % | 6 to 9 % | 3 to 7 % | 10 to 11 % |
+| `lan0` to the Mac on 5 GHz, three runs | Off | 84 to 97 | 17 to 24 % | 9 to 11 % | 11 to 20 % | 4 to 11 % |
+| The same | On | 61 to 75 | 20 to 23 % | 11 to 12 % | 10 to 14 % | 11 to 15 % |
+
+- Ordinary traffic of the evening, one minute at 22:59: about 3 % on each. Since the start: 7 % on `cpu0`, 5 % on each of the others. All four at 800 MHz.
+- **The processors are not what slows the Mac down over the Wi-Fi:** half of each is free. This agrees with §48.
+- Memory available: 20 to 23 MB of 96.6 since 11:21 on the 25th, no trend. Little room, no leak seen.
+- Not measured: the load with `right_auto` on while a phone takes more than 300 Mb/s over the Wi-Fi.
+
+### At 08:20 on the 26th, after 22 h 57
+
+`right_auto` on for 18 h 52: no firmware assert, no kernel warning, 22.0 MB available, 69 °C, 14 clients. **A ninth drop of `lan0`, at 07:27:24 for 11 s**; the server on the same PoE switch lost its link at 07:27:26. `right_auto` was listening, and came back by itself.
