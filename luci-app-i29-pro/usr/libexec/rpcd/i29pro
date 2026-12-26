@@ -353,61 +353,6 @@ local function owrt_apply_pause(list)
 	return out:find("NFT_OK", 1, true) ~= nil
 end
 
--- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
--- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
--- Off unless block_lan=true is set on a guest SSID (keeps right_auto unaffected when unused).
-local function read_guest_iso()
-	local raw = readfile("/etc/i29pro_guest_iso.conf") or ""
-	local allow = {}
-	for tok in (raw:match("allow_hosts=([^\r\n]*)") or ""):gmatch("[^,%s]+") do
-		if valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
-	end
-	return {
-		block_24g   = (raw:match("block_24g=(%d)") == "1"),
-		block_5g    = (raw:match("block_5g=(%d)") == "1"),
-		allow_hosts = allow
-	}
-end
-
-local function owrt_apply_guest_iso(cfg)
-	local ifaces = {}
-	if cfg.block_24g then ifaces[#ifaces + 1] = '"phy0-ap1"' end
-	if cfg.block_5g  then ifaces[#ifaces + 1] = '"phy1-ap1"' end
-	local lines = { "table bridge i29_guest_iso", "delete table bridge i29_guest_iso" }
-	if #ifaces > 0 then
-		lines[#lines + 1] = "table bridge i29_guest_iso {"
-		lines[#lines + 1] = "\tset guest_if { type ifname; elements = { " .. table.concat(ifaces, ", ") .. " } }"
-		if #cfg.allow_hosts > 0 then
-			lines[#lines + 1] = "\tset allow_v4 { type ipv4_addr; elements = { " .. table.concat(cfg.allow_hosts, ", ") .. " } }"
-		end
-		lines[#lines + 1] = "\tchain input {"
-		lines[#lines + 1] = "\t\ttype filter hook input priority -10; policy accept;"
-		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
-		lines[#lines + 1] = "\t\tiifname @guest_if counter drop"
-		lines[#lines + 1] = "\t}"
-		lines[#lines + 1] = "\tchain forward {"
-		lines[#lines + 1] = "\t\ttype filter hook forward priority -10; policy accept;"
-		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
-		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
-		if #cfg.allow_hosts > 0 then
-			lines[#lines + 1] = "\t\tiifname @guest_if ip daddr @allow_v4 accept"
-			lines[#lines + 1] = "\t\toifname @guest_if ip saddr @allow_v4 accept"
-		end
-		lines[#lines + 1] = "\t\tiifname @guest_if ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } counter drop"
-		lines[#lines + 1] = "\t\tiifname @guest_if ip6 daddr fc00::/7 counter drop"
-		lines[#lines + 1] = "\t}"
-		lines[#lines + 1] = "}"
-	end
-	local tmp = "/tmp/i29_guest_iso.nft"
-	local f = io.open(tmp, "w")
-	if not f then return false end
-	f:write(table.concat(lines, "\n") .. "\n")
-	f:close()
-	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
-	os.remove(tmp)
-	return out:find("NFT_OK", 1, true) ~= nil
-end
-
 -- Broadcast / multicast storm limit. Stock: GSWIP meter through switch_cli. owrt: the DSA driver
 -- has no storm offload, so an nftables bridge rule drops what passes 10 Mbit/s per class.
 local function owrt_storm_state()
@@ -630,6 +575,61 @@ local function valid_ipv4(ip)
 	a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
 	if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
 	return a, b, c, d
+end
+
+-- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
+-- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
+-- Off unless block_lan=true is set on a guest SSID (keeps right_auto unaffected when unused).
+local function read_guest_iso()
+	local raw = readfile("/etc/i29pro_guest_iso.conf") or ""
+	local allow = {}
+	for tok in (raw:match("allow_hosts=([^\r\n]*)") or ""):gmatch("[^,%s]+") do
+		if valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
+	end
+	return {
+		block_24g   = (raw:match("block_24g=(%d)") == "1"),
+		block_5g    = (raw:match("block_5g=(%d)") == "1"),
+		allow_hosts = allow
+	}
+end
+
+local function owrt_apply_guest_iso(cfg)
+	local ifaces = {}
+	if cfg.block_24g then ifaces[#ifaces + 1] = '"phy0-ap1"' end
+	if cfg.block_5g  then ifaces[#ifaces + 1] = '"phy1-ap1"' end
+	local lines = { "table bridge i29_guest_iso", "delete table bridge i29_guest_iso" }
+	if #ifaces > 0 then
+		lines[#lines + 1] = "table bridge i29_guest_iso {"
+		lines[#lines + 1] = "\tset guest_if { type ifname; elements = { " .. table.concat(ifaces, ", ") .. " } }"
+		if #cfg.allow_hosts > 0 then
+			lines[#lines + 1] = "\tset allow_v4 { type ipv4_addr; elements = { " .. table.concat(cfg.allow_hosts, ", ") .. " } }"
+		end
+		lines[#lines + 1] = "\tchain input {"
+		lines[#lines + 1] = "\t\ttype filter hook input priority -10; policy accept;"
+		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
+		lines[#lines + 1] = "\t\tiifname @guest_if counter drop"
+		lines[#lines + 1] = "\t}"
+		lines[#lines + 1] = "\tchain forward {"
+		lines[#lines + 1] = "\t\ttype filter hook forward priority -10; policy accept;"
+		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
+		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
+		if #cfg.allow_hosts > 0 then
+			lines[#lines + 1] = "\t\tiifname @guest_if ip daddr @allow_v4 accept"
+			lines[#lines + 1] = "\t\toifname @guest_if ip saddr @allow_v4 accept"
+		end
+		lines[#lines + 1] = "\t\tiifname @guest_if ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } counter drop"
+		lines[#lines + 1] = "\t\tiifname @guest_if ip6 daddr fc00::/7 counter drop"
+		lines[#lines + 1] = "\t}"
+		lines[#lines + 1] = "}"
+	end
+	local tmp = "/tmp/i29_guest_iso.nft"
+	local f = io.open(tmp, "w")
+	if not f then return false end
+	f:write(table.concat(lines, "\n") .. "\n")
+	f:close()
+	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
+	os.remove(tmp)
+	return out:find("NFT_OK", 1, true) ~= nil
 end
 
 -- Length of a network mask (24 for 255.255.255.0), or nil for one with holes, such as 255.0.255.0

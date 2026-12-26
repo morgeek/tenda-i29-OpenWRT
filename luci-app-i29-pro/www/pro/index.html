@@ -718,9 +718,11 @@
                 <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
                 <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
                 <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
+                <label class="field"><span data-i18n="guest_allow_hosts">Allowed LAN IPs (HA/MQTT, max 4)</span><input id="guest-allow-hosts" type="text" maxlength="80" placeholder="192.168.1.10,192.168.1.20"></label>
                 <div class="row-gap">
                   <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
                   <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
+                  <label class="check-lbl"><input id="guest-block-lan" type="checkbox"> <span data-i18n="guest_block_lan">Block Home LAN (IoT)</span></label>
                   <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
                   <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
                 </div>
