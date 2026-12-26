@@ -30,6 +30,13 @@ Reference guide for **Option A** (maintainer, 2026-12-26): bring **image 17** to
 
 `grx500_pae` hardware offload, `fw4`/`nftables`, `dnsmasq`, and `odhcpd` are already installed in the image, so router mode becomes testable on real hardware once image 17 stability passes.
 
+### Product UX decision (2026-12-26, deferred past image 17)
+
+Router mode (`F12`) is kept for **after image 17** as a distinct operating mode with its own UI/UX (not mixed into the default Access Point layout):
+
+- **Startup wizard:** ask *"Comment souhaitez-vous utiliser ce produit ?"* (*"How do you want to use this product?"*) to choose Access Point or Router mode on first setup.
+- **Mode switcher:** provide an AP ↔ Router switcher in `/pro/` accompanied by a clear disclaimer informing the user of the changes (port mapping `lan1` ↔ WAN, DHCP/DNS/NAT/firewall activation or deactivation, reboot/network interruption).
+
 ### Opt-in activation & DSA port mapping (`T210`)
 
 - **Default:** off (`router_mode = false`, AP mode stays untouched and all AP-mode tests remain valid).
