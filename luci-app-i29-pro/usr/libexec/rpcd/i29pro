@@ -749,13 +749,19 @@ end
 function O.uplink_conf()
 	local raw = readfile("/etc/i29pro_uplink.conf") or ""
 	local st = readfile("/tmp/i29_uplink.state") or ""
+	local act = raw:match("action=([a-z_]+)") or "alert"
+	if act ~= "wifi_restart" and act ~= "reboot" then act = "alert" end
+	local fa = tonumber(raw:match("fails_before_action=(%d+)")) or 3
+	if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
 	return {
-		enabled    = (raw:match("enabled=(%d)") == "1"),
-		ip1        = raw:match("ip1=([%d%.]+)") or "192.168.1.1",
-		ip2        = raw:match("ip2=([%d%.]+)") or "",
-		interval_s = tonumber(raw:match("interval_s=(%d+)")) or 60,
-		state      = st:match("^(%a+)"),
-		checked    = tonumber(st:match("^%a+ (%d+)"))
+		enabled             = (raw:match("enabled=(%d)") == "1"),
+		ip1                 = raw:match("ip1=([%d%.]+)") or "192.168.1.1",
+		ip2                 = raw:match("ip2=([%d%.]+)") or "",
+		interval_s          = tonumber(raw:match("interval_s=(%d+)")) or 60,
+		action              = act,
+		fails_before_action = fa,
+		state               = st:match("^(%a+)"),
+		checked             = tonumber(st:match("^%a+ (%d+)"))
 	}
 end
 
@@ -7709,19 +7715,28 @@ methods.applyFirmwareUpgrade = {
 }
 
 methods.setUplinkWatchdog = {
-	args = { enabled = "boolean", ip1 = "string", ip2 = "string", interval_s = "number" },
+	args = { enabled = "boolean", ip1 = "string", ip2 = "string", interval_s = "number", action = "string", fails_before_action = "number" },
 	call = function(args)
 		local en = (args.enabled == true)
 		local ip1 = tostring(args.ip1 or ""):gsub("^%s+", ""):gsub("%s+$", "")
 		local ip2 = tostring(args.ip2 or ""):gsub("^%s+", ""):gsub("%s+$", "")
 		local iv = math.floor(tonumber(args.interval_s) or 60)
+		local act = tostring(args.action or "alert")
+		if act ~= "alert" and act ~= "wifi_restart" and act ~= "reboot" then
+			return { ok = false, error = "Invalid action (expected 'alert', 'wifi_restart', or 'reboot')" }
+		end
+		local fa = math.floor(tonumber(args.fails_before_action) or 3)
+		if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
 		if en and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
 		if ip1 ~= "" and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
 		if ip2 ~= "" and not valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
 		if iv < 60 then iv = 60 elseif iv > 3600 then iv = 3600 end	-- checked from cron, every minute at most
-		writefile_atomic("/etc/i29pro_uplink.conf", string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\n", en and 1 or 0, ip1, ip2, iv), 600)
-		for _, f in ipairs({ "state", "fails", "alert" }) do fs.remove("/tmp/i29_uplink." .. f) end
-		return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv }
+		writefile_atomic("/etc/i29pro_uplink.conf",
+			string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\naction=%s\nfails_before_action=%d\n",
+				en and 1 or 0, ip1, ip2, iv, act, fa), 600)
+		for _, f in ipairs({ "state", "fails", "alert", "actions", "last_action" }) do fs.remove("/tmp/i29_uplink." .. f) end
+		fs.remove("/etc/i29_uplink_reboots")
+		return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv, action = act, fails_before_action = fa }
 	end
 }
 
