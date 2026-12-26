@@ -7,14 +7,14 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 10:40 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 12:20 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
 - **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a` (T197 in it, whole build green), is on the maintainer's i29 since 2026-12-26 and closed to anything new. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
-- **What we lack is trials on the i29, not code.** Do not add a function before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
+- **What we lack is trials on the i29, not code.** The functions of Option A (T205 to T208, T210) are in image 17 by [the plan](PLAN.md#the-order), written there as the maintainer's choice of 2026-12-26; nothing else is added before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
 
 | You want | Read |
 |---|---|
@@ -31,7 +31,23 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 > - **Seven validated options are currently live in RAM on image 16 (volatile, reset on reboot):** `gro=off` (`lan0`/`lan1`), `rx_csum=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `right_auto='lan0 lan1'`, `stats_period=2` (`tx_frames=0`, `short_path=0`). Leave them untouched during the soak. **`right_auto` runs without a guard since about 10:51:** nothing puts it back to off by itself if the network stops. Start one before the night, after 15:35 and with the maintainer's word.
 > - **Do not touch the i29 at all before 15:35 (Paris) on 2026-12-26**, not even a restart of the Wi-Fi: at 15:31 the sleeping devices that it sent away are counted, by reading only, against image 15 (45 in 4 h 44). The three restarts of the chip by hand, the last at 10:46, set the count back. Image 15 ran without most of the seven options: a good count will say that the fault is gone with the whole, not that `0044` alone cured it. After 15:35 the first rule still holds: no trial without the maintainer's word.
 
-**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
+**First, without the router: T211, the faults found by reading T207, T208 and T210** (2026-12-26, 12:20). T207 and T210 are in `dev`, so image 17 is not built before the first three are corrected. None of this has run on an i29.
+
+- **Guest and IoT isolation (T207, PR 142, merged):**
+  1. A restart of the i29 removes it and nobody is told: `30-i29-reapply` calls `--reapply` only if one of four files exists, and `/etc/i29pro_guest_iso.conf` is not among them. Same list to check in `i29-health-guard.sh`.
+  2. `/pro/` does not read the present state: the box `guest-block-lan` starts empty, so to save the guest network again for another reason switches the isolation off.
+  3. The home stays open in IPv6: only `fc00::/7` is dropped. Public addresses of the home's prefix and `fe80::/10` pass.
+  4. The result of `owrt_apply_guest_iso` is not read: if `nft` refuses the rules, `/pro/` still answers `ok`.
+  5. In router mode the i29 is the resolver, and the `input` chain drops the DNS questions of the guests.
+  6. No test loads the rules. Wanted: a guest that reaches Home Assistant and nothing else of the home, in IPv4 and IPv6, before and after a restart.
+- **802.11r (T208, PR 143, open): to correct, then merge.**
+  1. The same fault as the second above: `pssid-ft` and `pssid-md` are never filled from the i29, so to save the main network for another reason switches 802.11r off.
+  2. "802.11r requires WPA2/WPA3" is answered after `do_config_guard("arm")`: refuse before it.
+  3. `ft_psk_generate_local` is made for WPA2-PSK. To check with WPA3 (SAE) before `/pro/` offers it there.
+- **Router mode (T210, PR 145, merged):** off unless a file is written by hand, so an access point is not touched. No test calls it on 6.12: a virtual machine first, with the way back to access point.
+- **Read, no fault found:** T202 (PR 137), T203 (138), T205 (140), T206 (141, but no test of its two functions), the read-only account of T210.
+
+**Then:** the first free line of [the plan](PLAN.md#without-the-router), from the top. None is left since T196. A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
@@ -44,4 +60,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T211 (T196 to T210 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T212 (T196 to T211 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
