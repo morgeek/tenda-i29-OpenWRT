@@ -93,13 +93,32 @@ else
 	is "short_path" "$(sed -n 's/^level=\([0-9]*\).*/\1/p' "$D/short_path")" 0
 	is "rx_spread" "$(sed -n 's/^cpus=//p' "$D/rx_spread")" 0
 	[ ! -e "$D/shortcut" ] || is "shortcut" "$(sed -n 's/^mode=\([0-9]*\).*/\1/p' "$D/shortcut")" 0
+	TUNE=; [ -x "$R/etc/init.d/i29-net-tune" ] && "$R/etc/init.d/i29-net-tune" enabled 2>/dev/null && TUNE=1
+	want_ra=off want_sp=0
+	if [ -n "$TUNE" ]; then
+		want_ra=on want_sp=2
+		if [ -r "$R/etc/i29pro_net_tune.conf" ]; then
+			o=$(sed -n 's/^right_auto=//p' "$R/etc/i29pro_net_tune.conf" | tail -n 1)
+			[ -z "$o" ] || [ "$o" != off ] || want_ra=off
+			o=$(sed -n 's/^stats_period=//p' "$R/etc/i29pro_net_tune.conf" | tail -n 1)
+			[ -z "$o" ] || want_sp=$o
+		fi
+	fi
 	f=$(for f in "$R"/sys/bus/platform/drivers/grx500-dsa/*/right_auto; do sed -n 's/^state=\([a-z]*\).*/\1/p' "$f" 2>/dev/null; done)
-	is "right_auto" "$f" off
+	if [ "$want_ra" = on ]; then
+		case $f in
+			on|waiting|listening) ok "right_auto: $f (i29-net-tune)" ;;
+			*) ko "right_auto: ${f:-nothing}, expected on/waiting/listening (i29-net-tune)" ;;
+		esac
+	else
+		is "right_auto" "$f" off
+	fi
 fi
 M=/sys/module/wave600_wifi/parameters
-for x in dc_mcast_to_ucast=Y interferer_detect=Y dc_mcast_fair=N dc_mcast_copies=0 stats_period=0; do
+for x in dc_mcast_to_ucast=Y interferer_detect=Y dc_mcast_fair=N dc_mcast_copies=0 stats_period=${want_sp:-0}; do
 	if [ -e "$R$M/${x%=*}" ]; then is "${x%=*}" "$(val "$M/${x%=*}")" "${x#*=}"; else note "${x%=*}: not in this image"; fi
 done
+[ ! -e "$R$M/tx_frames" ] || is "tx_frames" "$(val "$M/tx_frames")" 0
 if [ -z "$NEXT" ]; then note "guard against a network stop: not in this image"
 elif [ -s "$R/tmp/i29-net-watch.stuck" ]; then ko "$(val /tmp/i29-net-watch.stuck)"
 elif [ -s "$R/etc/i29_net_stall.txt" ]; then ko "a network stop was kept in /etc/i29_net_stall.txt: copy it before anything else"

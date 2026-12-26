@@ -293,6 +293,14 @@ def tt_first_checks():
     lost = [w for w in want if not any(w in b for b in bad)]
     check(r.returncode == 1 and not lost and len(bad) == len(want) and "== %d failure(s)" % len(want) in r.stdout,
           "first_checks: each of %d faults is named, and nothing else %s" % (len(want), lost or [b for b in bad if not any(w in b for w in want)]))
+    r, bad = run({sw + "right_auto": "state=on known=12 written=12\n", par + "stats_period": "2\n", par + "tx_frames": "0\n",
+                  "etc/init.d/i29-net-tune": "#!/bin/sh\nexit 0\n"})
+    check(r.returncode == 0 and not bad and "right_auto: on (i29-net-tune)" in r.stdout and "stats_period: 2" in r.stdout and "tx_frames: 0" in r.stdout,
+          "first_checks: image 17 with i29-net-tune enabled %s" % (bad or r.stdout[-200:]))
+    r, bad = run({sw + "right_auto": "state=off known=0 written=0\n", par + "stats_period": "0\n", par + "tx_frames": "32\n",
+                  "etc/init.d/i29-net-tune": "#!/bin/sh\nexit 0\n", "etc/i29pro_net_tune.conf": "right_auto=off\nstats_period=0\n"})
+    check(r.returncode == 1 and len(bad) == 1 and "tx_frames: 32, expected 0" in bad[0],
+          "first_checks: overrides respected and tx_frames>0 flagged %s" % bad)
 
 
 def tt_run_log():
