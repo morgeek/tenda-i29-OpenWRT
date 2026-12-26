@@ -36,7 +36,7 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 |---|---|
 | Automatic channel | Refused: the driver has no survey, `hostapd` would turn the band off. [F4](#f4-automatic-channel-choice-at-night) |
 | Country, radar channels | Closed until their trial has passed (W7) |
-| Guest network that reaches the Internet only | `T207` (with review fixes `T211` in PR #146): **in the code, never run on the i29** (`table bridge i29_guest_iso`, off by default). [F2](#f2-isolated-iot-network) |
+| Guest network that reaches the Internet only | `T207` (with review fixes `T211` in PR #146): **in the code, never run on the i29** (`table bridge i29_guest_iso`, off by default). Cost (`T216`): pauses `right_auto`, taking cables from ~930 to ~400 Mb/s for the whole house while enabled. [F2](#f2-isolated-iot-network) |
 | 127 clients for each band | 32, then 64 (W8) |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 302 to 353 (W21) |
 | Client mode: joins another access point | None (W12) |
