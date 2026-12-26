@@ -37,7 +37,7 @@ does not say where, so the driver now names each of its four steps before it tou
  #define GRX500_DQM_CPU_DQPC	0x10004
  #define GRX500_DQM_CPU_DPTR	0x10030
  #define GRX500_DQM_CPU_BPRC	0x10034
-@@ -5060,6 +5061,168 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
+@@ -5060,6 +5061,174 @@ static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
  	wmb();
  }
  
@@ -120,7 +120,7 @@ does not say where, so the driver now names each of its four steps before it tou
 +	const u32 frames = grx500_pool_size[GRX500_STANDARD_POOL] / grx500_pool_alignment[GRX500_STANDARD_POOL];
 +	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
 +	unsigned long *free, *back;
-+	u32 out, at, i, had = 0;
++	u32 out, at, i, had = 0, back_ok = 0, back_fail = 0;
 +	void __iomem *regs;
 +	int ret, tries = 3;
 +
@@ -180,19 +180,25 @@ does not say where, so the driver now names each of its four steps before it tou
 +	}
 +
 +	pr_info("grx500: Wi-Fi restart, step 4: %u buffers go back\n", out);
-+	/* Return through a CPU CBM port (0..3), never DirectConnect port tmu_port (E82 froze the SoC there) */
++	/* Return through a CPU CBM port (0..3), never DirectConnect tmu_port=4 (likely E82 freeze cause) */
 +	for_each_set_bit(i, back, frames) {
 +		phys_addr_t frame = dp->pool_phys[GRX500_STANDARD_POOL] +
 +				    i * grx500_pool_alignment[GRX500_STANDARD_POOL];
 +		u32 rtn_cpu;
 +
 +		local_bh_disable();
-+		rtn_cpu = READ_ONCE(dp->own_ports) ? raw_smp_processor_id() % GRX500_CBM_CPU_PORTS : 1;
-+		grx500_cbm_cpu_return(dp, rtn_cpu, frame);
++		rtn_cpu = READ_ONCE(dp->own_ports) ? raw_smp_processor_id() % GRX500_CBM_CPU_PORTS : 0;
++		if (grx500_cbm_cpu_return(dp, rtn_cpu, frame))
++			back_fail++;
++		else
++			back_ok++;
 +		local_bh_enable();
 +	}
++	if (back_fail)
++		pr_warn("grx500: Wi-Fi restart, step 4: %u of %u buffers refused by CBM\n",
++			back_fail, back_ok + back_fail);
 +	wmb();	/* before the caller resets the port */
-+	ret = out;
++	ret = back_ok;
 +
 +out_unlock:
 +	mutex_unlock(&dp->dcdp_lock);
