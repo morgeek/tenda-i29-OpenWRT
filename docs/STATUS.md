@@ -32,6 +32,18 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **P3** | `radio1_0` `maxassoc` asymmetry | `radio0_0.maxassoc='64'` vs unset on `radio1_0` (`usteer` shows `max_assoc: 0`) | Set `maxassoc='64'` for parity if desired |
 | **Deferred** | Router mode (`F12`) | Separate product mode with adapted UI/UX, wizard question, and AP↔Router switcher with disclaimer | **PR #156 (`T221`)** recorded for post-image-17 |
 
+### Hardware facts verified live on `image17-rc1` (`49440d2`, read-only, `1 h 36` uptime)
+
+- **Silicon ASEs (`/proc/cpuinfo`):** `dsp mt eva` — **no `mips16`** (silicon proof for **PR #158** `mips_mips32`). Core 0 `531.66 BogoMIPS`; Core 1 `5.65 / 5.63` (SMP calibration quirk).
+- **Datapath & switch health (`0` drops anywhere):** `driver`, `queues` (`q17–20`, `q28`, `q35`, `q36`), `gswipl`, `gswipr` (`pieces=1023 used=0`), and `ethtool -S` (`lan0`, `lan1`, `eth0`) all show **`0` drops / CRC / pause**. `cpu received=0,1814734,0,0` (RX lands on `CPU1`); `umt_sw en=1 writes=866,968`; `p2p_dma2rx_to_dma1tx ready=4/4`.
+- **TX headroom bottleneck (`D13` / `dc_diag`):** `tx_frames param=0 told=32 held=15 free=9193` — nearly half (`15/32`) of the chip's TX descriptor pool is held even at normal household traffic. `mgmt waiting=0 most=5 full=0 lost=0`. All 3 ARC cores healthy (`lm0/lm1/um=0x7`).
+- **RAM reserve (`reserved-memory`):** `cbm-jumbo-pool` `1 MiB` (`free_jumbo=127`), **`cbm-standard-pool` `18 MiB`** (`free_standard=9193`) — largest remaining RAM lever for post-image-17 Router mode (`F12`) if ever needed.
+- **PCIe & flash:** `0x8086:0x09d0` (`5.0 GT/s x1`, EP max `8.0 GT/s x2`), dual 32 MiB BAR windows (`b4000000`, `b8000000`). `mtd0–11` (`kernel` `1.875 MiB`, `rootfs` `9.94 MiB`, `rootfs_data` `5.375 MiB`, `rescue` `2.94 MiB`, `cfgbackup` `128 KiB`).
+- **Parity gaps mapped to silicon (`iw list` / `survey`):**
+  - `iw dev phy0/1-ap0 survey dump` is **empty**, yet `fw_stats` (`0x041B`) already returns `load%`, `utilization%`, `noise`, `chUtilization_t` → direct base for **`F11` / `F4`** (auto-channel).
+  - `managed` mode is advertised in `iw list` (`#{ managed, AP } <= 8`), confirming **`W12`** (STA/client mode) is pure driver/firmware C work.
+  - `Supported extended features` is empty and `HT TX MCS` is undefined on `phy0`; `HE` (`0x000112801040`, `PPE 0x79 0x1c...`), `radar detect {20,40,80,160}`, and `64` max STA are confirmed live.
+
 Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 929 to 941 with `right_auto`, the processors at 6 % (§45, §46); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), once 342 down and 359 up on image 15 (§44); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
 
 ## Release criteria
