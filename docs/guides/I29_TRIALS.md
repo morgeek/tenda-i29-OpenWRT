@@ -161,7 +161,7 @@ After a stop of the network everybody is silent: such removals do not count. The
 | **E15** | Each switch of the packet path, one after the other, 4 minutes: [step 1](../reference/HARDWARE_MAX_6.12.md#test-on-the-i29) | Nothing expected | S7 |
 | **E13** | GRO off: [commands](../reference/HARDWARE_MAX_6.12.md#gro-off-without-a-new-image) | The cables, some seconds, twice | S2 |
 | **E11** | `lan1` at 100 Mb/s, then automatic | `lan1`, some seconds, twice | U1 |
-| **E14** | `lan0` and `lan1` without the processor: [test](../reference/HW_BRIDGE_OFFLOAD_6.12.md#test-on-the-i29). Done on 2026-12-25 (§45, §46); left: a night of `right_auto`. No guest network | Nothing expected | S6 |
+| **E14** | `lan0` and `lan1` without the processor: [test](../reference/HW_BRIDGE_OFFLOAD_6.12.md#test-on-the-i29). Done on 2026-12-25 (§45, §46), and a night of `right_auto` (§47). No guest network | Nothing expected | S16 |
 | **E12** | The Wi-Fi chip restarted on purpose, then with a reload in the middle | All the Wi-Fi, about 5 s each time | W1, D11, R8 |
 | **E50** | The same image installed again from `/pro/` | Everything, about two minutes | U1 |
 
