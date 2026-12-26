@@ -1,6 +1,6 @@
 # Documents
 
-**Four pages say all that counts.** The rest is looked up when needed.
+**Four pages say all that counts.** Agents read these four first; **`history/` is archived** and must never be read as current state or open work. The rest is looked up when needed.
 
 | Page | Answers |
 |---|---|
