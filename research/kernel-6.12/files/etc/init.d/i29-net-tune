@@ -67,8 +67,11 @@ apply() {
 		esac
 	fi
 
-	ra="$sys/sys/devices/platform/switch/right_auto"
-	if [ -w "$ra" ]; then
+	ra=""
+	for f in "$sys"/sys/bus/platform/drivers/grx500-dsa/*/right_auto "$sys/sys/devices/platform/switch/right_auto"; do
+		[ -e "$f" ] && ra="$f" && break
+	done
+	if [ -n "$ra" ] && [ -w "$ra" ]; then
 		case "$right_auto" in
 			off|"lan0"|"lan1"|"lan0 lan1"|"lan1 lan0")
 				echo "$right_auto" > "$ra" && applied="$applied right_auto='$right_auto'" ;;
