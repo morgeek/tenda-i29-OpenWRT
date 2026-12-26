@@ -1777,6 +1777,8 @@
     $('pssid-en').checked = !cfg.disabled;
     $('pssid-hid').checked = !!cfg.hidden;
     $('pssid-iso').checked = !!cfg.isolate;
+    if ($('pssid-ft')) $('pssid-ft').checked = !!cfg.ieee80211r;
+    if ($('pssid-md')) $('pssid-md').value = cfg.mobility_domain || '';
     if (force) $('pssid-key').value = '';
   }
 
@@ -3946,6 +3948,14 @@
   });
 
   // Guest SSID
+  function syncGuestIsoForm() {
+    var gi = state.guestIso;
+    if (!gi) return;
+    var gb = ($('guest-band') && $('guest-band').value) || '24g';
+    if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? gi.block_5g : gi.block_24g);
+    if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
+  }
+  if ($('guest-band')) $('guest-band').addEventListener('change', syncGuestIsoForm);
   $('guest-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var band = $('guest-band').value, en = $('guest-en').checked;
@@ -5144,6 +5154,10 @@
         });
         if (r.lan_ports.some(function (p) { return p.iface === pcur; })) psel.value = pcur;
         if (!editing('port-spd-form')) syncPortMode();
+      }
+      if (r.guest_iso) {
+        state.guestIso = r.guest_iso;
+        if ($('guest-form') && !editing('guest-form')) syncGuestIsoForm();
       }
       if (r.uplink && $('uplink-form')) {
         if (!editing('uplink-form')) {
