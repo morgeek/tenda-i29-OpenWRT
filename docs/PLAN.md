@@ -52,7 +52,7 @@ In this order.
 | N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43) | E2 |
 | W13 | P0 | **D15:** the i29 no longer announces what stopped the firmware (`0036`, read in §44). Left: a video call during an upload, on each band | E67 |
 | S4 | P0 | **D14, the network stop:** at level 0 nothing piles up in the switch over 24 h (§43). Left: a day at `short_path` 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
-| S13, W3 | P1 | **D13, slow downloads on both bands:** 2 to 5 % of the segments are lost after the output queue of the Wi-Fi, in the chip or in the air (E4 on a Mac, §48). Left: the statistics of the firmware, never read yet, and E4 with BBR. They are the "before" of W21 and W19. RTS/CTS and the fall of the rates are not the cause next to the i29 (§45) | E4, E43 |
+| S13, W3 | P1 | **D13, slow downloads on both bands:** E4 (§48) and **E43 on both bands** (§50) are done: `too_old` inside the chip is `67–92 %` of `lost` and `Δmpdu÷Δppdu = 9.8–11.5` (`numOfAllocatedTxHds=32`). Next: E82 (`tx_frames`, image 16) and E4 with BBR | E4, E43 |
 | S12 | P2 | The count of what `lan0` sends. S14 and S15 need it | E51 |
 | W15 | P2 | The phone far away: the "before" is in §44, the "after" is missing | E69 |
 
@@ -95,7 +95,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. No device was sent away for nothing on image 14 (§43) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
 | S15 | P2 | `copy_prepare`, off | E78 |
-| G9 | P2 | Programs at a random address: [two values to read](../research/kernel-6.12/README.md#programs-at-a-random-address) | — |
+| G9 | P2 | Programs at a random address: pre-T181 baseline recorded on image 15 (§50); re-check [two values](../research/kernel-6.12/README.md#programs-at-a-random-address) on image 16 | — |
 | U4, U9, C2 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours, the question before a factory reset (answer "no") | By hand |
 
 **Last of all on image 16, with the maintainer beside it and `J1` connected:**

@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 08:05 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 08:56 (Paris).
 
 ## In one minute
 
@@ -29,7 +29,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
-1. The night of `right_auto` is read: 17 h 36 without a fault ([§47](reference/HW_FINDINGS_2026-12-20.md)). It stays on, with its guard. E4 is done (§48): the frames are lost after the output queue of the Wi-Fi. Next: E43, the statistics of the chip (W21). It waits for the maintainer's word. `echo off` to `right_auto` before
+1. The night of `right_auto` is read: 17 h 36 without a fault ([§47](reference/HW_FINDINGS_2026-12-20.md)). It stays on, with its guard. Image 15 reached `23 h 32` with `0` `APP_FATAL` and `0` kernel warnings (§50). E4 (§48) and **E43 on both bands** (§50: `too_old` is `67–92 %` of `lost`, `Δmpdu÷Δppdu = 9.8–11.5`) are done. Next: cross 24 h (N1), then install image 16 (`68f444a`, run `51913048332`) with the maintainer and `J1` connected, and run **E82** (`tx_frames`, W21). `echo off` to `right_auto` before
    `path_load.sh` or `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
@@ -38,4 +38,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T198 (T196 and T197 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
+Branches start from `dev`. Next free: task T199 (T196 to T198 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.
