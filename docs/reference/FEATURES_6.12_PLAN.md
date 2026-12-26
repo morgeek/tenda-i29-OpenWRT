@@ -30,17 +30,20 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 
 **Tenda has it, we do not, or not fully**
 
+> **Important distinction (Option A, 2026-12-26):** the "~85–90 %" parity figure quoted for Option A counts **code present in `dev`**. [Objective 8](../PLAN.md#the-goal) only counts what is **proven on the i29**. Every feature marked *in the code, never run on the i29* below still needs its live trial after image 17 boots.
+
 | Function of Tenda's system | Ours |
 |---|---|
 | Automatic channel | Refused: the driver has no survey, `hostapd` would turn the band off. [F4](#f4-automatic-channel-choice-at-night) |
 | Country, radar channels | Closed until their trial has passed (W7) |
-| Guest network that reaches the Internet only | A guest still sees the home network. [F2](#f2-isolated-iot-network) |
+| Guest network that reaches the Internet only | `T207` (with review fixes `T211` in PR #146): **in the code, never run on the i29** (`table bridge i29_guest_iso`, off by default). [F2](#f2-isolated-iot-network) |
 | 127 clients for each band | 32, then 64 (W8) |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 302 to 353 (W21) |
 | Client mode: joins another access point | None (W12) |
-| SNMP | None (F7) |
-| Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | *Connection Watch* only warns (F8) |
-| Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time; the time set by hand; a read-only account | No control found in `/pro/`, or hidden. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) (F9) |
+| SNMP | RPC/UI config exists; `snmpd` package install documented (`T209`, [guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md)), **never run on the i29** (F7) |
+| Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | `T205`: active *Connection Watch* (`alert` default, `wifi_restart` / `reboot` opt-in with cooldown & anti-loop) **in the code, never run on the i29** (F8) |
+| Packet counters, time set by hand, read-only account | `T206` (`getPacketData`, `setSystemTime`) and `T210` (`viewer` read-only ACL): **in the code, never run on the i29** |
+| Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time | No control found in `/pro/` for network mode, MU-MIMO, OFDMA or air time; WMM/U-APSD exist in `setWifiTuning`. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) (F9) |
 | WEP, TKIP | **Dropped** (2026-12-26, obsolete/insecure — F13) |
 | Tenda's cloud and its AC controller | **Forbidden** by the maintainer |
 
@@ -48,11 +51,11 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 
 | Function of OpenWrt | Ours |
 |---|---|
-| Router mode | Wanted, if the memory allows it (F12) |
+| Router mode | `T210`: prepared for Linux 6.12 DSA (`lan1`=WAN, `lan0`=LAN), strictly opt-in behind `/etc/i29pro_router_mode.enabled` — **in the code, never run on the i29** (F12) |
 | LuCI | Left out by [decision](../PLAN.md#decisions-in-force) |
-| Fast roaming 802.11r | Not started. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
+| Fast roaming 802.11r | `T208` (with review fixes `T211` in PR #146): opt-in per primary SSID — **in the code, never run on the i29**. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
 | Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver (W12, F11, F9) |
-| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. Other packages: no trial found (F10) |
+| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. `apk` usage documented (`T209`, [guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md)), **never run on the i29** (F10) |
 | Programs that need the `bpf()` call | Out of the kernel, for its size (F10) |
 | USB, containers | Impossible or out of reach: no USB port on the board, 128 MiB of memory |
 
