@@ -67,7 +67,7 @@
   function fastSnapshot() {
     stepState();
     return {
-      thermal: { temp_c: 75 + (tick % 3), raw: 925, rf24_temp_c: 82 + (tick % 2), rf5_temp_c: 83, low_c: 105, high_c: 110, guard_running: true },
+      thermal: { temp_c: 75 + (tick % 3), raw: 925, soc_temp_c: 71 + (tick % 2), rf24_temp_c: 81 + (tick % 2), rf5_temp_c: 83, low_c: 105, high_c: 110, guard_running: true },
       ppa: { lan_enabled: true, wan_enabled: true, lan_max: 2048, lan_collisions: 0, wan_max: 2048, wan_collisions: 0, bridge_hw: 14, bridge_sw: 0, route_hw: 2, route_sw: 2, mpe_ipv4: 6, mpe_ipv6: 2, mpe_accel: true, hw_ratio_pct: 89, bridge_hw_pct: 100 },
       ports: [
         { name: 'eth1', role: 'gswr', up: true, speed: 1000, duplex: 'Full', flaps: 2, last_flap: nowSec - 3 * 86400, state_sec: 3 * 86400 },
