@@ -131,7 +131,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 |---|---|---|
 | A16, G7 | P1 | **Somebody outside the project installs with the pages alone**: [the guide](guides/FIRST_FLASH_6.12.md), then [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release). Both are written and tried on virtual machines (T192). A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) |
 | A15 | P1 | Fork [`mordesku/openwrt-tp-link-ax50`](https://github.com/mordesku/openwrt-tp-link-ax50) on the project's account: the whole build depends on one repository of a third party. Decided on 2026-12-23, still to be made |
-| N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day: 8 times in 21 h 40 on image 15, the other machine too each time (HWF §47) |
+| N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day: 9 times in 22 h 57 on image 15, the other machine too each time (HWF §47, §49) |
 | F5 | P2 | The logs sent to the NAS, ten minutes ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)): a restart no longer erases them. Useful for D14 and D15 |
 | O1, O2 | P2 | Send the [patches](upstream/patches/README.md) and the [`usteer` report](upstream/usteer-dialog-token.md) |
 | O4 | P3 | Tenda's GPL sources: asked, no answer recorded |
