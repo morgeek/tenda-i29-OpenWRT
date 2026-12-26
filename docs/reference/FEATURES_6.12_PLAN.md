@@ -55,7 +55,7 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 | LuCI | Left out by [decision](../PLAN.md#decisions-in-force) |
 | Fast roaming 802.11r | `T208` (with review fixes `T211` in PR #146): opt-in per primary SSID. Refused by `hostapd` on the i29 (2026-12-26), corrected by PR 155; **no device has used it**. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
 | Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver (W12, F11, F9) |
-| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. `apk update` failed on the i29 (2026-12-26), corrected by PR 158; **nothing has been installed yet** ([guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md), F10) |
+| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. `apk update` failed on the i29 (2026-12-26), corrected by PR 160; **nothing has been installed yet** ([guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md), F10) |
 | Programs that need the `bpf()` call | Out of the kernel, for its size (F10) |
 | USB, containers | Impossible or out of reach: no USB port on the board, 128 MiB of memory |
 

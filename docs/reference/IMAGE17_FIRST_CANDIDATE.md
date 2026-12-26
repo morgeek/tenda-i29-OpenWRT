@@ -1,6 +1,6 @@
 # The first candidate of image 17, read on the i29
 
-`image17-rc1`, commit `49440d2`, 2026-12-26, from 18:50 to 20:25 (Paris). Readings of the agent that has the router (T222, PR 157), put in order here. Its installation and its first checks are §60 of the [hardware log](HW_FINDINGS_2026-12-20.md), which comes with PR 155. What to do about them: [`PLAN.md`](../PLAN.md).
+`image17-rc1`, commit `49440d2`, 2026-12-26, from 18:50 to 20:25 (Paris). Readings of the agent that has the router (T222, PR 157), put in order here. Its installation and its first checks are §60 of the [hardware log](HW_FINDINGS_2026-12-20.md). What to do about them: [`PLAN.md`](../PLAN.md).
 
 ## Health, after 1 h 36
 
@@ -28,7 +28,7 @@
 
 | Fault | Where it goes |
 |---|---|
-| `apk update` fails: the list names a folder that OpenWrt does not have | PR 158, then T227 |
+| `apk update` fails: the list names a folder that OpenWrt does not have | PR 160 |
 | The read-only account had no file of rights; 802.11r refused by `hostapd` | PR 155 |
 | `tx_failed` counts frames that nobody sent | W23 |
 | A scan finds one network | W24 |
