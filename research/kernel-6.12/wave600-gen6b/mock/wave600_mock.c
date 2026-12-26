@@ -489,7 +489,7 @@ static void fw_statistics(const u8 *p, size_t len)
 			put_unaligned_le32(stats_seq * 17, db + 59240 + i * 4);		/* MPDUs in PPDUs */
 			put_unaligned_le32(7, db + 63336 + i * 4);			/* error rate */
 			put_unaligned_le32(stats_seq * 19, db + 81392 + i * 4);		/* sent */
-			put_unaligned_le32(stats_seq * 5, db + 82416 + i * 4);		/* given up */
+			put_unaligned_le32(stats_seq * 28, db + 82416 + i * 4);		/* 5 retry-exhausted + 23 too_old */
 			put_unaligned_le32(stats_seq * 23, db + 18560 + i * 8 + 4);	/* too old */
 			for (k = 0; k < 9; k++)						/* dropped, by reason */
 				put_unaligned_le32(stats_seq * (29 + k), db + 86512 + k * 1024 + i * 4);
