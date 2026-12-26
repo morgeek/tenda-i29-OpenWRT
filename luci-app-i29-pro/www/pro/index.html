@@ -1189,6 +1189,8 @@
               <label class="field"><span data-i18n="ext_up_ip1">Target IPv4 1</span><input id="up-ip1" type="text" maxlength="15" value="192.168.1.1"></label>
               <label class="field"><span data-i18n="ext_up_ip2">Target IPv4 2 (optional)</span><input id="up-ip2" type="text" maxlength="15"></label>
               <label class="field"><span data-i18n="ext_up_int">Check Interval (s)</span><input id="up-int" type="number" min="60" max="3600" step="60" value="60"></label>
+              <label class="field"><span data-i18n="ext_up_act">Action</span><select id="up-act"><option value="alert" data-i18n="ext_up_act_alert">Alert only</option><option value="wifi_restart" data-i18n="ext_up_act_wifi">Reload Wi-Fi (max 2)</option><option value="reboot" data-i18n="ext_up_act_reboot">Reboot once (anti-loop)</option></select></label>
+              <label class="field"><span data-i18n="ext_up_fails">Failures before action</span><input id="up-fails" type="number" min="2" max="10" value="3"></label>
               <div class="row-gap">
                 <label class="check-lbl"><input id="up-en" type="checkbox"> <span data-i18n="ext_up_en">Watch the connection</span></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>

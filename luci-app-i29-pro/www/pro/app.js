@@ -5108,6 +5108,8 @@
           $('up-ip1').value = r.uplink.ip1 || '';
           $('up-ip2').value = r.uplink.ip2 || '';
           $('up-int').value = String(r.uplink.interval_s || 60);
+          if ($('up-act')) $('up-act').value = r.uplink.action || 'alert';
+          if ($('up-fails')) $('up-fails').value = String(r.uplink.fails_before_action || 3);
           $('up-en').checked = !!r.uplink.enabled;
         }
         var ub = $('uplink-badges'); clearEl(ub);
@@ -5268,7 +5270,14 @@
   if ($('uplink-form')) {
     $('uplink-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      callApi('setUplinkWatchdog', { enabled: $('up-en').checked, ip1: $('up-ip1').value.trim(), ip2: $('up-ip2').value.trim(), interval_s: Number($('up-int').value || 60) }).then(function (r) {
+      callApi('setUplinkWatchdog', {
+        enabled: $('up-en').checked,
+        ip1: $('up-ip1').value.trim(),
+        ip2: $('up-ip2').value.trim(),
+        interval_s: Number($('up-int').value || 60),
+        action: $('up-act') ? $('up-act').value : 'alert',
+        fails_before_action: $('up-fails') ? Number($('up-fails').value || 3) : 3
+      }).then(function (r) {
         toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
         if (r.ok && document.activeElement) document.activeElement.blur();
         if (r.ok) loadExtendedParity();

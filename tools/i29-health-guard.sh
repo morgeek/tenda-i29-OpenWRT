@@ -218,12 +218,19 @@ send_waiting() {
 }
 
 # Uplink watchdog of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one
-# or two targets every interval_s. It warns only (log, webhook, health alert, Home Assistant): the Wi-Fi stays up.
-# Two checks in a row without an answer from any target make it "down".
+# or two targets every interval_s. Default action=alert warns only (log, webhook, health alert, Home Assistant).
+# Optional action=wifi_restart (max 2 per outage, 30 min cooldown) or action=reboot (max 1 per outage, uptime >= 10 min)
+# restores connectivity without looping (F8 / T205).
 uplink_check() {
 	_uc=/etc/i29pro_uplink.conf
 	grep -qs '^enabled=1' "$_uc" || return 0
 	_iv=$(sed -n 's/^interval_s=\([0-9]*\)$/\1/p' "$_uc"); [ -n "$_iv" ] || _iv=60
+	_act=$(sed -n 's/^action=\([a-z_]*\)$/\1/p' "$_uc")
+	case "$_act" in wifi_restart|reboot) ;; *) _act=alert ;; esac
+	_fa=$(sed -n 's/^fails_before_action=\([0-9]*\)$/\1/p' "$_uc")
+	case "$_fa" in ''|*[!0-9]*) _fa=3 ;; esac
+	[ "$_fa" -ge 2 ] || _fa=2
+	[ "$_fa" -le 10 ] || _fa=10
 	_now=$(date +%s)
 	_last=$(cut -d' ' -f2 /tmp/i29_uplink.state 2>/dev/null); case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
 	# 10 s of slack: cron does not start at the same second every minute
@@ -233,7 +240,7 @@ uplink_check() {
 	for _ip in $_ips; do
 		if ping -c 2 -W 2 "$_ip" >/dev/null 2>&1; then
 			[ -s /tmp/i29_uplink.alert ] && logger -t i29-health "Uplink back: $_ip answers"
-			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert
+			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert /tmp/i29_uplink.actions /tmp/i29_uplink.last_action /etc/i29_uplink_reboots
 			echo "up $_now" > /tmp/i29_uplink.state
 			return 0
 		fi
@@ -247,6 +254,28 @@ uplink_check() {
 		logger -t i29-health "WARNING: $_um"
 		send_alert "$_um"
 	fi
+	[ "$_uf" -ge "$_fa" ] || return 0
+	case "$_act" in
+		wifi_restart)
+			_ac=$(cat /tmp/i29_uplink.actions 2>/dev/null); case "$_ac" in ''|*[!0-9]*) _ac=0 ;; esac
+			_la=$(cat /tmp/i29_uplink.last_action 2>/dev/null); case "$_la" in ''|*[!0-9]*) _la=0 ;; esac
+			if [ "$_ac" -lt 2 ] && { [ "$_la" -eq 0 ] || [ $((_now - _la)) -ge 1800 ] || [ "$_now" -lt "$_la" ]; }; then
+				echo $((_ac + 1)) > /tmp/i29_uplink.actions
+				echo "$_now" > /tmp/i29_uplink.last_action
+				logger -t i29-health "WARNING: Uplink action wifi_restart ($((_ac + 1))/2)"
+				wifi reload >/dev/null 2>&1 || true
+			fi
+			;;
+		reboot)
+			_up=$(cut -d. -f1 /proc/uptime 2>/dev/null); case "$_up" in ''|*[!0-9]*) _up=0 ;; esac
+			_rb=$(cat /etc/i29_uplink_reboots 2>/dev/null); case "$_rb" in ''|*[!0-9]*) _rb=0 ;; esac
+			if [ "$_up" -ge 600 ] && [ "$_rb" -lt 1 ]; then
+				echo 1 > /etc/i29_uplink_reboots
+				logger -t i29-health "WARNING: Uplink action reboot (1/1)"
+				reboot >/dev/null 2>&1 || true
+			fi
+			;;
+	esac
 }
 
 # Weak clients (6.12, "Disconnect below" of /pro/, /etc/i29pro_loadbal.conf): a client under the threshold at two
