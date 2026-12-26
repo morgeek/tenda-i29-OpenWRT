@@ -1,0 +1,62 @@
+wifi: wave600: gen6b: keep aged-out drops out of tx_failed and fix fw_stats header
+
+On the live i29 (HW_FINDINGS §51, image17-rc1 T222), G6B_STA_EXHAUSTED (82416)
+includes G6B_STA_TOO_OLD (agerPdNoTransmitCountSta, 18564 + sid*8). With
+dc_mcast_to_ucast=Y and dc_mcast_copies=0, household broadcasts duplicated per
+station age out at +3..+17 frames/s per client even with zero unicast traffic,
+so stats_period > 0 feeds thousands of aged-out drops/hour into sta->tx_failed.
+
+- Subtract the too_old delta from the G6B_STA_EXHAUSTED delta when updating
+  sta->tx_failed, clamped at 0 (handles 1-frame snapshot skew seen in §51).
+- Fix the fw_stats radio header to list 6 column names matching the 6 u64
+  chUtilization_t fields ("time_total" instead of "time total").
+
+Applies after 0056. Draft for after image 17 (T225 / W23).
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 8ee00a5..b31c9e2 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -70,6 +70,7 @@ struct wave600_station {
+ 	u32 tx_failed;
+ 	u32 last_fw_retries;
+ 	u32 last_fw_failed;
++	u32 last_fw_too_old;
+ 	u32 fw_count_sid;	/* station ID of the last_fw_* values, plus one */
+ 	u32 fw_rx;		/* checksum of what the chip had noted of its last frame, 0: never read. See g6b_stats_signals() */
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+index 7789d81..1f4a20d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+@@ -257,13 +257,19 @@ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_statio
+ 	struct wave600_stats *stats = &wdev->stats;
+ 	u32 retries = g6b_u32(stats, G6B_BAA_STA(sta->sid) + BAA_RETRY);
+ 	u32 failed = g6b_sta_u32(stats, G6B_STA_EXHAUSTED, sta->sid);
++	u32 too_old = g6b_u32(stats, G6B_STA_TOO_OLD(sta->sid));
+ 
+ 	if (sta->fw_count_sid == sta->sid + 1) {
++		u32 d_failed = failed - sta->last_fw_failed;
++		u32 d_old = too_old - sta->last_fw_too_old;
++
+ 		sta->tx_retries += retries - sta->last_fw_retries;
+-		sta->tx_failed += failed - sta->last_fw_failed;
++		if (d_failed > d_old)
++			sta->tx_failed += d_failed - d_old;
+ 	}
+ 	sta->fw_count_sid = sta->sid + 1;
+ 	sta->last_fw_retries = retries;
+ 	sta->last_fw_failed = failed;
++	sta->last_fw_too_old = too_old;
+ }
+ 
+ /*
+@@ -284,7 +290,7 @@ ssize_t wave600_gen6b_stats_show(struct wave600_dev *wdev, char *buf)
+ 		return ret;
+ 
+ 	n += sysfs_emit_at(buf, n, "ms %u\n", jiffies_to_msecs(stats->last_fetch));
+-	n += sysfs_emit_at(buf, n, "# radio channel(driver firmware) load%% utilization%% noise(dBm) time total busy tx rx self ext\n");
++	n += sysfs_emit_at(buf, n, "# radio channel(driver firmware) load%% utilization%% noise(dBm) time_total busy tx rx self ext\n");
+ 	for (r = 0; r < 2; r++) {
+ 		const u8 *dev = db + G6B_DEV_PHY(r), *use = db + G6B_CH_USE(r);
+ 

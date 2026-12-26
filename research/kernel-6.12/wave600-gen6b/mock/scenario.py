@@ -560,7 +560,7 @@ if GEN6B == "1":
     check(isinstance(got, dict) and got["radio0"][:5] == ["6", "6", "40", "55", "-93"] and got["radio1"][2:5] == ["41", "56", "-90"]
           and got["radio0"][5:] == [str((1 << 32) + 10 + i) for i in range(6)] and count(lines, "^STATS") == 1,
           "one request: channel, load, noise of the best antenna", (got, lines))
-    check(got[LAPTOP] == ["0.0", sid, "he", "40", "2", "9", "2", "38", "7", "-50", "-52", "100", "1500", "2", "3", "13", "11", "17", "19", "5"]
+    check(got[LAPTOP] == ["0.0", sid, "he", "40", "2", "9", "2", "38", "7", "-50", "-52", "100", "1500", "2", "3", "13", "11", "17", "19", "28"]
           and {VISITOR, LAMP} < set(got), "one line for each client: rate, signal, retries", got)
     got, text = fw_stats("fw_drops"), open(DBG + "fw_drops").read()
     n = int(got["radio0"][1]) // 1000 if isinstance(got, dict) else 0
