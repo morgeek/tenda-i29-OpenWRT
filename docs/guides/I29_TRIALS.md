@@ -151,7 +151,7 @@ After a stop of the network everybody is silent: such removals do not count. The
 | # | What | Cuts | Line |
 |---|---|---|---|
 | **E43** | [The statistics of the firmware](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware), during a download at 2 m, on 2.4 GHz, then on 5 GHz, with `fw_drops` beside them | Nothing expected. A first time on the real chip: at worst it restarts, 5 s | W3, D13, S13 |
-| **E45** | Two phones, one on the guest network of each band | The guest networks | W5, W6 |
+| **E45** | Two phones, one on the guest network of each band; with *Block Home LAN* on, `right_auto` must read `waiting`, and `on` again once it is off (`T216`) | The guest networks; cables ~400 Mb/s while isolation is on | W5, W6 |
 | **E46** | The refusals: a raw image, a radar channel, below | Nothing | U6, B8 |
 | **E16** | A network that is not on the air: who says it? | The guest network of E21 | A3 |
 | **E10** | A scan while the networks are on the air | Nothing expected | W2 |
