@@ -1643,3 +1643,34 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 ### At 08:20 on the 26th, after 22 h 57
 
 `right_auto` on for 18 h 52: no firmware assert, no kernel warning, 22.0 MB available, 69 °C, 14 clients. **A ninth drop of `lan0`, at 07:27:24 for 11 s**; the server on the same PoE switch lost its link at 07:27:26. `right_auto` was listening, and came back by itself.
+
+## 50. Image 15: 24 hours, and devices sent away while they sleep (`0a441b0`, 2026-12-26, 09:26 local)
+
+**24 h 03 without a stop, without a firmware assert and without a kernel warning.** `right_auto` was on for the last 19 h 58, and before that the trials of §45 and §46 changed the switches: this is **not** the 24 h with every switch off that N1 asks for.
+
+| | |
+|---|---|
+| Firmware asserts, kernel warnings, requests refused (`free IPC`) | 0, 0, 0 |
+| Memory available | 21.2 MB; 20.0 to 22.9 since the evening, no trend |
+| Temperature | 69 °C |
+| Drops of `lan0` | 9, of 10 to 14 s. The server on the same PoE switch lost its link each time (D12) |
+| Drops of `lan1` | 2, of 4 and 5 s, not explained |
+
+### Four sleeping devices sent away 45 times in 4 h 44 (E75, W16)
+
+**W16 is real on this i29.** The log went back to 03:42 (clock of the i29). From then to 08:26, `disassociated due to inactivity`, all on 2.4 GHz:
+
+| Device | Removals | Signal | Back after |
+|---|---|---|---|
+| A | 29 | -36 dBm | 0 to 1 s |
+| B | 7 | -67 dBm | 7 to 8 s |
+| C | 6 | -93 dBm | 7 to 8 s |
+| D | 3 | -53 dBm | 7 to 8 s |
+
+- They had not left: each one came back at once. Device A is next to the i29, and was often sent away 5 to 6 minutes after it had joined (the shortest stay: 306 s), which is the limit of `hostapd`.
+- The night of image 14 (§43) had none. What differs is not known: other devices, or the same ones more silent. Not compared.
+- `0044` is not in image 15; it is in image 16. **This is the "before" of E76**: the same count, over the same length of time, must fall to about 0.
+
+### The renewal of the group key, second reading
+
+5 GHz, at 24 h 00: **4 devices of 4 answered**, the one at -73 dBm too. 2.4 GHz was not renewed at that time: the trials had restarted that network at 11:15 local on the 25th, so its 24 h end at about 11:15 on the 26th. The two devices at -75 dBm of §43 were on 2.4 GHz: **not answered yet**.

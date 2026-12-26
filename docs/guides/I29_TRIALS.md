@@ -142,7 +142,7 @@ silent() { for d in $(iw dev | awk '/Interface/ {print $2}'); do iw dev $d stati
 silent                                                     # for each device, how long it has said nothing
 ```
 
-Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. **Second reading, 23:42 to 07:50:** no removal at all (§43).
+Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. **Second reading, 23:42 to 07:50:** no removal at all (§43). **Third reading, image 15, 2026-12-26, 4 h 44:** 45 removals of four devices, back after 0 to 8 s: W16 (§50).
 
 After a stop of the network everybody is silent: such removals do not count. The same devices again and again on a normal day: W16 is real here. `0044` corrects it: E76.
 
