@@ -1643,3 +1643,39 @@ What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes
 ### At 08:20 on the 26th, after 22 h 57
 
 `right_auto` on for 18 h 52: no firmware assert, no kernel warning, 22.0 MB available, 69 °C, 14 clients. **A ninth drop of `lan0`, at 07:27:24 for 11 s**; the server on the same PoE switch lost its link at 07:27:26. `right_auto` was listening, and came back by itself.
+
+## 50. Image 15 at 23 h 10, first `E43` firmware statistics reading, and `logread` findings (`0a441b0`, 2026-12-26)
+
+Read-only SSH checks on the live i29 while leaving the passive UART logger untouched (`right_auto=on`, `stats_period=0`, zero Wi-Fi reloads).
+
+### Soak and health (23 h 10 to 23 h 14 uptime)
+
+- **`0` `APP_FATAL`, `0` `RECOVERY`, `0` kernel warnings / Oops / OOM** in `dmesg` from `t = 0.000000`.
+- Temperatures: SoC **`69.6 °C`**, Wi-Fi **`60.0 °C`**. Memory: **`19.9–21.7 MB` available** of `96.6 MB` (`SReclaimable 2.6 MB`, `SUnreclaim 16.0 MB`).
+- Traffic (0 interface errors): `lan0` **`67.85 GB RX / 25.22 GB TX`**, `lan1` **`17.54 GB RX / 44.89 GB TX`**, `phy0-ap0` (2.4 GHz, 12 clients) **`4.00 GB RX / 1.02 GB TX`**, `phy1-ap0` (5 GHz, 3 clients) **`3.97 GB RX / 3.16 GB TX`**.
+- `losses`: `driver rx_bad_descriptor=0 rx_no_memory=0 rx_unknown_sender=0 tx_no_buffer=0`; `gswipr_p15 tx_congestion_drop=23584 tx_redirect_drop=718`, `gswipl_p0 rx_tail_drop=3070 rx_crc_error=16`, `gswipl_p5 tx_congestion_drop=146`.
+- `ubus call i29pro getHealth`: **`11/11` `true`**, `alerts: []`.
+- `i29-mqttd`: `connected`, `sent=53495`, `refused=0`, `queued_events=0`, `trackers=19` (`named_trackers=14`).
+- `0027` (`rx bytes` in `iw station dump`): confirmed live on both bands (`2.8–122.9 MB` across active clients).
+- `gptc_clockevent_2` (`CPU2`) runs at **`~5,153 IRQs/s`** (`+10,306` in 2 s) vs `202–220 IRQs/s` on `CPU0`/`1`/`3` (consistent with the `200 µs` software UMT timer, `perd=0x9c40` at `200 MHz`).
+- Pre-T181 baseline for `G9`: `randomize_va_space=2`; `i29prod`, `i29-mqttd`, and `uhttpd` all start at fixed base `0x00400000` on image 15.
+
+### First live `E43` reading (`fw_stats` and `fw_drops`, idle/live, no `iperf3`)
+
+Both files responded cleanly with **`0` `APP_FATAL`**, `stats_period=0` kept at `0`, client addresses masked. Exact **`30.03 s`** delta (`ms 83178550` → `83208580`):
+
+- **`Δlost` (`0029`, offset `82416`) matched `Δtoo_old` (`0035`, offset `18564 + sid*8`) to within 0–4 frames on all 15 stations on both bands:**
+  - 2.4 GHz (`0.0`, 12 stations): `Δtoo_old` **`+139` to `+353`** per 30 s (`4.6–11.8 frames/s/station`). Example: strong client (`ht 20 mcs7`, `-43 dBm`) `Δmpdu=+234`, `Δok=+234`, **`Δlost=+146`**, **`Δtoo_old=+146`**; `sid 131` (`ht 20 mcs6`, `-32 dBm`) `Δmpdu=+3942`, `Δok=+3942`, **`Δlost=+178`**, **`Δtoo_old=+178`**; `sid 136` (`-78 dBm`) `Δmpdu=+61`, `Δok=+54`, **`Δlost=+352`**, **`Δtoo_old=+353`**.
+  - 5 GHz (`1.0`, 3 stations): `Δtoo_old` **`+85` to `+113`** per 30 s (`2.8–3.8 frames/s/station`). Example: Wi-Fi 6 client (`he 80 2x2 mcs11`, `-37..-44 dBm`) `Δmpdu=+635`, `Δok=+1045`, **`Δlost=+90`**, **`Δtoo_old=+90`**.
+  - All other nine `fw_drops` reasons (`classifier`, `disconnect`, `airtime`, `flush`, `rekey`, `set_key`, `discard`, `disabled`, `aggregate`) had **`Δ = 0`**, and `from_host` (`radio0=583`, `radio1=90`) had **`Δ = 0`**.
+  - Independently validates the `G6B_STA_TOO_OLD(sid)` offset in `0035` on real hardware.
+- **Background multicast-to-unicast TX load** (`dc_mcast_to_ucast=Y`, `dc_mcast_rate=100`, `dc_mcast_copies=0`, `dc_mcast_fair=N`):
+  - 10 s delta: `phy0-ap0` TX `+2,824` pkts (`23.5 pkt/s/station`, 12 clients) and `phy1-ap0` TX `+706` pkts (`23.5 pkt/s/station`, 3 clients) — identical per-station rate on both bands.
+  - 5 s delta: `phy0-ap0` TX `+1,956` pkts (`32.6 pkt/s/station`, RX `+5`), `phy1-ap0` TX `+421` pkts (`28.1 pkt/s/station`, RX `+3`), while `br-lan` multicast RX grew by `+63` (`12.6 pkt/s`, excluding broadcast).
+- `mpdu_in_ppdu` at idle/live load: **`1–2`** on 2.4 GHz, **`1–3`** on 5 GHz. Still to read during an active `iperf3 -R` download for `E43` (`W3`/`D13`/`S13`).
+
+### Log and config findings
+
+- **`crond` fills `36.7 %` of `logread`:** `420` of `1,145` lines are `cron.err crond` entries fired every minute by `i29-health-guard.sh --led` (and every 5 minutes without `--led`) because `system.@system[0].cronloglevel` is unset (OpenWrt `/etc/init.d/cron` defaults to `-l 7`). Fixed for image 17 in `research/kernel-6.12/files/etc/uci-defaults/94-i29-health` by setting `cronloglevel='9'` when unset.
+- **Roaming / reconnect churn before T197:** `i29-mqttd` reports `11/15` stations with `problem=2` (`reconnects_24h` = `7–16`, even at `-29` to `-48 dBm`), and `logread` holds `43` `disassociated due to inactivity`, `24` `deauthenticated due to inactivity`, and repeated `BSS-TM-RESP status_code=7 / 0` every `120 s` (T197 in image 16 addresses steering and weak/silent clients).
+- **`maxassoc` asymmetry in live UCI:** `phy0-ap0` has `maxassoc='64'` (`usteer` `max_assoc: 64`), whereas `phy1-ap0` has no `maxassoc` set (`usteer` `max_assoc: 0`, `hostapd` omits `max_num_sta`).
