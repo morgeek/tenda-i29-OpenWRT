@@ -175,9 +175,10 @@ def main():
         w.check(r.get("ok") is True and r["wifi_schedule"]["off_hour"] == 23, "schedule 23:00 to 07:00, all networks")
 
         print("=== 23:00, crond", flush=True)
-        clock.set("2027-01-10 22:59:30")
+        # Not 30 s before: crond skips what a jump of more than an hour passed over, and sees the jump up to a minute late
+        clock.set("2027-01-10 22:58:30")
         vm.sh("/etc/init.d/sysntpd restart")
-        w.check(vm.until(ON_AIR, "^0$", 150) is not None, "the Wi-Fi goes off: " + vm.sh("date"))
+        w.check(vm.until(ON_AIR, "^0$", 210) is not None, "the Wi-Fi goes off: " + vm.sh("date"))
         time.sleep(5)
         vm.sh("sync")
 
@@ -222,9 +223,9 @@ def main():
             vm.wait_ssh()
             w.check(vm.until("date '+%F %H'", "2027-01-12 01", 120) is not None and vm.until(ON_AIR, "^0$", 90) is not None, "the hour 'off' was missed: the Wi-Fi goes off")
             print("=== 07:00, crond", flush=True)
-            clock.set("2027-01-12 06:59:30")
+            clock.set("2027-01-12 06:58:30")
             vm.sh("/etc/init.d/sysntpd restart")
-            w.check(vm.until(ON_AIR, "^2$", 150) is not None, "and comes back in the morning: " + vm.sh("date"))
+            w.check(vm.until(ON_AIR, "^2$", 210) is not None, "and comes back in the morning: " + vm.sh("date"))
         if w.failures:
             print(vm.sh("date; cat /etc/crontabs/root /etc/i29pro_wifi_sched.state; uci show wireless; logread | grep -vi dnsmasq | tail -40"))
     finally:
