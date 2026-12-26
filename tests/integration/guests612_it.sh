@@ -9,7 +9,7 @@ fail=0
 ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
 mkdir -p /var/lock /var/run/ubus /var/state /tmp/log /lib/netifd/wireless
-n=0; until { apk update && apk add wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full; } >/tmp/apk.log 2>&1; do n=$((n + 1)); [ $n -lt 4 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }; sleep 10; done
+n=0; until { apk update && apk add wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full nftables; } >/tmp/apk.log 2>&1; do n=$((n + 1)); [ $n -lt 4 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }; sleep 10; done
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
 export I29_PLATFORM=owrt
 # In a container this loop of netifd's scripts never sees the end of the file that lists the drivers
@@ -90,5 +90,67 @@ sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/96-i29-guest-isolation"
 [ "$(uci -q get wireless.radio0_1.bridge_isolate)" = 1 ] && ok "the option is added" || ko "not added"
 [ "$(uci -q get wireless.radio1_1.bridge_isolate)" = 0 ] && ok "a choice already written stays" || ko "choice lost"
 uci -q get wireless.radio0_0.bridge_isolate >/dev/null && ko "home network changed" || ok "the home network is left alone"
+
+echo "=== guest LAN isolation in nftables (F2 / T207 / T211 / T213)"
+if nft add table bridge i29_probe >/dev/null 2>&1; then
+	nft delete table bridge i29_probe >/dev/null 2>&1
+	guest_lan() { # BAND SSID BLOCK_LAN ALLOW
+		R=$(echo "{\"band\":\"$1\",\"enabled\":true,\"ssid\":\"$2\",\"key\":\"guest-key-1\",\"isolate\":false,\"block_lan\":$3,\"allow_hosts\":$4}" | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+		case $R in *'"ok":true'*) ok "guest $1 block_lan=$3" ;; *) ko "guest $1 block_lan=$3: $R" ;; esac
+		echo '{"action":"confirm"}' | lua /usr/libexec/rpcd/i29pro call configGuard >/dev/null 2>&1
+	}
+	# Give every namespace an RFC1918 IPv4, an IPv6 ULA, and a public IPv4 pair on lan0/guest0
+	ip -4 addr add 192.168.10.254/24 dev br-lan
+	ip -6 addr add fd00:29::254/64 dev br-lan nodad
+	n=1
+	for p in lan0 home0 guest0 guest1; do
+		ip -n "$p" addr add "192.168.10.${n}0/24" dev "c-$p"
+		ip -n "$p" -6 addr add "fd00:29::${n}0/64" dev "c-$p" nodad
+		n=$((n + 1))
+	done
+	ip -n lan0 addr add 203.0.113.1/24 dev c-lan0
+	ip -n guest0 addr add 203.0.113.2/24 dev c-guest0
+	can4() { ip netns exec "$1" ping -c 1 -W 1 "$2" >/dev/null 2>&1; }
+	can6() { ip netns exec "$1" ping -6 -c 1 -W 1 "$2" >/dev/null 2>&1; }
+	yes4() { can4 "$1" "$2" && ok "$3" || ko "NOT: $3"; }
+	no4()  { can4 "$1" "$2" && ko "NOT: $3" || ok "$3"; }
+	yes6() { can6 "$1" "$2" && ok "$3" || ko "NOT: $3"; }
+	no6()  { can6 "$1" "$2" && ko "NOT: $3" || ok "$3"; }
+
+	guest_lan 24g guest0 true '["192.168.10.10"]'
+	guest_lan 5g  guest1 true '["192.168.10.10"]'
+	nft list table bridge i29_guest_iso | grep -q 'guest0' && nft list table bridge i29_guest_iso | grep -q 'guest1' && ok "nft table uses live guest interfaces (guest0, guest1)" || ko "nft set: $(nft list table bridge i29_guest_iso 2>&1)"
+	nft list chain bridge i29_guest_iso input | grep -q 'dport 53 accept' && nft list chain bridge i29_guest_iso input | grep -q 'ether type ip6' && ok "input chain allows DNS and drops IPv6" || ko "input chain: $(nft list chain bridge i29_guest_iso input 2>&1)"
+
+	yes4 guest0 192.168.10.10 "guest 2.4 GHz reaches allowlisted HA/MQTT host (IPv4)"
+	yes4 guest1 192.168.10.10 "guest 5 GHz reaches allowlisted HA/MQTT host (IPv4)"
+	yes4 lan0   192.168.10.30 "allowlisted HA/MQTT host reaches guest (IPv4)"
+	yes4 guest0 203.0.113.1   "guest reaches non-RFC1918 Internet address (IPv4)"
+	no4  guest0 192.168.10.20 "guest 2.4 GHz blocked from other LAN host (IPv4)"
+	no4  guest1 192.168.10.20 "guest 5 GHz blocked from other LAN host (IPv4)"
+	no4  guest0 192.168.10.40 "guest 2.4 GHz blocked from guest 5 GHz (RFC1918)"
+	no4  guest0 192.168.10.254 "guest blocked from i29 admin IP (input)"
+	no6  guest0 fd00:29::10   "guest 2.4 GHz blocked from HA/MQTT host (IPv6)"
+	no6  guest0 fd00:29::20   "guest 2.4 GHz blocked from other LAN host (IPv6)"
+	no6  guest1 fd00:29::254  "guest 5 GHz blocked from i29 admin IP (IPv6)"
+	yes4 home0  192.168.10.10 "home network reaches HA/MQTT host (IPv4)"
+	yes6 home0  fd00:29::10   "home network reaches HA/MQTT host (IPv6)"
+
+	# Simulate reboot / firewall reload wiping in-memory nftables, then reapply as 30-i29-reapply / health-guard do
+	nft delete table bridge i29_guest_iso
+	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	nft list table bridge i29_guest_iso | grep -q 'guest0' && ok "--reapply restores i29_guest_iso after wipe" || ko "--reapply did not restore table"
+	yes4 guest0 192.168.10.10 "after --reapply: guest still reaches allowlisted host"
+	no4  guest0 192.168.10.20 "after --reapply: guest still blocked from LAN (IPv4)"
+	no6  guest0 fd00:29::20   "after --reapply: guest still blocked from LAN (IPv6)"
+
+	# Disable isolation: table removed and LAN reachable again
+	guest_lan 24g guest0 false '[]'
+	guest_lan 5g  guest1 false '[]'
+	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
+	yes4 guest0 192.168.10.20 "after disabling: guest reaches LAN again"
+else
+	ko "nftables bridge table not supported by this kernel"
+fi
 
 [ "$fail" = 0 ] && echo "guest networks PASSED" || { echo "guest networks FAILED"; exit 1; }

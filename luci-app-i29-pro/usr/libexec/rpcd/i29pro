@@ -594,9 +594,9 @@ local function read_guest_iso()
 end
 
 local function owrt_apply_guest_iso(cfg)
-	local ifaces = {}
-	if cfg.block_24g then ifaces[#ifaces + 1] = '"phy0-ap1"' end
-	if cfg.block_5g  then ifaces[#ifaces + 1] = '"phy1-ap1"' end
+	local ifaces, w = {}, owrt_wifi().real
+	if cfg.block_24g then ifaces[#ifaces + 1] = '"' .. (w["wlan0.2"] or "phy0-ap1") .. '"' end
+	if cfg.block_5g  then ifaces[#ifaces + 1] = '"' .. (w["wlan2.2"] or "phy1-ap1") .. '"' end
 	local lines = { "table bridge i29_guest_iso", "delete table bridge i29_guest_iso" }
 	if #ifaces > 0 then
 		lines[#lines + 1] = "table bridge i29_guest_iso {"
@@ -607,6 +607,7 @@ local function owrt_apply_guest_iso(cfg)
 		lines[#lines + 1] = "\tchain input {"
 		lines[#lines + 1] = "\t\ttype filter hook input priority -10; policy accept;"
 		lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
+		lines[#lines + 1] = "\t\tiifname @guest_if ether type arp accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
 		lines[#lines + 1] = "\t\tiifname @guest_if counter drop"
