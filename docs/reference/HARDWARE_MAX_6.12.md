@@ -148,7 +148,7 @@ three others are free for the Wi-Fi. Today three CPUs carry about 400 Mb/s. With
 - `lan0`, `lan1` and `eth0` count these frames as before.
 
 **1 or 2?** 1 can be tried before the stop of 2026-12-23 is explained: the hardware sees the same life of its buffers as today, only faster. 2 gives received buffers to an output, as `short_path` 3 did
-that night: it waits for D14. If the switch can forward between `lan0` and `lan1` by itself (S6), it does better than both. The shortcut then remains for when that steps aside, with a guest network for example.
+that night: it waits for D14. If the switch can forward between `lan0` and `lan1` by itself (it did for a night: [§47](HW_FINDINGS_2026-12-20.md)), it does better than both. The shortcut then remains for when that steps aside, with a guest network for example.
 
 **Checked in simulation.** Through the real bridge and DSA: the receiver moves to the Wi-Fi and back, and the bridge begins to filter VLANs, both with and without a notice; the bridge forgets its table;
 ports that may not speak to each other; a port off; a smaller frame limit; `tcpdump`, filters, a queue: each time, the frames fare as without the shortcut from the first one on, and it comes back afterwards. When nobody tells the driver, which only
