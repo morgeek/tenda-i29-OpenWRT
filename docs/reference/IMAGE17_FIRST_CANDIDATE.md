@@ -46,3 +46,20 @@ These hours ran with five of the seven switches of T199 on ([which ones](../STAT
 - The ordinary buffers of the switch take 18 MiB, 9,193 of 9,215 free at rest. **Not a reserve of memory to take for the router mode as it is:** `tx_frames` draws on the same buffers.
 - `survey dump` is empty although `fw_stats` has the load, the use and the noise of the channel: the base of F11.
 - The driver announces the client mode (`managed`) and has none (W12).
+
+## Follow-up live checks (`21:47–21:50`, uptime `3 h 59`, `T231` / PR 165)
+
+All temporary toggles were restored to the `5/7` `T199` baseline at `21:50:39` (Paris `22:50`; undisturbed hours restart from `22:50`) (`right_auto=off`, `gro=off`, `dc_mcast_copies=0`, `stats_period=0`, `cpu_cost=0`, `tx_frames=0`, `short_path=0`, `shortcut=0`).
+
+| Check | Result | Action / Status |
+|---|---|---|
+| `GRO=on` vs `GRO=off` with `right_auto="lan0 lan1"` (`A-B-A-B`, 4 streams) | `GRO=on`: **`477.9` / `473.0 Mb/s` (`+59–60 %`)**, `poll -18.1 %` (`19.3` vs `23.6 µs`), **`0` `softnet_stat` drops** (vs `+37` on `CPU2` with `GRO=off`), `right_auto` stayed `state=on`, `0` new `dmesg` lines | Local-TCP gain only: `gro` stays `off` in `T199` until cable-to-Wi-Fi `A-B-A-B` is run |
+| `rx_csum=2` & `free_jumbo` under ~3.5 GB load | **`7,206,566` `good`**, `0` `bad`, `0` `missed`, `0` `false_alarm`; `free_jumbo=127` immobile | Verified live |
+| `softnet_stat` skew | Cumulative drops: `CPU2=134` (`0x86`), `CPU3=161` (`0xa1`, `time_squeeze=1`); `CPU3` receives `18x` fewer RPS deliveries (`158k` vs `2.89M`). `queue=35` drops (`2,887` cumulative) stayed flat (`0` delta) | Recorded in `HARDWARE_MAX_6.12.md` |
+| `dc_mcast_copies` (`0 -> 60 -> 100 -> 0`, `8 s`/step) | `60`: `too_old +705` (`-67 %`) **but `ping_ok=0/1`**; `100`: `+1,023`, `ping_ok=1/1` | Do not adopt `60` without prolonged client-reachability test |
+| `stats_period=2` (`6 s`, restored to `0`) | Live RSSI & HE `1,080.6 MBit/s` confirmed (`0053`/`0054`); `usteer` still reports `noise: 0, load: 0` | Needs `dump_survey` (`F11`) after image 17 |
+| Security mismatch `phy0-ap0` vs `phy1-ap0` | `phy0-ap0`: `WPA-PSK`, `ieee80211w=0`, `okc=0`; `phy1-ap0`: `SAE WPA-PSK WPA-PSK-SHA256`, `ieee80211w=1`, `okc=1`. Caused `8x` `EAPOL-Key` + `5x` `HMAC-SHA1-AES` `usteer` disconnects on a dual-band HE client | Needs maintainer choice: align both bands on `psk2-aes` (for `802.11r`) or `sae-mixed` |
+| `maxassoc` asymmetry | `radio0_0.maxassoc=64` vs unset on `radio1_0` (`usteer` shows `max_assoc: 0` on 5 GHz) | Pending cleanup |
+| `soc_temp_c` missing from `getStatus` | `rpcd/i29pro` cached `soc_temp_c` (`70 °C`) but omitted it from `getStatus` JSON (only Wi-Fi `60 °C` reached `/pro/`) | **Fixed in draft PR 166 (`T233`)** |
+| `getStatus` `htmode: "VHT80"` on `HE80` | Intentional mapping via `htmode_for_ui()` (mapped back to `HE80` by `htmode_to_system()`) | Not a bug |
+| `T229` scan disassembly (`mtlk.ko`, PR 162) | `SET_CHAN` `0x040B` writes `offset 212 = param 142` (zeroed by `0001`); `0x040C` (`GET_CHANNEL_LOAD`) sends `4 B` zeros -> `LE32` reply (`30 s` timeout) | Ready for `W24`/`F4`/`F11` after image 17 |

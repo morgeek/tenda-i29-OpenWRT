@@ -3,7 +3,7 @@
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
 Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
-On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it moved clients from band to band on 2026-12-24 ([hardware log §41 and §43](HW_FINDINGS_2026-12-20.md)). 802.11r has not started. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
+On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it moved clients from band to band on 2026-12-24 ([hardware log §41 and §43](HW_FINDINGS_2026-12-20.md)). `802.11r` unique BSSID-based `nasid` is merged (PR 155, `hostapd v2.12`); live client roaming proof is still pending. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
 What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
 
@@ -120,7 +120,7 @@ Still open:
 
 ## F1. Fast roaming between access points (802.11r, k, v)
 
-**State:** the `/pro/` integration and patched `usteer` were tested in a full OpenWrt 25.12 VM with simulated radios. On the i29, the `wave600` FullMAC path has not been checked for 802.11k/v action and probe frames. 802.11r has not started. See [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../../tests/vm/wifi612_vm.py).
+**State:** the `/pro/` integration and patched `usteer` were tested in a full OpenWrt 25.12 VM with simulated radios. On the i29, the `wave600` FullMAC path has not been checked for 802.11k/v action and probe frames. `802.11r` unique BSSID-based `nasid` is merged (PR 155, `hostapd v2.12`); live client roaming proof is still pending. See [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../../tests/vm/wifi612_vm.py).
 
 The goal is that a phone or an ESP32 moves from one access point to another without dropping, which matches the reconnection failures seen on 2026-12-16/17.
 

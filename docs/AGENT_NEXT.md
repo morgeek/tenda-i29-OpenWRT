@@ -43,10 +43,12 @@ T224 to T231 are done, but for T229. **What is left tonight, without the router:
 | **154**, **155** | Merged at 21:02 | E82 stays forbidden |
 | **159** (T224), **160** (T227; 158 closes with it) | Read, right. They pointed at the branches of 154 and 158, where **the CI does not run**: `dev` merged into them, base changed to `dev`, every job green | A branch for image 17 starts from `dev`, or its base is changed as soon as the other is merged. |
 | **163** (T228) | Merged at 22:16 | The cause is still one of two; the next E82 will say which |
-| **164** (T230) | Merged when `validate` is green on the last commit | Not in the image |
+| **164** (T230) | **Merged** (`4d744b4`) | `night.sh` ready for the next night soak (not in the image) |
 | **161** (T225) | Read, right; `mock` green, `kernel` runs | **Taken into the second candidate**, not after image 17: PR 134 turns `stats_period` on, and the wrong count with it |
-| **162** (T226) | Draft, after image 17 | One channel with a neighbour is little to conclude from; T229 looks for the cause |
-| **134** (T199) | Draft, green | After a good night with the seven switches |
+| **162** (T226, T229) | Draft, after image 17 | Includes stock `mtlk.ko` disassembly: `SET_CHAN` offset `212` (`param 142`) and `0x040C` `4 B -> LE32` wire format |
+| **165** (T231) | **Merged** (`cb4780b`) | `IRQ 47=CPU2` `-39 %` counter-proof (keep `f`), `GRO=on + right_auto=on` `+59-60 %`, `softnet_stat` skew, Wi-Fi findings |
+| **166** (T233) | Draft (UI + `rpcd`) | Obsidian/Porcelain `/pro/` CSS redesign (~9.4 KB gz) + exposes `soc_temp_c` in `getStatus` (Wi-Fi + CPU temps visible) |
+| **134** (T199) | Draft, `kernel` running | After a good night with the seven switches (decide `GRO=on` vs `GRO=off` with `right_auto=on`) |
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
@@ -63,4 +65,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T233 (T196 to T232 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.
+Branches start from `dev`. Next free: task T235 (T196 to T234 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.

@@ -403,7 +403,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 ## 23. Live `i29-rescue` proof, `0007` loop catch, and `0010` (`W600_DC_MCF`) verification (2026-12-21)
 
 - **Real-world automatic anti-brick rescue proven:**
-  - A diagnostic Proxmox build of `wave600_wifi.ko` accidentally used a pre-`0007`-fix `continue;` instead of `goto recycle_mgmt;` in `wave600_dma_mgmt_rx()`, causing a `5,071,963`-callback `softirq` freeze on `invalid payload_addr=0x00000008`.
+  - A local diagnostic build of `wave600_wifi.ko` accidentally used a pre-`0007`-fix `continue;` instead of `goto recycle_mgmt;` in `wave600_dma_mgmt_rx()`, causing a `5,071,963`-callback `softirq` freeze on `invalid payload_addr=0x00000008`.
   - After 3 failed boots, the **boot guard automatically started `i29-rescue`** (`reason: fails`, `main did not work 3 times`), bringing up SSH on both `lan1` (`192.168.2.1`) and `lan0` (`192.168.1.7`) without needing `J1`.
   - Confirmed `J1` captured the exact offending line immediately, and renaming the module + `i29-state retry` + PoE power-cycle restored the main system cleanly (`i29-state: 0 attempt(s) not confirmed`).
 - **Missing `0008` in diagnostic build tree caught live:**
