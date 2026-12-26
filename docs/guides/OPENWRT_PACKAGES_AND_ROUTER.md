@@ -6,7 +6,9 @@ Reference guide for **Option A** (maintainer, 2026-12-26): bring **image 17** to
 
 - **Signing key:** images built from `dev` trust only OpenWrt's official `openwrt-25.12.pem` key (`T185`, verified on image 16 `E80`).
 - **Flash headroom:** `mtd10 rootfs_data` (`/overlay`) has **`5.1 MB` free** on image 16 (`6 %` used, [HW_FINDINGS §56](../reference/HW_FINDINGS_2026-12-20.md#56-deep-hardware-reconnaissance-on-image-16-68f444a-612122-big-levers-for-image-17-2026-12-26)).
-- **What installs from OpenWrt 25.12 feeds:** pure userland `mips_24kc` packages (CLI tools, `nano`, `tcpdump`, `mtr`, `curl`, `snmpd` / `mini-snmpd` for `F7`) — to be smoke-tested individually on the i29 after image 17.
+- **What installs from OpenWrt 25.12 feeds:** pure userland packages of **`mips_mips32`** (CLI tools, `nano`, `tcpdump`, `mtr`, `curl`, `snmpd` / `mini-snmpd` for `F7`), to be tried one by one on the i29 after image 17. **Not `mips_24kc`:** it is compiled with MIPS16, which this processor does not have, and its programs stop with `Bus error` ([why](../../VERIFIED_FACTS.md)). `mips_interaptiv`, the name of our own build, does not exist on their server (404).
+- **Until PR 158 is in the image, `apk update` fails.** With it, the list points to `mips_mips32`. Read on the i29 in a copy of its package base: the signature is good, `mini_snmpd` and `snmpd-nossl` resolve. Nothing has been installed yet.
+- **Do not type `apk upgrade`.** This feed holds OpenWrt's own base packages too; whether it would replace ours is not known (T227).
 - **What cannot come from OpenWrt servers:**
   - Any `kmod-*` kernel module: OpenWrt does not publish a `lantiq/xrx500` `6.12.122` kernel matching our custom `grx500` / `wave600` build. Kernel modules must come from our CI build.
   - eBPF programs requiring `CONFIG_BPF_SYSCALL` (`# CONFIG_BPF_SYSCALL is not set` in [`config-i29-trim`](../../research/kernel-6.12/config-i29-trim); `CONFIG_BPF_JIT=y` is enabled).

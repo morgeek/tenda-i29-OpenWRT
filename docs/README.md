@@ -30,6 +30,7 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 |---|---|
 | **The board** | |
 | [`HW_FINDINGS_2026-12-20.md`](reference/HW_FINDINGS_2026-12-20.md) | **The hardware log:** all that was seen on the i29, by date. Each new measurement goes there |
+| [`IMAGE17_FIRST_CANDIDATE.md`](reference/IMAGE17_FIRST_CANDIDATE.md) | The first candidate of image 17 on the i29: its health, what was tried once, the faults found |
 | [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) | The verified facts, Tenda's system included |
 | [`HARDWARE_MAP.md`](reference/HARDWARE_MAP.md) | The chips and how they are wired. [Photos](reference/pcb-photos/README.md) |
 | [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](reference/FLASH_LAYOUT_AND_UBOOT_NOTES.md) | Tenda's flash layout and its U-Boot, disassembled |
