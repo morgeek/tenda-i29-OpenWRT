@@ -1592,3 +1592,32 @@ One run of 20 s each way, 4 connections: **933 Mb/s to `lan0`**, every CPU at 2 
 - Nothing about N1, which asks for 24 h with every switch off.
 - Nothing about a guest network: `right_auto` waits when there is one, not tried.
 - The recorder on the PC stopped from 18:44 to 20:37. The guard on the i29 and the kernel log cover that time.
+
+## 48. Image 15: where a local download loses its frames, E4 on a Mac (`0a441b0`, 2026-12-26, 07:08 to 07:15 local)
+
+**2 to 5 % of the TCP segments are sent again, and the i29 counts no such loss up to the output queue of the Wi-Fi. They are lost after queue 36: in the Wi-Fi chip or in the air.** That is cause 1 of the [slow downloads](WIFI_LOCAL_DOWNLOAD_6.12.md#the-causes-in-order), not proven yet: BBR was left out. Next: `fw_stats` and `fw_drops` (E43).
+
+`local_download.py` and `frame_losses.sh` of E4, three passes on each band. Not quite the trial as written: the client is the Mac next to the i29, a small program bound to its Wi-Fi in place of the page; the server is a PC on the `lan0` side. No BBR: its module is not loaded there, and nothing was to be changed on that machine. `right_auto` on, `short_path` and `shortcut` at 0, `usteer` stopped during the 2.4 GHz series only.
+
+| 5 GHz, channel 36, 80 MHz, -43 dBm | Mb/s | Sent again | Window, segments |
+|---|---|---|---|
+| 4 connections, first | 76, 64, 38 | 3.02, 2.46, 3.21 % | 15, 15, 13 |
+| 4 without bursts (60 Mb/s each at most) | 90, 106, 75 | 2.13, 1.72, 1.71 % | 17, 17, 18 |
+| 1 connection | 71, 71, 70 | 0.89, 0.85, 0.84 % | 34, 37, 38 |
+| 4 connections, again | 93, 100, 69 | 2.91, 2.66, 3.01 % | 15, 15, 17 |
+
+| 2.4 GHz, channel 11, 20 MHz, -33 dBm | Mb/s | Sent again | Window, segments |
+|---|---|---|---|
+| 4 connections, first | 51, 48, 53 | 4.49, 4.74, 4.16 % | 12, 11, 11 |
+| 4 without bursts | 52, 56, 54 | 2.85, 2.59, 3.07 % | 15, 14, 13 |
+| 1 connection | 41, 41, 45 | 1.44, 1.43, 1.05 % | 30, 29, 31 |
+| 4 connections, again | 50, 51, 50 | 4.08, 4.13, 4.12 % | 10, 10, 10 |
+
+What the program concluded: `FRAMES ARE LOST, sent evenly or not` in four passes of six. The other two, on 5 GHz, asked to start again, because the first and the last download differed by more than half. The loss itself is steady in all six.
+
+- **Not the i29 before the Wi-Fi:** no queue dropped a frame. From Linux into queue 36 and out of it, the numbers agree to within 80 of 164,000 to 259,000. The only loss counted is `tx_dropped` 10 on each radio, in one pass, just after the Mac had changed band.
+- **Not the processors:** 58 % in the busiest second.
+- **Not the Mac nor the server:** the window of the Mac was never full, the server always had something to send.
+- **Mostly not the order:** few segments sent again had arrived already, 0 to 19 in a download. On 2.4 GHz the server saw some out of order, 31 to 73 in a download, none on 5 GHz.
+- **Bursts count for a part:** sent evenly, a third less is lost, not three times less.
+- **The window stays at 10 to 18 segments with 4 connections**, with 5 to 8 ms of round trip: TCP slows down for each loss. One connection alone loses three times less, and keeps 30 to 38.
