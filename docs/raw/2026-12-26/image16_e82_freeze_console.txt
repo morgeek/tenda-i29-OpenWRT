@@ -1,0 +1,185 @@
+# Serial console of the i29, image 16 (68f444a), 2026-12-26: from the first restart of the Wi-Fi chip by hand to the restart of the i29 by the watchdog (HW_FINDINGS 54)
+# Taken out: hardware addresses, and the two lines with the trim values of this chip. Nothing else is missing between the lines.
+[  313.900539] wave600_wifi 0000:01:00.0: manual recovery triggered via sysfs
+[  313.906053] wave600_wifi 0000:01:00.0: triggering hardware fault recovery (reason: manual sysfs request)
+[  313.915495] wave600_wifi 0000:01:00.0: === WAV654 HARDWARE FAULT RECOVERY STARTING ===
+[  313.994501] wave600_wifi 0000:01:00.0: recovery: step 1 (isolation) complete
+[  314.000115] wave600_wifi 0000:01:00.0: performing hardware soft reset
+[  314.007333] br-lan: port 3(phy0-ap0) entered disabled state
+[  314.015079] br-lan: port 4(phy1-ap0) entered disabled state
+[  314.114274] wave600_wifi 0000:01:00.0: EFUSE timers configured: timer1=0x000101e0, timer2=0x0002000c (clock 40 MHz)
+[  314.164272] wave600_wifi 0000:01:00.0: LCPLL locked successfully after 0 ms (status 0x00000001)
+[  314.171502] wave600_wifi 0000:01:00.0: EFUSE timers configured: timer1=0x00051e00, timer2=0x002d0084 (clock 640 MHz)
+[  314.181987] wave600_wifi 0000:01:00.0: AFE LDOs trimmed, CPU/bus clock switched to 640 MHz Fast LCPLL (Milestone 1 PASS)
+[  314.192827] wave600_wifi 0000:01:00.0: initializing gen6b CHI Vector Area (size 440, card_cfg offset 0x198)
+[  314.202511] wave600_wifi 0000:01:00.0: requesting firmware 'ap_ram_gen6b_wrx_600b_real_phy.bin'...
+[  314.225850] wave600_wifi 0000:01:00.0: staging 'ap_ram_gen6b_wrx_600b_real_phy.bin' (1572864 bytes) to IRAM 0x00000000
+[  314.249036] wave600_wifi 0000:01:00.0: ARC Upper CPU firmware version: 'FW_WLAN6.1.1.72_CAE_20201204_054229  Upper CPU WAVE600 phy type: real phy on Dec  4 2020 at 06:19:07'
+[  314.270130] wave600_wifi 0000:01:00.0: IRAM staging progress: 262144 / 1572864 bytes (16%)
+[  314.284587] wave600_wifi 0000:01:00.0: IRAM staging progress: 524288 / 1572864 bytes (33%)
+[  314.298371] wave600_wifi 0000:01:00.0: IRAM staging progress: 786432 / 1572864 bytes (50%)
+[  314.312126] wave600_wifi 0000:01:00.0: IRAM staging progress: 1048576 / 1572864 bytes (66%)
+[  314.326131] wave600_wifi 0000:01:00.0: IRAM staging progress: 1310720 / 1572864 bytes (83%)
+[  314.340386] wave600_wifi 0000:01:00.0: requesting firmware 'tx_sender_gen6b.bin'...
+[  314.347471] wave600_wifi 0000:01:00.0: staging 'tx_sender_gen6b.bin' (62464 bytes) to IRAM 0x00800000
+[  314.357532] wave600_wifi 0000:01:00.0: requesting firmware 'tx_sender_gen6b.bin'...
+[  314.364680] wave600_wifi 0000:01:00.0: staging 'tx_sender_gen6b.bin' (62464 bytes) to IRAM 0x00c00000
+[  314.375079] wave600_wifi 0000:01:00.0: requesting firmware 'host_interface_gen6b_dc_mode0.bin'...
+[  314.382867] wave600_wifi 0000:01:00.0: staging 'host_interface_gen6b_dc_mode0.bin' (12288 bytes) to IRAM 0x00230000
+[  314.393379] wave600_wifi 0000:01:00.0: requesting firmware 'rx_handler_gen6b.bin'...
+[  314.401022] wave600_wifi 0000:01:00.0: staging 'rx_handler_gen6b.bin' (16384 bytes) to IRAM 0x00820000
+[  314.410459] wave600_wifi 0000:01:00.0: requesting firmware 'rx_handler_gen6b.bin'...
+[  314.417949] wave600_wifi 0000:01:00.0: staging 'rx_handler_gen6b.bin' (16384 bytes) to IRAM 0x00c20000
+[  314.427350] wave600_wifi 0000:01:00.0: IRAM upper MAC vectors: 0x00000004 0x0100206a 0x0f81202d 0x00e80000
+[  314.436421] wave600_wifi 0000:01:00.0: releasing ARC CPUs from reset on 640 MHz Fast LCPLL (Gen 6 release sequence)
+[  314.524258] wave600_wifi 0000:01:00.0: ARC CPUs MIPS_CTL status: LM0=0x00000006, LM1=0x00000006, UM=0x00000006 (BB_OPMODE=0x00000000)
+[  314.534806] wave600_wifi 0000:01:00.0: waiting for ARC firmware boot handshake (CHI Magic 0xBEADFEED)...
+[  314.544239] wave600_wifi 0000:01:00.0: ARC firmware boot handshake verified: 0xbeadfeed (Milestone 2 PASS)
+[  314.553791] wave600_wifi 0000:01:00.0: recovery: step 2 (HW reset & ARC boot) complete
+[  314.562446] wave600_wifi 0000:01:00.0: DMA host descriptor rings reset for recovery
+[  314.569810] wave600_wifi 0000:01:00.0: RD pool descriptors re-posted to SHRAM after recovery
+[  314.577711] wave600_wifi 0000:01:00.0: CHI LoggerExt: desc_loc=0x0004e944 num_descs=4, LM bufs=2 x 16 B, UM bufs=2 x 16 B
+[  314.588584] wave600_wifi 0000:01:00.0: FW logger buffers re-posted to SHRAM after recovery: 4
+[  314.597070] wave600_wifi 0000:01:00.0: the chip may hold 32 frames to send (tx_frames=32)
+[  314.605604] wave600_wifi 0000:01:00.0: data path initialized (DATA_PATH_INIT confirmed)
+[  314.613412] wave600_wifi 0000:01:00.0: HW dependent config confirmed (xtal=0x005d)
+[  314.620611] wave600_wifi 0000:01:00.0: sending UM_DBG_LOGGER_SET_SEVERITY_REQ (0x0634): level 9, cpu 1...
+[  314.630328] wave600_wifi 0000:01:00.0: ipc dbg cfm 0x1620: word0=0x09000000 word1=0x01000000
+[  314.638650] wave600_wifi 0000:01:00.0: ipc dbg cfm 0x1620: word0=0x00000000 word1=0x00000000
+[  314.646905] wave600_wifi 0000:01:00.0: diag: GET severity cpu 0: newLevel=0 targetCPU=0 op=1 (raw 00 00 00 00 00 00 00 00 01 00 00 00)
+[  314.659105] wave600_wifi 0000:01:00.0: ipc dbg cfm 0x1620: word0=0x00000000 word1=0x01000000
+[  314.667313] wave600_wifi 0000:01:00.0: diag: GET severity cpu 1: newLevel=0 targetCPU=1 op=1 (raw 00 00 00 00 01 00 00 00 01 00 00 00)
+[  314.679306] wave600_wifi 0000:01:00.0: recovery: step 3 (IPC & DMA rings re-armed) complete
+[  314.687991] wave600_wifi 0000:01:00.0: requesting ProgModel download permission (0x041b)...
+[  314.696909] wave600_wifi 0000:01:00.0: downloading ProgModel 'ProgModel_gen6b_Common.bin' (56000 bytes) to SHRAM 0x00000014 (BAR0 0x00300014)
+[  314.712060] wave600_wifi 0000:01:00.0: ProgModel 'ProgModel_gen6b_Common.bin' downloaded successfully
+[  314.719930] wave600_wifi 0000:01:00.0: PHY_RX_TD_PHY_PROGMODEL_VER = 12613 (0x3145)
+[  314.727899] wave600_wifi 0000:01:00.0: downloading ProgModel 'ProgModel_gen6b_Ant_Tx.bin' (8000 bytes) to SHRAM 0x00000014 (BAR0 0x00300014)
+[  314.740809] wave600_wifi 0000:01:00.0: ProgModel 'ProgModel_gen6b_Ant_Tx.bin' downloaded successfully
+[  314.749700] wave600_wifi 0000:01:00.0: downloading ProgModel 'ProgModel_gen6b_Ant_Rx.bin' (16000 bytes) to SHRAM 0x00000014 (BAR0 0x00300014)
+[  314.763084] wave600_wifi 0000:01:00.0: ProgModel 'ProgModel_gen6b_Ant_Rx.bin' downloaded successfully
+[  314.771011] wave600_wifi 0000:01:00.0: sending AFE calibration data (19 bytes, eFuse trim block)...
+[  314.780209] wave600_wifi 0000:01:00.0: AFE calibration data accepted by firmware
+[  314.787269] wave600_wifi 0000:01:00.0: sending RSSI calibration data (band 0, 51 bytes)...
+[  314.795798] wave600_wifi 0000:01:00.0: RSSI calibration data accepted by firmware
+[  314.802862] wave600_wifi 0000:01:00.0: configuring HDK for Radio 0 (band 1 [2.4 GHz], 2x2, cal_dma=0x25a00000)...
+[  314.813324] wave600_wifi 0000:01:00.0: Radio 0 HDK configured successfully by firmware
+[  314.821053] wave600_wifi 0000:01:00.0: Radio 1: requesting ProgModel download permission (0x041b)...
+[  314.830993] wave600_wifi 0000:01:00.0: downloading ProgModel 'ProgModel_gen6b_Common.bin' (56000 bytes) to SHRAM 0x00000014 (BAR0 0x00300014)
+[  314.846291] wave600_wifi 0000:01:00.0: ProgModel 'ProgModel_gen6b_Common.bin' downloaded successfully
+[  314.854489] wave600_wifi 0000:01:00.0: downloading ProgModel 'ProgModel_gen6b_Ant_Tx.bin' (8000 bytes) to SHRAM 0x00000014 (BAR0 0x00300014)
+[  314.867252] wave600_wifi 0000:01:00.0: ProgModel 'ProgModel_gen6b_Ant_Tx.bin' downloaded successfully
+[  314.876209] wave600_wifi 0000:01:00.0: downloading ProgModel 'ProgModel_gen6b_Ant_Rx.bin' (16000 bytes) to SHRAM 0x00000014 (BAR0 0x00300014)
+[  314.889388] wave600_wifi 0000:01:00.0: ProgModel 'ProgModel_gen6b_Ant_Rx.bin' downloaded successfully
+[  314.897567] wave600_wifi 0000:01:00.0: sending AFE calibration data (19 bytes, eFuse trim block)...
+[  314.906878] wave600_wifi 0000:01:00.0: AFE calibration data accepted by firmware
+[  314.913854] wave600_wifi 0000:01:00.0: sending RSSI calibration data (band 1, 80 bytes)...
+[  314.922322] wave600_wifi 0000:01:00.0: RSSI calibration data accepted by firmware
+[  314.929594] wave600_wifi 0000:01:00.0: configuring HDK for Radio 1 (band 0 [5 GHz], 2x2)...
+[  314.938111] wave600_wifi 0000:01:00.0: Radio 1 HDK configured successfully by firmware
+[  314.945921] wave600_wifi 0000:01:00.0: PSDB: HDK antenna configuration confirmed by firmware
+[  314.954309] wave600_wifi 0000:01:00.0: PSDB: radio 0 platform fields (28 words) confirmed by firmware
+[  314.963491] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x140000 (1 x 2, 16 bytes) confirmed by firmware
+[  314.973199] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x150000 (8 x 2, 72 bytes) confirmed by firmware
+[  314.982908] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x160000 (33 x 2, 272 bytes) confirmed by firmware
+[  314.992657] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x170000 (10 x 8, 328 bytes) confirmed by firmware
+[  315.002538] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x290000 (1 x 2, 16 bytes) confirmed by firmware
+[  315.012164] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x300000 (12 x 8, 392 bytes) confirmed by firmware
+[  315.022090] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x020000 (45 x 3, 548 bytes) confirmed by firmware
+[  315.031860] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x310000 (14 x 3, 176 bytes) confirmed by firmware
+[  315.041803] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x070000 (45 x 3, 548 bytes) confirmed by firmware
+[  315.051541] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x320000 (14 x 3, 176 bytes) confirmed by firmware
+[  315.061474] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x0f0000 (4 x 6, 104 bytes) confirmed by firmware
+[  315.071198] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x130000 (1 x 1, 12 bytes) confirmed by firmware
+[  315.080917] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x180000 (16 x 1, 72 bytes) confirmed by firmware
+[  315.090601] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x190000 (16 x 1, 72 bytes) confirmed by firmware
+[  315.100443] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x1a0000 (4 x 1, 24 bytes) confirmed by firmware
+[  315.110057] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x1b0000 (3 x 1, 20 bytes) confirmed by firmware
+[  315.119778] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x1c0000 (10 x 1, 48 bytes) confirmed by firmware
+[  315.129475] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x1d0000 (8 x 1, 40 bytes) confirmed by firmware
+[  315.139213] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x1e0000 (4 x 1, 24 bytes) confirmed by firmware
+[  315.148847] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x2a0000 (2 x 2, 24 bytes) confirmed by firmware
+[  315.158566] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x2f0000 (1 x 2, 16 bytes) confirmed by firmware
+[  315.168179] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x340000 (2 x 4, 40 bytes) confirmed by firmware
+[  315.177915] wave600_wifi 0000:01:00.0: PSDB: radio 0 table 0x360000 (2 x 2, 24 bytes) confirmed by firmware
+[  315.187334] wave600_wifi 0000:01:00.0: PSDB: radio 0 platform data loaded to firmware (23 tables)
+[  315.196408] wave600_wifi 0000:01:00.0: PSDB: radio 1 platform fields (28 words) confirmed by firmware
+[  315.205571] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x140000 (1 x 2, 16 bytes) confirmed by firmware
+[  315.215272] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x150000 (8 x 2, 72 bytes) confirmed by firmware
+[  315.224869] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x160000 (33 x 2, 272 bytes) confirmed by firmware
+[  315.234809] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x170000 (10 x 8, 328 bytes) confirmed by firmware
+[  315.244572] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x290000 (1 x 2, 16 bytes) confirmed by firmware
+[  315.254337] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x300000 (12 x 8, 392 bytes) confirmed by firmware
+[  315.264071] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x020000 (45 x 3, 548 bytes) confirmed by firmware
+[  315.273946] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x310000 (14 x 3, 176 bytes) confirmed by firmware
+[  315.283909] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x070000 (45 x 3, 548 bytes) confirmed by firmware
+[  315.293654] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x320000 (14 x 3, 176 bytes) confirmed by firmware
+[  315.303566] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x0f0000 (4 x 6, 104 bytes) confirmed by firmware
+[  315.313255] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x130000 (1 x 1, 12 bytes) confirmed by firmware
+[  315.322999] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x180000 (16 x 1, 72 bytes) confirmed by firmware
+[  315.332759] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x190000 (16 x 1, 72 bytes) confirmed by firmware
+[  315.342519] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x1a0000 (4 x 1, 24 bytes) confirmed by firmware
+[  315.352122] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x1b0000 (3 x 1, 20 bytes) confirmed by firmware
+[  315.361881] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x1c0000 (10 x 1, 48 bytes) confirmed by firmware
+[  315.371565] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x1d0000 (8 x 1, 40 bytes) confirmed by firmware
+[  315.381322] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x1e0000 (4 x 1, 24 bytes) confirmed by firmware
+[  315.390916] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x2a0000 (2 x 2, 24 bytes) confirmed by firmware
+[  315.400665] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x2f0000 (1 x 2, 16 bytes) confirmed by firmware
+[  315.410270] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x340000 (2 x 4, 40 bytes) confirmed by firmware
+[  315.420001] wave600_wifi 0000:01:00.0: PSDB: radio 1 table 0x360000 (2 x 2, 24 bytes) confirmed by firmware
+[  315.429434] wave600_wifi 0000:01:00.0: PSDB: radio 1 platform data loaded to firmware (23 tables)
+[  315.438278] wave600_wifi 0000:01:00.0: adding dummy calibration VAP 0 (bssid removed) on radio 0...
+[  315.500976] wave600_wifi 0000:01:00.0: initiating Radio 0 RF calibration for 20 MHz channels (count 13)...
+[  315.961496] wave600_wifi 0000:01:00.0: Radio 0 20 MHz RF calibration verified (status: 0x00000000)
+[  315.969051] wave600_wifi 0000:01:00.0: initiating Radio 0 RF calibration for 40 MHz channels (count 9)...
+[  316.279968] wave600_wifi 0000:01:00.0: Radio 0 40 MHz RF calibration verified (status: 0x00000000)
+[  316.287586] wave600_wifi 0000:01:00.0: removing dummy calibration VAP 0 on radio 0...
+[  316.299174] wave600_wifi 0000:01:00.0: adding dummy calibration VAP 0 (bssid removed) on radio 1...
+[  316.308535] wave600_wifi 0000:01:00.0: initiating Radio 1 RF calibration for 20 MHz channels (count 25)...
+[  317.583352] wave600_wifi 0000:01:00.0: removing dummy calibration VAP 0 on radio 1...
+[  317.592611] wave600_wifi 0000:01:00.0: Radio 1 RF channel calibration completed successfully
+[  317.599599] wave600_wifi 0000:01:00.0: recovery: step 4 (RF calibration) complete
+[  317.607126] wave600_wifi 0000:01:00.0: Radio 0 restoring AP on phy0-ap0 (VAP 0, ch 11, width 0, low 11, idx 0)...
+[  317.622032] wave600_wifi 0000:01:00.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  317.629368] wave600_wifi 0000:01:00.0: Radio 0 BF_MODE (0x046C): mode=4
+[  317.636064] wave600_wifi 0000:01:00.0: Radio 0 SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  317.644753] wave600_wifi 0000:01:00.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm)
+[  317.658304] wave600_wifi 0000:01:00.0: Radio 0 active antenna 0 TPC calibrated v2-24b (3 freq points, stride=24)
+[  317.668641] wave600_wifi 0000:01:00.0: Radio 0 active antenna 2 TPC calibrated v2-24b (3 freq points, stride=24)
+[  317.682029] wave600_wifi 0000:01:00.0: Radio 0 SET_CHAN: FW antenna mask 0x05 -> local 0x05
+[  317.689212] wave600_wifi 0000:01:00.0: Radio 0 CCA_TH (0x0468): -62 -72 0 -72 -72
+[  317.698011] wave600_wifi 0000:01:00.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  317.706283] wave600_wifi 0000:01:00.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  317.715003] wave600_wifi 0000:01:00.0: Radio 0 AP phy0-ap0 restored successfully after recovery
+[  317.723150] wave600_wifi 0000:01:00.0: Radio 1 restoring AP on phy1-ap0 (VAP 0, ch 36, width 2, low 36, idx 0)...
+[  317.737145] wave600_wifi 0000:01:00.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  317.744370] wave600_wifi 0000:01:00.0: Radio 1 BF_MODE (0x046C): mode=4
+[  317.751009] wave600_wifi 0000:01:00.0: Radio 1 SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  317.759861] wave600_wifi 0000:01:00.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm)
+[  317.774228] wave600_wifi 0000:01:00.0: Radio 1 active antenna 1 TPC calibrated v2-24b (7 freq points, stride=24)
+[  317.783295] wave600_wifi 0000:01:00.0: Radio 1 active antenna 3 TPC calibrated v2-24b (7 freq points, stride=24)
+[  317.796085] wave600_wifi 0000:01:00.0: Radio 1 SET_CHAN: FW antenna mask 0x0a -> local 0x0a
+[  317.803339] wave600_wifi 0000:01:00.0: Radio 1 CCA_TH (0x0468): -62 -72 0 -72 -72
+[  317.812161] wave600_wifi 0000:01:00.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  317.820649] wave600_wifi 0000:01:00.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  317.829256] wave600_wifi 0000:01:00.0: Radio 1 AP phy1-ap0 restored successfully after recovery
+[  317.837463] wave600_wifi 0000:01:00.0: recovery: step 5 (AP restoration) complete
+[  317.845436] wave600_wifi 0000:01:00.0: === WAV654 HARDWARE FAULT RECOVERY COMPLETED SUCCESSFULLY ===
+[  317.856350] br-lan: port 3(phy0-ap0) entered blocking state
+[  317.860607] br-lan: port 3(phy0-ap0) entered forwarding state
+[  317.866913] br-lan: port 4(phy1-ap0) entered blocking state
+[  317.871892] br-lan: port 4(phy1-ap0) entered forwarding state
+[  359.136301] wave600_wifi 0000:01:00.0: manual recovery triggered via sysfs
+[  359.141787] wave600_wifi 0000:01:00.0: triggering hardware fault recovery (reason: manual sysfs request)
+[  359.152219] wave600_wifi 0000:01:00.0: === WAV654 HARDWARE FAULT RECOVERY STARTING ===
+[  359.159292] wave600_wifi 0000:01:00.0: the chip is asked to stop, and which frames it has
+[  359.168575] wave600_wifi 0000:01:00.0: asynchronous indication 0x3338 on radio 1 vap 15 (slot 7)
+[  359.175924] wave600_wifi 0000:01:00.0: FW MAC_EVENT_IND (0x3338): event=4 core=2 line/cause=830 status=0xee01647f epc=0x91da2b85 file=0 group=18 origin=1 if=0
+[  359.189986] wave600_wifi 0000:01:00.0: fatal firmware assertion detected - triggering hardware recovery
+[  359.199319] wave600_wifi 0000:01:00.0: recovery already in progress (ignoring trigger: FW MAC_EVENT_IND APP_FATAL)
+
+ROM VER: 2.1.0
+CFG 05
+B
+
+
