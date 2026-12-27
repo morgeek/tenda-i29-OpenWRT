@@ -45,6 +45,13 @@ wpad_init=$port/package/network/services/hostapd/files/wpad.init
 grep -qxF '	if [ -x "/usr/sbin/wpa_supplicant" ]; then' "$wpad_init" || fail "wpad.init: wpa_supplicant block changed"
 sed -i 's#^	if \[ -x "/usr/sbin/wpa_supplicant" \]; then$#	if [ -x "/usr/sbin/wpa_supplicant" ] \&\& uci -q show wireless 2>/dev/null | grep -qE "\\.mode='\''(sta|mesh|adhoc)'\''$"; then#' "$wpad_init"
 [ "$(grep -c "wpa_supplicant.*uci -q show wireless" "$wpad_init")" = 1 ] || fail "wpad.init: AP-only wpa_supplicant guard failed"
+# In OpenWrt 25.12 ucode wifi-scripts, mac80211.sh calls supplicant.setup() even when supplicant_data is empty,
+# causing a 30s 'ubus wait_for wpa_supplicant' hang and SUPPLICANT_START_FAILED when wpa_supplicant is skipped (T246).
+mac80211_uc=$port/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
+[ -f "$mac80211_uc" ] || fail "mac80211.sh (ucode) not found"
+grep -qxF "	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))" "$mac80211_uc" || fail "mac80211.sh: supplicant.setup guard changed"
+sed -i "s#^	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))\$#	if (fs.access('/usr/sbin/wpa_supplicant', 'x') \&\& (length(supplicant_data) > 0 || global.ubus.list('wpa_supplicant')))#" "$mac80211_uc"
+[ "$(grep -c "global.ubus.list('wpa_supplicant')" "$mac80211_uc")" = 1 ] || fail "mac80211.sh: AP-only supplicant.setup guard failed"
 
 # A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
 mkdir -p "$port/package/system/uci/patches"
