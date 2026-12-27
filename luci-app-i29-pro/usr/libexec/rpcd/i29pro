@@ -7836,6 +7836,7 @@ methods.setQosConfig = {
 -- one flashed is the one checked: same SHA-256, moved aside first so that a new upload cannot replace it.
 local FW_UPLOAD = "/tmp/i29_fw_upload.bin"
 local FW_APPLY = "/tmp/i29_fw_apply.bin"
+local FW_LOCK = "/tmp/i29_fw_upgrading"
 
 local function fw_board()
 	return readfile("/tmp/sysinfo/board_name") or ""
@@ -7843,6 +7844,16 @@ end
 
 local function fw_sha256(p)
 	return exec_out("sha256sum " .. p):match("^(%x+)") or ""
+end
+
+local function fw_mem_avail_kb()
+	local m = readfile("/proc/meminfo") or ""
+	return tonumber(m:match("MemAvailable:%s*(%d+)"))
+end
+
+local function fw_is_reg_nosym(p)
+	local lst = fs.lstat and fs.lstat(p) or fs.stat(p)
+	return lst and lst.type == "reg", lst
 end
 
 local function fw_sysupgrade_test(p, flag)
@@ -7866,12 +7877,15 @@ methods.checkFirmwareImage = {
 		if p ~= FW_UPLOAD then
 			return { ok = false, error = "Only " .. FW_UPLOAD .. " is allowed" }
 		end
+		if fs.stat(FW_LOCK) then
+			return { ok = false, error = "Firmware upgrade already in progress" }
+		end
 		local board = fw_board()
 		if board ~= "tenda,i29-guard" then
 			return { ok = false, board = board, error = "Firmware from /pro/ only on the Linux 6.12 image with the boot guard; on Tenda's system use its own web upgrade" }
 		end
-		local st = fs.stat(p)
-		if not st or st.type ~= "reg" then
+		local ok_reg, st = fw_is_reg_nosym(p)
+		if not ok_reg then
 			return { ok = false, error = "Firmware image not found at " .. FW_UPLOAD }
 		end
 		if st.size < 4194304 or st.size > 16777216 then
@@ -7905,20 +7919,41 @@ methods.applyFirmwareUpgrade = {
 		if fw_board() ~= "tenda,i29-guard" then
 			return { ok = false, error = "Firmware from /pro/ only on the Linux 6.12 image with the boot guard; on Tenda's system use its own web upgrade" }
 		end
+		if fs.stat(FW_LOCK) then
+			return { ok = false, error = "Firmware upgrade already in progress" }
+		end
 		local want = tostring(args.sha256 or ""):lower()
 		if not want:match("^" .. string.rep("%x", 64) .. "$") then
 			return { ok = false, error = "Check the image first: its SHA-256 is required" }
 		end
-		local st = fs.stat(p)
-		if not st or st.type ~= "reg" or st.size < 4194304 or st.size > 16777216 then
+		local mem_kb = fw_mem_avail_kb()
+		if mem_kb and mem_kb < 12288 then
+			return { ok = false, error = "Not enough MemAvailable for safe sysupgrade (need >= 12 MiB free after upload)" }
+		end
+		local ok_reg, st = fw_is_reg_nosym(p)
+		if not ok_reg or st.size < 4194304 or st.size > 16777216 then
 			return { ok = false, error = "Valid firmware image missing at " .. FW_UPLOAD }
+		end
+		-- Refuse if boot guard state tool exists but cannot read bootstate.
+		if fs.access("/usr/sbin/i29-state") then
+			local brc = os.execute("/usr/sbin/i29-state status >/dev/null 2>&1")
+			if brc ~= 0 and brc ~= true then
+				return { ok = false, error = "Boot guard state unreadable: refusing flash" }
+			end
+		end
+		-- Atomic exclusive upgrade lock (prevents double-click / parallel sysupgrade).
+		local lrc = os.execute("sh -c 'set -C; : > " .. FW_LOCK .. "' 2>/dev/null")
+		if lrc ~= 0 and lrc ~= true then
+			return { ok = false, error = "Firmware upgrade already in progress" }
 		end
 		fs.remove(FW_APPLY)
 		if not os.rename(p, FW_APPLY) then
+			fs.remove(FW_LOCK)
 			return { ok = false, error = "Could not set the image aside" }
 		end
 		if fw_sha256(FW_APPLY) ~= want then
 			fs.remove(FW_APPLY)
+			fs.remove(FW_LOCK)
 			return { ok = false, error = "The image changed since it was checked: upload and check it again" }
 		end
 		-- With the options of the upgrade itself: Wi-Fi files kept with the settings do not count when the settings are dropped
@@ -7926,10 +7961,16 @@ methods.applyFirmwareUpgrade = {
 		local passed, msg = fw_sysupgrade_test(FW_APPLY, flag)
 		if not passed then
 			fs.remove(FW_APPLY)
+			fs.remove(FW_LOCK)
 			local err, reason = fw_refusal(msg)
 			return { ok = false, error = err, reason = reason, sysupgrade_msg = msg }
 		end
-		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s) >/dev/null 2>&1 </dev/null &' ", flag, FW_APPLY))
+		-- Snapshot settings outside /overlay before flashing (best effort, never blocks upgrade if partition missing).
+		if fs.access("/usr/sbin/i29-cfgbackup") then
+			os.execute("/usr/sbin/i29-cfgbackup save >/dev/null 2>&1")
+		end
+		os.execute(string.format("logger -t i29-upgrade 'starting sysupgrade sha256=%s keep_config=%s'; sync", want, tostring(args.keep_config ~= false)))
+		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >/tmp/i29_upgrade.log 2>&1 || rm -f %s) </dev/null &' ", flag, FW_APPLY, FW_LOCK))
 		return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
 	end
 }
