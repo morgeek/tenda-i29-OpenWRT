@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 12:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 18:30 (Paris).
 
 ## In one minute
 
@@ -22,8 +22,8 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **Do not write to `tx_frames`, do not run E82 or E61 again.** It froze the whole i29 twice on 2026-12-26: at 10:32 on image 16 ([§54](reference/HW_FINDINGS_2026-12-20.md)), at 16:24 on the image below (§59). Not again before PR 159 and 163 are merged, and then only with the maintainer's word on that day, with the serial console.
-> - **On the i29 since the morning of 2026-12-27: `image17-rc2`, `d143147`**, the second candidate (T239). Boot guard confirmed, `first_checks.sh` `0` failures, `apk update` OK (`8,954` packages), `/pro/` checked on phone by maintainer (*"ok, minor tweaks later"*), root password set, `radio1_0.maxassoc='64'`. **All seven switches of T199 are on since 09:11, by `night.sh` (`T235`)**, until about 18:11. **Nobody changes anything meanwhile:** no trial of `gro`, `right_auto`, WPA or a parameter, no scan, no speed test with 4 streams. Reading only. A change starts the count again.
-> - **Do NOT re-enable `radio0_1` (`KeegromiOT`) on the i29** until **D16** is diagnosed (`PR #172`, `datapath/0028`) and fixed (`0002` `wave600_vif_rx_match`): enabling a second SSID on `radio0` dropped `100 %` of `phy0-ap0` RX (`14,245` `rx_unknown_sender`).
+> - **On the i29 since the morning of 2026-12-27: `image17-rc2`, `d143147`**, the second candidate (T239). Boot guard confirmed, `first_checks.sh` `0` failures, `apk update` OK (`8,954` packages), `/pro/` checked on phone by maintainer (*"ok, minor tweaks later"*), `radio1_0.maxassoc='64'`. **All seven switches of T199 are on since 09:11, by `night.sh` (`T235`)**, until about 18:11: **the end of its log is not written yet, write it (HWF §63)**. **Nobody changes anything meanwhile:** no trial of `gro`, `right_auto`, WPA or a parameter, no scan, no speed test with 4 streams. Reading only. A change starts the count again.
+> - **Do NOT re-enable `radio0_1` on the i29** until **D16** is diagnosed (`PR #172`, `datapath/0028`) and fixed (`0002` `wave600_vif_rx_match`): enabling a second SSID on `radio0` dropped `100 %` of `phy0-ap0` RX (`14,245` `rx_unknown_sender`).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) count from the last change on this image.
@@ -32,23 +32,19 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State on 2026-12-27, 12:30 (HOLD merges until `night.sh` + `#183`) | Remark |
+| PR | State on 2026-12-27, 18:30 | Remark |
 |---|---|---|
-| **170** (T238) | **`6/6` green** (merge ready) | Temp. of 5 GHz on shared `wave600` hwmon — **final image 17** (`#168`/`T235` merged `cb2b528`) |
-| **169** (T237, `0027`) | **`9/9` green** | Quiesces `UMT`+`DQM4` before stopping wave600 (`tx_frames`). **Image 18** (`E82` waits for `#183`) |
-| **172** (T240, `0028`) | `8/9` green (`kernel` running) | **D16 diag:** logs `pmac[0..7]`+`dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
-| **171, 173–175** (T232, T241–T243) | Draft (`171`/`175`: `5/5`; `173`: `6/7`; `174`: `4/6`) | WPA mismatch warn, `uhttpd` `.gz`+headers, `i29-cpu-schedule` Eco, UniFi `/pro/` UI (`i29pro-v4.2.4`). **Image 18** |
-| **176** (T244, `0059`) | Draft (`6/9`, 0 fail) | **`F11` `dump_survey`:** `0x040C` (`1000 ms`) + cached `0x041B` noise + `1 s` cache. **Image 18** |
-| **177** (T245) | Draft (`6/7`, `kernel`) | **C consolidation 1:** `i29-thermal`+`i29-cfgbackup watch` in `i29prod` (`~2.78 MB` saved). **Image 18** |
-| **178** (T246) | Draft (`6/7`, `kernel`) | **RAM consolidation 2:** skip `wpa_supplicant` in pure AP (`~3.37 MB` saved; auto on `sta`/`mesh`/`adhoc`). **Image 18** |
-| **179** (T247, `0058`) | Draft (`7/9`, 0 fail) | **`W24` prep:** `scan_param_d4` (`u8`, default `0`) at `SET_CHAN[212]` on scan + `110 ms` dwell. **Image 18** |
-| **180** (T248, `0060`) | Draft (`7/9`, 0 fail) | **`F9` RTS threshold:** `set_wiphy_params` via `0x0478` (`1..2347` or off, stacks on `0058`+`0059`). **Image 18** |
-| **181** (T249) | Draft (`4/6`, 0 fail) | **`F4` auto-channel:** opt-in `/usr/sbin/i29-auto-channel` (non-DFS, hysteresis, `HE80` guard). **Image 18** |
-| **182** (T250) | Draft (`5/6`, `kernel`) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard. **Image 18** |
-| **183** (T251) | Draft (`5/10`, 0 fail) | **Simulator stress:** `restarts.py` `tx_frames` arg + `100`-restart matrix (`32`/`8192`). **Image 18** |
-| **184**–**185** (T252–T253) | Draft (fixed `03249a3`/`f2ea007`, CI running) | Hardened UI upgrade (`fs.access` stub fixed) + `rpcd`/ACLs/`97-i29-schedules` (`O.router_enabled()` fixed). **Image 18** |
-| **162** (T226, T229) | Draft (`[skip ci]`) | Scan neighbour beacons (`W24`). **Image 18** |
-| **134** (T199) | Draft (**`6/6` green**) | After a good night with the seven switches. `gro` stays off |
+| **170** (T238) | **Merged** | For the final image 17 |
+| **134** (T199) | Draft, green | After a good night with the seven switches. `gro` stays off |
+| **186** (image 18, all in one: 162, 169, 171 to 185, 187, T254 to T256) | Draft, `9234cad`: kernel and simulator running. `7055aec` was green | **Not for `dev` before image 17 is final.** Read in part: remarks below |
+
+**Remarks on PR 186.** Three questions first, in writing, on this page:
+
+1. `0062` says "verified live via `datapath/0028`" and `0029` "proven -59.6 % ticks on i29". Neither patch is in `d143147`. **Was an image 18 installed on the i29 in the afternoon?** Write which commit, at what time, on whose word, and what became of the trial of `night.sh`, which it would have cut.
+2. **D16 concerns image 17 too:** `/pro/` offers a guest network, and it silences 2.4 GHz. `0062` is small, and keeps the check of the network and of the station. **Take it out of 186 into a pull request of its own towards `dev`**, with its simulated case (two networks on `radio0`, frames with `0x0800`, and a frame of the wrong network refused).
+3. `umt_adaptive` is on by default, its own text still says "default 0 at boot for safety". An acceleration is on by default once its trial has passed: put 0 back until a night with it. At 2 ms, the chip learns up to 2 ms late of the first frames: measure the ping of a phone too.
+
+`97-i29-net-defaults` of PR 134 is in 186 as well: one of the two only.
 
 **Prioritized image 18 backlog:** see [`PLAN.md#image-18-backlog`](PLAN.md#image-18-backlog) (`D16` → `E82`/`D13` → `umt_sw` / `UMT HW` → `FID-per-VLAN` → `W24`/`F11`/`F4` → `wpa_supplicant` + C consolidation → `T232`/`uhttpd`/Eco/UI tweaks). **Do not re-disassemble stock modules** (`mtlk.ko`, `dc_mode-hw.ko`, `ppa_api.ko`, `guest-isolate.ko`, `hw_tcp_litepath.ko`, `/etc/sysctl.conf`): all useful factual findings are already recorded in [`HARDWARE_MAX_6.12.md`](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27) (`ep_bit=1` / `0x0800` on `radio0`, `UMT HW` via `mcpy`, `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` order, `tx_ring_size=4096` / `2048` DMA1-Tx buffers, scan `0x403`/`0x40b` `216 B`/`0x40c`).
 
@@ -56,7 +52,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 1. The 9 h of `night.sh` on `d143147`, until about 18:11: read the log, write the result.
 2. The seven switches again, with `night.sh start`, and **a whole night**, with the maintainer's word.
-3. PR 134 and 170 merged: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
+3. PR 134 and the fix of D16 (`0062`) merged, 170 is: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
 4. With a phone, when nothing is being watched: a guest (E45, **after `D16` fix**), the read-only account (`E76` 20m screen-off already passed on `d143147`).
 
 A line of the plan is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
@@ -67,4 +63,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T254 (T196 to T253 are taken), Wi-Fi patch `0061` (`0058`=#179, `0059`=#176, `0060`=#180), packet path patch `0029` (`0027`=#169, `0028`=#172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T257 (T196 to T256 are taken), Wi-Fi patch `0063`, packet path patch `0030` (`0058` to `0062` and `0027` to `0029` are in PR 186), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
