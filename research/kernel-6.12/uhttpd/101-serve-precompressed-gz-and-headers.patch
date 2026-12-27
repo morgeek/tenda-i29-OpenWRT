@@ -1,0 +1,176 @@
+uhttpd: serve pre-compressed .gz assets and emit HTTP security headers (T241)
+
+1. Pre-compressed static assets (file.c): when a client sends
+   Accept-Encoding containing gzip (not q=0) on a GET/HEAD request and a
+   regular world-readable non-symlink `<file>.gz` sidecar exists, serve it
+   with Content-Encoding: gzip and Vary: Accept-Encoding while preserving the
+   original Content-Type, ETag, and Last-Modified headers. Cuts /pro/ shell
+   transfer size by ~3x (paired with `tools/minify_pro.py --gzip`).
+2. Security headers (client.c): emit X-Content-Type-Options: nosniff,
+   X-Frame-Options: DENY, and Referrer-Policy: strict-origin-when-cross-origin
+   on HTTP responses, plus Strict-Transport-Security: max-age=31536000 over
+   TLS only (no includeSubDomains or preload for LAN hosts).
+
+For the i29 Pro (T241, image 18), written for uhttpd 93b05e0b (OpenWrt 25.12.7).
+Licence of uhttpd (ISC).
+---
+ client.c |   6 ++++
+ file.c   | 106 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 111 insertions(+), 1 deletion(-)
+diff --git a/client.c b/client.c
+index 47ca1dc..6b79d85 100644
+--- a/client.c
++++ b/client.c
+@@ -75,6 +75,12 @@ void uh_http_header(struct client *cl, int code, const char *summary)
+ 	blobmsg_for_each_attr(cur, cl->hdr_response.head, rem)
+ 		ustream_printf(cl->us, "%s: %s\r\n", blobmsg_name(cur),
+ 			       blobmsg_get_string(cur));
++
++	ustream_printf(cl->us, "X-Content-Type-Options: nosniff\r\n");
++	ustream_printf(cl->us, "X-Frame-Options: DENY\r\n");
++	ustream_printf(cl->us, "Referrer-Policy: strict-origin-when-cross-origin\r\n");
++	if (cl->tls)
++		ustream_printf(cl->us, "Strict-Transport-Security: max-age=31536000\r\n");
+ }
+ 
+ static void uh_connection_close(struct client *cl)
+diff --git a/file.c b/file.c
+index e89f0ce..30e8d89 100644
+--- a/file.c
++++ b/file.c
+@@ -31,6 +31,7 @@
+ #include <strings.h>
+ #include <dirent.h>
+ #include <inttypes.h>
++#include <ctype.h>
+ 
+ #include <libubox/blobmsg.h>
+ 
+@@ -628,8 +629,91 @@ static void uh_file_free(struct client *cl)
+ 	close(cl->dispatch.file.fd);
+ }
+ 
++static bool uh_client_accepts_gzip(struct client *cl)
++{
++	struct blob_attr *cur;
++	int rem;
++
++	blob_for_each_attr(cur, cl->hdr.head, rem) {
++		const char *p;
++
++		if (strcasecmp(blobmsg_name(cur), "accept-encoding"))
++			continue;
++		p = blobmsg_get_string(cur);
++		while (*p) {
++			while (*p == ' ' || *p == '\t' || *p == ',')
++				p++;
++			if (!strncasecmp(p, "gzip", 4) &&
++			    (p[4] == '\0' || p[4] == ',' || p[4] == ';' ||
++			     p[4] == ' ' || p[4] == '\t')) {
++				bool rejected = false;
++				const char *q = p + 4;
++
++				while (*q && *q != ',' && *q != ';')
++					q++;
++				if (*q == ';') {
++					q++;
++					while (*q == ' ' || *q == '\t')
++						q++;
++					if ((q[0] == 'q' || q[0] == 'Q') && q[1] == '=') {
++						bool any_nz = false;
++						q += 2;
++						while (*q && *q != ',' && *q != ';' &&
++						       *q != ' ' && *q != '\t') {
++							if (*q >= '1' && *q <= '9')
++								any_nz = true;
++							q++;
++						}
++						if (!any_nz)
++							rejected = true;
++					}
++				}
++				if (!rejected)
++					return true;
++			}
++			while (*p && *p != ',')
++				p++;
++		}
++	}
++	return false;
++}
++
++static bool uh_gz_path(const char *phys, char *out, size_t out_len)
++{
++	size_t len = strlen(phys);
++	int n;
++
++	if (len >= 3 && !strcasecmp(phys + len - 3, ".gz"))
++		return false;
++	n = snprintf(out, out_len, "%s.gz", phys);
++	return n > 0 && (size_t)n < out_len;
++}
++
++static int uh_file_open_gz(const char *phys, struct stat *st)
++{
++	char gzpath[512];
++	int fd;
++
++	if (!uh_gz_path(phys, gzpath, sizeof(gzpath)))
++		return -1;
++	fd = open(gzpath, O_RDONLY | O_NOFOLLOW);
++	if (fd < 0)
++		return -1;
++	if (fstat(fd, st) < 0 || !S_ISREG(st->st_mode) || !(st->st_mode & S_IROTH)) {
++		close(fd);
++		return -1;
++	}
++	return fd;
++}
++
+ static void uh_file_data(struct client *cl, struct path_info *pi, int fd)
+ {
++	struct stat gzst;
++	char gzpath[512];
++	int gzfd = -1;
++	bool has_gz = false;
++	uint64_t body_len = pi->stat.st_size;
++
+ 	/* test preconditions */
+ 	if (!cl->dispatch.no_cache &&
+ 	    (!uh_file_if_modified_since(cl, &pi->stat) ||
+@@ -643,14 +727,34 @@ static void uh_file_data(struct client *cl, struct path_info *pi, int fd)
+ 		return;
+ 	}
+ 
++	if (cl->request.method == UH_HTTP_MSG_GET ||
++	    cl->request.method == UH_HTTP_MSG_HEAD) {
++		if (uh_client_accepts_gzip(cl)) {
++			gzfd = uh_file_open_gz(pi->phys, &gzst);
++			if (gzfd >= 0) {
++				close(fd);
++				fd = gzfd;
++				body_len = gzst.st_size;
++				has_gz = true;
++			}
++		} else if (uh_gz_path(pi->phys, gzpath, sizeof(gzpath)) &&
++			   !lstat(gzpath, &gzst) && S_ISREG(gzst.st_mode)) {
++			has_gz = true;
++		}
++	}
++
+ 	/* write status */
+ 	uh_file_response_200(cl, &pi->stat);
+ 
+ 	ustream_printf(cl->us, "Content-Type: %s\r\n",
+ 			   uh_file_mime_lookup(pi->phys));
++	if (has_gz)
++		ustream_printf(cl->us, "Vary: Accept-Encoding\r\n");
++	if (gzfd >= 0)
++		ustream_printf(cl->us, "Content-Encoding: gzip\r\n");
+ 
+ 	ustream_printf(cl->us, "Content-Length: %" PRIu64 "\r\n\r\n",
+-			   pi->stat.st_size);
++			   body_len);
+ 
+ 
+ 	/* send body */

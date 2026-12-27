@@ -1,7 +1,7 @@
-# The web server of the image: failed logins
+# The web server of the image: failed logins, gzip, and security headers
 
-`100-ubus-limit-failed-logins.patch` changes OpenWrt's `uhttpd` (`ubus.c`). `port/apply.sh` puts it in the package, so every image
-has it.
+`100-ubus-limit-failed-logins.patch` changes OpenWrt's `uhttpd` (`ubus.c`).
+`101-serve-precompressed-gz-and-headers.patch` (`T241`, image 18) adds pre-compressed `.gz` static asset serving (`file.c`, paired with `tools/minify_pro.py --gzip`) and HTTP security headers (`client.c`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, plus `Strict-Transport-Security: max-age=31536000` over TLS only). `port/apply.sh` puts both in the package.
 
 | | |
 |---|---|
