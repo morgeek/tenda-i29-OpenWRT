@@ -640,7 +640,8 @@
       var ln = document.createElementNS(ns, 'line');
       ln.setAttribute('x1', '0'); ln.setAttribute('x2', String(W));
       ln.setAttribute('y1', y.toFixed(1)); ln.setAttribute('y2', y.toFixed(1));
-      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.12');
+      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.11');
+      if (g < 2) ln.setAttribute('stroke-dasharray', '3 3');
       ln.setAttribute('vector-effect', 'non-scaling-stroke');
       svg.appendChild(ln);
     }
@@ -676,15 +677,25 @@
         });
         var pts = coords.map(function (p) { return p[0] + ',' + p[1]; }).join(' ');
         if (sIdx === 0) {
+          var gradId = svgId + '-grad';
+          var defs = document.createElementNS(ns, 'defs');
+          var lg = document.createElementNS(ns, 'linearGradient');
+          lg.setAttribute('id', gradId); lg.setAttribute('x1', '0'); lg.setAttribute('y1', '0');
+          lg.setAttribute('x2', '0'); lg.setAttribute('y2', '1');
+          var st0 = document.createElementNS(ns, 'stop');
+          st0.setAttribute('offset', '0%'); st0.setAttribute('stop-color', s.color); st0.setAttribute('stop-opacity', '0.22');
+          var st1 = document.createElementNS(ns, 'stop');
+          st1.setAttribute('offset', '100%'); st1.setAttribute('stop-color', s.color); st1.setAttribute('stop-opacity', '0.01');
+          lg.appendChild(st0); lg.appendChild(st1); defs.appendChild(lg); svg.appendChild(defs);
           var area = document.createElementNS(ns, 'polygon');
-          area.setAttribute('fill', s.color);
-          area.setAttribute('fill-opacity', '0.09');
+          area.setAttribute('fill', 'url(#' + gradId + ')');
           area.setAttribute('points', coords[0][0] + ',' + (H - pad) + ' ' + pts + ' ' + coords[coords.length - 1][0] + ',' + (H - pad));
           svg.appendChild(area);
         }
         var pl = document.createElementNS(ns, 'polyline');
         pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', s.color);
-        pl.setAttribute('stroke-width', '2'); pl.setAttribute('points', pts);
+        pl.setAttribute('stroke-width', '1.85'); pl.setAttribute('points', pts);
+        pl.setAttribute('stroke-linecap', 'round'); pl.setAttribute('stroke-linejoin', 'round');
         pl.setAttribute('vector-effect', 'non-scaling-stroke');
         svg.appendChild(pl);
       }
@@ -933,18 +944,18 @@
 
     var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'LAN0/PoE (HW)' : 'LAN0/PoE';
     drawSpark('chart-tp', 'leg-tp', [
-      { label: ethLabel, color: '#0969da', data: state.hist.eth1 },
-      { label: '5 GHz', color: '#2da44e', data: state.hist.w5g },
-      { label: '2.4 GHz', color: '#d29922', data: state.hist.w24g }
+      { label: ethLabel, color: '#006fff', data: state.hist.eth1 },
+      { label: '5 GHz', color: '#10b981', data: state.hist.w5g },
+      { label: '2.4 GHz', color: '#f59e0b', data: state.hist.w24g }
     ], 1, 'Mbps', 'tip-tp');
     drawSpark('chart-tc', 'leg-tc', [
-      { label: t('lbl_temp'), color: '#e11d48', data: state.hist.temp },
-      { label: t('lbl_cpu'), color: '#8250df', data: state.hist.cpu }
+      { label: t('lbl_temp'), color: '#f43f5e', data: state.hist.temp },
+      { label: t('lbl_cpu'), color: '#6366f1', data: state.hist.cpu }
     ], 100, '', 'tip-tc');
     if ($('chart-ping')) {
       drawSpark('chart-ping', 'leg-ping', [
-        { label: t('lbl_gw_rtt'), color: '#2da44e', data: state.hist.gw_ms },
-        { label: t('lbl_wan_rtt'), color: '#0969da', data: state.hist.wan_ms }
+        { label: t('lbl_gw_rtt'), color: '#10b981', data: state.hist.gw_ms },
+        { label: t('lbl_wan_rtt'), color: '#006fff', data: state.hist.wan_ms }
       ], 10, 'ms', 'tip-ping');
     }
 
@@ -1073,7 +1084,7 @@
     var tot = 0;
     ranked.forEach(function (s) { tot += metric(s); });
     if (!(tot > 0)) tot = 1;
-    var COLS = ['#0969da', '#2da44e', '#8250df', '#d29922', '#e11d48'];
+    var COLS = ['#006fff', '#10b981', '#6366f1', '#f59e0b', '#f43f5e'];
     var ns = 'http://www.w3.org/2000/svg', W = 420, H = 22, x = 0;
     ranked.forEach(function (s, idx) {
       var val = metric(s), w = (val / tot) * W;
@@ -1992,7 +2003,8 @@
       var ln = document.createElementNS(ns, 'line');
       ln.setAttribute('x1', '0'); ln.setAttribute('x2', String(W));
       ln.setAttribute('y1', y.toFixed(1)); ln.setAttribute('y2', y.toFixed(1));
-      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.12');
+      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.11');
+      if (g < 2) ln.setAttribute('stroke-dasharray', '3 3');
       ln.setAttribute('vector-effect', 'non-scaling-stroke');
       svg.appendChild(ln);
     }
@@ -2013,11 +2025,13 @@
         return x.toFixed(1) + ',' + y.toFixed(1);
       }).join(' ');
       var plSig = document.createElementNS(ns, 'polyline');
-      plSig.setAttribute('fill', 'none'); plSig.setAttribute('stroke', '#2da44e');
-      plSig.setAttribute('stroke-width', '2'); plSig.setAttribute('points', sigPts);
+      plSig.setAttribute('fill', 'none'); plSig.setAttribute('stroke', '#10b981');
+      plSig.setAttribute('stroke-width', '1.85'); plSig.setAttribute('points', sigPts);
+      plSig.setAttribute('stroke-linecap', 'round'); plSig.setAttribute('stroke-linejoin', 'round');
       var plRate = document.createElementNS(ns, 'polyline');
-      plRate.setAttribute('fill', 'none'); plRate.setAttribute('stroke', '#0969da');
-      plRate.setAttribute('stroke-width', '2'); plRate.setAttribute('points', ratePts);
+      plRate.setAttribute('fill', 'none'); plRate.setAttribute('stroke', '#006fff');
+      plRate.setAttribute('stroke-width', '1.85'); plRate.setAttribute('points', ratePts);
+      plRate.setAttribute('stroke-linecap', 'round'); plRate.setAttribute('stroke-linejoin', 'round');
       svg.appendChild(plSig); svg.appendChild(plRate);
     }
     var it1 = ce('span', 'leg-item'); it1.appendChild(ce('i', 'leg-sw leg-sw-sig'));
