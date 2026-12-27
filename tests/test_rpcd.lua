@@ -87,7 +87,8 @@ package.preload["nixio.fs"] = function()
 		dir = function() return nil end,
 		chmod = function() return true end,
 		remove = function() return true end,
-		statvfs = function() return nil end
+		statvfs = function() return nil end,
+		access = function() return false end
 	}
 end
 
