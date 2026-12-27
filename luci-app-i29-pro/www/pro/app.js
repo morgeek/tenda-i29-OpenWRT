@@ -4170,6 +4170,7 @@
       callApi('configureGuestSsid', {
         band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan,
         block_lan: $('guest-block-lan') ? $('guest-block-lan').checked : false,
+        local_only: $('guest-local-only') ? $('guest-local-only').checked : false,
         allow_hosts: $('guest-allow-hosts') ? $('guest-allow-hosts').value.trim() : ''
       }).then(function (r) {
         toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);

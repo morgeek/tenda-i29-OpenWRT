@@ -149,6 +149,18 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	guest_lan 5g  guest1 false ''
 	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
 	yes4 guest0 192.168.10.20 "after disabling: guest reaches LAN again"
+
+	# IoT local-only mode: allows RFC1918/LAN, blocks public Internet destinations
+	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":false,"local_only":true}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+	case $R in *'"ok":true'*) ok "guest 24g local_only=true" ;; *) ko "guest 24g local_only=true: $R" ;; esac
+	nft list table bridge i29_guest_iso | grep -q 'local_if' && ok "nft table defines local_if set" || ko "missing local_if set"
+	nft list chain bridge i29_guest_iso forward | grep -q 'ip daddr !=' && ok "forward chain drops non-RFC1918 IPv4" || ko "missing IPv4 public drop"
+	nft delete table bridge i29_guest_iso
+	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	nft list table bridge i29_guest_iso | grep -q 'local_if' && ok "--reapply restores local_if after wipe" || ko "--reapply did not restore local_if"
+	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":false,"local_only":false}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+	case $R in *'"ok":true'*) ok "guest 24g local_only=false" ;; *) ko "guest 24g local_only=false: $R" ;; esac
+	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling local_only" || ok "table removed when local_only disabled"
 else
 	ko "nftables bridge table not supported by this kernel"
 fi
