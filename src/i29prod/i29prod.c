@@ -426,6 +426,7 @@ struct i29_state {
 	int th_hot_cnt;
 	int th_blind_cnt;
 	bool th_radio_capped;
+	bool th_cpu_throttled;
 	time_t cfg_last_save;
 	pid_t bg_child_pid;
 };
@@ -4621,6 +4622,7 @@ static const char *thermal_guard_decide(const char *cur_state,
 					bool has_soc, int soc_c,
 					int *hot_cnt, int *blind_cnt,
 					bool *radio_capped,
+					bool *cpu_throttled,
 					int *want_cpu_khz,
 					bool *need_radio_action)
 {
@@ -4633,10 +4635,13 @@ static const char *thermal_guard_decide(const char *cur_state,
 	*need_radio_action = false;
 
 	if (has_soc) {
-		if (soc_c >= TH_SOC_HIGH_C)
+		if (soc_c >= TH_SOC_HIGH_C) {
+			*cpu_throttled = true;
 			*want_cpu_khz = TH_CPU_LOW_KHZ;
-		else if (soc_c < TH_SOC_LOW_C)
+		} else if (soc_c < TH_SOC_LOW_C && *cpu_throttled) {
+			*cpu_throttled = false;
 			*want_cpu_khz = TH_CPU_HIGH_KHZ;
+		}
 	}
 
 	if (is_off) {
@@ -4762,7 +4767,8 @@ static void thermal_guard_tick(void)
 				    has_radio, radio_c,
 				    g.has_soc_temp, g.soc_temp_c,
 				    &g.th_hot_cnt, &g.th_blind_cnt,
-				    &g.th_radio_capped, &want_khz, &need_radio);
+				    &g.th_radio_capped, &g.th_cpu_throttled,
+				    &want_khz, &need_radio);
 	if (want_khz > 0)
 		th_set_cpu_max(want_khz);
 	if (strcmp(g.th_state, next) != 0) {

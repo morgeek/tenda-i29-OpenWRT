@@ -1025,49 +1025,55 @@ static void test_owrt_platform(void)
 static void test_native_thermal_guard(void)
 {
 	int hot = 0, blind = 0, cpu_khz = 0;
-	bool rcap = false, act = false;
+	bool rcap = false, cthr = false, act = false;
 	const char *st;
 
-	/* Normal operating temperature: zero action */
-	st = thermal_guard_decide("normal", true, 72, true, 68, &hot, &blind, &rcap, &cpu_khz, &act);
-	assert(strcmp(st, "normal") == 0 && cpu_khz == 800000 && !act && !rcap && hot == 0);
+	/* Normal operating temperature: zero action (never clobbers manual scaling_max_freq) */
+	st = thermal_guard_decide("normal", true, 72, true, 68, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && cpu_khz == 0 && !cthr && !act && !rcap && hot == 0);
 
 	/* Radio reaches 110 C -> capped */
-	st = thermal_guard_decide("normal", true, 110, true, 90, &hot, &blind, &rcap, &cpu_khz, &act);
-	assert(strcmp(st, "capped") == 0 && rcap && act && cpu_khz == 800000);
+	st = thermal_guard_decide("normal", true, 110, true, 90, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && rcap && act && cpu_khz == 0 && !cthr);
 
 	/* Hysteresis: 106 C stays capped */
-	st = thermal_guard_decide("capped", true, 106, true, 90, &hot, &blind, &rcap, &cpu_khz, &act);
+	st = thermal_guard_decide("capped", true, 106, true, 90, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
 	assert(strcmp(st, "capped") == 0 && !act);
 
 	/* Radio sensor vanishes while capped for radio: stays capped */
-	st = thermal_guard_decide("capped", false, 0, true, 80, &hot, &blind, &rcap, &cpu_khz, &act);
+	st = thermal_guard_decide("capped", false, 0, true, 80, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
 	assert(strcmp(st, "capped") == 0 && !act);
 
 	/* Radio cools below 105 C -> normal */
-	st = thermal_guard_decide("capped", true, 104, true, 90, &hot, &blind, &rcap, &cpu_khz, &act);
-	assert(strcmp(st, "normal") == 0 && !rcap && act);
+	st = thermal_guard_decide("capped", true, 104, true, 90, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && !rcap && act && cpu_khz == 0);
 
 	/* SoC >= 115 C throttles CPU to 150 MHz and caps */
-	st = thermal_guard_decide("normal", true, 80, true, 115, &hot, &blind, &rcap, &cpu_khz, &act);
-	assert(strcmp(st, "capped") == 0 && !rcap && cpu_khz == 150000 && act);
+	st = thermal_guard_decide("normal", true, 80, true, 115, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && !rcap && cthr && cpu_khz == 150000 && act);
 
-	/* SoC hysteresis at 112 C keeps CPU unchanged (0) */
-	st = thermal_guard_decide("capped", true, 80, true, 112, &hot, &blind, &rcap, &cpu_khz, &act);
-	assert(strcmp(st, "capped") == 0 && cpu_khz == 0);
+	/* SoC hysteresis at 112 C keeps CPU unchanged (0) and still throttled */
+	st = thermal_guard_decide("capped", true, 80, true, 112, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && cthr && cpu_khz == 0);
+
+	/* SoC cools below 110 C -> restores 800 MHz ONCE and clears cthr */
+	st = thermal_guard_decide("capped", true, 80, true, 109, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && !cthr && cpu_khz == 800000 && act);
+	st = thermal_guard_decide("normal", true, 80, true, 80, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && !cthr && cpu_khz == 0 && !act);
 
 	/* Emergency off requires TWO consecutive readings >= 120 C */
-	st = thermal_guard_decide("capped", true, 121, true, 100, &hot, &blind, &rcap, &cpu_khz, &act);
+	st = thermal_guard_decide("capped", true, 121, true, 100, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
 	assert(strcmp(st, "capped") == 0 && hot == 1 && !act);
-	st = thermal_guard_decide("capped", true, 121, true, 100, &hot, &blind, &rcap, &cpu_khz, &act);
+	st = thermal_guard_decide("capped", true, 121, true, 100, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
 	assert(strcmp(st, "off") == 0 && act);
 
 	/* Recovery from off without radio sensor waits 60 checks */
 	for (int i = 0; i < 59; i++) {
-		st = thermal_guard_decide("off", false, 0, true, 70, &hot, &blind, &rcap, &cpu_khz, &act);
+		st = thermal_guard_decide("off", false, 0, true, 70, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
 		assert(strcmp(st, "off") == 0 && !act);
 	}
-	st = thermal_guard_decide("off", false, 0, true, 70, &hot, &blind, &rcap, &cpu_khz, &act);
+	st = thermal_guard_decide("off", false, 0, true, 70, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
 	assert(strcmp(st, "normal") == 0 && act && blind == 0);
 }
 
