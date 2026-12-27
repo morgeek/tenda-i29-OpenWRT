@@ -36,15 +36,16 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 |---|---|---|
 | **168** (T235) | Merged (`cb2b528`) | `night.sh` compares `rx_csum` in mode 1 before the night |
 | **170** (T238) | Kernel building (`5/6` green) | Small and right: the temperature of 5 GHz on shared `wave600` hwmon. Merge when green for final image 17 |
-| **169** (T237, `0027`) | Kernel building (`8/9` green incl. `mock`) | Quiesces `UMT` and `DQM4` before stopping wave600 chip (`tx_frames`). **Image 18** (`E82` stays forbidden on i29) |
-| **172** (T240, `0028`) | `7/9` green (`mock` + `kernel` running) | **D16 diagnostics:** `dev_warn_ratelimited` prints `pmac[0..7]` + `dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
-| **173** (T241) | Draft (CI running) | **`uhttpd` `.gz` pre-compressed assets (`-72.7 %`) + HTTP security headers** (`nosniff`, `DENY`, `Referrer-Policy`, TLS-only `HSTS`). **Image 18** |
-| **174** (T242) | Draft (CI running) | Opt-in scheduled Eco `cpufreq` (`i29-cpu-schedule`, throughput guard + hysteresis + thermal-safe clamp, `9/9` unit tests). **Image 18** |
-| **175** (T243) | Draft (`5/5` green) | **UniFi-inspired `/pro/` UI polish:** obsidian/slate palette, `--primary-solid` WCAG AA, underline subtabs, `⌘K` pill, gradient sparklines, sticky topbar, `sw.js` `i29pro-v4.2.4`. **Image 18** |
-| **176** (T244, `0059`) | Draft (`7/9` green) | **`F11` `dump_survey`:** `0x040C` (`GET_CHANNEL_LOAD`, `1000 ms`) + cached `0x041B` noise + mock handler/assertion. **Image 18** |
-| **177** (T245) | Draft (CI re-running) | **C consolidation 1:** `i29-thermal` + `i29-cfgbackup watch` folded into `i29prod` (`~2.78 MB` saved, `28/28` tests, `/tmp/i29-thermal.native` parity fix pushed). **Image 18** |
-| **178** (T246) | Draft (CI running) | **RAM consolidation 2:** skip `wpa_supplicant` in pure AP mode (`~3.37 MB` saved; auto-starts for `sta`/`mesh`/`adhoc`). **Image 18** |
-| **179** (T247, `0058`) | Draft (CI running) | **`W24` prep:** `scan_param_d4` (`u8`, default `0`) at `SET_CHAN[212]` on scan + `110 ms` active dwell. **Image 18** |
+| **169** (T237, `0027`) | `8/9` green (`kernel` running) | Quiesces `UMT`+`DQM4` before stopping wave600 (`tx_frames`). **Image 18** (`E82` forbidden on i29) |
+| **172** (T240, `0028`) | `7/9` green (`mock`+`kernel`) | **D16 diag:** logs `pmac[0..7]`+`dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
+| **173**–**175** (T241–T243) | Draft (`175`: `5/5`; `173`/`174`: `kernel`) | `uhttpd` `.gz`+headers (`-72.7 %`), `i29-cpu-schedule` Eco, UniFi `/pro/` UI polish (`i29pro-v4.2.4`). **Image 18** |
+| **176** (T244, `0059`) | Draft (`7/9` green) | **`F11` `dump_survey`:** `0x040C` (`1000 ms`) + cached `0x041B` noise + mock check. **Image 18** |
+| **177** (T245) | Draft (`f4a7399` CI running) | **C consolidation 1:** `i29-thermal`+`i29-cfgbackup watch` in `i29prod` (`~2.78 MB` saved, `28/28` tests). **Image 18** |
+| **178** (T246) | Draft (`5/7` green) | **RAM consolidation 2:** skip `wpa_supplicant` in pure AP (`~3.37 MB` saved; auto on `sta`/`mesh`/`adhoc`). **Image 18** |
+| **179** (T247, `0058`) | Draft (`5/9` green) | **`W24` prep:** `scan_param_d4` (`u8`, default `0`) at `SET_CHAN[212]` on scan + `110 ms` dwell. **Image 18** |
+| **180** (T248, `0060`) | Draft (CI queued) | **`F9` RTS threshold:** `set_wiphy_params` via `0x0478` (`1..2347` or off, stacks on `0058`+`0059`). **Image 18** |
+| **181** (T249) | Draft (CI running) | **`F4` auto-channel:** opt-in `/usr/sbin/i29-auto-channel` (non-DFS, hysteresis, client/clock guards, `5/5` tests). **Image 18** |
+| **182** (T250) | Draft (CI queued) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard (`4/4` tests). **Image 18** |
 | **171** (T232) | Draft (`5/5` green) | WPA mismatch warning + 1-click align in `/pro/`. **Image 18** |
 | **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
@@ -66,4 +67,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T248 (T196 to T247 are taken), Wi-Fi patch `0060` (`0058` is PR 179, `0059` is PR 176), packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T251 (T196 to T250 are taken), Wi-Fi patch `0061` (`0058`=#179, `0059`=#176, `0060`=#180), packet path patch `0029` (`0027`=#169, `0028`=#172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
