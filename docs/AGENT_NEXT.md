@@ -28,12 +28,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) count from the last change on this image.
 
-**2026-12-27, without the router.** Read, T236 to T239: useful, and the trial of GRO decides: from the cable to a Wi-Fi 6 client it costs 5 to 6 %, so **`gro` stays off** for good. One remark: it ran until 23:53, inside the hours that were to be left alone.
-
-1. **T232:** a warning in `/pro/` when two bands with the same name have different kinds of WPA. A draft for after image 17, with its test. T239 shows that the mixed kind cuts three old devices of 2.4 GHz: the warning must say so, and must not propose it blindly.
-2. PR 169: a hundred restarts in the simulator with `tx_frames` at 32 and at 8192, no frame lost, before anybody speaks of the i29.
-
-`night.sh` (T230): the four remarks are answered, right. I corrected one thing on the branch: a stall is a queue that waits at **two** readings, or one frame that has just come into an idle queue would end the night. **T235:** its stop on `missed` and `false_alarm` could not act, since `rx_csum` 2 never counts them (HWF §61). It now looks for a minute in mode 1 before the switches.
+**2026-12-27, without the router.** T236–T239: `gro` costs 5–6 % from cable to Wi-Fi 6, so **`gro` stays off**. `night.sh` (T230/T235): stall = 2 waiting readings; mode 1 check runs 1 min before switches. Next: T232 draft (mixed WPA breaks 3 old 2.4 GHz devices), PR 169 100 restarts at `tx_frames` 32/8192.
 
 **The pull requests.** The lead agent merges those of image 17.
 
@@ -45,7 +40,9 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 | **172** (T240, `0028`) | `7/9` green (`mock` + `kernel` running) | **D16 diagnostics:** `dev_warn_ratelimited` prints `pmac[0..7]` + `dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
 | **173** (T241) | Draft (CI running) | **`uhttpd` `.gz` pre-compressed assets (`-72.7 %`) + HTTP security headers** (`nosniff`, `DENY`, `Referrer-Policy`, TLS-only `HSTS`). **Image 18** |
 | **174** (T242) | Draft (CI running) | Opt-in scheduled Eco `cpufreq` (`i29-cpu-schedule`, throughput guard + hysteresis + thermal-safe clamp, `9/9` unit tests). **Image 18** |
-| **175** (T243) | Draft (CI running) | **UniFi-inspired `/pro/` UI polish:** neutral slate/obsidian palette, `--primary-solid` WCAG AA contrast, underline subtabs, `⌘K` pill, gradient SVG sparklines, state-aware sticky topbar, `sw.js` `i29pro-v4.2.4`. **Image 18** |
+| **175** (T243) | Draft (`4/5` green incl. `e2e-demo`) | **UniFi-inspired `/pro/` UI polish:** neutral slate/obsidian palette, `--primary-solid` WCAG AA contrast, underline subtabs, `⌘K` pill, gradient SVG sparklines, state-aware sticky topbar, `sw.js` `i29pro-v4.2.4`. **Image 18** |
+| **176** (T244, `0059`) | Draft (CI running) | **`F11` `dump_survey`:** wires `0x040C` (`GET_CHANNEL_LOAD`, `1000 ms` timeout) + cached `0x041B` noise into `cfg80211` `dump_survey` + mock handler/assertion. **Image 18** |
+| **177** (T245) | Draft (CI running) | **C consolidation slice 1:** folds `i29-thermal` (`~1.40 MB`) + `i29-cfgbackup watch` (`~1.38 MB`) into `i29prod` (`~2.78 MB` RAM saved, `28/28` unit test suites). **Image 18** |
 | **171** (T232) | Draft (`5/5` green) | WPA mismatch warning + 1-click align in `/pro/`. **Image 18** |
 | **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
@@ -67,4 +64,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T244 (T196 to T243 are taken), Wi-Fi patch `0058`, packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T246 (T196 to T245 are taken), Wi-Fi patch `0060` (`0058` reserved for `W24`, `0059` is PR 176), packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
