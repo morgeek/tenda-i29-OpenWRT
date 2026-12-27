@@ -36,6 +36,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0026` | One lock for the registers of the switch tables. Reading the file `status` while `right_auto` wrote or removed an address could write it with other words, or in another place (T197). A correction, always on. Found by reading the code: nobody has seen it on the i29 |
 | `0027` | `grx500_dcdp_quiesce_tx()`: stops UMT doorbell updates and clears `DQM4 DQREQ` (with readback and `50 us` drain) before `wave600_dma_tx_frames_ask()` asks the chip to stop or walks its pool (`E82`), and reports the authoritative lost count under `dcdp_lock`. No change when `tx_frames` is `0` |
 | `0028` | Promotes the ratelimited drop log for unclaimed WLAN frames (`rx_unknown_sender`) from `dev_dbg_ratelimited` to `dev_warn_ratelimited` and prints the raw 8-byte PMAC plus `dw0`/`dw1` so `D16` captures the exact `pmac[4..5]` bytes on the i29 (no `dynamic_debug` in the trimmed kernel). Reads/logs only; isolation unchanged |
+| `0029` | `umt_adaptive` (`bool`, default `0`, `0644`) in `grx500-umt.c`: backs off idle UMT SW polling (`200 us -> 400 us -> 1 ms -> 2 ms`) and snaps back to `period_us` on the first queued frame (`S17`) |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014`, `0022` and `0024` have
 [their own steps](../../../docs/reference/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says

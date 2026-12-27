@@ -5978,6 +5978,7 @@ local methods = {
 				end
 				fs.remove("/tmp/i29_slow.json")
 				fs.remove("/tmp/i29_med.json")
+				if not IS_STOCK then fs.remove("/etc/sysctl.d/98-i29-conntrack.conf") end
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/odhcpd stop 2>/dev/null; /etc/init.d/odhcpd disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
 				return { ok = true, mode = "ap", target_ip = lan_ip, guard_armed = true }
 			else
@@ -6022,9 +6023,11 @@ local methods = {
 				if IS_STOCK then
 					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/td_client_ip stop 2>/dev/null; /etc/init.d/td_client_ip disable 2>/dev/null; killall td_client_ip 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
 				else
-					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null; /etc/init.d/odhcpd enable 2>/dev/null; /etc/init.d/odhcpd restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
+					-- Cap conntrack safely for 128 MiB RAM in router mode (F12).
+					exec_out("printf 'net.netfilter.nf_conntrack_max=8192\\n' > /etc/sysctl.d/98-i29-conntrack.conf")
+					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; sysctl -w net.netfilter.nf_conntrack_max=8192 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null; /etc/init.d/odhcpd enable 2>/dev/null; /etc/init.d/odhcpd restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
 				end
-				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, guard_armed = true }
+				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, conntrack_max = IS_STOCK and nil or 8192, guard_armed = true }
 			end
 		end
 	},

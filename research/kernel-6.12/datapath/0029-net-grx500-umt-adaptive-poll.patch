@@ -1,0 +1,65 @@
+From: i29 Pro contributors
+Subject: [PATCH] net: grx500-umt: add opt-in adaptive backoff for idle SW polling (S17)
+
+On the i29, umt_sw polled DQM4 at a fixed 5 kHz (200 us) on CPU2 even when
+idle (96.3% empty polls, 247 softnet_stat drops on CPU2 during a 5 GHz
+speedtest). Add a runtime-tunable umt_adaptive bool (default 0 at boot for
+safety) that backs off only on consecutive empty polls (200 us -> 400 us ->
+1 ms -> 2 ms) and snaps immediately back to period_us on the first frame.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c	2026-12-27 12:50:55
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c	2026-12-27 12:51:07
+@@ -67,6 +67,7 @@
+ 	u32 sw_last_cnt;
+ 	u32 sw_last_dqpc;
+ 	u32 sw_total_pkts;
++	u32 sw_idle_streak;
+ 	struct hrtimer sw_timer;
+ 	bool sw_timer_init;
+ };
+@@ -212,11 +213,16 @@
+ }
+ EXPORT_SYMBOL_GPL(grx500_umt_request);
+ 
++/* S17: optional adaptive backoff when UMT SW polling sees empty DQM4 rings. */
++static bool umt_adaptive;
++module_param(umt_adaptive, bool, 0644);
++MODULE_PARM_DESC(umt_adaptive, "Back off idle UMT SW polling from 200 us up to 2 ms (default: 0)");
++
+ static enum hrtimer_restart grx500_umt_sw_timer_cb(struct hrtimer *t)
+ {
+ 	struct grx500_umt_port *port = container_of(t, struct grx500_umt_port,
+ 						    sw_timer);
+-	u32 dq_ptr, dq_cnt;
++	u32 dq_ptr, dq_cnt, delay_us;
+ 
+ 	if (!READ_ONCE(port->enabled) || !port->dqpc_reg || !port->dst_iomem)
+ 		return HRTIMER_NORESTART;
+@@ -232,11 +238,26 @@
+ 		port->sw_writes++;
+ 		port->sw_last_cnt = dq_cnt;
+ 		port->sw_total_pkts += dq_cnt;
++		port->sw_idle_streak = 0;
++	} else if (READ_ONCE(umt_adaptive)) {
++		if (port->sw_idle_streak < 1000)
++			port->sw_idle_streak++;
++	} else {
++		port->sw_idle_streak = 0;
+ 	}
+ 	port->sw_last_dqpc = dq_ptr;
+ 	port->sw_ticks++;
+ 
+-	hrtimer_forward_now(t, ns_to_ktime((u64)port->period_us * 1000ULL));
++	delay_us = port->period_us;
++	if (READ_ONCE(umt_adaptive) && !dq_cnt) {
++		if (port->sw_idle_streak >= 50)
++			delay_us = port->period_us * 10;
++		else if (port->sw_idle_streak >= 20)
++			delay_us = port->period_us * 5;
++		else if (port->sw_idle_streak >= 5)
++			delay_us = port->period_us * 2;
++	}
++	hrtimer_forward_now(t, ns_to_ktime((u64)delay_us * 1000ULL));
+ 	return HRTIMER_RESTART;
+ }
+ 
