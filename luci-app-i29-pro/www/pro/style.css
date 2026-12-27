@@ -459,7 +459,8 @@ h2[data-untried]::after {
   color: var(--muted);
 }
 
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kpi-grid:has(.cap-off) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kpi {
   position: relative;
   display: flex;
@@ -964,7 +965,7 @@ body.is-kiosk .kpi-val { font-size: 32px; }
 
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */
 @media (max-width: 900px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid, .kpi-grid:has(.cap-off) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 860px) {
@@ -1027,15 +1028,14 @@ body.is-kiosk .kpi-val { font-size: 32px; }
 }
 
 @media (max-width: 520px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-grid, .kpi-grid:has(.cap-off) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpi { padding: 12px; }
   .kpi-val { font-size: clamp(1.15rem, 4.8vw, 1.45rem); }
   .kpi-sub { font-size: 11px; }
 }
 
 @media (max-width: 330px) {
-  .kpi-grid { grid-template-columns: 1fr; }
-  .kpi-grid .kpi:has(+ .cap-off) { grid-column: auto; }
+  .kpi-grid, .kpi-grid:has(.cap-off) { grid-template-columns: 1fr; }
 }
 
 @media (pointer: coarse) {
