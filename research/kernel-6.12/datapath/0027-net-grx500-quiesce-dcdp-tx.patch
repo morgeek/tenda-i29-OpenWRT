@@ -1,0 +1,163 @@
+net: grx500/wave600: quiesce UMT and DQM4 before stopping the chip (E82)
+
+On the i29 (E82, 2026-12-26, tx_frames=32), stopping the Wi-Fi chip with
+frames in flight could fail step 3 with -EPROTO (-71) because
+wave600_dma_tx_frames_ask() stopped only the upper MAC processor while
+umt_sw kept ringing the chip doorbell and DQM4 kept dequeueing from queue
+36 during step 1's shared-RAM PD pool walk (about 23 ms). With DQM4
+active, DQPC could advance past told=32 (out - had > 32) or a ring slot
+could complete into the free list while the ring was read.
+
+Add grx500_dcdp_quiesce_tx() and call it from wave600_dma_tx_frames_ask()
+before checking first_free_known (covering both manual restarts and
+spontaneous APP_FATAL crashes whenever tx_frames is non-zero). It disables
+UMT updates via grx500_umt_enable(false), clears DQM4 DQREQ with a
+readback flush, and waits 50 us for any in-flight dequeue to settle.
+Reuse the same locked helper inside grx500_dcdp_frames_back(), and return
+the authoritative lost frame count under dcdp_lock via out_lost.
+
+With tx_frames=0 (the default), nothing changes.
+
+Sources: our own code, based on the E82 trace in HW_FINDINGS §59 and the
+grx500_dcdp_reset_port() sequence in wave600-gen6b/0009.
+Proof: wave600-gen6b/mock checks that UMT and DQM4 DQREQ are already off
+when the chip is asked to stop. Not yet tested on the i29; keep tx_frames
+at 0 until built and explicitly approved on the router.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -5130,12 +5130,43 @@ static int grx500_dcdp_mark_back(struct grx500_datapath *dp, const unsigned long
+ 	return __test_and_set_bit(at, back) ? -EEXIST : 1;
+ }
+ 
++/* Stop UMT doorbell updates and DQM dequeue requests before asking the chip to stop or walking its pool. */
++static void grx500_dcdp_quiesce_tx_locked(struct grx500_datapath *dp,
++					  struct grx500_dcdp_port *port)
++{
++	void __iomem *regs;
++	u32 cfg;
++
++	grx500_umt_enable(port->umt_id, port->ep_id, false);
++	/* No more frames from the queue. The port still takes those that come back */
++	regs = dp->base[GRX500_DQM] + port->tmu_port * GRX500_CBM_CPU_PORT_STRIDE;
++	cfg = __raw_readl(regs + GRX500_DQM_CPU_CFG);
++	if (cfg & GRX500_DQM_CPU_CFG_DQREQ) {
++		__raw_writel(cfg & ~GRX500_DQM_CPU_CFG_DQREQ, regs + GRX500_DQM_CPU_CFG);
++		(void)__raw_readl(regs + GRX500_DQM_CPU_CFG);
++		udelay(50);	/* for the one under way */
++	}
++}
++
++void grx500_dcdp_quiesce_tx(struct grx500_dcdp_port *port)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++
++	if (!dp || !port)
++		return;
++	mutex_lock(&dp->dcdp_lock);
++	if (port->active && !port->shared_res)
++		grx500_dcdp_quiesce_tx_locked(dp, port);
++	mutex_unlock(&dp->dcdp_lock);
++}
++EXPORT_SYMBOL_GPL(grx500_dcdp_quiesce_tx);
++
+ /*
+  * Give back to the switch what a chip that has stopped still had: the @n frames at @held, which it had read, and those
+  * that wait in the ring. The caller resets the port afterwards. A frame given back twice would be used by two at once:
+  * at the first contradiction none goes back, and they stay lost until the next start of the i29.
+  */
+-int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n)
++int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 *out_lost)
+ {
+ 	const u32 frames = grx500_pool_size[GRX500_STANDARD_POOL] / grx500_pool_alignment[GRX500_STANDARD_POOL];
+ 	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
+@@ -5160,11 +5191,11 @@ int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n
+ 	}
+ 	/* Each part of the hardware is named before it is touched: E82 froze the i29 here, without a word */
+ 	pr_info("grx500: Wi-Fi restart, step 2: the port of the chip stops, then the list of free buffers is read\n");
+-	/* No more frames from the queue. The port still takes those that come back */
++	grx500_dcdp_quiesce_tx_locked(dp, port);
++	out = grx500_dcdp_frames_out(port);
++	if (out_lost)
++		*out_lost = out;
+ 	regs = dp->base[GRX500_DQM] + port->tmu_port * GRX500_CBM_CPU_PORT_STRIDE;
+-	__raw_writel(__raw_readl(regs + GRX500_DQM_CPU_CFG) & ~GRX500_DQM_CPU_CFG_DQREQ, regs + GRX500_DQM_CPU_CFG);
+-	(void)__raw_readl(regs + GRX500_DQM_CPU_CFG);
+-	udelay(10);	/* for the one under way */
+ 
+ 	do {
+ 		ret = grx500_dcdp_mark_free(dp, free, frames);
+@@ -5180,6 +5211,8 @@ int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n
+ 	pr_info("grx500: Wi-Fi restart, step 3: the ring of the chip is read\n");
+ 	/* The others are the last ones that the port has written in its ring */
+ 	out = grx500_dcdp_frames_out(port);
++	if (out_lost)
++		*out_lost = out;
+ 	if (out < had || out - had > port->tx_in.entries) {
+ 		pr_info("grx500: Wi-Fi restart, step 3 rejected: out=%u had=%u ring=%u\n",
+ 			out, had, port->tx_in.entries);
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -1596,8 +1596,12 @@ void wave600_dma_tx_frames_ask(struct wave600_dev *wdev)
+ 	unsigned long end = jiffies + msecs_to_jiffies(2000);
+ 	u32 loc = wdev->chi.mips_control_ext.desc_location, at, val;
+ 
++	if (!wdev->tx_frames)
++		return;
++	if (wdev->dcdp_port)
++		grx500_dcdp_quiesce_tx(wdev->dcdp_port);
+ 	at = loc + WAVE600_SHARED_RAM_BASE + WAVE600_FW_CORE_UM * sizeof(u32);
+-	if (!wdev->tx_frames || wdev->first_free_known || !wdev->ipc.irq_enabled || !loc || loc % 4 || loc > wdev->bar0_len ||
++	if (wdev->first_free_known || !wdev->ipc.irq_enabled || !loc || loc % 4 || loc > wdev->bar0_len ||
+ 	    at + sizeof(u32) > wdev->bar0_len)
+ 		return;
+ 	val = wave600_read32(wdev, at);
+@@ -1614,7 +1618,7 @@ void wave600_dma_tx_frames_ask(struct wave600_dev *wdev)
+ void wave600_dma_tx_frames_back(struct wave600_dev *wdev)
+ {
+ 	struct grx500_dcdp_port *port = wdev->dcdp_port;
+-	u32 told = wdev->tx_frames, out;
++	u32 told = wdev->tx_frames, out, lost;
+ 	int ret = -ENODATA;
+ 	u32 *held;
+ 
+@@ -1624,12 +1628,13 @@ void wave600_dma_tx_frames_back(struct wave600_dev *wdev)
+ 	out = grx500_dcdp_frames_out(port);
+ 	if (!out)
+ 		return;
++	lost = out;
+ 	if (wdev->first_free_known) {
+ 		dev_info(wdev->dev, "restart, step 1: the memory of the chip is read\n");
+ 		held = kvmalloc_array(told, sizeof(*held), GFP_KERNEL);
+ 		ret = held ? wave600_dma_tx_frames_held(wdev, told, held) : -ENOMEM;
+ 		if (ret >= 0)
+-			ret = grx500_dcdp_frames_back(port, held, ret);
++			ret = grx500_dcdp_frames_back(port, held, ret, &lost);
+ 		kvfree(held);
+ 	}
+ 	if (ret >= 0) {
+@@ -1638,8 +1643,8 @@ void wave600_dma_tx_frames_back(struct wave600_dev *wdev)
+ 			 grx500_dcdp_frames_free());
+ 		return;
+ 	}
+-	wdev->tx_frames_lost += out;
+-	dev_warn(wdev->dev, "%u frames of the chip are lost for the switch (%d), which has %u free\n", out, ret,
++	wdev->tx_frames_lost += lost;
++	dev_warn(wdev->dev, "%u frames of the chip are lost for the switch (%d), which has %u free\n", lost, ret,
+ 		 grx500_dcdp_frames_free());
+ }
+ 
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -66,9 +66,10 @@ int grx500_dcdp_register_radio(u32 ep_id, struct net_device *dev,
+ 			       struct grx500_dcdp_port **out_port);
+ void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port);
+ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port);
++void grx500_dcdp_quiesce_tx(struct grx500_dcdp_port *port);
+ u32 grx500_dcdp_frames_out(struct grx500_dcdp_port *port);
+ u32 grx500_dcdp_frames_free(void);
+-int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n);
++int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 *out_lost);
+ int grx500_dcdp_bind_netdev(struct grx500_dcdp_port *port,
+ 			    struct net_device *ndev,
+ 			    grx500_dcdp_get_subif_fn get_subif,
