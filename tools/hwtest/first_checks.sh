@@ -118,7 +118,11 @@ M=/sys/module/wave600_wifi/parameters
 for x in dc_mcast_to_ucast=Y interferer_detect=Y dc_mcast_fair=N dc_mcast_copies=0 stats_period=${want_sp:-0}; do
 	if [ -e "$R$M/${x%=*}" ]; then is "${x%=*}" "$(val "$M/${x%=*}")" "${x#*=}"; else note "${x%=*}: not in this image"; fi
 done
-[ ! -e "$R$M/tx_frames" ] || is "tx_frames" "$(val "$M/tx_frames")" 0
+want_tf=0
+if [ -r "$R/etc/modules.conf" ] && grep -qE '^options[[:space:]]+wave600_wifi[[:space:]].*tx_frames=2048' "$R/etc/modules.conf"; then
+	want_tf=2048
+fi
+[ ! -e "$R$M/tx_frames" ] || is "tx_frames" "$(val "$M/tx_frames")" "$want_tf"
 if [ -z "$NEXT" ]; then note "guard against a network stop: not in this image"
 elif [ -s "$R/tmp/i29-net-watch.stuck" ]; then ko "$(val /tmp/i29-net-watch.stuck)"
 elif [ -s "$R/etc/i29_net_stall.txt" ]; then ko "a network stop was kept in /etc/i29_net_stall.txt: copy it before anything else"

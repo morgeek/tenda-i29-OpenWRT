@@ -8,8 +8,9 @@
 #   right_auto       GSWIP-R hardware bridge offload with turns (E81: avg 931.1 Mb/s, 0 s < 800, UDP 600M 0.000 % loss)
 #   stats_period=2   periodic FW station stats for live RSSI (E79: updates every 2 s, 0 errors)
 #   umt_adaptive=Y   adaptive idle backoff on UMT SW polling (S17: -59.6 % CPU2 ticks, 0 drops)
-# Kept OFF by default: short_path (0, D14), shortcut (0), rx_spread (0), dc_mcast_fair (N),
-# tx_frames (0; E82 CBM return proven working up to 2048 with back=31, opt-in via config).
+#   irq_47_affinity=2  pin grx500-ports IRQ 47 to CPU1 (MIPS GIC writable, offloads CPU0 from Wi-Fi IRQ 38)
+# tx_frames=2048 is set at module load via /etc/modules.conf (38.4 -> 400.7 Mb/s LAN0->5 GHz, E82 57 back / 0 freeze).
+# Kept OFF by default: short_path (0, D14), shortcut (0), rx_spread (0), dc_mcast_fair (N).
 # Override any knob in /etc/i29pro_net_tune.conf (key=value), e.g. right_auto=off or stats_period=0.
 # "apply" runs without rc.common (tests); I29_SYSROOT prefixes /sys, I29_NET_TUNE replaces the config file.
 START=99
@@ -25,6 +26,7 @@ apply() {
 	right_auto="lan0 lan1"
 	stats_period=2
 	umt_adaptive=Y
+	irq_47_affinity=2
 
 	if [ -r "$cfg" ]; then
 		while IFS='=' read -r k v; do
@@ -37,6 +39,7 @@ apply() {
 				right_auto) right_auto=$v ;;
 				stats_period) stats_period=$v ;;
 				umt_adaptive) umt_adaptive=$v ;;
+				irq_47_affinity) irq_47_affinity=$v ;;
 			esac
 		done < "$cfg"
 	fi
@@ -92,6 +95,18 @@ apply() {
 	if [ -w "$up/umt_adaptive" ]; then
 		case "$umt_adaptive" in
 			Y|N|1|0) echo "$umt_adaptive" > "$up/umt_adaptive" && applied="$applied umt_adaptive=$umt_adaptive" ;;
+		esac
+	fi
+
+	# Offload Ethernet/switch IRQ (grx500-ports) to CPU1 so Wi-Fi IRQ 38 stays alone on CPU0.
+	if [ -n "$irq_47_affinity" ]; then
+		case "$irq_47_affinity" in
+			[1-9a-f])
+				irq47=$(awk '/grx500-ports/{sub(/:.*/,"",$1); print $1; exit}' "$sys/proc/interrupts" 2>/dev/null)
+				if [ -n "$irq47" ] && [ -w "$sys/proc/irq/$irq47/smp_affinity" ]; then
+					echo "$irq_47_affinity" > "$sys/proc/irq/$irq47/smp_affinity" && applied="$applied irq${irq47}_aff=$irq_47_affinity"
+				fi
+				;;
 		esac
 	fi
 

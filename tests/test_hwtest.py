@@ -301,6 +301,10 @@ def tt_first_checks():
                   "etc/init.d/i29-net-tune": "#!/bin/sh\nexit 0\n", "etc/i29pro_net_tune.conf": "right_auto=off\nstats_period=0\n"})
     check(r.returncode == 1 and len(bad) == 1 and "tx_frames: 32, expected 0" in bad[0],
           "first_checks: overrides respected and tx_frames>0 flagged %s" % bad)
+    r, bad = run({sw + "right_auto": "state=on known=12 written=12\n", par + "stats_period": "2\n", par + "tx_frames": "2048\n",
+                  "etc/init.d/i29-net-tune": "#!/bin/sh\nexit 0\n", "etc/modules.conf": "options wave600_wifi tx_frames=2048\n"})
+    check(r.returncode == 0 and not bad and "tx_frames: 2048" in r.stdout,
+          "first_checks: image 18.2 tx_frames=2048 default accepted %s" % (bad or r.stdout[-200:]))
 
 
 def tt_run_log():
