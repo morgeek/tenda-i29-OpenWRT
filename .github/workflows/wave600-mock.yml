@@ -116,3 +116,37 @@ jobs:
           for parts in "doc rules flows" "turns moves changes"; do
             docker run --rm -e PARTS="$parts" -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" -v kernel:/k:ro wave600-mock sh "$T/follow.sh" /port /k/linux
           done
+
+  # 100 firmware crashes each at tx_frames=32 and tx_frames=8192 (prerequisite for E82 / PR #169)
+  restarts-stress:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.title, 'tx_frames') || contains(github.event.pull_request.title, 'UMT')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tx_frames: [32, 8192]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: i29
+          persist-credentials: false
+      - name: Fetch the port at the pinned commit and apply all patches
+        run: |
+          (git init -q port && cd port &&
+            git remote add origin "$PORT_REPO" &&
+            git fetch -q --depth 1 origin "$PORT_SHA" &&
+            git checkout -q FETCH_HEAD &&
+            git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch)
+          for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
+            patch -d port -p1 -F0 -N -s < "$p"
+          done
+      - name: Build the test kernel, hostapd and the userland
+        run: docker build -t wave600-mock i29/research/kernel-6.12/wave600-gen6b/mock
+      - name: 100 restarts at tx_frames=${{ matrix.tx_frames }}
+        run: |
+          set -o pipefail
+          F=/port/target/linux/lantiq/files
+          docker run --rm -v "$PWD/port:/port:ro" -v "$PWD/i29:/i29:ro" wave600-mock \
+            sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh "$F/drivers/net/wireless/intel/wave600" \
+            "$F/drivers/net/ethernet/grx500-datapath.c" "$F/include/linux/grx500-dcdp.h" "1:1:100:${{ matrix.tx_frames }}" | tee "restarts-${{ matrix.tx_frames }}.log"

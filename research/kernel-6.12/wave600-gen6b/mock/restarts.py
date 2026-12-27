@@ -19,6 +19,7 @@ tree.body = [node for node in tree.body if isinstance(node, (ast.Import, ast.Imp
              or isinstance(node, ast.Assign) and {name.id for name in ast.walk(node.targets[0]) if isinstance(name, ast.Name)} <= WANTED]
 FIVE = None
 TIMES, PER_BAND, FIRST = int(sys.argv[3]), 8, 5
+TX_FRAMES = int(sys.argv[4]) if len(sys.argv) > 4 else 2048
 os.makedirs("/run/hostapd", exist_ok=True)
 subprocess.run(f"insmod /wave600_mock.ko gen6b={sys.argv[1]} dc={sys.argv[2]} && ip link set wlan1 up", shell=True, check=True)
 FIVE = open("/sys/class/net/wlan1/address").read().strip()
@@ -61,7 +62,8 @@ def alive(radio):
 print(f"=== {TIMES} crashes of the firmware, with {2 * PER_BAND} clients")
 SWITCH = GEN6B == "1" and DC == "1"
 if SWITCH:  # from the next start of the firmware
-    set_param("tx_frames", 2048)
+    set_param("tx_frames", TX_FRAMES)
+    print(f"  tx_frames={TX_FRAMES}")
 check(open(DMA + "disabled").read().strip() == "N" and not number(DMA + "error_count"), "the kernel follows the DMA mappings")
 proc = start_hostapd(HEAD + OTHERS, FIVE_AX)
 ears = Listen(("wlan0", "wlan1"))
