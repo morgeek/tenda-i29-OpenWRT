@@ -2046,6 +2046,9 @@ local function scan_procs()
 					-- 6.12: i29-thermal replaces limitTemperature.sh; usteer or DAWN replace steerd;
 					-- procd respawns hostapd, which is what ap_watchdog.sh did.
 					if cmd:find("i29-thermal", 1, true) then svcs.thermal = true end
+					if not svcs.thermal and cmd:find("i29prod", 1, true) and fs.access("/tmp/i29-thermal.native") then
+						svcs.thermal = true
+					end
 					if cmd:find("usteer", 1, true) or cmd:find("dawn", 1, true) then svcs.steerd = true end
 					if cmd:find("/sbin/procd", 1, true) then svcs.watchdog = true end
 				end

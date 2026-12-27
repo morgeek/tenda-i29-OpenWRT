@@ -4,6 +4,11 @@ START=99
 USE_PROCD=1
 
 start_service() {
+	# Image 18+: i29prod runs the thermal guard natively in C (saves ~1.4 MB ash RAM).
+	if [ -x /usr/sbin/i29prod ] && /usr/sbin/i29prod --has-thermal-guard >/dev/null 2>&1; then
+		logger -t i29-thermal "handled natively by i29prod"
+		return 0
+	fi
 	procd_open_instance
 	procd_set_param command /usr/sbin/i29-thermal
 	procd_set_param respawn 3600 5 0
