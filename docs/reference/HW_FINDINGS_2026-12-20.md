@@ -2063,7 +2063,7 @@ Flashed the verified `dev` build **`51961401323` (`49440d2`)** containing `T200`
 
 ## 61. `image17-rc1`, first night left alone, and what `missed=0` of `rx_csum` does not say (`49440d2`, 2026-12-27, 08:26 local)
 
-Read-only, over SSH and on the serial console. Uptime 13 h 35, of which **9 h 36 without a change** (the switches were last touched at 22:50). Five of the seven switches of T199 on, as in `STATUS.md`: `right_auto` and `stats_period` off. **This is not the night of E81**, which needs all seven.
+Read-only, over SSH and on the serial console. Uptime 13 h 35, of which **8 h 32 without a change**: `gro` and `right_auto` were tried once more, until 23:53 ([T236](HARDWARE_MAX_6.12.md)). Five of the seven switches of T199 on, as in `STATUS.md`: `right_auto` and `stats_period` off. **This is not the night of E81**, which needs all seven.
 
 | | |
 |---|---|

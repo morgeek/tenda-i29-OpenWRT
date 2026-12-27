@@ -7,12 +7,12 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 08:40 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 09:30 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a`, ran on the maintainer's i29 on 2026-12-26 from 10:23 to about 16:20; a first candidate of image 17, `49440d2`, is there now. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
+- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a`, ran on the maintainer's i29 on 2026-12-26 from 10:23 to about 16:20; the second candidate of image 17, `d143147`, is there now. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
 - **What we lack is trials on the i29, not code.** The functions of Option A (T205 to T208, T210) are in image 17 by [the plan](PLAN.md#the-order), written there as the maintainer's choice of 2026-12-26; nothing else is added before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
 
@@ -22,36 +22,32 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **Do not write to `tx_frames`, do not run E82 or E61 again.** It froze the whole i29 twice on 2026-12-26: at 10:32 on image 16 ([§54](reference/HW_FINDINGS_2026-12-20.md)), at 16:24 on the image below (§59). Not again before PR 159 and 163 are merged, and then only with the maintainer's word on that day, with the serial console.
-> - **On the i29 since about 18:50: `image17-rc1`, the CI image of `49440d2`** (T200, T202, T205 to T216; neither T219, T220 nor T224, nor the options of PR 134). Installed on the maintainer's word, as the agent that did it reports (PR 155, §60). It is the first candidate of image 17, not image 17. **The 24 h (E80) and the night (E81) start again** on one image that nobody changes meanwhile.
-> - **No night trial from 2026-12-26 to 27: the maintainer's choice, 17:17.** Nobody turns an option on, installs another image or restarts the i29 that night: it runs as it is, and is only read. **It runs with five of the seven switches of T199 on** (not `right_auto`, not `stats_period`): leave them so, the hours count for those five. When you change a switch on the i29, write which one and at what time. An installation is asked for by its commit, each time.
+> - **On the i29 since the morning of 2026-12-27: `image17-rc2`, `d143147`**, the second candidate (T239). **All seven switches of T199 are on since 09:11, by `night.sh`**, until about 18:11. **Nobody changes anything meanwhile:** no trial of `gro`, `right_auto`, WPA or a parameter, no scan, no speed test with 4 streams. Reading only. A change starts the count again.
+> - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
+> - The 24 h (E80) and the night (E81) count from the last change on this image.
 
-**Tonight, 2026-12-26: without the router.** The readings of T222 are in `dev`, in order on [their own page](reference/IMAGE17_FIRST_CANDIDATE.md). They were useful; the i29 now stays as it is until the maintainer's word.
+**2026-12-27, without the router.** Read, T236 to T239: useful, and the trial of GRO decides: from the cable to a Wi-Fi 6 client it costs 5 to 6 %, so **`gro` stays off** for good. One remark: it ran until 23:53, inside the hours that were to be left alone.
 
-T224 to T231 are done, and T233. **What is left tonight, without the router:**
-
-1. T229 is done (PR 162).
-2. **T232:** a warning in `/pro/` when two bands with the same name have different kinds of WPA (seen in T231, clients are cut). A draft for after image 17, with its test.
-
-**T231, read:** useful, and the interrupt rightly left on processor 0. Two remarks. The gain of GRO (+60 to +70 %) is measured on downloads that end in the i29: it says nothing yet of a phone behind it, so **T199 keeps `gro` off**; the trial that decides is cable to Wi-Fi, off, on, off, on, after the night. And switches were changed on the i29 until about 22:50 (its clock said 21:50, at 3 h 59 of uptime) although this page says that nobody touches it tonight: **the undisturbed hours start again at 22:50.** Confirmed by maintainer (2026-12-26): the `T231` live checks (`21:47-21:50` / `22:50` Paris) ran on the maintainer's request (*"Fais les vérifications nécessaires sur le i29 pour avancer"*).
+1. **T232:** a warning in `/pro/` when two bands with the same name have different kinds of WPA. A draft for after image 17, with its test. T239 shows that the mixed kind cuts three old devices of 2.4 GHz: the warning must say so, and must not propose it blindly.
+2. PR 169: a hundred restarts in the simulator with `tx_frames` at 32 and at 8192, no frame lost, before anybody speaks of the i29.
 
 `night.sh` (T230): the four remarks are answered, right. I corrected one thing on the branch: a stall is a queue that waits at **two** readings, or one frame that has just come into an idle queue would end the night. **T235:** its stop on `missed` and `false_alarm` could not act, since `rx_csum` 2 never counts them (HWF §61). It now looks for a minute in mode 1 before the switches.
 
-**An `iperf3` server (port 5209) still runs on the i29** (UART thread, 08:26). Whoever started it says so here, and stops it before the night, with the maintainer's word for the night.
-
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State on 2026-12-27, 03:00 | Remark |
+| PR | State on 2026-12-27, 09:30 | Remark |
 |---|---|---|
-| **154, 155, 158 to 161, 163 to 167** | **Merged** | `d143147` is the code of the **second candidate**. Built, every job green: kernel run `52019582065` (ended 2026-12-27, 01:42), Wi-Fi simulator `52019581978`, CI `52019581898`. The artifact `xrx500-6.12-i29-trim-research` has SHA-256 `5696b4bfbe8628c64a550a8a7e5e6e97f2468ecd9a116c3f53ffb8cd72a31388`; the image inside was not opened here: whoever installs it notes the checksum of the image before writing. **Not installed: it waits for the maintainer's word** |
-| **166** (T233, the new look of `/pro/`) | Merged at 23:42 | Read, and looked at on a wide screen and a phone, dark and light: right. On the i29: `getStatus` gives `soc_temp_c`, and the page opens on a phone |
-| **162** (T226, T229) | Draft, after image 17 | What the disassembly of `mtlk.ko` says is to be tried in the fake firmware first |
+| **168** (T235) | Merged | `night.sh` compares `rx_csum` in mode 1 before the night |
+| **170** (T238) | Kernel building | Small and right: the temperature of 5 GHz. For the final image 17, with PR 134 |
+| **169** (T237, `0027`) | Kernel and simulator running | The idea is right: stop what sends before the chip is asked to stop. It changes nothing at `tx_frames` 0. **For after image 17**, which takes no new code in the path of the frames; E82 stays forbidden |
+| **162** (T226, T229) | Draft, after image 17 | |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. `d143147`, the **second candidate**, green since 2026-12-27, 01:42. `first_checks.sh`, then nobody changes anything.
-2. The seven switches of T199 on, with `night.sh start`, and **a whole night**.
-3. PR 134 merged: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
+1. The 9 h of `night.sh` on `d143147`, until about 18:11: read the log, write the result.
+2. The seven switches again, with `night.sh start`, and **a whole night**, with the maintainer's word.
+3. PR 134 and 170 merged: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
 4. With a phone, when nothing is being watched: a guest (E45), the read-only account, ten minutes with the screen off (E76: none sent away in 4 h 45, §57).
 
 A line of the plan is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
@@ -62,4 +58,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T236 (T196 to T235 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.
+Branches start from `dev`. Next free: task T240 (T196 to T239 are taken), Wi-Fi patch `0058`, packet path patch `0028` (`0027` is PR 169), trial E84, lines W25 and S17.
