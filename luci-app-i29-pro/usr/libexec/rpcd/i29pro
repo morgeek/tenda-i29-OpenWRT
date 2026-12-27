@@ -3151,7 +3151,7 @@ local function build_fast_status(cron_clean)
 		iperf3_available = (fs.access("/usr/bin/iperf3") and true or false),
 		health         = health,
 		rollback       = read_rollback_status(),
-		last_reset     = O.read_last_reset(),
+		last_reset     = (not IS_STOCK) and O.read_last_reset() or nil,
 		system         = {
 			uptime_sec     = uptime_s,
 			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
