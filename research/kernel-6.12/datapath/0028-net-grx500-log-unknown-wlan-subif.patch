@@ -1,6 +1,6 @@
 net: grx500: warn with PMAC bytes when a WLAN frame matches no SSID (D16)
 
-When a second SSID is enabled on a radio (D16, live trial of KeegromiOT on
+When a second SSID is enabled on a radio (D16, live trial of secondary-SSID on
 image17-rc2, 2026-12-27), wave600_vif_rx_match() stops returning true
 unconditionally and checks subif == ((vif->vap_id << 8) | (sid & 0xff)).
 All 2.4 GHz traffic (phy0-ap0, ep=8, sid=0x80..0x8c) was dropped into

@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-27, 12:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-27, 19:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`image18.1`, `7055aec`** (PR `#186`, CI `52122564097`, `10/10` green), installed 2026-12-27 17:56 Paris (HWF §63): auto-confirmed on first boot (`0 attempt(s)`), `0` `0x047A` warning, `i29prod` native active, `wpa_supplicant` stopped, **`MemAvailable` `29.9 MB` at boot** (`26.0 MB` after recoveries + T199). Live w/ `tx_frames=2048` + `T199` + `umt_adaptive=Y`: **`LAN0 → 5 GHz` `400.7 Mb/s`** (`×10.4` vs `38.4 Mb/s` at `32`), `umt_adaptive` **`−59.6 %` `CPU2` ticks**, **`E82` `57` buffers returned / `0` freeze**, `rx_csum=2` **`3.14M` OK / `0` bad**, `right_auto=on`, `D16` `0x0800` confirmed via `0028`. Pre-flash `image17-rc2` (`d143147`) `night.sh` archived (`9h04`, `1,034` lines, `0` errors, `14.7M` OK / `0` bad). |
-| **Its switches** | In memory only, lost at each restart. **All seven of T199 are on since 09:11, by `night.sh`**, after a minute of `rx_csum` in mode 1 (24,867 good, no error). The script puts them back after 9 h, at about 18:11, or at the first fault. **`tx_frames` stays at 0** (HWF §54, §59) |
+| **On the i29** | **`image18.1`, `7055aec`** (PR `#186`, CI `52122564097`, `10/10` green), installed 2026-12-27 17:56 Paris (HWF §63–§64): auto-confirmed (`0 attempt(s)`), `0` `0x047A`, `i29prod` native, `wpa_supplicant` stopped, `MemAvailable` `29.9 MB` at boot (`26.1 MB` loaded). Live: `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `T199` + `umt_adaptive=Y` → `LAN0 → 5 GHz HE80` **`461.3 Mb/s`** (1s) / `459.7` (4s) / `452.4` (8s), phone Google Speed Test (Turin) **`515.9 / 319.0 Mbps / 12 ms`**, `HE160` validated opt-in (`HE80` default). Pre-flash `image17-rc2` (`d143147`) `night.sh` archived (`9h04`, `1,034` lines, `0` errors). |
+| **Its switches** | In memory only (lost at reboot until `18.2`/`18.3` flash): `T199`, `umt_adaptive=Y`, `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`. Six chip restarts without a freeze (`57` back), **two ended in `-71` (`5` and `43` lost — tracked in `T257`/E82)**. |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
-| **Way back** | `image17-rc1`, `49440d2`, then image 16, `68f444a` |
+| **Way back** | `image17-rc2`, `d143147`, then `image17-rc1`, `49440d2` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | The 9 h of the seven switches by day, then a night and 24 h, nobody changing anything meanwhile ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **Next** | Image 18.2 with the maintainer's word, then a night and 24 h, nobody changing anything meanwhile ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
