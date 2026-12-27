@@ -2087,3 +2087,20 @@ Left for E80: 24 h, on the candidate that will be the final image.
 - `bad=2` is not a fault of the i29: two frames that the switch says are damaged, in 29 million. They are left to the Linux stack, as with `rx_csum=0`. Whether the switch was right about them is not known, for the reason above.
 
 No reason here to hold back `rx_csum=2` (PR 134). To make the proof wider: an hour in mode 1 on ordinary traffic, with the maintainer's word. It costs processor time, so not during a speed test.
+
+## 62. `image17-rc2` (`d143147`): live Mac multi-GB download diagnosis (`D13`, `S17`, 2026-12-27, 13:30 local)
+
+Strictly read-only capture during a real multi-GB download to a Mac on `5 GHz` (`night.sh` running, `0` changes made on the router, `0` scans).
+
+| Reading | Value | Notes |
+|---|---|---|
+| Uptime / `night.sh` | `4 h 41`, load `0.02 / 0.10 / 0.09` | `rx_csum`: `4,477,959` good, `0` bad; `right_auto=on` (`known=22 written=20`); `MemAvailable` `22.9 MB`; `70.0 °C` SoC / `60–61 °C` Wi-Fi; `12` + `6` clients; `0` crashes/warnings |
+| Mac Wi-Fi link | `802.11ax` (`HE80`, `2x2`), `MCS 10–11`, `1200.9 Mb/s`, `-29..-41 dBm`, `per=0–1 %` | Channel `36` `load=0 %`, `utilization=4–21 %` (`79–96 %` empty air), `noise=-74..-75 dBm` |
+| Router CPU & WAN | CPU `4–6 %` busy on all 4 cores; `ping 1.1.1.1`: `7.0 ms`, `0 %` loss | Neither CPU nor WAN link is saturated |
+| Throughput to Mac | `26.2 Mb/s` (`3 s` `fw_stats` delta) to `30.5–42 Mb/s` (`6 s` `/proc/net/dev` delta) | Far below the `1200.9 Mb/s` PHY rate |
+| `Δmpdu ÷ Δppdu` (`sid 5`) | `3,099 ÷ 334` = **`9.3` MPDU/PPDU** | Consistent with `tx_frames=32` cap (`E43`: `9.8–11.5`) |
+| Internal chip losses (`sid 5`) | **`Δlost=+101` / `6,813` (`1.48 %`)** in `3 s` *(cumulative: `24,516` `lost` vs `5,562` `retried`, `~77 %` non-retried)* | Classic `D13` (`too_old`) signature throttling single-stream TCP even at `per=0 %` |
+| `gswipr_p15` congestion | `tx_congestion_drop`: **`1,901 → 2,028` (`+127` in `~1 min`)** | Burst drops before the Wi-Fi chip (`queues` `dropped=0,0,0,0`) |
+| `umt_sw` polling (`CPU2`) | `84,237,649` ticks / `3,128,108` writes (**`96.3 %` empty overall**; `80 %` empty even during active download) | Directly motivates `datapath/0029` (`umt_adaptive` in PR `#186`) |
+
+*Caveat:* remote server throttling cannot be excluded from the i29 alone, but `1.48 %` internal chip losses and `+127` `gswipr_p15` drops independently explain low TCP throughput. Image 18 (`#186`, `datapath/0027` + `0029`) stages both fixes (`tx_frames` ladder `32 → 256 → 2048` with `J1`, and `umt_adaptive=1`).
