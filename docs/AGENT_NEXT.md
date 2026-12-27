@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-26, 23:45 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 03:00 (Paris).
 
 ## In one minute
 
@@ -38,16 +38,16 @@ T224 to T231 are done, and T233. **What is left tonight, without the router:**
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State at 23:45 | Remark |
+| PR | State on 2026-12-27, 03:00 | Remark |
 |---|---|---|
-| **154, 155, 158 to 161, 163 to 167** | **Merged** | `d143147` is the code of the **second candidate**: its kernel builds from 23:45. **Merge no code before its end**: documents only, with `[skip ci]` |
+| **154, 155, 158 to 161, 163 to 167** | **Merged** | `d143147` is the code of the **second candidate**. Built, every job green: kernel run `52019582065` (ended 2026-12-27, 01:42), Wi-Fi simulator `52019581978`, CI `52019581898`. The artifact `xrx500-6.12-i29-trim-research` has SHA-256 `5696b4bfbe8628c64a550a8a7e5e6e97f2468ecd9a116c3f53ffb8cd72a31388`; the image inside was not opened here: whoever installs it notes the checksum of the image before writing. **Not installed: it waits for the maintainer's word** |
 | **166** (T233, the new look of `/pro/`) | Merged at 23:42 | Read, and looked at on a wide screen and a phone, dark and light: right. On the i29: `getStatus` gives `soc_temp_c`, and the page opens on a phone |
 | **162** (T226, T229) | Draft, after image 17 | What the disassembly of `mtlk.ko` says is to be tried in the fake firmware first |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. `d143147`, the **second candidate**, once every job is green. `first_checks.sh`, then nobody changes anything.
+1. `d143147`, the **second candidate**, green since 2026-12-27, 01:42. `first_checks.sh`, then nobody changes anything.
 2. The seven switches of T199 on, with `night.sh start`, and **a whole night**.
 3. PR 134 merged: the **final image 17**. The [long runs](guides/I29_TRIALS.md#the-long-runs) start, four to five days.
 4. With a phone, when nothing is being watched: a guest (E45), the read-only account, ten minutes with the screen off (E76: none sent away in 4 h 45, §57).
