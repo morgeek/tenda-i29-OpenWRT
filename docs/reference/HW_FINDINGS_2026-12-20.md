@@ -2083,7 +2083,7 @@ Left for E80: 24 h, on the candidate that will be the final image.
 `grx500_rx_csum()` (`0004`, unchanged on this point by `0013`) checks the verdict of the switch in software **in mode 1 only** (observe). In mode 2 (use) it returns before that check. So:
 
 - **`missed=0 false_alarm=0` read with `rx_csum=2` proves nothing**, here, in §55 to §57 or in the readings of the first candidate. The proof that the switch is right is the reading in mode 1 on image 15: 947,751 good frames and 40 damaged on purpose, no error (§52, §53). It still stands.
-- **`tools/hwtest/night.sh` cannot stop on them:** it sets `rx_csum` to 2, then watches two counters that stay at 0. This stop never acts, and a night "without `missed`" adds no evidence. The other stops of the script do not depend on it.
+- **`tools/hwtest/night.sh` cannot stop on them:** it sets `rx_csum` to 2, then watches two counters that stay at 0. This stop never acts, and a night "without `missed`" adds no evidence. The other stops of the script do not depend on it. Corrected by T235: a minute in mode 1 before the switches.
 - `bad=2` is not a fault of the i29: two frames that the switch says are damaged, in 29 million. They are left to the Linux stack, as with `rx_csum=0`. Whether the switch was right about them is not known, for the reason above.
 
 No reason here to hold back `rx_csum=2` (PR 134). To make the proof wider: an hour in mode 1 on ordinary traffic, with the maintainer's word. It costs processor time, so not during a speed test.
