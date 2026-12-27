@@ -1,0 +1,36 @@
+net: grx500: warn with PMAC bytes when a WLAN frame matches no SSID (D16)
+
+When a second SSID is enabled on a radio (D16, live trial of KeegromiOT on
+image17-rc2, 2026-12-27), wave600_vif_rx_match() stops returning true
+unconditionally and checks subif == ((vif->vap_id << 8) | (sid & 0xff)).
+All 2.4 GHz traffic (phy0-ap0, ep=8, sid=0x80..0x8c) was dropped into
+rx_unknown_sender while 5 GHz (phy1-ap0, ep=9, sid=0..2) kept passing.
+
+The drop path logged with dev_dbg_ratelimited(), which emits nothing in the
+trimmed i29 kernel (no dynamic_debug). Promote that single ratelimited log
+to dev_warn_ratelimited() and include the raw 8-byte PMAC and descriptor
+words (dw0, dw1) so one live reproduction captures the exact bytes needed
+to fix wave600_vif_rx_match() without guessing or weakening isolation.
+
+Frame handling and guest isolation are unchanged.
+
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index 048c6ea..d0b87f8 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -2331,9 +2331,12 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 		if (!wlan_ndev) {
+ 			/* No SSID claims the frame: never guess a network */
+ 			atomic_inc(&dp->rx_unknown_sender);
+-			dev_dbg_ratelimited(dp->dev, "WLAN frame dropped: source %pM, sub-interface %02x%02x\n",
+-					    data + GRX500_PMAC_SIZE + ETH_ALEN,
+-					    data[4] & 0x1f, data[5]);
++			dev_warn_ratelimited(dp->dev,
++					     "WLAN frame dropped: source %pM, sub-interface %02x%02x, pmac %*ph, dw0 %08x, dw1 %08x\n",
++					     data + GRX500_PMAC_SIZE + ETH_ALEN,
++					     data[4] & 0x1f, data[5],
++					     GRX500_PMAC_SIZE, data,
++					     rx->dw0, rx->dw1);
+ 			goto give_back;
+ 		}
+ 		skb = napi_alloc_skb(napi, wlan_len);
