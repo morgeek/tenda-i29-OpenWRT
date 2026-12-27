@@ -641,6 +641,10 @@
               <article class="card">
                 <h2 data-untried data-i18n="pssid_title">Primary Wi-Fi SSID (2.4 GHz / 5 GHz)</h2>
                 <p class="muted" data-i18n="pssid_desc">Edit primary SSID name, WPA2/WPA3 security, visibility and client limits. Leave passphrase blank to keep current password.</p>
+                <div id="pssid-wpa-warn" class="banner banner-warn mb-10" role="status" hidden>
+                  <span id="pssid-wpa-warn-txt"></span>
+                  <button id="pssid-wpa-match-btn" type="button" class="btn btn-sm"></button>
+                </div>
                 <form id="primary-ssid-form" class="guest-grid">
                   <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="pssid-band"><option value="5g">5 GHz (radio1_0)</option><option value="24g">2.4 GHz (radio0_0)</option></select></label>
                   <label class="field"><span>SSID</span><input id="pssid-ssid" type="text" maxlength="32" required></label>

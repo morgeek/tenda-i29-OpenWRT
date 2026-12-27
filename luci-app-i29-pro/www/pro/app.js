@@ -1786,14 +1786,72 @@
     });
   }
 
+  function normalizePssidEnc(enc) {
+    var v = String(enc || 'psk2-aes').toLowerCase().trim();
+    if (v === 'psk2' || v === 'psk2+ccmp' || v === 'psk2-aes') return 'psk2-aes';
+    if (v === 'sae-mixed' || v === 'psk3-mixed-aes') return 'psk3-mixed-aes';
+    if (v === 'sae' || v === 'psk3-aes') return 'psk3-aes';
+    if (v === 'none' || v === 'open') return 'none';
+    return v;
+  }
+
+  function pssidEncLabel(enc) {
+    var n = normalizePssidEnc(enc);
+    if (n === 'psk2-aes') return 'WPA2-PSK (AES)';
+    if (n === 'psk3-mixed-aes') return 'WPA2/WPA3-SAE Mixed';
+    if (n === 'psk3-aes') return 'WPA3-SAE Only';
+    if (n === 'none') return t('enc_open');
+    return String(enc || '');
+  }
+
+  function findSsidWpaMismatch(primarySsids) {
+    if (!primarySsids) return null;
+    var a = primarySsids['24g'], b = primarySsids['5g'];
+    if (!a || !b || a.disabled || b.disabled) return null;
+    var s24 = String(a.ssid || '').trim(), s5 = String(b.ssid || '').trim();
+    if (!s24 || s24 !== s5) return null;
+    var e24 = normalizePssidEnc(a.encryption), e5 = normalizePssidEnc(b.encryption);
+    if (e24 === e5) return null;
+    return { ssid: s24, e24: e24, e5: e5 };
+  }
+
+  function renderPssidWpaWarn(d) {
+    var box = $('pssid-wpa-warn'), txt = $('pssid-wpa-warn-txt'), btn = $('pssid-wpa-match-btn');
+    if (!box || !txt) return;
+    var base = (d && d.primary_ssids) || null;
+    if (!base) { box.hidden = true; return; }
+    var eff = {
+      '24g': base['24g'] ? Object.assign({}, base['24g']) : null,
+      '5g': base['5g'] ? Object.assign({}, base['5g']) : null
+    };
+    var band = $('pssid-band') ? ($('pssid-band').value || '5g') : '5g';
+    if ($('pssid-ssid') && $('pssid-enc') && $('pssid-en') && eff[band]) {
+      eff[band].ssid = $('pssid-ssid').value.trim();
+      eff[band].encryption = $('pssid-enc').value;
+      eff[band].disabled = !$('pssid-en').checked;
+    }
+    var m = findSsidWpaMismatch(eff);
+    if (!m) { box.hidden = true; return; }
+    var other = band === '5g' ? '24g' : '5g';
+    var otherEnc = other === '5g' ? m.e5 : m.e24;
+    var otherLbl = other === '5g' ? '5 GHz' : '2.4 GHz';
+    txt.textContent = t('pssid_wpa_mismatch', { ssid: m.ssid, e24: pssidEncLabel(m.e24), e5: pssidEncLabel(m.e5) });
+    if (btn) {
+      btn.dataset.targetEnc = otherEnc;
+      btn.textContent = t('pssid_wpa_match_btn', { band: otherLbl, enc: pssidEncLabel(otherEnc) });
+      btn.hidden = !$('pssid-enc') || !$('pssid-enc').querySelector('option[value="' + otherEnc + '"]');
+    }
+    box.hidden = false;
+  }
+
   function hydratePrimarySsidForm(d, force) {
     var form = $('primary-ssid-form');
     if (!form || !d || !d.primary_ssids) return;
-    if (!force && form.contains(document.activeElement)) return;
+    if (!force && form.contains(document.activeElement)) { renderPssidWpaWarn(d); return; }
     var band = $('pssid-band').value || '5g';
-    var cfg = d.primary_ssids[band]; if (!cfg) return;
+    var cfg = d.primary_ssids[band]; if (!cfg) { renderPssidWpaWarn(d); return; }
     $('pssid-ssid').value = cfg.ssid || '';
-    var enc = cfg.encryption || 'psk2-aes';
+    var enc = normalizePssidEnc(cfg.encryption || 'psk2-aes');
     if ($('pssid-enc').querySelector('option[value="' + enc + '"]')) $('pssid-enc').value = enc;
     $('pssid-max').value = String(cfg.maxassoc || (state.lastData.caps && state.lastData.caps.max_clients) || 64);
     $('pssid-en').checked = !cfg.disabled;
@@ -1802,6 +1860,7 @@
     if ($('pssid-ft')) $('pssid-ft').checked = !!cfg.ieee80211r;
     if ($('pssid-md')) $('pssid-md').value = cfg.mobility_domain || '';
     if (force) $('pssid-key').value = '';
+    renderPssidWpaWarn(d);
   }
 
   // Same rules as O.radio_plan in the rpcd plugin: widest channel in MHz, and seconds of radar check before the band is back.
@@ -4325,6 +4384,19 @@
   }
 
   if ($('pssid-band')) $('pssid-band').addEventListener('change', function () { hydratePrimarySsidForm(state.lastData, true); });
+  ['pssid-ssid', 'pssid-enc', 'pssid-en'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener(id === 'pssid-ssid' ? 'input' : 'change', function () { renderPssidWpaWarn(state.lastData); });
+  });
+  if ($('pssid-wpa-match-btn')) {
+    $('pssid-wpa-match-btn').addEventListener('click', function () {
+      var target = this.dataset.targetEnc;
+      if (target && $('pssid-enc') && $('pssid-enc').querySelector('option[value="' + target + '"]')) {
+        $('pssid-enc').value = target;
+        renderPssidWpaWarn(state.lastData);
+      }
+    });
+  }
   if ($('rcfg-band')) $('rcfg-band').addEventListener('change', function () { hydrateRadioCfgForm(state.lastData, true); });
   if ($('rcfg-ch')) $('rcfg-ch').addEventListener('change', syncRadioWidths);
   if ($('rcfg-txp')) $('rcfg-txp').addEventListener('input', function () { updateTxPowerReadout(); });
