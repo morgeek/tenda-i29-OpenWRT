@@ -1,0 +1,263 @@
+wifi: wave600: gen6b: wire GET_CHANNEL_LOAD (0x040C) into dump_survey (F11)
+
+Exposes live channel load and noise floor through cfg80211 dump_survey so
+`iw survey dump`, `usteer` and automatic channel selection (F4) see real
+radio conditions instead of noise=0 / load=0.
+
+Follows the F11 design in README.md (does not read resetting chUtilization_t
+counters from dump_survey):
+- Maps logical AX50 index 0x13 to gen6b UM_MAN_GET_CHANNEL_LOAD (0x040C),
+  4-byte zero request -> LE u32 load % reply (added to g6b_expected[]).
+- Queries 0x040C with a 1000 ms timeout (stock mtlk.ko uses 30 s) at the end
+  of each scanned channel dwell before wave600_chan_close(), and on
+  dump_survey(idx=0) for the operating channel when not scanning.
+- Combines the load % (normalized SURVEY_INFO_TIME / SURVEY_INFO_TIME_BUSY)
+  with cached 0x041B noise floor (g6b_strongest, via mutex_trylock so no
+  extra 0x041B is issued) and sets SURVEY_INFO_IN_USE on the current channel.
+- Falls back to cached entries when busy/recovering, or -ENOENT on AX50.
+
+Applies after 0057 (and 0058 once W24 lands). Draft for image 18 (F11 / T244).
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index e3e76d6..e507ae8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -209,6 +209,18 @@ struct wave600_tuning {
+ 	u8 primary_idx;		/* place of chan in the block */
+ };
+ 
++/* Per-channel radio survey snapshot for cfg80211 dump_survey (F11, gen6b 0x040C) */
++#define WAVE600_MAX_SURVEY_CHANS	32
++
++struct wave600_survey_entry {
++	u16 freq;		/* center frequency in MHz, 0 = unused */
++	s8 noise;		/* cached 0x041B noise floor in dBm */
++	u8 load;		/* 0x040C channel load % (0..100) */
++	u64 time;		/* ms */
++	u64 time_busy;		/* ms */
++	u32 filled;		/* SURVEY_INFO_* flags */
++};
++
+ struct wave600_radio {
+ 	struct wave600_dev *wdev;
+ 	u8 radio_idx;		/* 0 = 2.4 GHz, 1 = 5 GHz */
+@@ -267,6 +279,10 @@ struct wave600_radio {
+ 	u32 scan_chan_idx;
+ 	bool scan_in_progress;
+ 	u32 scan_freq;
++
++	/* Channel survey snapshots for dump_survey (gen6b, under the wiphy mutex) */
++	struct wave600_survey_entry survey[WAVE600_MAX_SURVEY_CHANS];
++	u8 survey_cnt;
+ };
+ 
+ struct grx500_dcdp_port;
+@@ -485,6 +501,7 @@ void wave600_gen6b_stats_reset(struct wave600_dev *wdev);
+ int wave600_gen6b_stats_poll(struct wave600_dev *wdev);
+ void wave600_gen6b_stats_put(struct wave600_dev *wdev);
+ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_station *sta);
++int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_ms);
+ ssize_t wave600_gen6b_stats_show(struct wave600_dev *wdev, char *buf);
+ ssize_t wave600_gen6b_drops_show(struct wave600_dev *wdev, char *buf);
+ void wave600_stats_cleanup(struct wave600_dev *wdev);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 6d62c5f..0bded20 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -755,6 +755,8 @@ static void wave600_scan_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 	 * The vendor driver comes back after each channel too (scan_support.c, SDF_BG_BREAK).
+ 	 */
+ 	if (radio->chan_open && wave600_radio_ap_running(radio)) {
++		if (wdev->gen6b && radio->scan_freq)
++			wave600_gen6b_stats_survey(radio, (u16)radio->scan_freq, 100);
+ 		radio->scan_freq = 0;
+ 		wave600_chan_close(radio);
+ 		wiphy_delayed_work_queue(wiphy, &radio->scan_work,
+@@ -1333,6 +1335,46 @@ static const struct ieee80211_txrx_stypes wave600_mgmt_stypes[NUM_NL80211_IFTYPE
+ 	},
+ };
+ 
++static int wave600_cfg80211_dump_survey(struct wiphy *wiphy,
++					struct net_device *netdev, int idx,
++					struct survey_info *survey)
++{
++	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
++	struct wave600_dev *wdev;
++	const struct wave600_survey_entry *e;
++	struct ieee80211_channel *chan;
++	u16 cur_freq;
++
++	if (!radio || !radio->wdev || idx < 0)
++		return -ENOENT;
++	wdev = radio->wdev;
++	if (!wdev->gen6b)
++		return -ENOENT;
++
++	cur_freq = wave600_radio_ap_running(radio) ? (u16)radio->ap_freq : 0;
++	/* Refresh the operating channel once at the start of a dump (cached if unavailable) */
++	if (idx == 0 && cur_freq && !radio->scan_in_progress)
++		wave600_gen6b_stats_survey(radio, cur_freq, 100);
++
++	if (idx >= radio->survey_cnt)
++		return -ENOENT;
++
++	e = &radio->survey[idx];
++	chan = ieee80211_get_channel(wiphy, e->freq);
++	if (!chan)
++		return -ENOENT;
++
++	memset(survey, 0, sizeof(*survey));
++	survey->channel = chan;
++	survey->filled = e->filled;
++	if (cur_freq && e->freq == cur_freq)
++		survey->filled |= SURVEY_INFO_IN_USE;
++	survey->noise = e->noise;
++	survey->time = e->time;
++	survey->time_busy = e->time_busy;
++	return 0;
++}
++
+ static const struct cfg80211_ops wave600_cfg80211_ops = {
+ 	.add_virtual_intf = wave600_cfg80211_add_virt_intf,
+ 	.del_virtual_intf = wave600_cfg80211_del_virt_intf,
+@@ -1342,6 +1384,7 @@ static const struct cfg80211_ops wave600_cfg80211_ops = {
+ 	.scan = wave600_cfg80211_scan,
+ 	.abort_scan = wave600_cfg80211_abort_scan_op,
+ 	.get_channel = wave600_cfg80211_get_channel,
++	.dump_survey = wave600_cfg80211_dump_survey,
+ 	.change_beacon = wave600_cfg80211_change_beacon,
+ 	.channel_switch = wave600_cfg80211_channel_switch,
+ 	.start_radar_detection = wave600_cfg80211_start_radar_detection,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index 46b0efa..c7aa5fb 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -60,6 +60,7 @@ static const struct {
+ } g6b_expected[] = {
+ 	{ 0x05, 58 },	/* SET_KEY */
+ 	{ 0x0a, 34 },	/* SET_WMM_PARAMETERS */
++	{ 0x13, 4 },	/* GET_CHANNEL_LOAD (gen6b 0x040C) */
+ 	{ 0x18, 4 },	/* SET_ANTENNAS */
+ 	{ 0x20, 4 },	/* REMOVE_VAP */
+ 	{ 0x1d, 4 },	/* STOP_VAP_TRAFFIC */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index 2c697b0..63846b7 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -18,6 +18,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x0e] = 0x08, /* MC_MAN_DATA_PATH_INIT / UM_MAN_DATA_PATH_INIT */
+ 	[0x0f] = 0x09, /* MC_MAN_PHY_STATUS / UM_MAN_PHY_STATUS */
+ 	[0x12] = 0x0b, /* MC_SET_CHAN / UM_SET_CHAN */
++	[0x13] = 0x0c, /* MC_MAN_GET_CHANNEL_LOAD / UM_MAN_GET_CHANNEL_LOAD */
+ 	[0x18] = 0x0d, /* MC_MAN_SET_ANTENNAS */
+ 	[0x1b] = 0x0e, /* MC_MAN_DOWNLOAD_PROG_MODEL_PERMISSION / UM_MAN_DOWNLOAD_PROG_MODEL_PERMISSION */
+ 	[0x1c] = 0x0f, /* MC_MAN_HW_DEPENDENT_CONFIG / UM_MAN_HW_DEPENDENT_CONFIG */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+index b4c6b58..96046dc 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+@@ -275,6 +275,91 @@ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_statio
+ 	sta->last_fw_too_old = too_old;
+ }
+ 
++#define G6B_CH_LOAD_TIMEOUT_MS	1000	/* stock mtlk.ko uses 30 s; keep scan/dump bounded */
++
++/*
++ * Query gen6b UM_MAN_GET_CHANNEL_LOAD (0x040C, 4 B -> LE u32 load %) and combine it
++ * with the cached 0x041B noise floor (g6b_strongest) without sending an extra 0x041B
++ * or reading resetting chUtilization_t counters from dump_survey (F11 / 0059).
++ */
++int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_ms)
++{
++	struct wave600_dev *wdev;
++	struct wave600_survey_entry *e = NULL;
++	__le32 req = 0, cfm = 0;
++	u32 load_pct, window_ms;
++	u8 vap_id = 0;
++	s8 noise = 0;
++	int r, v, i, ret;
++
++	if (!radio || !freq || !radio->wdev || !radio->wdev->gen6b)
++		return -ENOENT;
++	wdev = radio->wdev;
++	r = radio->radio_idx;
++	if (r < 0 || r >= 2)
++		return -EINVAL;
++	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery))
++		return -EBUSY;
++
++	for (v = 0; v < WAVE600_MAX_VIFS; v++) {
++		if (READ_ONCE(radio->vifs[v].vap_added)) {
++			vap_id = radio->vifs[v].vap_id;
++			break;
++		}
++	}
++
++	ret = wave600_ipc_cmd_radio(wdev, (u8)r,
++				    WAVE600_UM_MAN_GET_CHANNEL_LOAD_REQ,
++				    WAVE600_MC_MAN_GET_CHANNEL_LOAD_CFM,
++				    &req, sizeof(req), &cfm, sizeof(cfm),
++				    G6B_CH_LOAD_TIMEOUT_MS, vap_id);
++	if (ret)
++		return ret;
++
++	load_pct = min_t(u32, le32_to_cpu(cfm), 100);
++	window_ms = dwell_ms ?: 100;
++
++	/* Reuse cached 0x041B noise floor when available; never trigger a fresh 0x041B here */
++	if (mutex_trylock(&g6b_stats_lock)) {
++		if (wdev->stats.db && wdev->stats.last_fetch)
++			noise = g6b_strongest((const u8 *)wdev->stats.db + G6B_DEV_PHY(r));
++		mutex_unlock(&g6b_stats_lock);
++	}
++
++	for (i = 0; i < radio->survey_cnt; i++) {
++		if (radio->survey[i].freq == freq) {
++			e = &radio->survey[i];
++			break;
++		}
++	}
++	if (!e) {
++		if (radio->survey_cnt < WAVE600_MAX_SURVEY_CHANS) {
++			e = &radio->survey[radio->survey_cnt++];
++		} else {
++			/* Evict first non-operating slot when full */
++			e = &radio->survey[0];
++			for (i = 0; i < WAVE600_MAX_SURVEY_CHANS; i++) {
++				if (radio->survey[i].freq != radio->ap_freq) {
++					e = &radio->survey[i];
++					break;
++				}
++			}
++		}
++	}
++
++	memset(e, 0, sizeof(*e));
++	e->freq = freq;
++	e->load = (u8)load_pct;
++	e->time = window_ms;
++	e->time_busy = (window_ms * load_pct) / 100;
++	e->filled = SURVEY_INFO_TIME | SURVEY_INFO_TIME_BUSY;
++	if (noise < 0 && noise != -128) {
++		e->noise = noise;
++		e->filled |= SURVEY_INFO_NOISE_DBM;
++	}
++	return 0;
++}
++
+ /*
+  * sysfs fw_stats: one line per radio, one per station. The counters are the firmware's, never
+  * reset: compare two readings.
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index 3ee8b89..6ca20fb 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -97,6 +97,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_MC_MAN_STOP_VAP_TRAFFIC_CFM WAVE600_UMI_MSG_MAN_CFM(0x1D) /* 0x141D */
+ #define WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ WAVE600_UMI_MSG_MAN_REQ(0x0A) /* 0x040A */
+ #define WAVE600_UM_MAN_SET_WMM_PARAMETERS_CFM WAVE600_UMI_MSG_MAN_CFM(0x0A) /* 0x140A */
++#define WAVE600_UM_MAN_GET_CHANNEL_LOAD_REQ WAVE600_UMI_MSG_MAN_REQ(0x13) /* gen6b 0x040C (GET_CHANNEL_LOAD) */
++#define WAVE600_MC_MAN_GET_CHANNEL_LOAD_CFM WAVE600_UMI_MSG_MAN_CFM(0x13) /* gen6b 0x140C */
+ #define WAVE600_MC_MAN_SET_ANTENNAS_REQ      WAVE600_UMI_MSG_MAN_REQ(0x18) /* 0x0418 */
+ #define WAVE600_MC_MAN_SET_ANTENNAS_CFM      WAVE600_UMI_MSG_MAN_CFM(0x18) /* 0x1418 */
+ #define WAVE600_UM_MAN_ADD_VAP_REQ           WAVE600_UMI_MSG_MAN_REQ(0x1F) /* 0x041F */
