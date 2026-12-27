@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 10:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 12:30 (Paris).
 
 ## In one minute
 
@@ -32,23 +32,23 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State on 2026-12-27, 09:30 | Remark |
+| PR | State on 2026-12-27, 12:30 (HOLD merges until `night.sh` + `#183`) | Remark |
 |---|---|---|
 | **170** (T238) | **`6/6` green** (merge ready) | Temp. of 5 GHz on shared `wave600` hwmon — **final image 17** (`#168`/`T235` merged `cb2b528`) |
-| **169** (T237, `0027`) | `8/9` green (`kernel` running) | Quiesces `UMT`+`DQM4` before stopping wave600 (`tx_frames`). **Image 18** (`E82` forbidden on i29) |
-| **172** (T240, `0028`) | `7/9` green (`mock`+`kernel`) | **D16 diag:** logs `pmac[0..7]`+`dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
-| **171, 173–175** (T232, T241–T243) | Draft (`171`/`175`: `5/5`; `173`/`174`: `kernel`) | WPA mismatch warn, `uhttpd` `.gz`+headers (`-72.7 %`), `i29-cpu-schedule` Eco, UniFi `/pro/` UI (`i29pro-v4.2.4`). **Image 18** |
-| **176** (T244, `0059`) | Draft (`7/9` green) | **`F11` `dump_survey`:** `0x040C` (`1000 ms`) + cached `0x041B` noise + mock check. **Image 18** |
-| **177** (T245) | Draft (`f4a7399` CI running) | **C consolidation 1:** `i29-thermal`+`i29-cfgbackup watch` in `i29prod` (`~2.78 MB` saved, `28/28` tests). **Image 18** |
-| **178** (T246) | Draft (`5/7` green) | **RAM consolidation 2:** skip `wpa_supplicant` in pure AP (`~3.37 MB` saved; auto on `sta`/`mesh`/`adhoc`). **Image 18** |
-| **179** (T247, `0058`) | Draft (`5/9` green) | **`W24` prep:** `scan_param_d4` (`u8`, default `0`) at `SET_CHAN[212]` on scan + `110 ms` dwell. **Image 18** |
-| **180** (T248, `0060`) | Draft (CI queued) | **`F9` RTS threshold:** `set_wiphy_params` via `0x0478` (`1..2347` or off, stacks on `0058`+`0059`). **Image 18** |
-| **181** (T249) | Draft (CI running) | **`F4` auto-channel:** opt-in `/usr/sbin/i29-auto-channel` (non-DFS, hysteresis, client/clock guards, `5/5` tests). **Image 18** |
-| **182** (T250) | Draft (CI running) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard (`4/4` tests). **Image 18** |
-| **183** (T251) | Draft (CI running) | **Simulator stress:** `restarts.py` `tx_frames` arg + `100`-restart matrix (`32`/`8192`). **Image 18** |
-| **184**–**185** (T252–T253) | Draft (CI running) | Hardened UI upgrade (`flock`, `MemAvailable`, symlink reject, `i29-state`, `#reconn-banner`, `7/7`) + `rpcd`/ACLs/`97-i29-schedules` crons (`F11`/`F9`/`W12`). **Image 18** |
-| **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
-| **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
+| **169** (T237, `0027`) | **`9/9` green** | Quiesces `UMT`+`DQM4` before stopping wave600 (`tx_frames`). **Image 18** (`E82` waits for `#183`) |
+| **172** (T240, `0028`) | `8/9` green (`kernel` running) | **D16 diag:** logs `pmac[0..7]`+`dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
+| **171, 173–175** (T232, T241–T243) | Draft (`171`/`175`: `5/5`; `173`: `6/7`; `174`: `4/6`) | WPA mismatch warn, `uhttpd` `.gz`+headers, `i29-cpu-schedule` Eco, UniFi `/pro/` UI (`i29pro-v4.2.4`). **Image 18** |
+| **176** (T244, `0059`) | Draft (`6/9`, 0 fail) | **`F11` `dump_survey`:** `0x040C` (`1000 ms`) + cached `0x041B` noise + `1 s` cache. **Image 18** |
+| **177** (T245) | Draft (`6/7`, `kernel`) | **C consolidation 1:** `i29-thermal`+`i29-cfgbackup watch` in `i29prod` (`~2.78 MB` saved). **Image 18** |
+| **178** (T246) | Draft (`6/7`, `kernel`) | **RAM consolidation 2:** skip `wpa_supplicant` in pure AP (`~3.37 MB` saved; auto on `sta`/`mesh`/`adhoc`). **Image 18** |
+| **179** (T247, `0058`) | Draft (`7/9`, 0 fail) | **`W24` prep:** `scan_param_d4` (`u8`, default `0`) at `SET_CHAN[212]` on scan + `110 ms` dwell. **Image 18** |
+| **180** (T248, `0060`) | Draft (`7/9`, 0 fail) | **`F9` RTS threshold:** `set_wiphy_params` via `0x0478` (`1..2347` or off, stacks on `0058`+`0059`). **Image 18** |
+| **181** (T249) | Draft (`4/6`, 0 fail) | **`F4` auto-channel:** opt-in `/usr/sbin/i29-auto-channel` (non-DFS, hysteresis, `HE80` guard). **Image 18** |
+| **182** (T250) | Draft (`5/6`, `kernel`) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard. **Image 18** |
+| **183** (T251) | Draft (`5/10`, 0 fail) | **Simulator stress:** `restarts.py` `tx_frames` arg + `100`-restart matrix (`32`/`8192`). **Image 18** |
+| **184**–**185** (T252–T253) | Draft (fixed `03249a3`/`f2ea007`, CI running) | Hardened UI upgrade (`fs.access` stub fixed) + `rpcd`/ACLs/`97-i29-schedules` (`O.router_enabled()` fixed). **Image 18** |
+| **162** (T226, T229) | Draft (`[skip ci]`) | Scan neighbour beacons (`W24`). **Image 18** |
+| **134** (T199) | Draft (**`6/6` green**) | After a good night with the seven switches. `gro` stays off |
 
 **Prioritized image 18 backlog:** see [`PLAN.md#image-18-backlog`](PLAN.md#image-18-backlog) (`D16` → `E82`/`D13` → `umt_sw` / `UMT HW` → `FID-per-VLAN` → `W24`/`F11`/`F4` → `wpa_supplicant` + C consolidation → `T232`/`uhttpd`/Eco/UI tweaks). **Do not re-disassemble stock modules** (`mtlk.ko`, `dc_mode-hw.ko`, `ppa_api.ko`, `guest-isolate.ko`, `hw_tcp_litepath.ko`, `/etc/sysctl.conf`): all useful factual findings are already recorded in [`HARDWARE_MAX_6.12.md`](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27) (`ep_bit=1` / `0x0800` on `radio0`, `UMT HW` via `mcpy`, `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` order, `tx_ring_size=4096` / `2048` DMA1-Tx buffers, scan `0x403`/`0x40b` `216 B`/`0x40c`).
 

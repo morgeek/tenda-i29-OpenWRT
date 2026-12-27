@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-27, 09:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-27, 12:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,7 +8,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`image17-rc2`, `d143147`**, the second candidate of image 17, since the morning of 2026-12-27 (CI run `52019582065`, whole build green), installed by the agent that has the router ([its readings](reference/HARDWARE_MAX_6.12.md), T239): start confirmed, no crash, no kernel warning, `apk update` works, the temperatures reach `/pro/`. Before it `image17-rc1`, `49440d2`: 13 h 35 read, 8 h 32 of them without a change, no crash, 28.4 MB, 17 clients (HWF §61). Image 16: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
+| **On the i29** | **`image17-rc2`, `d143147`**, the second candidate of image 17, since the morning of 2026-12-27 (CI run `52019582065`, whole build green), installed by the agent that has the router ([its readings](reference/HARDWARE_MAX_6.12.md), T239): start confirmed, no crash, no kernel warning, `apk update` works (`8,954` packages), the temperatures reach `/pro/`, `/pro/` checked on a phone by the maintainer (*"ok, minor tweaks later"*), **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects), `MemAvailable` `20.8 MB` at `12:03` (`12` + `4` clients, `60.0 °C` Wi-Fi / `70.0 °C` SoC, `0` oops/panic/fatal/trace). Before it `image17-rc1`, `49440d2`: 13 h 35 read, 8 h 32 of them without a change, no crash, 28.4 MB, 17 clients (HWF §61). Image 16: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
 | **Its switches** | In memory only, lost at each restart. **All seven of T199 are on since 09:11, by `night.sh`**, after a minute of `rx_csum` in mode 1 (24,867 good, no error). The script puts them back after 9 h, at about 18:11, or at the first fault. **`tx_frames` stays at 0** (HWF §54, §59) |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | `image17-rc1`, `49440d2`, then image 16, `68f444a` |
@@ -17,7 +17,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
-Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 929 to 941 with `right_auto`, the processors at 6 % (§45, §46); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), once 342 down and 359 up on image 15 (§44); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
+Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 929 to 941 with `right_auto`, the processors at 6 % (§45, §46; `min 850.7 / avg 931.1 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `0.000 %` loss in §55); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), once 342 down and 359 up on image 15 (§44), and `234.2 / 49.2 Mb/s` (`19 ms`) on a `2 m` browser speedtest on `image17-rc2` (`too_old=87.3 %`, `CPU2` `softnet_stat` `dropped=247`); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
 
 ## Release criteria
 
@@ -50,12 +50,12 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Start, 4 CPUs, timers, flash | **On the i29** | — |
 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 64 clients per band (E77, HWF §55); 7 networks per radio |
-| Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
+| Several networks per radio | **Blocked on `radio0` (D16)** | `phy0-ap1` dropped `100 %` of `phy0-ap0` RX (`14,245` `rx_unknown_sender`) on `image17-rc2`; keep off until `PR #172` (`0028`) + `0002` fix. Simulated: 3 SSIDs |
 | Cables without the processor | Off at the start; by hand and by itself, a night, **on the i29** (HWF §45, §46, §47) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night, 17 h 36, passed without a fault (HWF §47). `flow_offloading_hw` does not help: it takes routed traffic only |
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
-| `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
-| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). The commands: not tried one by one |
+| `/pro/` | **On the i29** | Checked on phone (`d143147`, 2026-12-27) + `E34` `0` failures (§52). What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
+| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41, §52) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). `E30` `led` + `config_backup` passed (§52); remaining commands not tried |
 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
 
 ## Open defects

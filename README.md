@@ -15,17 +15,18 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 
 | Works on the i29 | |
 |---|---|
-| Wi-Fi 6 on both bands, WPA2 and WPA3 | A phone on 5 GHz: about 270 to 340 Mb/s down |
-| Both sockets at 1 Gb/s | About 400 Mb/s between them; 940 without the processor, a function on trial, off at the start |
+| Wi-Fi 6 on both bands, WPA2 and WPA3 | A phone on 5 GHz: about 268 to 342 Mb/s down next to the i29 (`234.2 / 49.2 Mb/s` on a `2 m` browser speedtest) |
+| Both sockets at 1 Gb/s | About 400 Mb/s through the CPU; `929–941 Mb/s` (`0 s < 800`, UDP `0.000 %` loss) with `right_auto` (trial default in progress) |
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
-| `/pro/`, Home Assistant (MQTT), settings backup, upgrades that keep the settings | What was not tried on the i29 yet is [listed](docs/guides/I29_TRIALS.md#what-has-never-run-there), and marked in the page |
+| `/pro/`, Home Assistant (MQTT), `apk update`, settings backup, upgrades that keep the settings | `apk update` works (`8,954` packages), `E27`–`E34` passed. What was not tried yet is [listed](docs/guides/I29_TRIALS.md#what-has-never-run-there) |
 
 | Known defect | |
 |---|---|
 | **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, after 11 h 24 with a faster path that is off since. Cause not proven ([D14](docs/STATUS.md#open-defects)) |
 | **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once. Corrected since; the long trial is left ([D15](docs/STATUS.md#open-defects)) |
 | **The Wi-Fi can stop passing traffic, or 5 GHz can become deaf,** until a restart | Each seen once ([D7, D11](docs/STATUS.md#open-defects)) |
-| Slow downloads from the local network to the Wi-Fi, on both bands | Under study ([D13](docs/STATUS.md#open-defects)) |
+| **Enabling a second 2.4 GHz SSID (`phy0-ap1`) stops `phy0-ap0` RX** | Diagnosed as **D16** (`rx_unknown_sender`, [D16](docs/STATUS.md#open-defects)); keep multi-SSID off on `radio0` until fixed |
+| Slow downloads from the local network to the Wi-Fi, on both bands | Under study ([D13](docs/STATUS.md#open-defects)); `too_old` frames dominate inside the chip |
 | Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them, `uci` does not |
 
 **Before a release:** eight objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).

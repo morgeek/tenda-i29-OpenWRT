@@ -9,7 +9,7 @@ What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md).
 
 The order of the work is in [the plan](../PLAN.md).
 
-| # | Feature | What exists today | Main dependency | State on 2026-12-25 |
+| # | Feature | What exists today | Main dependency | State on 2026-12-27 |
 |---|---|---|---|---|
 | **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: driver `grx500-cpufreq` | A grx500 cpufreq driver + timer rescaling | **Done on the board**: 800/600/150 MHz switching (HWF §18). **Clock verified live (`2026-12-26`):** `current_clocksource=gptc-timer` (fixed `200 MHz`, `R4K timer is unstable` warning is harmless). Open: 1 h `conservative` soak under traffic + scheduled Eco mode (`150–800 MHz`) with throughput guard; default stays `userspace` |
 | **F1** | Roaming and band steering (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | Band steering between the bands works **on the i29**, first tried on 2026-12-24 (HWF §41, §43); its thresholds are to be chosen again on image 16 (T163). `802.11r` unique `nasid` merged (PR 155, `hostapd v2.12`). **Rule (2026-12-26):** keep `802.11r` active when other APs are declared; single-AP defaults to `sae-mixed` (`ieee80211w=1`) when legacy IoT allows it. Multi-AP & live `802.11r` roaming not tested yet |
@@ -34,12 +34,12 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 
 | Function of Tenda's system | Ours |
 |---|---|
-| Automatic channel | Refused: the driver has no survey, `hostapd` would turn the band off. [F4](#f4-automatic-channel-choice-at-night) |
+| Automatic channel | Refused on `d143147`: driver lacks `dump_survey`. **Image 18 draft:** `PR #176` (`0059` `dump_survey`) + `PR #181` (`i29-auto-channel`, opt-in) + `PR #185` (`rpcd` + cron). [F4](#f4-automatic-channel-choice-at-night) |
 | Country, radar channels | Closed until their trial has passed (W7) |
-| Guest network that reaches the Internet only | `T207` (with review fixes `T211` in PR #146): in the code; its rules load on the i29 (2026-12-26), **no guest has joined** (`table bridge i29_guest_iso`, off by default). Cost (`T216`): pauses `right_auto`, taking cables from ~930 to ~400 Mb/s for the whole house while enabled. [F2](#f2-isolated-iot-network) |
+| Guest network that reaches the Internet only | `T207`/`T211`: rules load on `d143147` (`table bridge i29_guest_iso`, off by default), **no guest has joined**. Blocked on `radio0` by **D16** (`PR #172` diag). Cost (`T216`): pauses `right_auto` until `FID-per-VLAN`. [F2](#f2-isolated-iot-network) |
 | 127 clients for each band | 64 on the i29 (W8), 127 for image 18 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 302 to 353 (W21) |
-| Client mode: joins another access point | None (W12) |
+| Client mode: joins another access point | Not in image 17. **Image 18 draft:** `PR #182` (`/usr/sbin/i29-mode` w/ `iw phy` STA cap guard) + `PR #178` (auto `wpa_supplicant`) + `PR #185` (`getModeStatus`) (W12) |
 | SNMP | RPC/UI config exists; `snmpd` package install documented (`T209`, [guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md)), **never run on the i29** (F7) |
 | Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | `T205`: active *Connection Watch* (`alert` default, `wifi_restart` / `reboot` opt-in with cooldown & anti-loop): its settings answer on the i29 (2026-12-26), **it has never had to act** (F8) |
 | Packet counters, time set by hand, read-only account | `T206` (`getPacketData`, `setSystemTime`) answer on the i29 (2026-12-26). `T210` (`viewer` read-only account): its file was missing in the image, corrected by PR 155, **not tried** |
@@ -54,8 +54,8 @@ What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never 
 | Router mode | `T210`: prepared for Linux 6.12 DSA (`lan1`=WAN, `lan0`=LAN), strictly opt-in behind `/etc/i29pro_router_mode.enabled` — **in the code, never run on the i29** (F12) |
 | LuCI | Left out by [decision](../PLAN.md#decisions-in-force) |
 | Fast roaming 802.11r | `T208` (with review fixes `T211` in PR #146): opt-in per primary SSID. Refused by `hostapd` on the i29 (2026-12-26), corrected by PR 155; **no device has used it**. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
-| Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver (W12, F11, F9) |
-| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. `apk update` failed on the i29 (2026-12-26), corrected by PR 160; **nothing has been installed yet** ([guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md), F10) |
+| Client mode, channel survey, RTS threshold | Not in image 17 yet; **image 18 draft PRs** ready for consolidation: `W12` (`#182` + `#178`), `F11` `dump_survey` (`#176` `0059`), `F9` `RTS` (`#180` `0060`), `rpcd`/crons (`#185`) |
+| Packages from its servers | **`apk update` proven live on `d143147` (2026-12-27): `8,954` packages indexed** (PR 160). Kernel modules still must come from our build; nothing installed yet ([guide](../guides/OPENWRT_PACKAGES_AND_ROUTER.md), F10) |
 | Programs that need the `bpf()` call | Out of the kernel, for its size (F10) |
 | USB, containers | Impossible or out of reach: no USB port on the board, 128 MiB of memory |
 

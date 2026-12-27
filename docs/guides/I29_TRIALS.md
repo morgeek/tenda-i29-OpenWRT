@@ -24,11 +24,11 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Function | Seen on the i29 until now | Trial |
 |---|---|---|
 | **Wi-Fi** | | |
-| Guest network, isolation of the guests | On the air for a moment, nobody joined | E21, E22; between the two bands E45 |
+| Guest network, isolation of the guests | API/AP passed on `radio0_1` (§53), then **D16** stopped `phy0-ap0` RX on `image17-rc2`; keep off until fixed. Nobody joined | E21, E22; between the two bands E45 |
 | New name or passphrase of a main network | On the air, nobody joined with it | E37 |
-| Several passwords for one network | Written for `hostapd`, nobody joined with one | E23 |
-| Disconnect a device, pause it, MAC filter | Nothing | E24 |
-| Speed limit | The queue is in place, the limit was never reached | E25 |
+| Several passwords for one network | API + `hostapd.psk.radio0_1` written/cleared (§53); nobody joined with one | E23 |
+| Disconnect a device, pause it, MAC filter | `kickStation` (`wlan2.1`) and `managePausedMacs` (`12` pkt dropped, `right_auto` stepped aside and returned) passed (§52); MAC filter left | E24 |
+| Speed limit | `cake` `20 Mbit` capped `63.5 → 15.7 → 82.2 Mb/s` (§52) | E25 |
 | Wi-Fi schedule | Its command, not its hour | E26; with a power cut E49 |
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
@@ -43,9 +43,9 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | More frames in the Wi-Fi chip (`tx_frames`), and back in the switch when it restarts | **Froze the whole i29 twice** (§54, §59). Forbidden until the notice of [`AGENT_NEXT.md`](../AGENT_NEXT.md) says otherwise | E82 |
 | Protection of the data by RTS/CTS, no fast drop of the rates (both as Tenda's) | No gain next to the i29 (§45). A phone far away: nothing | E74 |
 | **Cables and packet path** | | |
-| Speed of a socket lowered | Nothing | E11 |
-| Prefetch, short write-back, longer queues, checksums by the switch | Nothing | E15 |
-| GRO off | Nothing | E13 |
+| Speed of a socket lowered | `lan1` `100f` → `auto` passed (§53) | E11 |
+| Prefetch, short write-back, longer queues, checksums by the switch | `rx_prefetch`, `tx_short_sync`, `rx_csum` (`947,751` valid + `40` bad frames, `0` errors) passed (§52, §53) | E15 |
+| GRO off | Passed (§52): `poll -11.6 %`, `rx_stack -20.5 %` (`gro` stays off: costs `5–6 %` cable→Wi-Fi 6, `T236`) | E13 |
 | Frames that the switch passes without the processor (`right_fdb`, `right_auto`) | 929 to 941 Mb/s, a night of 17 h 36 (§45 to §47). The version that works in turns: 931 on average, no second under 800 (§55); a night: nothing | E81 |
 | Frames between two cables that skip the bridge (`shortcut`) | 583 to 654 Mb/s, some minutes (§45) | E68 |
 | A copy that does not first read what it overwrites (`copy_prepare`) | +8.4 %, 100 MB without a damaged byte (§55). A night: nothing | E78 |
@@ -56,17 +56,17 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | A start confirmed without SSH | Seen on images 16 and 17 (§55) | — |
 | Restore of the settings: from a file, from the copy outside `/overlay` | The copy is written, never read back | E8, E71, E72 |
 | Installation of an image from the page of `/pro/` | Always over SSH | E50 |
-| An image without the Wi-Fi files refused; the files kept by an upgrade | Nothing | E46 |
+| An image without the Wi-Fi files refused; the files kept by an upgrade | Raw image refused with `-n`, accepted without it (§55) | E46 |
 | Alert when a network is not on the air | Only the alert of the connection watch | E16 |
 | Slow clock under traffic for an hour | The three clocks, for some seconds | E19 |
 | Restart when a processor is stuck, or at 125 °C; Wi-Fi off at 120 °C | Nothing | **Never provoked:** E1 reads that the protection is there |
 | **`/pro/` and links** | | |
-| The page itself in a browser | Its calls, by SSH | E34 |
-| Limit of wrong passwords, second factor, own password | Nothing | E27, E28, E35 |
-| Webhook received | Nothing | E29 |
-| Home Assistant: entities and commands | The connection, the health of each device sent (§41), all of it seen in Home Assistant by the maintainer (2026-12-25). The commands: nothing | E30 |
-| Settings fetched by the NAS | The command that makes the archive | E31 |
-| LEDs, Wake-on-LAN | Written in `/sys`; the white blink "no Internet" seen once (§38) | E32, E33 |
+| The page itself in a browser | `pro_ui_check.sh` read/write `0` failures (§52) + phone check on `d143147` (2026-12-27) | E34 |
+| Limit of wrong passwords, second factor, own password | `E27` (`-32004` on 6th try) and `E28` (TOTP replay refused) passed (§52, §53); own password set on `d143147` | E27, E28, E35 |
+| Webhook received | `POST /hook` received `200 OK`, chunked JSON (§52) | E29 |
+| Home Assistant: entities and commands | Connection + health sent (§41), seen in HA (2026-12-25). `E30` `led` + `config_backup` passed (§52); remaining commands left | E30 |
+| Settings fetched by the NAS | `i29-cfgexport` stream verified (`check` + `25` files, §52); NAS fetch left | E31 |
+| LEDs, Wake-on-LAN | `E32` (`locate` timer) and `E33` (`sendWol` `102` B dummy MAC) passed (§52) | E32, E33 |
 | Several i29 together (fleet) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
