@@ -201,3 +201,10 @@ On the whole simulated system `hostapd` left channel 52 in the second of the rep
   others. That is why VAP 0 is never deleted.
 - hostapd must be recent. Alpine 3.20's hostapd expects a monitor interface with this driver and then never receives authentication
   frames; the commit packaged by the port (`ca266cc24d87`, 2025-08-26) works.
+
+### `W24` (`T229` scan `beacon=0`) & `F11` (`0x040C`) patch plan (Carbon analysis, `T236`)
+
+- **Ruled out:** `wave600_dma_mgmt_rx()` handles `beacon` and `probe_resp` in the exact same `if` block (no driver drop); `offset 6` (`switch_type=1`) and `offset 9` (`bg_scan=1`) are already sent (**do NOT send `offset 6 = 6` blindly** — `wave600_mock.c:399` documents `APP_FATAL 710/0/10` for invalid `switch_type > 2`).
+- **Confirmed `mtlk.ko` width (`0x00083cdc`):** `sb v0, 212(v1)` — **`u8` byte store** at `offset 212 (0xD4)` from `wave_pdb_get_int(param_db, 142)`, never written in `core_cfg_send_set_chan` (`0x2c5f8..0x2ce00`), i.e. scan-only.
+- **`0058` (`W24` plan, image 18):** set `out[212]` on `W600_SWITCH_TYPE_SCAN` (confirm `param 142` default value, `0` on `NORMAL`), raise active scan dwell `100 -> 110 ms` (`>= 100 TU`), and model `out[212]` beacon gating with 3 neighbor BSSs in `wave600_mock.c`.
+- **`0059` (`F11` plan, image 18):** wire `0x040C` (`{0,0,0,0}` → `LE32 load_pct`, **`1000 ms` timeout**, not stock `30 s`) at the end of each scanned channel dwell before `wave600_chan_close()`; for the home channel combine `0x040C` with cached `0x041B` noise (`g6b_strongest`) under `SURVEY_INFO_IN_USE | TIME | TIME_BUSY | NOISE_DBM` (do not read resetting `chUtilization_t` counters from `dump_survey`).

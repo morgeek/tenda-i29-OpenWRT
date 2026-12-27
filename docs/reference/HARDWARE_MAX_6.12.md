@@ -739,3 +739,24 @@ All switches temporarily changed were restored to the `image17-rc1` baseline (`5
 - **`maxassoc` asymmetry:** `wireless.radio0_0.maxassoc=64` vs unset on `radio1_0`, so `usteer local_info` reports `max_assoc: 0` on `phy1-ap0`.
 - **`stats_period=2` (temporary `6 s`, restored to `0`):** confirmed live RSSI and TX-rate updates (`0053`/`0054`, including a 5 GHz HE client reaching `1,080.6 MBit/s`); `usteer` still reports `noise: 0, load: 0` on both radios until `dump_survey` (`F11`).
 - **`getStatus` `htmode`:** `"VHT80"` on `radio1` (`HE80`) is intentional via `htmode_for_ui()` in `luci-app-i29-pro/usr/libexec/rpcd/i29pro` (mapped back to `HE80` by `htmode_to_system()`).
+
+### Decisive cable-to-Wi-Fi 6 `GRO` A-B-A-B & `right_auto` FID-per-VLAN design (`image17-rc1`, `49440d2`, 2026-12-26 `23:53`, `T236`)
+
+Measured from a wired LAN host → `lan0` → `phy1-ap0` (**5 GHz `HE80`, `2x2`, `MCS 11`, `-32..-37 dBm`, `1,200 Mb/s` PHY link**) → laptop, with `right_auto="lan0 lan1"` active (`4` parallel HTTP streams, `6 s` each, restored to `gro=off`/`right_auto=off` at `22:53:51`):
+
+| Run | `gro` | `right_auto` | Client 4-stream Mb/s | `cpu0` `poll` ns/frame | `rx_stack` ns/frame | `5 GHz` `too_old` Δ |
+|---|---|---|---:|---:|---:|---:|
+| `A1` | `off` | `state=on` | **`92.7`** | `15,237` | `3,702` | `+2,557` |
+| `B1` | `on` | `state=on` | `87.6` (`-5.5 %`) | `14,038` | `3,377` | `+2,195` |
+| `A2` | `off` | `state=on` | **`82.7`** | `14,112` | `3,476` | *(reset)* |
+| `B2` | `on` | `state=on` | `77.8` (`-5.9 %`) | `14,126` | `3,408` | `+1,510` |
+
+- **Verdict:** **`gro=off` wins `+5.5..5.9 %` on real cable-to-Wi-Fi downloads** (`cpu0` only ~`9 %` busy — the bottleneck is `tx_frames=0` / `D13`, not CPU). **`T199` (PR #134) keeps `gro=off`.**
+- **Raw TCP baseline at the same `MCS 11` `-37 dBm` link (`util=6 %`, `1.37 %` retries):** `DL 4s = 81.5 Mb/s`, `DL 1s = 22.4 Mb/s`, `UL 1s = 64.6 Mb/s`, `UL 4s = 5.8 Mb/s`; firmware station stats: `mpdu/ppdu = 11.6` (`252,356 / 21,725`), `10,822` lost (`3.41 %`).
+- **Live `GSWIP-R` / `queue` counters (read-only after `13 h 42` uptime):** `gswipr_p15` `rx_tail_drop=1`, `tx_congestion_drop=18`; `queue=35` `dropped=0,5698,0,0` (`queue=36` Wi-Fi = `0`); `gswipl`/`gswipr` `holds back:` all `holds_in=0 holds_out=1 waits=0 ready=1`. Note: `rx_csum=2` reached `29,531,350` `good`, `bad=2`, but `missed`/`false_alarm` are only checked in software in mode `1` (see `HWF §61`).
+
+**Per-VLAN FID design to keep `right_auto` at `~930 Mb/s` with isolated Guest/IoT (post-image-17, Carbon analysis):**
+- Reserve **`FID = 0`** as CPU-only/untrusted default (empty `PCE_TBL_MAC_BRIDGE` for `FID 0`); keep WLAN DirectConnect ports `8/9` on `FID = 0` so guest/IoT Wi-Fi frames always traverse the CPU.
+- Assign **`FID = 1`** to untagged / `home_vid` ingress on `lan0` (`GSWIP-R p15`) and `lan1` (`GSWIP-L p5` → `GSWIP-R` DMA ingress) via `ACTIVE_VLAN`/`VLAN_MAPPING`, writing `right_auto` MAC entries with `GRX500_DSA_MAC_FID_MASK = 1`; map guest/IoT VLANs to `FID >= 2` (empty FDB → CPU).
+- Move `i29_guest_iso` (`rpcd/i29pro:600`) from global `table bridge` (`NF_BR_FORWARD`) to **`table netdev i29_guest_iso`** bound strictly to `{ phy0-ap1, phy1-ap1 }`, and scope `grx500_dsa_auto_source()` / `fdb_event()` to `br_home` + `home_pvid`.
+- **`D14` narrowed:** CBM/loan leak, TMU/LS/DMA1RX0 lockup, `DMA1TX ch 7` descriptor fault, `tx_short_sync` flush underrun, and GSWIP-R BM leak at `short_path=0` are ruled out; remaining suspect is `gswipr_p15` (`lan0` TX) stall (likely 802.3x RX Pause before `0018`) amplified by shared `GRX500_PMAC_BPMAP` backpressure across `DMA1TX` channels.

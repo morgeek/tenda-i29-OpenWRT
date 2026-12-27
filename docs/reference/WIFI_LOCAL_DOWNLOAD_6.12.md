@@ -250,3 +250,8 @@ Nothing before the reading: each of these is a guess until then. The order, the 
 | The page and its five downloads | A real browser on that PC. **Not a phone** |
 | The rules of the conclusion | The same test, on made-up measures; it runs in a second |
 | `fw_drops` | The simulated chip, and compiled for the i29. **Not the i29** |
+
+### `E82` `step 3` `-71` root cause & `datapath/0027` quiesce plan (Carbon analysis, `T236`)
+
+- **Why `step 3` hits `-EPROTO` (`-71`) with `out = 41 > told = 32` (`§59`):** `wave600_dma_tx_frames_ask()` (`datapath/0025:323-372`) stops only Upper MAC `core=2`, leaving `wave600_dma_stop_netdev()` uncalled, `DQM4` `DQREQ` (`0x1e7d4000 BIT(0)`) still `1`, `umt_sw` (`5 kHz` hrtimer) still ringing `0xb82570cc`, and `IFCPU` / `TX_SENDER` running for ~`23 ms` during `step 1`'s `BAR0 + 0x400000` PD walk. Queue `36` can refill `DQM4` past `told=32` (**Branch A**: `out - had > 32`) or complete out-of-order into a free buffer (**Branch B**: `mark_back() == 0`).
+- **Minimal fix (`datapath/0027`, after `image17-rc2` `d143147` checks):** add `grx500_dcdp_quiesce_tx(port)` called *after* `wave600_dma_stop_netdev()` and *before* `ask()` (`grx500_umt_enable(false)` → clear `DQM4` `DQREQ` + readback → `udelay(50)`) so `DQPC`, `tx_in`, and `0xb82570cc` freeze before `core=2` snapshots `first_free_pd`. Also read `*out_lost` under `dcdp_lock`.
