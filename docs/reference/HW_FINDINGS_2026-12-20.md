@@ -2088,9 +2088,26 @@ Left for E80: 24 h, on the candidate that will be the final image.
 
 No reason here to hold back `rx_csum=2` (PR 134). To make the proof wider: an hour in mode 1 on ordinary traffic, with the maintainer's word. It costs processor time, so not during a speed test.
 
-## 62. Image 18.1 (`7055aec`) live + `J1`: `D16`, `S17`, `E82`, `D13` (`400.7 Mb/s`) & hardware audit (2026-12-27, 17:56–18:30 local)
+## 62. `image17-rc2` (`d143147`): live Mac multi-GB download diagnosis (`D13`, `S17`, 2026-12-27, 13:30 local)
 
-Pre-flash `image17-rc2` (`d143147`) `night.sh` soak archived (`1,034` lines, `9h04`, `0` errors/warnings/crashes, `rx_csum` `14,727,280` good / `0` bad). Flashed `image18.1` (`7055aec`, CI `52122564097`, `10/10` green, `guard-squashfs-sysupgrade.bin` SHA-256 `7f03e668…`, assembled w/ 9 Wi-Fi blobs: `6,947,113 B`, SHA-256 `129012b1…`). Auto-confirmed on first boot (`0 attempt(s) not confirmed`). Passive `J1` UART capture active throughout.
+Strictly read-only capture during a real multi-GB download to a Mac on `5 GHz` (`night.sh` running, `0` changes made on the router, `0` scans).
+
+| Reading | Value | Notes |
+|---|---|---|
+| Uptime / `night.sh` | `4 h 41`, load `0.02 / 0.10 / 0.09` | `rx_csum`: `4,477,959` good, `0` bad; `right_auto=on` (`known=22 written=20`); `MemAvailable` `22.9 MB`; `70.0 °C` SoC / `60–61 °C` Wi-Fi; `12` + `6` clients; `0` crashes/warnings |
+| Mac Wi-Fi link | `802.11ax` (`HE80`, `2x2`), `MCS 10–11`, `1200.9 Mb/s`, `-29..-41 dBm`, `per=0–1 %` | Channel `36` `load=0 %`, `utilization=4–21 %` (`79–96 %` empty air), `noise=-74..-75 dBm` |
+| Router CPU & WAN | CPU `4–6 %` busy on all 4 cores; `ping 1.1.1.1`: `7.0 ms`, `0 %` loss | Neither CPU nor WAN link is saturated |
+| Throughput to Mac | `26.2 Mb/s` (`3 s` `fw_stats` delta) to `30.5–42 Mb/s` (`6 s` `/proc/net/dev` delta) | Far below the `1200.9 Mb/s` PHY rate |
+| `Δmpdu ÷ Δppdu` (`sid 5`) | `3,099 ÷ 334` = **`9.3` MPDU/PPDU** | Consistent with `tx_frames=32` cap (`E43`: `9.8–11.5`) |
+| Internal chip losses (`sid 5`) | **`Δlost=+101` / `6,813` (`1.48 %`)** in `3 s` *(cumulative: `24,516` `lost` vs `5,562` `retried`, `~77 %` non-retried)* | Classic `D13` (`too_old`) signature throttling single-stream TCP even at `per=0 %` |
+| `gswipr_p15` congestion | `tx_congestion_drop`: **`1,901 → 2,028` (`+127` in `~1 min`)** | Burst drops before the Wi-Fi chip (`queues` `dropped=0,0,0,0`) |
+| `umt_sw` polling (`CPU2`) | `84,237,649` ticks / `3,128,108` writes (**`96.3 %` empty overall**; `80 %` empty even during active download) | Directly motivates `datapath/0029` (`umt_adaptive` in PR `#186`) |
+
+*Caveat:* remote server throttling cannot be excluded from the i29 alone, but `1.48 %` internal chip losses and `+127` `gswipr_p15` drops independently explain low TCP throughput. Image 18 (`#186`, `datapath/0027` + `0029`) stages both fixes (`tx_frames` ladder `32 → 256 → 2048` with `J1`, and `umt_adaptive=1`).
+
+## 63. Image 18.1 (`7055aec`) live + `J1`: `D16`, `S17`, `E82`, `D13` (`400.7 Mb/s`) & hardware audit (2026-12-27, 17:56–18:36 local)
+
+On maintainer's explicit chat approval (*"Oui récupéré les logs avant le flash, go flash"*, 17:51 Paris), pre-flash `image17-rc2` (`d143147`) `night.sh` soak archived (`1,034` lines, `9h04`, `0` errors/warnings/crashes, `rx_csum` `14,727,280` good / `0` bad). Flashed `image18.1` (`7055aec`, CI `52122564097`, `10/10` green, `guard-squashfs-sysupgrade.bin` SHA-256 `7f03e668…`, assembled w/ 9 Wi-Fi blobs: `6,947,113 B`, SHA-256 `129012b1…`). Auto-confirmed on first boot (`0 attempt(s) not confirmed`). Passive `J1` UART capture active throughout.
 
 | Test / Subsystem | Live measurement on `image18.1` (`7055aec`) | Verdict |
 |---|---|---|
@@ -2108,3 +2125,6 @@ Pre-flash `image17-rc2` (`d143147`) `night.sh` soak archived (`1,034` lines, `9h
 - **IRQ affinity (`MIPS GIC`):** both `IRQ 38` (`wave600_wifi`) and `IRQ 47` (`grx500-ports`) defaulted to `CPU0`. Verified `/proc/irq/47/smp_affinity` is writable: writing `2` immediately moved `grx500-ports` interrupts (`254` in `1 s`) onto `CPU1`. Added as `irq_47_affinity=2` in `i29-net-tune`.
 - **Wi-Fi PHY capabilities (`iw list`):** `phy1` (`5 GHz`) advertises `HE160/5GHz` & `VHT 160 MHz` (`ch 36–48` `23 dBm`, `52–64` DFS `20 dBm`, `100–140` DFS `23 dBm`, `149–165` `13 dBm`); `phy0` (`2.4 GHz`) `HE20` `ch 1–13` (`20 dBm`). *(Future post-parity trial: `HE160` exceeds stock Tenda `80 MHz`.)*
 - **U-Boot / boot / storage:** `ROM VER: 2.1.0`, `cps cpu/ddr run in 800/666 Mhz`, PHY fw `0x8548`, 4 CPUs online via CPS+VMB in `0.52 s`, `thermal_zone0` critical trip `125 °C`, `cpufreq` `userspace` `800/600/150 MHz`, `cfgbackup` `copy 41` (`11,050 B`, slot `0`), `Slab` `24.5 MB` (`15.7 MB` unreclaimable), `0` runtime kernel warnings (`1` benign `fs/super.c:647` during `image17-rc2` `sysupgrade` unmount).
+- **Datapath / PAE / queues / switch:** `grx500-pae` active (`tfcr_num=0080` = `128` HW flows, `gctrl0=0008, gctrl1=0201`); `umt0` `perd=0x9c40` (`200 µs` @ `200 MHz`), `gctrl=0xa000ff05`; `ls0..ls3`: only `ls2` active (`dequeued=3,765,942`, `ls0`/`ls1`/`ls3` = `0`); `rx_spread cpus=0`; `gswipl`/`gswipr` `1023` pieces, `pressure=10`; `gswipr_p0` `3.73M` TX / `0` drop / `0` CRC, `gswipr_p9` `958k` RX / `0` drop / `0` CRC. **Future tuning lead:** `queues` shows `queue=35 (to=ep0)` `limit=32` (`dropped=0,9844,0,0`) and `queue=36 (to=ep8)` `limit=32` (writable sysfs).
+- **Crypto / CPU / unused modules:** `GRX500 rev 1.2`, `MIPS interAptiv V2.0`, `ASEs: dsp mt eva`, `4` HW watchpoints; **no HW crypto accelerator (EIP123) or USB controller in DT** (`/proc/crypto` pure software); `0000:03:00.0` bound to `wave600_wifi` (`IRQ 43` unused); `cal_dump` `3,081 B`; loaded AP-unused router/QoS modules (`sch_cake`/`htb`/`hfsc`/`pie`/`tbf`/`ingress`, `ppp*`/`pppoe`/`slhc`) total `~212 KB` code (kept so `F12` Router Mode works without installs).
+- **5 GHz `HE160` confirmed:** `iw list` reports `HE160/5GHz`, `VHT 160 MHz`, `MCS 0–11` 2x2 @ `160 MHz`, `short GI 160/80+80` (exceeds stock Tenda `80 MHz`).

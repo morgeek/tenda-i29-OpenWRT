@@ -62,7 +62,7 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Restart when a processor is stuck, or at 125 °C; Wi-Fi off at 120 °C | Nothing | **Never provoked:** E1 reads that the protection is there |
 | **`/pro/` and links** | | |
 | The page itself in a browser | `pro_ui_check.sh` read/write `0` failures (§52) + phone check on `d143147` (2026-12-27) | E34 |
-| Limit of wrong passwords, second factor, own password | `E27` (`-32004` on 6th try) and `E28` (TOTP replay refused) passed (§52, §53); own password set on `d143147` | E27, E28, E35 |
+| Limit of wrong passwords, second factor, own password | `E27` (`-32004` on 6th try) and `E28` (TOTP replay refused) passed (§52, §53) | E27, E28, E35 |
 | Webhook received | `POST /hook` received `200 OK`, chunked JSON (§52) | E29 |
 | Home Assistant: entities and commands | Connection + health sent (§41), seen in HA (2026-12-25). `E30` `led` + `config_backup` passed (§52); remaining commands left | E30 |
 | Settings fetched by the NAS | `i29-cfgexport` stream verified (`check` + `25` files, §52); NAS fetch left | E31 |
