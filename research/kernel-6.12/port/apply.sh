@@ -37,6 +37,13 @@ grep -qx 'LINUX_VERSION-6.12 = .122' "$port/target/linux/generic/kernel-6.12" ||
 mkdir -p "$port/package/network/services/uhttpd/patches"
 cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
 
+# Save ~3.37 MB VmRSS in pure AP mode (T246): only launch wpa_supplicant when wireless has a sta/mesh/adhoc iface (W12).
+wpad_init=$port/package/network/services/hostapd/files/wpad.init
+[ -f "$wpad_init" ] || fail "wpad.init not found"
+grep -qxF '	if [ -x "/usr/sbin/wpa_supplicant" ]; then' "$wpad_init" || fail "wpad.init: wpa_supplicant block changed"
+sed -i 's#^	if \[ -x "/usr/sbin/wpa_supplicant" \]; then$#	if [ -x "/usr/sbin/wpa_supplicant" ] \&\& uci -q show wireless 2>/dev/null | grep -qE "\\.mode='\''(sta|mesh|adhoc)'\''$"; then#' "$wpad_init"
+[ "$(grep -c "wpa_supplicant.*uci -q show wireless" "$wpad_init")" = 1 ] || fail "wpad.init: AP-only wpa_supplicant guard failed"
+
 # A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
 mkdir -p "$port/package/system/uci/patches"
 cp "$k/uci/100-commit-keep-the-file-when-the-write-fails.patch" "$port/package/system/uci/patches/"
