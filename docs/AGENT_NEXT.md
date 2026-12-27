@@ -45,6 +45,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 | **172** (T240, `0028`) | `7/9` green (`mock` + `kernel` running) | **D16 diagnostics:** `dev_warn_ratelimited` prints `pmac[0..7]` + `dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
 | **173** (T241) | Draft (CI running) | **`uhttpd` `.gz` pre-compressed assets (`-72.7 %`) + HTTP security headers** (`nosniff`, `DENY`, `Referrer-Policy`, TLS-only `HSTS`). **Image 18** |
 | **174** (T242) | Draft (CI running) | Opt-in scheduled Eco `cpufreq` (`i29-cpu-schedule`, throughput guard + hysteresis + thermal-safe clamp, `9/9` unit tests). **Image 18** |
+| **175** (T243) | Draft (CI running) | **UniFi-inspired `/pro/` UI polish:** neutral slate/obsidian palette, `--primary-solid` WCAG AA contrast, underline subtabs, `⌘K` pill, gradient SVG sparklines, state-aware sticky topbar, `sw.js` `i29pro-v4.2.4`. **Image 18** |
 | **171** (T232) | Draft (`5/5` green) | WPA mismatch warning + 1-click align in `/pro/`. **Image 18** |
 | **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
@@ -66,4 +67,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T243 (T196 to T242 are taken), Wi-Fi patch `0058`, packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T244 (T196 to T243 are taken), Wi-Fi patch `0058`, packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
