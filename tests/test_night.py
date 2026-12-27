@@ -95,6 +95,7 @@ fi
             "NIGHT_INTERVAL": "1",
             "NIGHT_SECONDS": "3",
             "NIGHT_NET_GRACE_S": str(grace_s),
+            "NIGHT_CSUM_S": "0",
             "NIGHT_DMESG_CMD": str(dmesg_bin),
             "NIGHT_ETHTOOL_CMD": str(ethtool_bin),
             "NIGHT_PING_CMD": str(ping_bin),
@@ -102,12 +103,6 @@ fi
         }
     )
     return env, sysroot, dp, mp, wp, ra_dir, dmesg_file, gro_file, ping_file
-
-
-def prime_sysfs_readback(dp, ra_dir):
-    """Simulate real kernel sysfs formatting when '2' and 'lan0 lan1' are written."""
-    (dp / "rx_csum").write_text("mode=2 other=0 unverified=0 good=100 bad=0 missed=0 false_alarm=0\n")
-    (ra_dir / "right_auto").write_text("state=on known=10 written=10 to=lan0,lan1,\n")
 
 
 def assert_restored(dp, mp, wp, ra_dir, gro_file, log_text, expected_reason):
@@ -124,44 +119,41 @@ def assert_restored(dp, mp, wp, ra_dir, gro_file, log_text, expected_reason):
     assert (dp / "shortcut").read_text().strip() == "0"
 
 
+def make_shim(td: Path) -> Path:
+    """A copy of night.sh whose rx_csum and right_auto files answer a write as the kernel does."""
+    shim = td / "night_shim.sh"
+    src = SCRIPT.read_text()
+    before = src
+    src = src.replace(
+        'write_file() {\n\t[ -w "$1" ] && printf \'%s\\n\' "$2" > "$1" 2>/dev/null\n}',
+        '''write_file() {
+	[ -w "$1" ] || return 1
+	case "$1" in
+		*/rx_csum) printf 'mode=%s other=0 unverified=0 good=100 bad=0 missed=0 false_alarm=0\\n' "$2" > "$1" ;;
+		*/right_auto)
+			if [ "$2" = "off" ]; then printf 'state=off known=0 written=0 to=\\n' > "$1"
+			else printf 'state=on known=10 written=10 to=%s,\\n' "$(echo "$2" | tr ' ' ',')" > "$1"; fi ;;
+		*) printf '%s\\n' "$2" > "$1" ;;
+	esac
+}''',
+    )
+    assert src != before
+    shim.write_text(src)
+    shim.chmod(0o755)
+    return shim
+
+
 def test_missing_switch_aborts_before_night():
     with tempfile.TemporaryDirectory() as d:
         td = Path(d)
         env, _, dp, mp, wp, ra_dir, _, gro, _ = make_env(td)
         # Missing stats_period file -> must fail verify_switches and restore immediately
         (wp / "stats_period").unlink()
-        rc = subprocess.run(["sh", str(SCRIPT), "run"], env=env, check=False).returncode
+        rc = subprocess.run(["sh", str(make_shim(td)), "run"], env=env, check=False).returncode
         log = (td / "night.log").read_text()
         assert rc == 1, log
         assert "reason=switch_verify_failed" in log, log
         assert "stats_period=" in log, log
-
-
-def test_morning_and_bad_not_fatal():
-    with tempfile.TemporaryDirectory() as d:
-        td = Path(d)
-        env, _, dp, mp, wp, ra_dir, _, gro, _ = make_env(td)
-        env["NIGHT_SECONDS"] = "2"
-        # Start with real-sysfs-formatted rx_csum=2 and right_auto=on (since plain files echo "2" back)
-        (dp / "rx_csum").write_text("mode=2 other=0 unverified=0 good=100 bad=0 missed=0 false_alarm=0\n")
-        (ra_dir / "right_auto").write_text("state=on known=10 written=10 to=lan0,lan1,\n")
-        # Plain file write "2" drops "mode=2", so simulate readback via wrapper not needed: test bad logging directly
-        # by keeping a small runner that writes "2" -> "mode=2" via a FIFO isn't portable; test direct check:
-        proc = subprocess.Popen(["sh", str(SCRIPT), "run"], env=env)
-        time.sleep(0.15)
-        # Update files to simulate kernel sysfs readback immediately after enable_switches writes them
-        prime_sysfs_readback(dp, ra_dir)
-        time.sleep(0.8)
-        # rx_csum bad rises -> must NOT stop the night!
-        (dp / "rx_csum").write_text("mode=2 other=0 unverified=0 good=100 bad=7 missed=0 false_alarm=0\n")
-        rc = proc.wait(timeout=6)
-        log = (td / "night.log").read_text()
-        # With plain files, verify_switches reads back "2" for rx_csum & "lan0 lan1" for right_auto unless kernel wraps it.
-        # Verify our script logs readback explicitly either way:
-        assert "readback:" in log, log
-        if rc == 0:
-            assert "bad:7" in log, log
-            assert "reason=morning_complete" in log, log
 
 
 def test_verify_and_faults_via_real_sysfs_shim():
@@ -173,24 +165,7 @@ def test_verify_and_faults_via_real_sysfs_shim():
         env, sysroot, dp, mp, wp, ra_dir, dmesg_file, gro, ping_file = make_env(td, grace_s=1)
         env["NIGHT_SECONDS"] = "20"
 
-        # Wrap SCRIPT in a tiny POSIX sh copy where rx_csum/right_auto behave like real sysfs on write
-        shim = td / "night_shim.sh"
-        src = SCRIPT.read_text()
-        src = src.replace(
-            'write_file() {\n\t[ -w "$1" ] && printf \'%s\\n\' "$2" > "$1" 2>/dev/null\n}',
-            '''write_file() {
-	[ -w "$1" ] || return 1
-	case "$1" in
-		*/rx_csum) printf 'mode=%s other=0 unverified=0 good=100 bad=0 missed=0 false_alarm=0\\n' "$2" > "$1" ;;
-		*/right_auto)
-			if [ "$2" = "off" ]; then printf 'state=off known=0 written=0 to=\\n' > "$1"
-			else printf 'state=on known=10 written=10 to=%s,\\n' "$(echo "$2" | tr ' ' ',')" > "$1"; fi ;;
-		*) printf '%s\\n' "$2" > "$1" ;;
-	esac
-}''',
-        )
-        shim.write_text(src)
-        shim.chmod(0o755)
+        shim = make_shim(td)
 
         def run_case(name, mutate, expected_reason, grace=1, secs=15):
             sub = td / name
@@ -262,21 +237,37 @@ def test_verify_and_faults_via_real_sysfs_shim():
         log = (sub / "night.log").read_text()
         assert rc != 0 and "dmesg rotated" in log and "reason=kernel_warning" in log, log
 
-        # 5. rx_csum missed stops
-        rc, _ = run_case(
-            "csum_missed",
-            lambda s, d2, dm, p2: (d2 / "rx_csum").write_text("mode=2 other=0 unverified=0 good=100 bad=0 missed=1 false_alarm=0\n"),
-            "reason=rx_csum_error",
-        )
-        assert rc != 0
+        # 5, 6. The verdict of the switch is wrong: seen in mode 1, before any switch is on
+        def csum_case(name, line):
+            sub = td / name
+            sub.mkdir()
+            e, sr, d2, m2, w2, r2, dm2, g2, p2 = make_env(sub)
+            e.update({"NIGHT_CSUM_S": "3", "NIGHT_SECONDS": "2"})
+            p = subprocess.Popen(["sh", str(shim), "run"], env=e)
+            logp = sub / "night.log"
+            deadline = time.time() + 4
+            while time.time() < deadline and (not logp.exists() or "comparing" not in logp.read_text()):
+                time.sleep(0.05)
+            assert "mode=1" in (d2 / "rx_csum").read_text()
+            assert (m2 / "copy_prepare").read_text().strip() == "0"
+            (d2 / "rx_csum").write_text(line)
+            rc = p.wait(timeout=12)
+            assert "mode=0" in (d2 / "rx_csum").read_text()
+            return rc, logp.read_text()
 
-        # 6. rx_csum false_alarm stops
-        rc, _ = run_case(
-            "csum_fa",
-            lambda s, d2, dm, p2: (d2 / "rx_csum").write_text("mode=2 other=0 unverified=0 good=100 bad=0 missed=0 false_alarm=1\n"),
-            "reason=rx_csum_error",
-        )
-        assert rc != 0
+        head = "mode=1 other=0 unverified=0 "
+        for name, line in (
+            ("csum_missed", head + "good=100 bad=0 missed=1 false_alarm=0\n"),
+            ("csum_fa", head + "good=100 bad=1 missed=0 false_alarm=1\n"),
+        ):
+            rc, log = csum_case(name, line)
+            assert rc != 0 and "reason=rx_csum_error" in log and "readback:" not in log, log
+
+        # Damaged frames that both see are no fault; without a frame the log says that nothing was compared
+        rc, log = csum_case("csum_ok", head + "good=500 bad=3 missed=0 false_alarm=0\n")
+        assert rc == 0 and "rx_csum compared: good=500 bad=3" in log and "reason=morning_complete" in log, log
+        rc, log = csum_case("csum_none", head + "good=0 bad=0 missed=0 false_alarm=0\n")
+        assert rc == 0 and "no frame was compared" in log, log
 
         # 7. D14 queue stall (waiting > 0, out frozen)
         rc, _ = run_case(
@@ -332,7 +323,7 @@ def test_verify_and_faults_via_real_sysfs_shim():
 def main():
     test_missing_switch_aborts_before_night()
     test_verify_and_faults_via_real_sysfs_shim()
-    print("night.sh tests: 11/11 OK")
+    print("night.sh tests: 13/13 OK")
 
 
 if __name__ == "__main__":

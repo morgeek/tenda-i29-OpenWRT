@@ -3,11 +3,13 @@
 # Runs on the i29 and survives SSH disconnection:
 #   - discovers and saves the 7 verified switches of T199 (PR #134), enables them, and reads EVERY switch back;
 #     if any switch is missing or did not apply, restores prior state and stops BEFORE the night starts;
-#   - logs periodic snapshots (RAM, temps, rx_csum incl. bad/missed/false_alarm, right_auto, links, queues);
+#   - before the switches: rx_csum in mode 1 (observe) for NIGHT_CSUM_S. Only this mode compares the verdict of
+#     the switch with the software, so missed and false_alarm can move there and nowhere else. One of them
+#     rises: no night;
+#   - logs periodic snapshots (RAM, temps, rx_csum good/bad, right_auto, links, queues);
 #   - restores all 7 switches automatically at the first:
 #       * APP_FATAL or RECOVERY (with dmesg ring-rotation handling),
 #       * kernel WARNING:/Oops/BUG:/Call Trace (with dmesg ring-rotation handling),
-#       * rx_csum missed or false_alarm increase (bad is logged only: damaged frames can arrive from anywhere),
 #       * D14 queue stall (waiting > 0 at two readings while out did not move),
 #       * sustained network loss >= NIGHT_NET_GRACE_S (default 60 s, tolerates D12 10-14 s PoE switch cuts),
 #         checking both link carrier / Wi-Fi interfaces AND gateway ping,
@@ -16,7 +18,7 @@
 #
 # Usage: night.sh {start|run|stop|status}
 # Test hooks: I29_SYSROOT, NIGHT_LOG, NIGHT_PID, NIGHT_INTERVAL (30 s), NIGHT_SECONDS (32400 s),
-#             NIGHT_NET_GRACE_S (60 s), NIGHT_DMESG_CMD, NIGHT_ETHTOOL_CMD, NIGHT_PING_CMD,
+#             NIGHT_NET_GRACE_S (60 s), NIGHT_CSUM_S (60 s), NIGHT_DMESG_CMD, NIGHT_ETHTOOL_CMD, NIGHT_PING_CMD,
 #             NIGHT_GATEWAY, NIGHT_RUN_LOG.
 
 set -u
@@ -27,6 +29,7 @@ PIDFILE=${NIGHT_PID:-/tmp/i29_night.pid}
 INTERVAL=${NIGHT_INTERVAL:-30}
 DURATION=${NIGHT_SECONDS:-32400}
 NET_GRACE_S=${NIGHT_NET_GRACE_S:-60}
+CSUM_S=${NIGHT_CSUM_S:-60}
 DMESG_CMD=${NIGHT_DMESG_CMD:-dmesg}
 ETHTOOL_CMD=${NIGHT_ETHTOOL_CMD:-ethtool}
 PING_CMD=${NIGHT_PING_CMD:-ping -c 1 -W 2}
@@ -146,6 +149,33 @@ enable_switches() {
 	verify_switches
 }
 
+# In mode 2 the driver trusts the switch and never counts missed or false_alarm (patch 0004): look in mode 1 first.
+# Writing the mode sets the counters back to 0.
+check_rx_csum() {
+	[ -n "$DP" ] && write_file "$DP/rx_csum" "1" && [ "$(rx_csum_field mode)" = "1" ] || {
+		log "ERROR: rx_csum does not take mode 1"
+		return 1
+	}
+	log "rx_csum: comparing with the software for ${CSUM_S}s"
+	left=$CSUM_S
+	while :; do
+		good=$(rx_csum_field good); bad=$(rx_csum_field bad)
+		missed=$(rx_csum_field missed); fa=$(rx_csum_field false_alarm)
+		if [ "${missed:-0}" -gt 0 ] || [ "${fa:-0}" -gt 0 ]; then
+			log "ERROR: rx_csum: missed=$missed false_alarm=$fa (good=$good bad=$bad)"
+			return 1
+		fi
+		[ "$left" -gt 0 ] || break
+		step=$INTERVAL
+		[ "$step" -le "$left" ] || step=$left
+		sleep "$step"
+		left=$((left - step))
+	done
+	log "rx_csum compared: good=${good:-0} bad=${bad:-0} missed=0 false_alarm=0"
+	[ "${good:-0}" -gt 0 ] || log "WARNING: no frame was compared: this check says nothing"
+	return 0
+}
+
 restore_state() {
 	[ "$RESTORED" -eq 1 ] && return
 	RESTORED=1
@@ -224,10 +254,8 @@ snapshot() {
 	t_wifi=$(read_first "$SYS/sys/class/hwmon/hwmon0/temp1_input")
 	good=$(rx_csum_field good)
 	bad=$(rx_csum_field bad)
-	missed=$(rx_csum_field missed)
-	fa=$(rx_csum_field false_alarm)
 	ra_s=$([ -n "$RA" ] && read_first "$RA" || printf '')
-	log "mem_kb=${mem:-?} cpu_t=${t_cpu:-?} wifi_t=${t_wifi:-?} rx_csum=good:${good:-0},bad:${bad:-0},missed:${missed:-0},false_alarm:${fa:-0} ra='$ra_s'"
+	log "mem_kb=${mem:-?} cpu_t=${t_cpu:-?} wifi_t=${t_wifi:-?} rx_csum=good:${good:-0},bad:${bad:-0} ra='$ra_s'"
 	if [ -n "$RUN_LOG" ] && [ -x "$RUN_LOG" ]; then
 		"$RUN_LOG" >> "$LOG" 2>&1 || true
 	fi
@@ -241,11 +269,12 @@ run_loop() {
 
 	base_fw=$(dmesg_count 'APP_FATAL|RECOVERY')
 	base_kern=$(dmesg_count 'WARNING:|Oops|BUG:|Call Trace')
-	base_missed=$(rx_csum_field missed)
-	base_fa=$(rx_csum_field false_alarm)
 	base_fw=${base_fw:-0}; base_kern=${base_kern:-0}
-	base_missed=${base_missed:-0}; base_fa=${base_fa:-0}
 
+	if ! check_rx_csum; then
+		restore_state "rx_csum_error"
+		return 1
+	fi
 	if ! enable_switches; then
 		restore_state "switch_verify_failed"
 		return 1
@@ -278,14 +307,7 @@ run_loop() {
 			return 1
 		fi
 
-		# bad counts damaged frames from anywhere (logged in snapshot, not a stop condition).
-		cur_missed=$(rx_csum_field missed); cur_missed=${cur_missed:-0}
-		cur_fa=$(rx_csum_field false_alarm); cur_fa=${cur_fa:-0}
-		if [ "$cur_missed" -gt "$base_missed" ] || [ "$cur_fa" -gt "$base_fa" ]; then
-			restore_state "rx_csum_error(missed:$base_missed->$cur_missed,false_alarm:$base_fa->$cur_fa)"
-			return 1
-		fi
-
+		# rx_csum bad is in the snapshot only: damaged frames can arrive from anywhere.
 		if ! check_queues_moving; then
 			restore_state "queue_stalled_d14"
 			return 1

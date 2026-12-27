@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 03:00 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 08:40 (Paris).
 
 ## In one minute
 
@@ -34,7 +34,9 @@ T224 to T231 are done, and T233. **What is left tonight, without the router:**
 
 **T231, read:** useful, and the interrupt rightly left on processor 0. Two remarks. The gain of GRO (+60 to +70 %) is measured on downloads that end in the i29: it says nothing yet of a phone behind it, so **T199 keeps `gro` off**; the trial that decides is cable to Wi-Fi, off, on, off, on, after the night. And switches were changed on the i29 until about 22:50 (its clock said 21:50, at 3 h 59 of uptime) although this page says that nobody touches it tonight: **the undisturbed hours start again at 22:50.** Confirmed by maintainer (2026-12-26): the `T231` live checks (`21:47-21:50` / `22:50` Paris) ran on the maintainer's request (*"Fais les vérifications nécessaires sur le i29 pour avancer"*).
 
-`night.sh` (T230): the four remarks are answered, right. I corrected one thing on the branch: a stall is a queue that waits at **two** readings, or one frame that has just come into an idle queue would end the night.
+`night.sh` (T230): the four remarks are answered, right. I corrected one thing on the branch: a stall is a queue that waits at **two** readings, or one frame that has just come into an idle queue would end the night. **T235:** its stop on `missed` and `false_alarm` could not act, since `rx_csum` 2 never counts them (HWF §61). It now looks for a minute in mode 1 before the switches.
+
+**An `iperf3` server (port 5209) still runs on the i29** (UART thread, 08:26). Whoever started it says so here, and stops it before the night, with the maintainer's word for the night.
 
 **The pull requests.** The lead agent merges those of image 17.
 
@@ -60,4 +62,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T235 (T196 to T234 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.
+Branches start from `dev`. Next free: task T236 (T196 to T235 are taken), Wi-Fi patch `0058`, packet path patch `0027`, trial E84, lines W25 and S17.
