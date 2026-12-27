@@ -103,6 +103,13 @@ led_refresh() {
 	[ -w "$LED/trigger" ] || return 0
 	led_locating && return 0
 	_cnt="/tmp/i29_led_net.fails"
+	# Persistent Stealth Off chosen in /pro/: keep both LEDs dark across reboots and alerts
+	if [ "$(cat /etc/i29pro_led.mode 2>/dev/null)" = "off" ]; then
+		rm -f "$_cnt" /tmp/i29_led_blue
+		led_set "$LED" none
+		led_set "$LED2" none
+		return 0
+	fi
 	_sick=0
 	[ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ] && _sick=1
 	if led_is_off; then

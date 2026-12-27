@@ -3710,11 +3710,13 @@ local methods = {
 				writefile_direct("/sys/class/leds/red_led/trigger", "none")
 				writefile_direct("/sys/class/leds/green_led/brightness", "0")
 				writefile_direct("/sys/class/leds/red_led/brightness", "0")
+				if not IS_STOCK then writefile_atomic("/etc/i29pro_led.mode", "off\n", 644) end
 			elseif args.mode == "on" then
 				writefile_direct("/sys/class/leds/red_led/trigger", "none")
 				writefile_direct("/sys/class/leds/red_led/brightness", "0")
 				writefile_direct("/sys/class/leds/green_led/trigger", "default-on")
 				writefile_direct("/sys/class/leds/green_led/brightness", "1")
+				if not IS_STOCK then os.remove("/etc/i29pro_led.mode") end
 			elseif args.mode == "locate" then
 				os.execute("/usr/sbin/i29-health-guard.sh --locate >/dev/null 2>&1 </dev/null &")
 			else

@@ -4154,6 +4154,7 @@
     if (!gi) return;
     var gb = ($('guest-band') && $('guest-band').value) || '24g';
     if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? gi.block_5g : gi.block_24g);
+    if ($('guest-local-only')) $('guest-local-only').checked = !!(gb === '5g' ? gi.local_5g : gi.local_24g);
     if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
   }
   if ($('guest-band')) $('guest-band').addEventListener('change', syncGuestIsoForm);
