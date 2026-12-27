@@ -4606,6 +4606,7 @@ static void on_fast_timer(struct uloop_timeout *t)
 #define TH_CPU_LOW_KHZ	150000
 #define TH_CPU_HIGH_KHZ	800000
 #define TH_STATE_PATH	"/tmp/i29-thermal.state"
+#define TH_NATIVE_FLAG	"/tmp/i29-thermal.native"
 #define CFG_BIN_PATH	"/usr/sbin/i29-cfgbackup"
 #define CFG_FIRST_SEC	300
 #define CFG_PERIOD_SEC	600
@@ -5354,9 +5355,16 @@ int main(int argc, char **argv)
 	g.cron_clean = true;
 	detect_hw_caps();
 	if (g.owrt) {
+		FILE *nf;
+
 		g.th_native = true;
 		str_copy(g.th_state, sizeof(g.th_state), "normal");
 		th_write_state("normal");
+		nf = fopen(TH_NATIVE_FLAG, "w");
+		if (nf) {
+			fputs("1\n", nf);
+			fclose(nf);
+		}
 	}
 	nl80211_init();
 
@@ -5416,6 +5424,8 @@ int main(int argc, char **argv)
 			g.gswip_fd[i] = -1;
 		}
 	}
+	if (g.th_native)
+		unlink(TH_NATIVE_FLAG);
 	ubus_free(g_ctx);
 	blob_buf_free(&b);
 	uloop_done();
