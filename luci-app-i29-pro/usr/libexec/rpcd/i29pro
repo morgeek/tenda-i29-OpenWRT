@@ -8145,7 +8145,7 @@ function O.reapply()
 end
 
 -- Image 18 parity endpoints (T253): F11 dump_survey, F9 RTS threshold, W12/mode status.
-local function parse_iw_survey(iface)
+function O.parse_iw_survey(iface)
 	local out = exec_out("iw dev " .. iface .. " survey dump 2>/dev/null") or ""
 	local rows, cur = {}, nil
 	for line in (out .. "\n"):gmatch("([^\n]*)\n") do
@@ -8187,8 +8187,8 @@ methods.getRadioSurvey = {
 	call = function()
 		return {
 			ok = true,
-			radio0 = parse_iw_survey(IS_STOCK and "wlan0.1" or "phy0-ap0"),
-			radio1 = parse_iw_survey(IS_STOCK and "wlan2.1" or "phy1-ap0")
+			radio0 = O.parse_iw_survey(IS_STOCK and "wlan0.1" or "phy0-ap0"),
+			radio1 = O.parse_iw_survey(IS_STOCK and "wlan2.1" or "phy1-ap0")
 		}
 	end
 }
