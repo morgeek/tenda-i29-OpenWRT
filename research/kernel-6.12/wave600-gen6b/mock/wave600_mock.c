@@ -1836,6 +1836,17 @@ static DECLARE_DELAYED_WORK(fw_idle, fw_look);
 static void fw_look(struct work_struct *work)
 {
 	if (!READ_ONCE(fw_dead) && wave600_read32(mdev, WAVE600_SHARED_RAM_BASE + CONTROL + 8) & BIT(0)) {
+		if (dc) {
+			unsigned long flags;
+			u32 cfg;
+
+			spin_lock_irqsave(&sw_lock, flags);
+			cfg = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_CFG));
+			spin_unlock_irqrestore(&sw_lock, flags);
+			if (umt_enabled || (cfg & 1))
+				violation("the chip is asked to stop while UMT (%d) or DQM DQREQ (%#x) is active (E82)",
+					  umt_enabled, cfg);
+		}
 		stops++;
 		fw_crash();
 	}
