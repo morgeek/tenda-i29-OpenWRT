@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-27, 12:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-27, 19:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`image17-rc2`, `d143147`**, the second candidate of image 17, since the morning of 2026-12-27 (CI run `52019582065`, whole build green), installed by the agent that has the router ([its readings](reference/HARDWARE_MAX_6.12.md), T239): start confirmed, no crash, no kernel warning, `apk update` works (`8,954` packages), the temperatures reach `/pro/`, `/pro/` checked on a phone by the maintainer (*"ok, minor tweaks later"*), **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects), `MemAvailable` `20.8 MB` at `12:03` (`12` + `4` clients, `60.0 °C` Wi-Fi / `70.0 °C` SoC, `0` oops/panic/fatal/trace). Before it `image17-rc1`, `49440d2`: 13 h 35 read, 8 h 32 of them without a change, no crash, 28.4 MB, 17 clients (HWF §61). Image 16: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
-| **Its switches** | In memory only, lost at each restart. **All seven of T199 are on since 09:11, by `night.sh`**, after a minute of `rx_csum` in mode 1 (24,867 good, no error). The script puts them back after 9 h, at about 18:11, or at the first fault. **`tx_frames` stays at 0** (HWF §54, §59) |
+| **On the i29** | **`image18.1`, `7055aec`** (PR 186, CI run `52122564097`, green), since 2026-12-27, 17:56: start confirmed, no crash, `29.9 MB` available at the start. Cable to 5 GHz, one run of 200 MB each: `38.4 Mb/s` with `tx_frames` 32, `400.7` with 2048 (HWF §63, on the branch of PR 186). Before it **`image17-rc2`, `d143147`**, the second candidate of image 17, from the morning to 17:56, 9 h 04 of it with the seven switches and no error (CI run `52019582065`, whole build green), installed by the agent that has the router ([its readings](reference/HARDWARE_MAX_6.12.md), T239): start confirmed, no crash, no kernel warning, `apk update` works (`8,954` packages), the temperatures reach `/pro/`, `/pro/` checked on a phone by the maintainer (*"ok, minor tweaks later"*), **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects), `MemAvailable` `20.8 MB` at `12:03` (`12` + `4` clients, `60.0 °C` Wi-Fi / `70.0 °C` SoC, `0` oops/panic/fatal/trace). Before it `image17-rc1`, `49440d2`: 13 h 35 read, 8 h 32 of them without a change, no crash, 28.4 MB, 17 clients (HWF §61). Image 16: about 6 h, and two freezes of the whole i29 by E82 (HWF §54, §59). Image 15: 24 h 03 without a crash (HWF §50) |
+| **Its switches** | In memory only, lost at each restart: the seven of T199, `umt_adaptive`, and **`tx_frames`, 2048 or 4096** (the notes differ). Six restarts of the Wi-Fi chip without a freeze, but two of them lost buffers (5 and 43): E82 is not closed |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
-| **Way back** | `image17-rc1`, `49440d2`, then image 16, `68f444a` |
+| **Way back** | `image17-rc2`, `d143147`, then `image17-rc1`, `49440d2` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | The 9 h of the seven switches by day, then a night and 24 h, nobody changing anything meanwhile ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **Next** | Image 18.2 with the maintainer's word, then a night and 24 h, nobody changing anything meanwhile ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
