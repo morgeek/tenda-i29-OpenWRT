@@ -2128,3 +2128,27 @@ On maintainer's explicit chat approval (*"Oui récupéré les logs avant le flas
 - **Datapath / PAE / queues / switch:** `grx500-pae` active (`tfcr_num=0080` = `128` HW flows, `gctrl0=0008, gctrl1=0201`); `umt0` `perd=0x9c40` (`200 µs` @ `200 MHz`), `gctrl=0xa000ff05`; `ls0..ls3`: only `ls2` active (`dequeued=3,765,942`, `ls0`/`ls1`/`ls3` = `0`); `rx_spread cpus=0`; `gswipl`/`gswipr` `1023` pieces, `pressure=10`; `gswipr_p0` `3.73M` TX / `0` drop / `0` CRC, `gswipr_p9` `958k` RX / `0` drop / `0` CRC. **Future tuning lead:** `queues` shows `queue=35 (to=ep0)` `limit=32` (`dropped=0,9844,0,0`) and `queue=36 (to=ep8)` `limit=32` (writable sysfs).
 - **Crypto / CPU / unused modules:** `GRX500 rev 1.2`, `MIPS interAptiv V2.0`, `ASEs: dsp mt eva`, `4` HW watchpoints; **no HW crypto accelerator (EIP123) or USB controller in DT** (`/proc/crypto` pure software); `0000:03:00.0` bound to `wave600_wifi` (`IRQ 43` unused); `cal_dump` `3,081 B`; loaded AP-unused router/QoS modules (`sch_cake`/`htb`/`hfsc`/`pie`/`tbf`/`ingress`, `ppp*`/`pppoe`/`slhc`) total `~212 KB` code (kept so `F12` Router Mode works without installs).
 - **5 GHz `HE160` confirmed:** `iw list` reports `HE160/5GHz`, `VHT 160 MHz`, `MCS 0–11` 2x2 @ `160 MHz`, `short GI 160/80+80` (exceeds stock Tenda `80 MHz`).
+
+## 64. Image 18.1 (`7055aec`): TMU `queues=2048`, `IRQ 47 → CPU1`, `HE160` live trial, `515.9 / 319.0 Mbps` phone speedtest & LED reality (2026-12-27, 19:02–19:39 local)
+
+All tests performed live in RAM on `image18.1` (`7055aec`) with `J1` passive UART capture active (no MACs/SSIDs/IPs printed).
+
+### TMU queue depth & IRQ affinity A/B (`LAN0 → 5 GHz HE80`, `-42 dBm`, same Mac)
+
+| Configuration | `1-stream 200 MB` | `4-stream 400 MB` | `8-stream 400 MB` | `tx_congestion_drop` | `Δq35 dropped` |
+|---|---|---|---|---|---|
+| `tx_frames=32` (old default) | `38.4 Mb/s` (`41.71 s`) | — | — | `+127/min` | — |
+| `tx_frames=2048` + `T199` + `umt_adaptive=Y` (`q=32`, `IRQ47=CPU0`) | `424.7 Mb/s` (`3.77 s`) | `434.1 Mb/s` (`7.37 s`) | — | `0` | `+3,083` |
+| `+ q35=256, q36=256, IRQ47=CPU1` | `443.6 Mb/s` (`3.61 s`) | `391.9 Mb/s` (`8.17 s`) | — | `0` | `+1,672` |
+| `+ q35=1024, q36=2048, IRQ47=CPU1` | `460.1 Mb/s` (`3.48 s`) | `441.6 Mb/s` (`7.25 s`) | — | `0` | `+2,742` |
+| **`+ q35=2048, q36=2048, IRQ47=CPU1`** | **`461.3 Mb/s` (`3.47 s`, `×12.0`!)** | **`459.7 Mb/s` (`6.96 s`)** | **`452.4 Mb/s` (`7.07 s`)** | **`0`** (`1,736→1,736`) | **`+439` (`8-stream`)** |
+
+- `1.1.1.1` WAN ping: `0 %` loss, `6.18 / 7.78 / 13.62 ms`; `free_standard=9,043`; `queue=36` (Wi-Fi DC) `dropped=0`; `IRQ 47` (`grx500-ports`) `100 %` on `CPU1`. Defaulted in `i29-net-tune` for **Image 18.3**.
+
+### `HE160`, `2.4 GHz`, `LAN0`/`LAN1` & real phone Google Speed Test
+
+- **`HE160` (`ch 36`, `center1: 5250 MHz`, `width 3`):** DFS CAC `60 s` passed with `0` errors (`the firmware reports radars`, ETSI TPC `20 dBm`); one household client (`sid 4`) linked at **`160 MHz HE-MCS 6 2x2` (`1,297.1 Mb/s` PHY @ `-56 dBm`)**. Mac (`HE80` max): `436.5 Mb/s` (1s DL), `425.6 Mb/s` (4s DL), `84.5 Mb/s` UL. Restored **`HE80` (`23 dBm`, instant start, no DFS wait)** as default; `HE160` kept as working opt-in.
+- **Phone Google Speed Test (same server **Turin**, same phone `sid 0` at `HE80 MCS 9 -46 dBm`):** morning `10:19` (`image17-rc2`, `tx_frames=32`, `q=32`) **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** → `19:36` (`tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y` + `T199`) **`515.9 Mbps` DL (`×2.2`) / `319.0 Mbps` UL (`×6.5`) / `12 ms` (`−37 %`)** (`914,416` OK / `36` lost = `0.004 %`, `rx_csum` `7,812,767` good / `0` bad, `61.0 °C` Wi-Fi / `69.6 °C` SoC, `MemAvailable` `26.1 MB`). *(Marseille `25 ms` run at `19:35`: `374.3 / 37.9 Mbps`.)*
+- **`2.4 GHz HE20` (`ch 11`, `-18 dBm`):** `66.4 Mb/s` DL (`100 MB`, 11 IoT clients sharing airtime). **`LAN0`/`LAN1`:** both `up 1000 full`, `0` drops (`E81`: `931.1 Mb/s` wired).
+- **`J1` confirmation of `0062` (`radio1`) & board facts:** `0028` logged `sub-interface 0000` and `0002` (`ep_bit=0`) on `5 GHz`, proving both halves of `0062`. `W25Q128BV` `16 MiB` SPI NOR (`mtd0`/`mtd4` RO `0x800`, `mtd6`/`mtd11` RW `0xc00`), `LTQ_MPS_CHIPID=0x20020713`, L1 I/D `32 KB`, L2 `256 KB`. **RAM correction:** U-Boot's `DRAM: 224 MiB` aliases above `128 MiB` (`HARDWARE_MAP.md:38`); real physical DDR is **`128 MiB`** (never boot with `mem=224M`).
+- **LED reality:** physical LEDs are **white** (`green_led` `sysfs` label) and **blue** (`red_led` `sysfs` label) — there is no red or green LED. `/pro/` UI (`i18n.js`) already labels them *White/Blue* (*Blanche/Bleue*) with full controls (`LED On`, `Stealth Off`, `Find Me`, night schedule); kernel `sysfs` labels remain unchanged for backward compatibility with `reset`, `i29-health-guard.sh`, `rpcd`, and `sysupgrade`.

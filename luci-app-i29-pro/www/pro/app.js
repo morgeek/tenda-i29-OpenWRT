@@ -980,7 +980,10 @@
     $('led-state').textContent = (leds.green_brightness > 0 || whiteTrig !== 'none')
       ? t(whiteTrig === 'timer' ? 'led_white_blink' : 'led_white_on')
       : t(leds.red_brightness > 0 ? 'led_blue_on' : 'led_off_state');
-    $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' });
+    var lr = d.last_reset || {};
+    var lrTxt = lr.reason === 'watchdog' ? ' · reset: watchdog' : (lr.reason === 'normal' ? ' · reset: normal' : '');
+    if (lr.boot_mode && lr.boot_mode !== 'main') lrTxt += ' (' + lr.boot_mode + (lr.boot_why ? '/' + lr.boot_why : '') + ')';
+    $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' }) + lrTxt;
 
     var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);
     [

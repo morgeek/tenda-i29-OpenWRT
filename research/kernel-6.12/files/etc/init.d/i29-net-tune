@@ -9,6 +9,8 @@
 #   stats_period=2   periodic FW station stats for live RSSI (E79: updates every 2 s, 0 errors)
 #   umt_adaptive=Y   adaptive idle backoff on UMT SW polling (S17: -59.6 % CPU2 ticks, 0 drops)
 #   irq_47_affinity=2  pin grx500-ports IRQ 47 to CPU1 (MIPS GIC writable, offloads CPU0 from Wi-Fi IRQ 38)
+#   tmu_q35=2048     TMU CPU egress queue depth (HWF §64: eliminates drops, 461.3 Mb/s 1-stream)
+#   tmu_q36=2048     TMU DirectConnect Wi-Fi queue depth (HWF §64: 0 tx_congestion_drop over 2.8 GB)
 # tx_frames=2048 is set at module load via /etc/modules.conf (38.4 -> 400.7 Mb/s LAN0->5 GHz, E82 57 back / 0 freeze).
 # Kept OFF by default: short_path (0, D14), shortcut (0), rx_spread (0), dc_mcast_fair (N).
 # Override any knob in /etc/i29pro_net_tune.conf (key=value), e.g. right_auto=off or stats_period=0.
@@ -27,6 +29,8 @@ apply() {
 	stats_period=2
 	umt_adaptive=Y
 	irq_47_affinity=2
+	tmu_q35=2048
+	tmu_q36=2048
 
 	if [ -r "$cfg" ]; then
 		while IFS='=' read -r k v; do
@@ -40,6 +44,8 @@ apply() {
 				stats_period) stats_period=$v ;;
 				umt_adaptive) umt_adaptive=$v ;;
 				irq_47_affinity) irq_47_affinity=$v ;;
+				tmu_q35) tmu_q35=$v ;;
+				tmu_q36) tmu_q36=$v ;;
 			esac
 		done < "$cfg"
 	fi
@@ -109,6 +115,18 @@ apply() {
 				;;
 		esac
 	fi
+
+	# Raise TMU queue depths (32 -> 2048) on ep0 (q35) and Wi-Fi DC ep8 (q36) — HWF §64.
+	for d in "$sys"/sys/bus/platform/drivers/grx500-datapath/*.datapath; do
+		[ -w "$d/queues" ] || continue
+		case "$tmu_q35" in
+			[0-9]*) [ "$tmu_q35" -ge 8 ] && [ "$tmu_q35" -le 2048 ] && [ $((tmu_q35 % 8)) -eq 0 ] && echo "35 $tmu_q35" > "$d/queues" && applied="$applied q35=$tmu_q35" ;;
+		esac
+		case "$tmu_q36" in
+			[0-9]*) [ "$tmu_q36" -ge 8 ] && [ "$tmu_q36" -le 2048 ] && [ $((tmu_q36 % 8)) -eq 0 ] && echo "36 $tmu_q36" > "$d/queues" && applied="$applied q36=$tmu_q36" ;;
+		esac
+		break
+	done
 
 	[ -n "$applied" ] && logger -t i29-net-tune "applied:$applied" 2>/dev/null
 	return 0

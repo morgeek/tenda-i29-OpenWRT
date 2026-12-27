@@ -12,6 +12,21 @@ end
 -- A full /overlay: the old file stays, and the answer to the browser says that the setting is not saved (O.write_failed)
 local O = {}
 
+function O.read_last_reset()
+	local cmd = readfile("/proc/cmdline") or ""
+	local boot_mode = cmd:match("i29%.boot=([%w_-]+)") or ""
+	local boot_why = cmd:match("i29%.why=([%w_-]+)") or ""
+	local line = exec_out("dmesg 2>/dev/null | grep -m1 'last reset:' || true"):gsub("\r?\n$", "")
+	local reason = "unknown"
+	local raw = line:match("%((0x[0-9a-fA-F]+)%)") or ""
+	if line:find("not the watchdog", 1, true) then
+		reason = "normal"
+	elseif line:find("watchdog", 1, true) then
+		reason = "watchdog"
+	end
+	return { reason = reason, raw = raw, boot_mode = boot_mode, boot_why = boot_why }
+end
+
 local function writefile_atomic(path, val, mode)
 	-- In /tmp two requests may write the same answer at once: a name for each (A38). In /etc O.change_lock makes them wait
 	local tmp = path .. ((path:sub(1, 5) == "/tmp/" and nixio.getpid) and "." .. nixio.getpid() or "") .. ".tmp"
@@ -3136,6 +3151,7 @@ local function build_fast_status(cron_clean)
 		iperf3_available = (fs.access("/usr/bin/iperf3") and true or false),
 		health         = health,
 		rollback       = read_rollback_status(),
+		last_reset     = O.read_last_reset(),
 		system         = {
 			uptime_sec     = uptime_s,
 			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
