@@ -29,7 +29,7 @@ cp "$1/tools/i29-health-guard.sh" "$dst/usr/sbin/i29-health-guard.sh"
 chmod 755 "$dst/usr/sbin/i29-health-guard.sh"
 if command -v python3 >/dev/null 2>&1 && [ -f "$1/tools/minify_pro.py" ]; then
 	mkdir -p "$dst/www/pro"
-	python3 "$1/tools/minify_pro.py" "$src/www/pro" "$dst/www/pro"
+	python3 "$1/tools/minify_pro.py" --gzip "$src/www/pro" "$dst/www/pro"
 	chmod 644 "$dst"/www/pro/*
 else
 	for f in "$src"/www/pro/*; do put 644 "www/pro/${f##*/}"; done

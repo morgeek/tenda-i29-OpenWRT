@@ -7,6 +7,7 @@ and HTML unchanged. Always validates generated JS via `node --check`.
 """
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -55,7 +56,7 @@ def run_esbuild(src_bytes: bytes, loader: str, allow_npx: bool) -> Optional[byte
         return None
 
 
-def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
+def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False, write_gzip: bool = False) -> int:
     os.makedirs(dst_dir, exist_ok=True)
     tot_in = 0
     tot_out = 0
@@ -116,6 +117,24 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
         open(dp, "wb").write(out)
         tot_out += len(out)
 
+    gz_count = 0
+    gz_in = 0
+    gz_out = 0
+    if write_gzip:
+        for name in sorted(os.listdir(dst_dir)):
+            if name.startswith(".") or not name.endswith((".css", ".js", ".html", ".svg", ".json")):
+                continue
+            dp = os.path.join(dst_dir, name)
+            if not os.path.isfile(dp):
+                continue
+            raw = open(dp, "rb").read()
+            gz = gzip.compress(raw, compresslevel=9, mtime=0)
+            if len(gz) < len(raw):
+                open(dp + ".gz", "wb").write(gz)
+                gz_count += 1
+                gz_in += len(raw)
+                gz_out += len(gz)
+
     node = shutil.which("node")
     if node:
         for jf in js_files:
@@ -127,6 +146,9 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
     if esb_used and fallback_kinds:
         mode = "esbuild + fallback"
     print(f"Minified ({mode}) {src_dir} -> {dst_dir}: {tot_in:,} B -> {tot_out:,} B (saved {saved:,} B, {pct:.1f}%)")
+    if gz_count:
+        gpct = ((gz_in - gz_out) * 100.0 / gz_in) if gz_in else 0.0
+        print(f"Pre-compressed {gz_count} file(s) (.gz): {gz_in:,} B -> {gz_out:,} B (saved {gz_in - gz_out:,} B, {gpct:.1f}%)")
     if fallback_kinds:
         print("Fallback used: " + ", ".join(sorted(fallback_kinds)))
     return 0
@@ -135,10 +157,11 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Safely minify /pro/ web console assets")
     ap.add_argument("--use-esbuild", action="store_true", help="Invoke `npx --yes esbuild` if `esbuild` is not already in PATH")
+    ap.add_argument("--gzip", action="store_true", help="Also emit deterministic .gz sidecar files (mtime=0) when smaller")
     ap.add_argument("src_dir", help="Source directory (e.g. luci-app-i29-pro/www/pro)")
     ap.add_argument("dst_dir", help="Destination directory for minified assets")
     args = ap.parse_args()
-    return minify_dir(args.src_dir, args.dst_dir, use_esbuild=args.use_esbuild)
+    return minify_dir(args.src_dir, args.dst_dir, use_esbuild=args.use_esbuild, write_gzip=args.gzip)
 
 
 if __name__ == "__main__":

@@ -33,9 +33,11 @@ sh "$k/port/openwrt-update.sh" "$port"
 grep -qx 'LINUX_VERSION-6.12 = .122' "$port/target/linux/generic/kernel-6.12" ||
 	fail "the kernel is not 6.12.122: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
 
-# Passwords cannot be tried without end on the web server (T126, uhttpd/README.md)
+# Passwords cannot be tried without end on the web server (T126, uhttpd/README.md);
+# serve pre-compressed .gz assets and send basic HTTP security headers (T241, image 18).
 mkdir -p "$port/package/network/services/uhttpd/patches"
 cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
+cp "$k/uhttpd/101-serve-precompressed-gz-and-headers.patch" "$port/package/network/services/uhttpd/patches/"
 
 # A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
 mkdir -p "$port/package/system/uci/patches"
