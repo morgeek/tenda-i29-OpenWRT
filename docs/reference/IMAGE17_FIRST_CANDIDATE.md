@@ -54,7 +54,7 @@ All temporary toggles were restored to the `5/7` `T199` baseline at `21:50:39` (
 | Check | Result | Action / Status |
 |---|---|---|
 | `GRO=on` vs `GRO=off` with `right_auto="lan0 lan1"` (`A-B-A-B`, 4 streams) | `GRO=on`: **`477.9` / `473.0 Mb/s` (`+59–60 %`)**, `poll -18.1 %` (`19.3` vs `23.6 µs`), **`0` `softnet_stat` drops** (vs `+37` on `CPU2` with `GRO=off`), `right_auto` stayed `state=on`, `0` new `dmesg` lines | Local-TCP gain only: `gro` stays `off` in `T199` until cable-to-Wi-Fi `A-B-A-B` is run |
-| `rx_csum=2` & `free_jumbo` under ~3.5 GB load | **`7,206,566` `good`**, `0` `bad`, `0` `missed`, `0` `false_alarm`; `free_jumbo=127` immobile | Verified live |
+| `rx_csum=2` & `free_jumbo` under ~3.5 GB load | **`7,206,566` `good`**, `0` `bad`, `0` `missed`, `0` `false_alarm`; `free_jumbo=127` immobile | Verified live, but for `missed` and `false_alarm`: they cannot move in mode 2 (HWF §61) |
 | `softnet_stat` skew | Cumulative drops: `CPU2=134` (`0x86`), `CPU3=161` (`0xa1`, `time_squeeze=1`); `CPU3` receives `18x` fewer RPS deliveries (`158k` vs `2.89M`). `queue=35` drops (`2,887` cumulative) stayed flat (`0` delta) | Recorded in `HARDWARE_MAX_6.12.md` |
 | `dc_mcast_copies` (`0 -> 60 -> 100 -> 0`, `8 s`/step) | `60`: `too_old +705` (`-67 %`) **but `ping_ok=0/1`**; `100`: `+1,023`, `ping_ok=1/1` | Do not adopt `60` without prolonged client-reachability test |
 | `stats_period=2` (`6 s`, restored to `0`) | Live RSSI & HE `1,080.6 MBit/s` confirmed (`0053`/`0054`); `usteer` still reports `noise: 0, load: 0` | Needs `dump_survey` (`F11`) after image 17 |

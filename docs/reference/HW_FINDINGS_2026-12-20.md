@@ -2060,3 +2060,30 @@ Flashed the verified `dev` build **`51961401323` (`49440d2`)** containing `T200`
 | `T210` (`F12` router mode refusal) | `setDeviceMode {"mode":"router"}` cleanly refused without `/etc/i29pro_router_mode.enabled` | **PASS** |
 | **`T210` (`viewer` read-only ACL)** | `/usr/share/rpcd/acl.d/luci-app-i29-pro-viewer.json`: **No such file or directory** (`research/kernel-6.12/pro/stage.sh` only copies `luci-app-i29-pro.json`) | **BUG → `T220`** |
 | **`T208` (`F1` `802.11r` / `FT`)** | `getStatus.primary_ssids` exposes `ieee80211r`/`mobility_domain`/`maxassoc: 64`, `ft=true` on `none` refused with `guard_armed=NO`. **However**, live `hostapd v2.12-devel` rejects `802.11r` without `nas_identifier` (`FT (IEEE 802.11r) requires nas_identifier to be configured as a 1..48 octet string`), and neither `/lib/netifd/hostapd.sh` nor `rpcd/i29pro` sets `nasid`! Passing `nas_identifier` clears the FT error. *(Also note: the live 5 GHz SSID uses `psk3-mixed-aes`, which `T211` properly refuses for `ft_psk_generate_local`.)* | **BUG → `T220`** |
+
+## 61. `image17-rc1`, first night left alone, and what `missed=0` of `rx_csum` does not say (`49440d2`, 2026-12-27, 08:26 local)
+
+Read-only, over SSH and on the serial console. Uptime 13 h 35, of which **9 h 36 without a change** (the switches were last touched at 22:50). Five of the seven switches of T199 on, as in `STATUS.md`: `right_auto` and `stats_period` off. **This is not the night of E81**, which needs all seven.
+
+| | |
+|---|---|
+| Firmware asserts, restarts of the Wi-Fi, kernel warnings, `free IPC` | 0, 0, 0, 0 |
+| Memory available | 28.4 MB (29.2 MB at 21:20): it does not melt away |
+| Temperature | SoC 69.6 °C, Wi-Fi 60 °C |
+| Clients | 11 on 2.4 GHz, 6 on 5 GHz. 11 of the 17 have been connected since the start of the image, without one break |
+| Sleeping devices sent away (W16) | 0, in the 4 h 13 that the log still holds |
+| Drops of `lan0` | 2, of 10 and 11 s, at 23:55 and 08:07 (D12). `lan1`: 0 |
+| `getHealth` | 11 of 11, no alert |
+| `rx_csum` (mode 2) | `good=29445624 bad=2` |
+
+Left for E80: 24 h, on the candidate that will be the final image.
+
+### `missed` and `false_alarm` cannot move in mode 2
+
+`grx500_rx_csum()` (`0004`, unchanged on this point by `0013`) checks the verdict of the switch in software **in mode 1 only** (observe). In mode 2 (use) it returns before that check. So:
+
+- **`missed=0 false_alarm=0` read with `rx_csum=2` proves nothing**, here, in §55 to §57 or in the readings of the first candidate. The proof that the switch is right is the reading in mode 1 on image 15: 947,751 good frames and 40 damaged on purpose, no error (§52, §53). It still stands.
+- **`tools/hwtest/night.sh` cannot stop on them:** it sets `rx_csum` to 2, then watches two counters that stay at 0. This stop never acts, and a night "without `missed`" adds no evidence. The other stops of the script do not depend on it. Corrected by T235: a minute in mode 1 before the switches.
+- `bad=2` is not a fault of the i29: two frames that the switch says are damaged, in 29 million. They are left to the Linux stack, as with `rx_csum=0`. Whether the switch was right about them is not known, for the reason above.
+
+No reason here to hold back `rx_csum=2` (PR 134). To make the proof wider: an hour in mode 1 on ordinary traffic, with the maintainer's word. It costs processor time, so not during a speed test.
