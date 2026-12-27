@@ -1,0 +1,83 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# i29-mode (W12 / AP-client mode helper): inspects current operating mode and
+# manages clean transitions between pure AP mode (wpa_supplicant off, T246) and
+# client/STA mode once the Wi-Fi driver supports managed (station) mode.
+#
+# Usage:
+#   i29-mode status
+#   i29-mode client <radio0|radio1> <ssid> <psk> [--dry-run]
+#   i29-mode ap [--dry-run]
+set -u
+
+DRY_RUN=0
+for a in "$@"; do
+	[ "$a" = "--dry-run" ] && DRY_RUN=1
+done
+
+cmd=${1:-status}
+
+sta_supported() {
+	iw phy 2>/dev/null | awk '
+		/Supported interface modes:/ { in_m = 1; next }
+		/^[[:space:]]*Band / || /^[[:space:]]*valid interface/ || /^[^[:space:]]/ { in_m = 0 }
+		in_m && /\* managed$/ { ok = 1 }
+		END { exit (ok ? 0 : 1) }
+	'
+}
+
+current_mode() {
+	if uci -q show wireless 2>/dev/null | grep -qE "\.mode='sta'$"; then
+		echo client
+	elif uci -q get network.wan >/dev/null 2>&1; then
+		echo router
+	else
+		echo ap
+	fi
+}
+
+case "$cmd" in
+	-h|--help)
+		echo "usage: i29-mode status | client <radio0|radio1> <ssid> <psk> [--dry-run] | ap [--dry-run]"
+		exit 0 ;;
+	status)
+		m=$(current_mode)
+		supp=off
+		pidof wpa_supplicant >/dev/null 2>&1 && supp=on
+		cap=no
+		sta_supported && cap=yes
+		echo "mode=$m sta_supported=$cap wpa_supplicant=$supp"
+		exit 0 ;;
+	client)
+		radio=${2:-}
+		ssid=${3:-}
+		psk=${4:-}
+		case "$radio" in radio0|radio1) ;; *) echo "i29-mode: invalid radio (use radio0 or radio1)" >&2; exit 2 ;; esac
+		[ -n "$ssid" ] && [ "${#psk}" -ge 8 ] || { echo "i29-mode: ssid required and psk must be >= 8 chars" >&2; exit 2; }
+		if ! sta_supported; then
+			echo "i29-mode: client mode refused — Wi-Fi driver does not advertise managed (STA) mode yet (W12)" >&2
+			exit 1
+		fi
+		echo "client: radio=$radio ssid=$ssid (encryption=psk2, network=wwan)"
+		[ "$DRY_RUN" = "1" ] && exit 0
+		uci set wireless.wwan=wifi-iface
+		uci set "wireless.wwan.device=$radio"
+		uci set wireless.wwan.mode=sta
+		uci set wireless.wwan.network=wwan
+		uci set "wireless.wwan.ssid=$ssid"
+		uci set wireless.wwan.encryption=psk2
+		uci set "wireless.wwan.key=$psk"
+		uci commit wireless
+		command -v i29-wifi-reload >/dev/null 2>&1 && i29-wifi-reload
+		exit 0 ;;
+	ap)
+		echo "ap: removing wireless.wwan (wpa_supplicant will stop to reclaim ~3.37 MB RAM)"
+		[ "$DRY_RUN" = "1" ] && exit 0
+		uci -q delete wireless.wwan || true
+		uci commit wireless
+		command -v i29-wifi-reload >/dev/null 2>&1 && i29-wifi-reload
+		exit 0 ;;
+	*)
+		echo "i29-mode: unknown command: $cmd" >&2
+		exit 2 ;;
+esac
