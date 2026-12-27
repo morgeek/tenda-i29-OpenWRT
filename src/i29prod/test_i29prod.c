@@ -1002,6 +1002,18 @@ static void test_owrt_platform(void)
 	assert(!g.health_ok && g.n_alerts == 3 && !g.chk_thermal_guard && !g.chk_ppa_lan && !g.chk_steerd);
 	assert(strcmp(g.alerts[0], "i29-thermal stopped") == 0);
 
+	/* Shared dual-band chip: one wave600 hwmon serving both phy0 and phy1 sets both bands */
+	sh("rm -rf %s/sys/class/hwmon/* %s/sys/class/ieee80211/phy0/device %s/sys/class/ieee80211/phy1/device; "
+	   "mkdir -p %s/sys/devices/shared_rf %s/sys/class/hwmon/hwmon0; "
+	   "echo wave600 > %s/sys/class/hwmon/hwmon0/name; "
+	   "echo 61000 > %s/sys/class/hwmon/hwmon0/temp1_input; "
+	   "ln -s ../../../devices/shared_rf %s/sys/class/hwmon/hwmon0/device; "
+	   "ln -s ../../../devices/shared_rf %s/sys/class/ieee80211/phy0/device; "
+	   "ln -s ../../../devices/shared_rf %s/sys/class/ieee80211/phy1/device",
+	   dir, dir, dir, dir, dir, dir, dir, dir, dir, dir);
+	owrt_collect_temp();
+	assert(g.has_rf24_temp && g.rf24_temp_c == 61 && g.has_rf5_temp && g.rf5_temp_c == 61 && g.temp_c == 61);
+
 	/* No sensor: unknown, not 0 degrees */
 	sh("rm -rf %s/sys/class/hwmon/*", dir);
 	owrt_collect_temp();

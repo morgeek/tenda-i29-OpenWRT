@@ -176,7 +176,9 @@ def receive(vap, sid, src, subif=None, radio=0):
     frame = b"\xff" * 6 + mac(src) + b"\x88\xb5" + b"hello".ljust(60, b".")
     if DC == "1":
         # Both radios share the DMA channel: the port is always the last one configured (9)
-        cmd(f"dc 9 {(vap << 8 | sid) if subif is None else subif} {frame.hex()}")
+        # On gen6b DB_2x2 (D16), RadioID 0 (2.4 GHz) sets ep_bit=1 (0x0800) in pmac[4..5]
+        default_subif = ((1 << 11) if (GEN6B == "1" and radio == 0) else 0) | (vap << 8) | sid
+        cmd(f"dc 9 {default_subif if subif is None else subif} {frame.hex()}")
     else:
         cmd(f"rx {radio} {vap} {sid} {frame.hex()}")
     return ears.heard()
@@ -360,6 +362,8 @@ if DC == "1":
     check(receive(vap, sid, LAPTOP) == [], "a guest that forges a Home client's address reaches nothing")
     check(receive(vap, sid, "02:cc:00:00:00:99") == [], "a guest with an unknown address reaches nothing")
     check(receive(0, where[LAPTOP][1], VISITOR) == [], "a Home client that forges a guest's address reaches nothing")
+    if GEN6B == "1":
+        check(receive(0, where[LAPTOP][1], LAPTOP, subif=where[LAPTOP][1], radio=0) == [], "gen6b radio0 rejects subif missing ep_bit (0x0800)")
     now = received("wlan0", LAPTOP), received("wlan0-guest", VISITOR)
     check(now == before, "forged frames are counted for nobody", (before, now))
 log()

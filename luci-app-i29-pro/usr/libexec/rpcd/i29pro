@@ -6013,6 +6013,9 @@ local methods = {
 				elseif wan_proto == "pppoe" then
 					local pu = tostring(args.pppoe_user or ""):gsub("^%s+", ""):gsub("%s+$", "")
 					local pp = tostring(args.pppoe_pass or "")
+					if pp == "" then
+						pp = exec_out("uci -q get network.wan.password 2>/dev/null"):gsub("\r?\n$", "")
+					end
 					local f = io.popen("uci -q batch >/dev/null 2>&1", "w")
 					if f then
 						f:write("set network.wan.proto='pppoe'\n")
@@ -6021,7 +6024,9 @@ local methods = {
 						f:write("delete network.wan.gateway\n")
 						f:write("delete network.wan.dns\n")
 						f:write("set network.wan.username='" .. pu:gsub("'", "'\\''") .. "'\n")
-						f:write("set network.wan.password='" .. pp:gsub("'", "'\\''") .. "'\n")
+						if pp ~= "" then
+							f:write("set network.wan.password='" .. pp:gsub("'", "'\\''") .. "'\n")
+						end
 						f:close()
 					end
 				else
@@ -7604,7 +7609,7 @@ methods.getExtendedStatus = {
 			ro_community = unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)"))
 		}
 		local sta_bridge = {
-			wpa_supplicant = (exec_out("which wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
+			wpa_supplicant = (exec_out("pidof wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
 			ssid           = unquote(exec_out("uci -q get wireless.i29sta.ssid 2>/dev/null"):gsub("%s+$", "")),
 			enabled        = (unquote(exec_out("uci -q get wireless.i29sta.disabled 2>/dev/null"):gsub("%s+$", "")) == "0")
 		}
