@@ -781,3 +781,24 @@ Measured from a wired LAN host → `lan0` → `phy1-ap0` (**5 GHz `HE80`, `2x2`,
   2. **`CPU2` `softnet_stat` dropped `247` packets (`0xf7`) + `time_squeeze=1`** (while CPUs `0/1/3` stayed at `0` drops) — directly correlates with `umt_sw` `5 kHz` idle polling on `CPU2` (`IRQ 19`).
   3. **`gswipr_p15` (`lan0` TX) `tx_congestion_drop=1,867`** during the burst/upload.
 - **CRITICAL multi-SSID bug found live (`D16`):** enabling a second 2.4 GHz SSID (`phy0-ap1`, `radio0_1`, `KeegromiOT`, `isolate=0`) raised `radios[0].num_vifs` to `2`, switching `wave600_vif_rx_match()` (`0002:3145`) from unconditional `return true` to strict `subif == wave600_vif_subif(vif, sta->sid)`. **`phy1-ap0` (`5 GHz`, `sid=0..2`) kept receiving normally (`+43,393` RX packets), whereas `phy0-ap0` (`2.4 GHz`, `sid=128..140`) froze at `rx_packets=361,528 (+0)` and dropped `100 %` of its frames (`14,245`) into `driver rx_unknown_sender`!** Live `rx_out` DW1 on 2.4 GHz showed `0x00000882` (`ep=8`, `sid=0x82`), `DW0=0x00000000`. Disabling `radio0_1` immediately stopped `rx_unknown_sender` at `14,245` and restored `phy0-ap0` RX (`+1,578` packets in `10 s`). Root cause: `pmac[4..5]` vs `wave600_vif_subif(vif, sta->sid)` mismatch for `radio0` on `gen6b` (unseen in `mock/` because `mock/` used `sid=0..63` and `vap=0..6` on both radios). Next: log actual `pmac[4..5]` vs `wave600_vif_subif()` on a dropped `radio0` frame (never widen `rx_match` to skip VAP isolation for guests!).
+
+#### Stock firmware interoperability findings (`mtlk.ko`, `dmesg_60s.txt`, `i29.dts`, 2026-12-27)
+
+Factual parameters read from the maintainer's own Tenda `4.9.206` dumps (`docs/raw/2026-12-14/dmesg_60s.txt`, local `mtlk.ko`, `i29.dts`). No proprietary code or binary is added to the repo.
+
+- **`D16` (`ep_bit` / `subifid` mismatch confirmed as primary suspect):**
+  - `wave_hw_band_hd_ep_bit_get` (`dmesg_60s.txt:669–670, 1046, 1115`): on `WAVE_HW_RADIO_BAND_CFG_DB_2x2`, **`RadioID 0` (`2.4 GHz`) has `ep_bit=1`** (`vap_id_fw = 16 | vap_id`: `VapID 7 → 23`, `VapID 0 → 16`), whereas **`RadioID 1` (`5 GHz`) has `ep_bit=0`** (`VapID 7 → 7`, `VapID 0 → 0`).
+  - Registered DirectConnect subinterfaces (`dmesg_60s.txt:1072, 1133`): **`wlan0.1` (`2.4 GHz`) gets `portid=7 subifid=2048` (`0x0800`)**, while **`wlan2.1` (`5 GHz`) gets `portid=7 subifid=0` (`0x0000`)**.
+  - `mtlk_core_dp_get_subif_cb` (`0x07bc04`) packs `((vap_id << 8) & 0xf00) | (sta->sid & 0xff)` — matching our `wave600_vif_subif()` except for the **`0x0800` `ep_bit` on `radio0`** (consistent with live `DW1=0x00000882` on `phy0-ap0`). Keep **PR `#172` (`datapath/0028`)** to capture exact live `pmac[0..7]` bytes before editing `0002`.
+- **`S17` (`UMT HW`, not `5 kHz` software polling):**
+  - Stock uses **hardware UMT** via `mcpy@2800000` (`lantiq,umt0-dmacid = 0x7..0xa`): `DC DP [xrx500_setup_umt_port:1033] Configuring UMT HW.` and `[xrx500_dcmode0_register_subif:1610] Enabling UMT HW.` (`dmesg_60s.txt:786, 818`).
+  - Stock `/proc/interrupts` shows `gptc_event0/1/2` balanced `1:1` (`~356k` each across 3 Linux VPEs `CPU0–CPU2`; 4th VPE reserved for MPE), with `tso_irq` and `lro_irq` active. Image 18 options: move to `UMT HW` (`mcpy`) or adaptive polling in `grx500-umt.c`.
+- **`D13` / `E82` (`tx_ring_size` & DMA1-Tx buffers):**
+  - `mtlk.ko` (`0x01640c`, `0x020e8c`, `0x023450`): default **`tx_ring_size = 4096` (`0x1000`)**.
+  - `dmesg_60s.txt:791–792`: allocates **`2048` DMA1-Tx buffer lists** and **`2048` DMA1-Tx buffer pools** (`sRdPOOL` / `sPdPOOL = 20480`, mgmt rings `= 128`).
+  - `mtlk.ko` (`0x056b34`): `num_tx_bufs = min(caller_tx_bufs, peripheral_config.num_tx_bufs)`. Validates our planned `tx_frames` ladder **`32 → 256 → 2048`**.
+- **`E82` / `T228` (recovery buffer return order, `0x090cf0`):**
+  - Sets state `= 3` → checks `mtlk_mmb_dcdp_path_available()` → calls `wave_mmb_build_pdpool_return_list()` (using a `(N+31)>>5` bitmap) → `dc_dp_return_bufs(dp_port_id, head, num, 0)` → `wave_mmb_cleanup_pdpool_return_list()`.
+- **`W24` / `T229` (scan UMI commands, `0x081c00..0x084200`):**
+  - Entire scan path uses only **`0x403`** (4 calls), **`0x40b`** (`0xd8` = `216 B` payload in `_scan_do_scan`: `byte[2]=0`, `byte[6]=6|1`, `byte[9]=flags & 0x20`, `byte[0x22]=0`, `byte[0xd4]=pdb(0x8e)`), and **`0x40c`** (`GET_CHANNEL_LOAD`, `4 B`, `30 s` timeout, LE `u32` reply). Calls `mtlk_df_stop_stat_timers()` before and `mtlk_df_resume_stat_timers()` after scanning.
+- **Thermal & CBM baseline:** stock `cpu-thermal` trips are `115 °C` passive / `125 °C` critical (consistent with `B6`: `110/115/120 °C`). Stock CBM reserves `18 MiB` STD + **`8 MiB` JBO** (`0005` already saves `7 MiB` RAM with JBO `1 MiB`).
