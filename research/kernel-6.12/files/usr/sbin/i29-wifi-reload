@@ -23,6 +23,14 @@ if [ -e "$WANT.network" ]; then
 	rm -f "$WANT.network"
 	/etc/init.d/network reload 9>&-
 fi
+# Start/stop wpa_supplicant only when switching to/from sta/mesh/adhoc mode (saves ~3.37 MB in pure AP mode, T246).
+need_supp=0
+uci -q show wireless 2>/dev/null | grep -qE "\.mode='(sta|mesh|adhoc)'$" && need_supp=1
+has_supp=0
+pidof wpa_supplicant >/dev/null 2>&1 && has_supp=1
+if [ "$need_supp" != "$has_supp" ] && [ -x /etc/init.d/wpad ]; then
+	/etc/init.d/wpad restart 9>&-
+fi
 /sbin/wifi reload 9>&-
 i=0
 while sleep 1; i=$((i + 1)); [ "$i" -lt 30 ] && pending; do :; done
