@@ -34,8 +34,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 | PR | State on 2026-12-27, 09:30 | Remark |
 |---|---|---|
-| **168** (T235) | Merged (`cb2b528`) | `night.sh` compares `rx_csum` in mode 1 before the night |
-| **170** (T238) | Kernel building (`5/6` green) | Small and right: the temperature of 5 GHz on shared `wave600` hwmon. Merge when green for final image 17 |
+| **170** (T238) | **`6/6` green** (merge ready) | Temp. of 5 GHz on shared `wave600` hwmon — **final image 17** (`#168`/`T235` merged `cb2b528`) |
 | **169** (T237, `0027`) | `8/9` green (`kernel` running) | Quiesces `UMT`+`DQM4` before stopping wave600 (`tx_frames`). **Image 18** (`E82` forbidden on i29) |
 | **172** (T240, `0028`) | `7/9` green (`mock`+`kernel`) | **D16 diag:** logs `pmac[0..7]`+`dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
 | **173**–**175** (T241–T243) | Draft (`175`: `5/5`; `173`/`174`: `kernel`) | `uhttpd` `.gz`+headers (`-72.7 %`), `i29-cpu-schedule` Eco, UniFi `/pro/` UI polish (`i29pro-v4.2.4`). **Image 18** |
@@ -45,7 +44,8 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 | **179** (T247, `0058`) | Draft (`5/9` green) | **`W24` prep:** `scan_param_d4` (`u8`, default `0`) at `SET_CHAN[212]` on scan + `110 ms` dwell. **Image 18** |
 | **180** (T248, `0060`) | Draft (CI queued) | **`F9` RTS threshold:** `set_wiphy_params` via `0x0478` (`1..2347` or off, stacks on `0058`+`0059`). **Image 18** |
 | **181** (T249) | Draft (CI running) | **`F4` auto-channel:** opt-in `/usr/sbin/i29-auto-channel` (non-DFS, hysteresis, client/clock guards, `5/5` tests). **Image 18** |
-| **182** (T250) | Draft (CI queued) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard (`4/4` tests). **Image 18** |
+| **182** (T250) | Draft (CI running) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard (`4/4` tests). **Image 18** |
+| **183** (T251) | Draft (CI running) | **Simulator stress:** `restarts.py` `tx_frames` arg + parallel `100`-restart matrix (`32` & `8192`) to unblock `E82`/`#169` without UART |
 | **171** (T232) | Draft (`5/5` green) | WPA mismatch warning + 1-click align in `/pro/`. **Image 18** |
 | **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
@@ -67,4 +67,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T251 (T196 to T250 are taken), Wi-Fi patch `0061` (`0058`=#179, `0059`=#176, `0060`=#180), packet path patch `0029` (`0027`=#169, `0028`=#172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T252 (T196 to T251 are taken), Wi-Fi patch `0061` (`0058`=#179, `0059`=#176, `0060`=#180), packet path patch `0029` (`0027`=#169, `0028`=#172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
