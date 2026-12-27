@@ -1465,13 +1465,19 @@ static void owrt_collect_temp(void)
 				g.soc_temp_c = c;
 			g.has_soc_temp = true;
 		} else if (strstr(name, "wave600")) {
+			bool matched = false;
+
 			if (phy24 >= 0 && owrt_same_device(de->d_name, phy24)) {
 				g.rf24_temp_c = c;
 				g.has_rf24_temp = true;
-			} else if (phy5 >= 0 && owrt_same_device(de->d_name, phy5)) {
+				matched = true;
+			}
+			if (phy5 >= 0 && owrt_same_device(de->d_name, phy5)) {
 				g.rf5_temp_c = c;
 				g.has_rf5_temp = true;
-			} else if (n_loose < 2) {
+				matched = true;
+			}
+			if (!matched && n_loose < 2) {
 				loose[n_loose++] = c;
 			}
 		}
