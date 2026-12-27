@@ -1,0 +1,63 @@
+wifi: wave600: gen6b: add scan_param_d4 knob (SET_CHAN[212]) and 110 ms active dwell (W24)
+
+On the live i29 (T226), active scans receive probe responses but zero neighbor
+beacons. Disassembly of stock mtlk.ko (T229 / T236) confirmed a single u8 byte
+store at offset 212 (0xD4) of UM_SET_CHAN (216 B), scan-only (0 on NORMAL),
+from param_db entry 142 (0x8e).
+
+- Add module parameter `scan_param_d4` (byte, 0644, default 0) written to
+  out[212] exclusively when switch_type == W600_SWITCH_TYPE_SCAN (safe default,
+  runtime-testable on image 18 without risking an unconfirmed boot value).
+- Raise default active scan dwell from 100 ms to 110 ms (>= 100 TU = 102.4 ms)
+  so neighbor beacons fall cleanly inside every active dwell.
+
+Applies after 0057 (and cleanly before 0059 / F11). Draft for image 18 (W24 / T247).
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 6d62c5f..808bd85 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -767,7 +767,7 @@ static void wave600_scan_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 	if (req->duration)
+ 		dwell_ms = max_t(unsigned long, ieee80211_tu_to_usec(req->duration) / 1000, 20);
+ 	else
+-		dwell_ms = passive ? 200 : 100;
++		dwell_ms = passive ? 200 : 110;	/* >= 100 TU (102.4 ms) so beacons fit in active dwell (W24) */
+ 
+ 	radio->scan_freq = chan->center_freq;
+ 	to.chan = chan->hw_value;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index 46b0efa..570cc9f 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -17,6 +17,7 @@
+  * 8.4.2 are best guesses (zero unless stated).
+  */
+ #include <linux/kernel.h>
++#include <linux/moduleparam.h>
+ #include <linux/string.h>
+ #include <linux/unaligned.h>
+ #include <linux/grx500-dcdp.h>
+@@ -41,6 +42,11 @@
+ 
+ /* 8.4.2 sizes of the stock i29 requests (mtlk.ko send sites / headers). */
+ #define G6B_SZ_SET_CHAN		216
++#define G6B_SET_CHAN_OFF_SWITCH_TYPE	6
++#define G6B_SET_CHAN_OFF_SCAN_D4	212	/* mtlk.ko sb v0, 212(v1) from pdb(142), scan-only */
++static unsigned char scan_param_d4;
++module_param(scan_param_d4, byte, 0644);
++MODULE_PARM_DESC(scan_param_d4, "gen6b: u8 written at offset 212 (0xD4) of SET_CHAN on scan (default 0; try 1 for W24 beacon RX)");
+ #define G6B_SZ_SET_BSS		68
+ #define G6B_SZ_PRE_ACTIVATE	16
+ #define G6B_SZ_HDK_CONFIG	27
+@@ -143,6 +149,10 @@ int wave600_gen6b_adapt_req(struct wave600_dev *wdev, u16 logical_id,
+ 			return -EMSGSIZE;
+ 		memset(out, 0, sz);
+ 		memcpy(out, in, in_len);
++		if ((logical_id & 0xff) == L_SET_CHAN &&
++		    in_len > G6B_SET_CHAN_OFF_SWITCH_TYPE &&
++		    out[G6B_SET_CHAN_OFF_SWITCH_TYPE] == 1)
++			out[G6B_SET_CHAN_OFF_SCAN_D4] = READ_ONCE(scan_param_d4);
+ 		return sz;
+ 	}
+ 
