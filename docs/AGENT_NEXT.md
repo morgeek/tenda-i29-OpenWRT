@@ -42,7 +42,9 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 | **168** (T235) | Merged (`cb2b528`) | `night.sh` compares `rx_csum` in mode 1 before the night |
 | **170** (T238) | Kernel building (`5/6` green) | Small and right: the temperature of 5 GHz on shared `wave600` hwmon. Merge when green for final image 17 |
 | **169** (T237, `0027`) | Kernel building (`8/9` green incl. `mock`) | Quiesces `UMT` and `DQM4` before stopping wave600 chip (`tx_frames`). **Image 18** (`E82` stays forbidden on i29) |
-| **172** (T240, `0028`) | CI running | **D16 diagnostics:** `dev_warn_ratelimited` prints `pmac[0..7]` + `dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
+| **172** (T240, `0028`) | `7/9` green (`mock` + `kernel` running) | **D16 diagnostics:** `dev_warn_ratelimited` prints `pmac[0..7]` + `dw0`/`dw1` on dropped unknown WLAN frames. **Image 18** |
+| **173** (T241) | Draft (CI running) | **`uhttpd` `.gz` pre-compressed assets (`-72.7 %`) + HTTP security headers** (`nosniff`, `DENY`, `Referrer-Policy`, TLS-only `HSTS`). **Image 18** |
+| **174** (T242) | Draft (CI running) | Opt-in scheduled Eco `cpufreq` (`i29-cpu-schedule`, throughput guard + hysteresis + thermal-safe clamp, `9/9` unit tests). **Image 18** |
 | **171** (T232) | Draft (`5/5` green) | WPA mismatch warning + 1-click align in `/pro/`. **Image 18** |
 | **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
@@ -64,4 +66,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T241 (T196 to T240 are taken), Wi-Fi patch `0058`, packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T243 (T196 to T242 are taken), Wi-Fi patch `0058`, packet path patch `0029` (`0027` is PR 169, `0028` is PR 172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
