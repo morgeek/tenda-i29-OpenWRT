@@ -116,6 +116,14 @@ allowed_chan() {
 	return 1
 }
 
+same_80mhz_block() {
+	c1=$1
+	c2=$2
+	b1=$(( (c1 - 36) / 16 ))
+	b2=$(( (c2 - 36) / 16 ))
+	[ "$c1" -ge 36 ] && [ "$c2" -ge 36 ] && [ "$b1" -eq "$b2" ]
+}
+
 client_count() {
 	iw dev "$1" station dump 2>/dev/null | grep -c '^Station ' || true
 }
@@ -125,6 +133,7 @@ eval_radio() {
 	radio=$1
 	iface=$2
 	allowed=$3
+	htmode=$(uci -q get "wireless.$radio.htmode" 2>/dev/null || echo "")
 
 	cnt=$(client_count "$iface")
 	if [ "$cnt" -gt "$max_clients" ]; then
@@ -167,6 +176,13 @@ EOF
 		echo "$radio: keep ch=$cur_ch (busy=${cur_pct}%)"
 		return 0
 	fi
+	case "$htmode" in
+		*80|*160)
+			if [ "$radio" = "radio1" ] && same_80mhz_block "$cur_ch" "$best_ch"; then
+				echo "$radio: keep ch=$cur_ch (same $htmode block as ch=$best_ch)"
+				return 0
+			fi ;;
+	esac
 	gain=$((cur_pct - best_pct))
 	if [ "$gain" -lt "$min_gain_pct" ]; then
 		echo "$radio: keep ch=$cur_ch (busy=${cur_pct}%, best=$best_ch busy=${best_pct}%, gain=${gain}% < ${min_gain_pct}%)"

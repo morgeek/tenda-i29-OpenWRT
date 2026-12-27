@@ -70,7 +70,14 @@ class TestAutoChannel(unittest.TestCase):
         with open(self.tk, "w", encoding="utf-8") as f:
             f.write("1\n")
         _write_exec(os.path.join(self.bin, "uci"), f"""#!/bin/sh
-echo "$*" >> "{self.uci_log}"
+if [ "$1" = "-q" ] && [ "$2" = "get" ]; then
+  case "$3" in
+    wireless.radio1.htmode) echo "HE80" ;;
+    *) echo "HE20" ;;
+  esac
+else
+  echo "$*" >> "{self.uci_log}"
+fi
 """)
         _write_exec(os.path.join(self.bin, "i29-wifi-reload"), f"""#!/bin/sh
 echo "reload" >> "{self.reload_log}"
@@ -159,6 +166,25 @@ fi
         self.assertIn("radio0: switch 1 -> 6", r.stdout)
         self.assertEqual(self._log(self.uci_log), "")
         self.assertEqual(self._log(self.reload_log), "")
+
+    def test_5ghz_he80_skips_intrablock_switch(self):
+        # ch 44 is in the same 80 MHz block (36..48) as ch 36: even with 30% gain, skip bounce!
+        s5 = """\
+Survey data from phy1-ap0
+\tfrequency:\t\t\t5180 MHz [in use]
+\tnoise:\t\t\t\t-90 dBm
+\tchannel active time:\t\t100 ms
+\tchannel busy time:\t\t40 ms
+Survey data from phy1-ap0
+\tfrequency:\t\t\t5220 MHz
+\tnoise:\t\t\t\t-92 dBm
+\tchannel active time:\t\t100 ms
+\tchannel busy time:\t\t5 ms
+"""
+        r = self._run(survey_5g=s5)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("radio1: keep ch=36 (same HE80 block as ch=44)", r.stdout)
+        self.assertNotIn("radio1.channel", self._log(self.uci_log))
 
 
 if __name__ == "__main__":
