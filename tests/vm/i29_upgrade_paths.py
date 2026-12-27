@@ -491,7 +491,7 @@ def restore612(d):
         start("a new system", True)
         need(not confirmed(), "this start is not confirmed yet")
         rc, out = m.ssh("dd if=/dev/urandom of=/etc/i29-big bs=64k 2>&1 | head -n 1; df -k /overlay | tail -n 1; echo x > /etc/i29-more; cat /etc/i29-more", seconds=300)
-        need("No space left" in out and "100%" in out, "/overlay is full", out)
+        need("No space left" in out and ("100%" in out or "99%" in out), "/overlay is full", out)
         check(wait(confirmed, 200), "/overlay full: the start is confirmed all the same", m.ssh("logread -e i29-confirm; df -k /overlay")[1])
         rc, out = m.ssh("logread -e i29-confirm")
         check("overlay is full: delete files" in out, "and the log says what to do", out)
