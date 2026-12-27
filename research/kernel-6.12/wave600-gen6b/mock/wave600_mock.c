@@ -841,6 +841,19 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("POLL_CLIENT %d.%u sid=%u active=%u\n", r, vap, sid, c->is_active);
 		break;
 	}
+#ifdef WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ
+	case WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ: {	/* F9 / 0060: gen6b 0x0478 */
+		struct wave600_umi_rts_threshold *rt = (void *)cfm;
+
+		if (len != 8 || !cfm || cfm_len < 8) {
+			violation("SET_RTS_THRESHOLD: req=%zu cfm=%zu (expected 8)", len, cfm_len);
+			break;
+		}
+		rt->status = 0;
+		ml("RTS %d.%u off=%u thr=%u\n", r, vap, p[3], p[0] | (p[1] << 8));
+		break;
+	}
+#endif
 	case WAVE600_UM_MAN_SET_802_1X_FILTER_REQ: {
 		u16 sid = p[2] | p[3] << 8;	/* u16Status comes first */
 

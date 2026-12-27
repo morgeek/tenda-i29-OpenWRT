@@ -1,0 +1,135 @@
+wifi: wave600: gen6b: support RTS threshold via set_wiphy_params (F9 / 0x0478)
+
+Adds OpenWrt-standard RTS threshold configuration (`iw phy X set rts <bytes|off>`
+and UCI `wireless.radioX.rts`) by implementing cfg80211 `set_wiphy_params` for
+`WIPHY_PARAM_RTS_THRESHOLD` using gen6b `SET_RTS_THRESHOLD` (`0x0478`, 8 bytes).
+
+- Maps unused logical AX50 index `0x8c` -> gen6b `0x78` (`0x0478`), registered
+  in `g6b_expected[]` as 8 bytes.
+- Validates threshold `1..2347` (or `(u32)-1` to disable) and sends per added
+  VAP on the radio with a 1000 ms timeout; returns `-EOPNOTSUPP` on AX50 or
+  unsupported wiphy param flags.
+- Includes `#ifdef`-guarded mock handler in `mock/wave600_mock.c`.
+
+Applies after 0057 (and cleanly on top of 0058 + 0059). Draft for image 18 (F9 / T248).
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 6d62c5f..527f3ab 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1320,6 +1320,53 @@ static int wave600_cfg80211_get_antenna(struct wiphy *wiphy, u32 *tx_ant, u32 *r
+ 	return 0;
+ }
+ 
++static int wave600_cfg80211_set_wiphy_params(struct wiphy *wiphy, u32 changed)
++{
++	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
++	struct wave600_dev *wdev;
++	int i, ret = 0;
++
++	if (!(changed & WIPHY_PARAM_RTS_THRESHOLD))
++		return -EOPNOTSUPP;
++	if (!radio || !radio->wdev || !radio->wdev->gen6b)
++		return -EOPNOTSUPP;
++	wdev = radio->wdev;
++	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery))
++		return -EBUSY;
++
++	if (wiphy->rts_threshold != (u32)-1 &&
++	    (wiphy->rts_threshold < 1 || wiphy->rts_threshold > 2347))
++		return -EINVAL;
++
++	for (i = 0; i < WAVE600_MAX_VIFS; i++) {
++		struct wave600_vif *vif = &radio->vifs[i];
++		struct wave600_umi_rts_threshold req = { }, cfm = { };
++		int err;
++
++		if (!READ_ONCE(vif->vap_added))
++			continue;
++		req.vap_id = vif->vap_id;
++		req.get_set_operation = 0;	/* set */
++		if (wiphy->rts_threshold == (u32)-1) {
++			req.disable = 1;
++			req.threshold = cpu_to_le16(2347);
++		} else {
++			req.disable = 0;
++			req.threshold = cpu_to_le16((u16)wiphy->rts_threshold);
++		}
++		err = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++					    WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ,
++					    WAVE600_MC_MAN_SET_RTS_THRESHOLD_CFM,
++					    &req, sizeof(req), &cfm, sizeof(cfm),
++					    1000, vif->vap_id);
++		if (err)
++			ret = err;
++		else if (cfm.status)
++			ret = -EIO;
++	}
++	return ret;
++}
++
+ static const struct ieee80211_txrx_stypes wave600_mgmt_stypes[NUM_NL80211_IFTYPES] = {
+ 	[NL80211_IFTYPE_AP] = {
+ 		.tx = 0xffff,
+@@ -1337,6 +1384,7 @@ static const struct cfg80211_ops wave600_cfg80211_ops = {
+ 	.add_virtual_intf = wave600_cfg80211_add_virt_intf,
+ 	.del_virtual_intf = wave600_cfg80211_del_virt_intf,
+ 	.change_virtual_intf = wave600_cfg80211_change_virt_intf,
++	.set_wiphy_params = wave600_cfg80211_set_wiphy_params,
+ 	.start_ap = wave600_cfg80211_start_ap,
+ 	.stop_ap = wave600_cfg80211_stop_ap,
+ 	.scan = wave600_cfg80211_scan,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index 46b0efa..2d46ea9 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -81,6 +81,7 @@ static const struct {
+ 	{ 0x76, 12 },	/* SET_BEACON_INTERVAL (UMI_BEACON_INTERVAL) */
+ 	{ 0x7e, 8 },	/* HDK_SET_ANT_CONFIG */
+ 	{ 0x8b, 4 },	/* SET_REG_DOMAIN_CONFIG */
++	{ 0x8c, 8 },	/* SET_RTS_THRESHOLD (gen6b 0x0478) */
+ };
+ 
+ static int g6b_pad(const void *in, size_t in_len, u8 *out, size_t out_max, size_t pad)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index 2c697b0..04dd785 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -69,6 +69,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x81] = 0x67, /* MC_MAN_DOWNLOAD_PROG_MODEL_ANT_RX / UM_MAN_DOWNLOAD_PROG_MODEL_ANT_RX */
+ 	[0x84] = 0x6a, /* MC_MAN_FAST_DROP_CONFIG / UM_MAN_FAST_DROP_CONFIG */
+ 	[0x8b] = 0x6e, /* MC_MAN_SET_REG_DOMAIN_CONFIG / UM_MAN_SET_REG_DOMAIN_CONFIG */
++	[0x8c] = 0x78, /* MC_MAN_SET_RTS_THRESHOLD / UM_MAN_SET_RTS_THRESHOLD */
+ };
+ 
+ #endif
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index 3ee8b89..bedb3be 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -144,6 +144,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_MC_MAN_FAST_DROP_CONFIG_CFM WAVE600_UMI_MSG_MAN_CFM(0x84) /* 0x1484 */
+ #define WAVE600_UM_MAN_SET_REG_DOMAIN_CONFIG_REQ WAVE600_UMI_MSG_MAN_REQ(0x8B) /* 0x048B */
+ #define WAVE600_MC_MAN_SET_REG_DOMAIN_CONFIG_CFM WAVE600_UMI_MSG_MAN_CFM(0x8B) /* 0x148B */
++#define WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ WAVE600_UMI_MSG_MAN_REQ(0x8C) /* gen6b 0x0478 */
++#define WAVE600_MC_MAN_SET_RTS_THRESHOLD_CFM WAVE600_UMI_MSG_MAN_CFM(0x8C) /* gen6b 0x1478 */
+ 
+ /* Vendor recovery/default radio configuration messages */
+ #define WAVE600_UM_MAN_MU_OPERATION_CONFIG_REQ  WAVE600_UMI_MSG_MAN_REQ(0x67) /* 0x0467 */
+@@ -280,6 +282,16 @@ struct wave600_umi_poll_client {
+ 	u8 status;
+ } __packed;
+ 
++/* UMI_RTS_THRESHOLD (gen6b 0x0478, 8 bytes) */
++struct wave600_umi_rts_threshold {
++	__le16 threshold;
++	u8 vap_id;
++	u8 disable;		/* 1 = RTS off, 0 = active */
++	u8 get_set_operation;	/* 0 = set, 1 = get */
++	u8 status;
++	u8 reserved[2];
++} __packed;
++
+ /* UMI_FAST_DROP_CONFIG_REQ (vendor mhi_umi.h) */
+ struct wave600_umi_fast_drop_config {
+ 	u8 get_set_operation;
