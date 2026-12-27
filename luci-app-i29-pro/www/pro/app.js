@@ -2729,6 +2729,17 @@
       mb.appendChild(ce('span', 'badge badge-neutral', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
       mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? (socketText(dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (LAN0/PoE)')));
       mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-neutral' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
+      if (state.modeStatus && state.modeStatus.ok) {
+        mb.appendChild(ce('span', 'badge ' + (state.modeStatus.sta_supported ? 'badge-ok' : ''), 'STA: ' + (state.modeStatus.sta_supported ? 'OK' : '—')));
+      } else if (!state.modeStatusFetched) {
+        state.modeStatusFetched = true;
+        callApi('getModeStatus').then(function (ms) {
+          if (ms && ms.ok) {
+            state.modeStatus = ms;
+            hydrateDeviceModeForm(dm, false);
+          }
+        }).catch(function () {});
+      }
     }
     if (!form || !dm) return;
     // Never overwrite the user's unsaved edits with polled values (the 3 s refresh used to
@@ -3965,6 +3976,13 @@
       if (sc < bestScore) { bestScore = sc; bestCh = ch; }
     });
     chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
+    var survBand = state.lastSurvey && state.lastSurvey[band === '5g' ? 'radio1' : 'radio0'];
+    if (survBand && survBand.length) {
+      var curSurv = survBand.filter(function (s) { return s.in_use; })[0] || survBand[0];
+      if (curSurv && curSurv.noise_dbm !== undefined) {
+        chWrap.appendChild(ce('span', 'badge', 'Noise: ' + curSurv.noise_dbm + ' dBm' + (curSurv.busy_pct !== undefined ? (' · ' + curSurv.busy_pct + '%') : '')));
+      }
+    }
     var curBandLbl = band === '5g' ? '5 GHz' : '2.4 GHz';
     var curRadio = (state.lastData && state.lastData.radios || []).filter(function (x) { return x.band === curBandLbl; })[0];
     if (curRadio && Number(curRadio.channel) !== bestCh && csaPossible(band)) {
@@ -4014,7 +4032,12 @@
     b24.disabled = true; b5.disabled = true;
     var chWrap = $('rf-channels'), tb = $('rf-tbody'); clearEl(chWrap); clearEl(tb);
     chWrap.appendChild(ce('span', 'badge', t('scanning_band', { band: band === '5g' ? '5 GHz' : '2.4 GHz' })));
-    callApi('scanRf', { band: band }).then(function (r) {
+    Promise.all([
+      callApi('scanRf', { band: band }),
+      callApi('getRadioSurvey').catch(function () { return null; })
+    ]).then(function (pair) {
+      var r = pair[0];
+      if (pair[1] && pair[1].ok) state.lastSurvey = pair[1];
       state.lastRfScan = { band: band, res: r };
       renderRfScanResult();
       toast(t('toast_rf_done', { n: (r.aps || []).length }));
@@ -4234,6 +4257,11 @@
       .then(function (yes) {
         if (!yes) return;
         callApi('setWifiTuning', payload).then(function (r) {
+          if (r.ok && payload.rts_threshold !== undefined) {
+            var rtsVal = String(payload.rts_threshold);
+            callApi('setRtsThreshold', { radio: 'radio0', rts: rtsVal }).catch(function () {});
+            callApi('setRtsThreshold', { radio: 'radio1', rts: rtsVal }).catch(function () {});
+          }
           toast(r.ok ? t('toast_wt_ok') : (r.error || t('failed')), !r.ok);
           refreshAll(true);
         });

@@ -8188,10 +8188,97 @@ function O.reapply()
 	end
 end
 
+-- Image 18 parity endpoints (T253): F11 dump_survey, F9 RTS threshold, W12/mode status.
+function O.parse_iw_survey(iface)
+	local out = exec_out("iw dev " .. iface .. " survey dump 2>/dev/null") or ""
+	local rows, cur = {}, nil
+	for line in (out .. "\n"):gmatch("([^\n]*)\n") do
+		if line:match("^Survey data") then
+			if cur and cur.freq then rows[#rows + 1] = cur end
+			cur = { in_use = false }
+		elseif cur then
+			local f = line:match("frequency:%s*(%d+)")
+			if f then
+				cur.freq = tonumber(f)
+				if line:find("%[in use%]") then cur.in_use = true end
+				if cur.freq >= 2412 and cur.freq <= 2472 then
+					cur.channel = math.floor((cur.freq - 2407) / 5)
+				elseif cur.freq == 2484 then
+					cur.channel = 14
+				elseif cur.freq >= 5180 and cur.freq <= 5825 then
+					cur.channel = math.floor((cur.freq - 5000) / 5)
+				end
+			end
+			local n = line:match("noise:%s*(-?%d+)")
+			if n then cur.noise_dbm = tonumber(n) end
+			local act = line:match("channel active time:%s*(%d+)")
+			if act then cur.active_ms = tonumber(act) end
+			local bsy = line:match("channel busy time:%s*(%d+)")
+			if bsy then cur.busy_ms = tonumber(bsy) end
+		end
+	end
+	if cur and cur.freq then rows[#rows + 1] = cur end
+	for _, r in ipairs(rows) do
+		if r.active_ms and r.active_ms > 0 and r.busy_ms then
+			local pct = math.floor((r.busy_ms * 100) / r.active_ms)
+			r.busy_pct = pct > 100 and 100 or pct
+		end
+	end
+	return rows
+end
+
+methods.getRadioSurvey = {
+	call = function()
+		return {
+			ok = true,
+			radio0 = O.parse_iw_survey(IS_STOCK and "wlan0.1" or "phy0-ap0"),
+			radio1 = O.parse_iw_survey(IS_STOCK and "wlan2.1" or "phy1-ap0")
+		}
+	end
+}
+
+methods.getModeStatus = {
+	call = function()
+		if not fs.access("/usr/sbin/i29-mode") then
+			return { ok = true, mode = IS_STOCK and "ap" or (O.router_enabled() and "router" or "ap"), sta_supported = false, wpa_supplicant = false }
+		end
+		local out = exec_out("/usr/sbin/i29-mode status 2>/dev/null") or ""
+		local mode = out:match("mode=([%w_]+)") or "ap"
+		local sta = out:match("sta_supported=(%w+)") == "yes"
+		local supp = out:match("wpa_supplicant=(%w+)") == "on"
+		return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
+	end
+}
+
+methods.setRtsThreshold = {
+	args = { radio = "string", rts = "string" },
+	call = function(args)
+		local r = tostring(args.radio or "")
+		if r ~= "radio0" and r ~= "radio1" then
+			return { ok = false, error = "Invalid radio (expected radio0 or radio1)" }
+		end
+		local val = tostring(args.rts or ""):lower():gsub("%s+", "")
+		local is_off = (val == "off" or val == "0" or val == "")
+		local num = tonumber(val)
+		if not is_off and (not num or num < 1 or num > 2347 or num ~= math.floor(num)) then
+			return { ok = false, error = "Invalid RTS threshold (expected 'off' or 1-2347)" }
+		end
+		if is_off then
+			os.execute("uci -q delete wireless." .. r .. ".rts; uci commit wireless")
+		else
+			os.execute(string.format("uci set wireless.%s.rts='%d'; uci commit wireless", r, num))
+		end
+		local phy = (r == "radio1") and "phy1" or "phy0"
+		local arg_val = is_off and "off" or tostring(num)
+		local rc = os.execute("iw phy " .. phy .. " set rts " .. arg_val .. " >/dev/null 2>&1")
+		return { ok = true, radio = r, rts = is_off and "off" or num, applied_live = (rc == 0 or rc == true) }
+	end
+}
+
 -- Methods that change something: written in the audit log
 O.AUD = {
 	setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-	setTxPowerLimit=1, setCpuProfile=1,
+	setTxPowerLimit=1, setCpuProfile=1, setRtsThreshold=1,
 	managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 	setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 	setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
