@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 19:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 20:30 (Paris).
 
 ## In one minute
 
@@ -50,6 +50,8 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **Prioritized image 18 backlog:** see [`PLAN.md#image-18-backlog`](PLAN.md#image-18-backlog) (`D16` → `E82`/`D13` → `umt_sw` / `UMT HW` → `FID-per-VLAN` → `W24`/`F11`/`F4` → `wpa_supplicant` + C consolidation → `T232`/`uhttpd`/Eco/UI tweaks). **Do not re-disassemble stock modules** (`mtlk.ko`, `dc_mode-hw.ko`, `ppa_api.ko`, `guest-isolate.ko`, `hw_tcp_litepath.ko`, `/etc/sysctl.conf`): all useful factual findings are already recorded in [`HARDWARE_MAX_6.12.md`](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27) (`ep_bit=1` / `0x0800` on `radio0`, `UMT HW` via `mcpy`, `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` order, `tx_ring_size=4096` / `2048` DMA1-Tx buffers, scan `0x403`/`0x40b` `216 B`/`0x40c`).
 
+**Image 18.3, accepted by the maintainer on 2026-12-27:** T257 (buffers lost at a restart of the Wi-Fi chip, first), T258 (the same speed test for each image), T259 (what is left of D13), T260 (update from `/pro/` with a way back): [the four lines](PLAN.md#image-183). **To prepare without the router, in draft pull requests; nothing enters 18.2.** No word is given for the i29.
+
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
 1. PR 186 green: `9db3feb` is proposed to the maintainer as **image 18.2**. Not before their word for it.
@@ -65,4 +67,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T257 (T196 to T256 are taken), Wi-Fi patch `0063`, packet path patch `0030` (`0058` to `0062` and `0027` to `0029` are in PR 186), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T261 (T196 to T260 are taken), Wi-Fi patch `0063`, packet path patch `0030` (`0058` to `0062` and `0027` to `0029` are in PR 186), trial E85, lines W25 and S18 (`S17` is `umt_sw`).
