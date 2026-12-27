@@ -582,6 +582,13 @@ if GEN6B == "1":
     check(again and again * 5 == lost * 3 and again < 1000 and re.search(r"tx bitrate:.*HE-MCS 9 HE-NSS 2 HE-GI 0 ", out),
           "stats_period=1: iw shows the retries since the first reading, and the real rate", out)
 
+    srv_rc, srv_out = sh("iw dev wlan0 survey dump")
+    check(srv_rc == 0 and "[in use]" in srv_out
+          and re.search(r"noise:\s*-93 dBm", srv_out)
+          and re.search(r"channel active time:\s*100 ms", srv_out)
+          and re.search(r"channel busy time:\s*12 ms", srv_out),
+          "dump_survey (0059 / F11): 0x040C load + cached 0x041B noise", (srv_rc, srv_out))
+
     print("=== the signal of a client that sends data only (0053)")
     set_param("stats_period", 0)
     time.sleep(1.2)

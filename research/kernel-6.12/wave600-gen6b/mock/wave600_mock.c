@@ -841,6 +841,19 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("POLL_CLIENT %d.%u sid=%u active=%u\n", r, vap, sid, c->is_active);
 		break;
 	}
+#ifdef WAVE600_UM_MAN_GET_CHANNEL_LOAD_REQ
+	case WAVE600_UM_MAN_GET_CHANNEL_LOAD_REQ: {	/* F11 / 0059: gen6b 0x040C */
+		u32 load = r ? 4 : 12;
+
+		if (len != 4 || !cfm || cfm_len < 4) {
+			violation("GET_CHANNEL_LOAD: req=%zu cfm=%zu (expected 4)", len, cfm_len);
+			break;
+		}
+		put_unaligned_le32(load, cfm);
+		ml("CH_LOAD %d.%u load=%u\n", r, vap, load);
+		break;
+	}
+#endif
 	case WAVE600_UM_MAN_SET_802_1X_FILTER_REQ: {
 		u16 sid = p[2] | p[3] << 8;	/* u16Status comes first */
 
