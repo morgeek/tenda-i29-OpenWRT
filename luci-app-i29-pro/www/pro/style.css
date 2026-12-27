@@ -1247,3 +1247,12 @@ body.is-kiosk .kpi-val { font-size: 32px; }
 .set-ico svg { inline-size: 18px; block-size: 18px; fill: #fff; }
 .ico-purple svg path[d^="M2 10h4"] { fill: none; stroke: #fff; stroke-width: 2; }
 #tab-homeassistant { max-inline-size: 1080px; }
+
+/* F11 Channel Survey bars (UniFi-inspired) */
+.survey-bars { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--surface-2, var(--bg)); }
+.survey-row { display: grid; grid-template-columns: 56px 1fr 96px; align-items: center; gap: 10px; font-size: 12px; }
+.survey-track { position: relative; height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.survey-fill { height: 100%; border-radius: 999px; background: var(--primary-solid, var(--primary)); transition: width 0.25s ease; }
+.survey-fill.is-busy { background: var(--warn, #f59e0b); }
+.survey-fill.is-high { background: var(--bad, #ef4444); }
+.survey-meta { text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }

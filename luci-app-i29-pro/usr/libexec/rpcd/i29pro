@@ -5861,6 +5861,7 @@ local methods = {
 		args = {
 			mode = "string",
 			wan_proto = "string", wan_ip = "string", wan_mask = "string", wan_gw = "string", wan_dns = "string",
+			pppoe_user = "string", pppoe_pass = "string",
 			wan_vlan = "number", lan_vlan = "number",
 			lan_proto = "string", lan_ip = "string", lan_mask = "string", lan_gw = "string", lan_dns = "string",
 			dhcp_start = "number", dhcp_limit = "number"
@@ -5920,8 +5921,14 @@ local methods = {
 				if lan_ip == "" then lan_ip = "192.168.10.1" end
 				if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
 				if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
-				if wan_proto ~= "dhcp" and wan_proto ~= "static" then
-					return { ok = false, error = "Invalid WAN proto (supported: 'dhcp' or 'static')" }
+				if wan_proto ~= "dhcp" and wan_proto ~= "static" and wan_proto ~= "pppoe" then
+					return { ok = false, error = "Invalid WAN proto (supported: 'dhcp', 'static', or 'pppoe')" }
+				end
+				if wan_proto == "pppoe" then
+					local pu = tostring(args.pppoe_user or ""):gsub("^%s+", ""):gsub("%s+$", "")
+					local pp = tostring(args.pppoe_pass or "")
+					if pu == "" or #pu > 128 or pu:find("[%c]") then return { ok = false, error = "Invalid PPPoE username" } end
+					if #pp > 128 or pp:find("[%c]") then return { ok = false, error = "Invalid PPPoE password" } end
 				end
 				if wan_proto == "static" then
 					if not valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
@@ -6002,8 +6009,23 @@ local methods = {
 					exec_out(string.format("uci set network.wan=interface && uci -q delete network.wan.ifname || true; uci set network.wan.device='%s'", wan_if))
 				end
 				if wan_proto == "dhcp" then
-					exec_out("uci set network.wan.proto='dhcp' && uci -q delete network.wan.ipaddr || true; uci -q delete network.wan.netmask || true; uci -q delete network.wan.gateway || true; uci -q delete network.wan.dns || true")
+					exec_out("uci set network.wan.proto='dhcp' && uci -q delete network.wan.ipaddr || true; uci -q delete network.wan.netmask || true; uci -q delete network.wan.gateway || true; uci -q delete network.wan.dns || true; uci -q delete network.wan.username || true; uci -q delete network.wan.password || true")
+				elseif wan_proto == "pppoe" then
+					local pu = tostring(args.pppoe_user or ""):gsub("^%s+", ""):gsub("%s+$", "")
+					local pp = tostring(args.pppoe_pass or "")
+					local f = io.popen("uci -q batch >/dev/null 2>&1", "w")
+					if f then
+						f:write("set network.wan.proto='pppoe'\n")
+						f:write("delete network.wan.ipaddr\n")
+						f:write("delete network.wan.netmask\n")
+						f:write("delete network.wan.gateway\n")
+						f:write("delete network.wan.dns\n")
+						f:write("set network.wan.username='" .. pu:gsub("'", "'\\''") .. "'\n")
+						f:write("set network.wan.password='" .. pp:gsub("'", "'\\''") .. "'\n")
+						f:close()
+					end
 				else
+					exec_out("uci -q delete network.wan.username || true; uci -q delete network.wan.password || true")
 					exec_out(string.format("uci set network.wan.proto='static' && uci set network.wan.ipaddr='%s' && uci set network.wan.netmask='%s'", wan_ip, wan_mask))
 					if wan_gw ~= "" then
 						exec_out(string.format("uci set network.wan.gateway='%s'", wan_gw))
@@ -8278,10 +8300,86 @@ methods.setRtsThreshold = {
 	end
 }
 
+function O.parse_dhcp_leases()
+	local active, static = {}, {}
+	local raw = fs.readfile("/tmp/dhcp.leases") or ""
+	for line in raw:gmatch("[^\n]+") do
+		local exp, mac, ip, host = line:match("^(%d+)%s+([%x:]+)%s+([%d%.]+)%s+(%S+)")
+		if mac and ip then
+			active[#active + 1] = { expires = tonumber(exp) or 0, mac = mac:lower(), ip = ip, hostname = (host == "*") and "" or host }
+		end
+	end
+	local uci_out = exec_out("uci -q show dhcp 2>/dev/null") or ""
+	local by_sec = {}
+	for sec, key, val in uci_out:gmatch("dhcp%.([%w_]+)%.([%w_]+)='([^']*)'") do
+		by_sec[sec] = by_sec[sec] or { section = sec }
+		by_sec[sec][key] = val
+	end
+	for sec, info in pairs(by_sec) do
+		if info.mac and info.ip and sec:match("^i29host_") then
+			static[#static + 1] = { section = sec, name = info.name or "", mac = info.mac:lower(), ip = info.ip }
+		end
+	end
+	table.sort(static, function(a, b) return a.ip < b.ip end)
+	return active, static
+end
+
+methods.getDhcpLeases = {
+	call = function()
+		local active, static = O.parse_dhcp_leases()
+		return { ok = true, active = active, static = static }
+	end
+}
+
+methods.manageDhcpLease = {
+	args = { action = "string", section = "string", name = "string", mac = "string", ip = "string" },
+	call = function(args)
+		if not IS_STOCK and not O.router_enabled() then
+			return { ok = false, error = O.NOT_ON_AP }
+		end
+		local act = tostring(args.action or "")
+		if act == "delete" then
+			local sec = tostring(args.section or "")
+			if not sec:match("^i29host_[%w_]+$") then
+				return { ok = false, error = "Invalid lease section" }
+			end
+			os.execute("uci -q delete dhcp." .. sec .. " && uci commit dhcp && /etc/init.d/dnsmasq reload >/dev/null 2>&1")
+			return { ok = true, deleted = sec }
+		elseif act == "add" then
+			local mac = tostring(args.mac or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+			local ip = tostring(args.ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local name = tostring(args.name or ""):gsub("[^%w%-_]", "")
+			if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+				return { ok = false, error = "Invalid MAC address" }
+			end
+			if not valid_host_ipv4(ip) then
+				return { ok = false, error = "Invalid IPv4 address" }
+			end
+			if #name > 32 then name = name:sub(1, 32) end
+			local sec = "i29host_" .. mac:gsub(":", "")
+			local f = io.popen("uci -q batch >/dev/null 2>&1", "w")
+			if not f then return { ok = false, error = "uci batch failed" } end
+			f:write("set dhcp." .. sec .. "=host\n")
+			f:write("set dhcp." .. sec .. ".mac='" .. mac .. "'\n")
+			f:write("set dhcp." .. sec .. ".ip='" .. ip .. "'\n")
+			if name ~= "" then
+				f:write("set dhcp." .. sec .. ".name='" .. name .. "'\n")
+			else
+				f:write("delete dhcp." .. sec .. ".name\n")
+			end
+			f:write("commit dhcp\n")
+			f:close()
+			os.execute("/etc/init.d/dnsmasq reload >/dev/null 2>&1")
+			return { ok = true, section = sec, mac = mac, ip = ip, name = name }
+		end
+		return { ok = false, error = "Invalid action (expected 'add' or 'delete')" }
+	end
+}
+
 -- Methods that change something: written in the audit log
 O.AUD = {
 	setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-	setTxPowerLimit=1, setCpuProfile=1, setRtsThreshold=1,
+	setTxPowerLimit=1, setCpuProfile=1, setRtsThreshold=1, manageDhcpLease=1,
 	managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 	setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 	setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,

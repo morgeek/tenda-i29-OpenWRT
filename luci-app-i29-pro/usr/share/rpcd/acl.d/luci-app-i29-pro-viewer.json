@@ -25,7 +25,8 @@
 					"getExtendedStatus",
 					"getQosConfig",
 					"getRadioSurvey",
-					"getModeStatus"
+					"getModeStatus",
+					"getDhcpLeases"
 				],
 				"i29prod": [
 					"getFast",

@@ -480,9 +480,13 @@
                 <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-ap-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
               </div>
               <div id="dm-router-fields" class="guest-grid col-full" hidden>
-                <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option></select></label>
+                <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option><option value="pppoe" data-i18n="dm_wan_pppoe">PPPoE (FTTH)</option></select></label>
                 <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged LAN0)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
                 <label class="field"><span data-i18n="dm_lan_vlan">LAN VLAN ID (optional trunk)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
+                <div id="dm-wan-pppoe" class="guest-grid col-full" hidden>
+                  <label class="field"><span data-i18n="dm_pppoe_user">PPPoE Username</span><input id="dm-pppoe-user" type="text" maxlength="128" autocomplete="off" placeholder="user@isp"></label>
+                  <label class="field"><span data-i18n="dm_pppoe_pass">PPPoE Password</span><input id="dm-pppoe-pass" type="password" maxlength="128" autocomplete="new-password"></label>
+                </div>
                 <div id="dm-wan-static" class="guest-grid col-full" hidden>
                   <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.2"></label>
                   <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-wan-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0"></label>
@@ -612,6 +616,19 @@
                 <label class="field"><span data-i18n="ext_mac_label">Cloned MAC (blank = factory)</span><input id="wan-mac-in" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
               </form>
+            </article>
+            <article id="dhcp-leases-card" class="card col-full">
+              <div class="card-head">
+                <h2 data-i18n="dhcp_leases_title">Static DHCP Leases</h2>
+                <button id="dhcp-leases-refresh" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+              </div>
+              <form id="dhcp-lease-form" class="guest-grid mb-10">
+                <label class="field"><span data-i18n="th_hostname">Hostname</span><input id="lease-name" type="text" maxlength="32" placeholder="nas"></label>
+                <label class="field"><span data-i18n="th_mac">MAC</span><input id="lease-mac" type="text" maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" required></label>
+                <label class="field"><span data-i18n="lan_ip">IPv4 Address</span><input id="lease-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.10.20" required></label>
+                <div class="row-gap"><button type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button></div>
+              </form>
+              <div id="dhcp-leases-list" class="badges-wrap"></div>
             </article>
           </div>
         </section>
@@ -775,6 +792,7 @@
               <p class="muted" data-i18n="rf_desc">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
               <div id="rf-evil-banner" class="banner banner-bad mb-10" role="alert" hidden></div>
               <div id="rf-channels" class="badges-wrap mb-10"></div>
+              <div id="rf-survey-bars" class="survey-bars mb-10" hidden></div>
               <div tabindex="0" role="region" aria-labelledby="rf-cap" class="table-wrapper">
                 <table>
                   <caption id="rf-cap" class="sr-only">Neighbor Wi-Fi APs</caption>

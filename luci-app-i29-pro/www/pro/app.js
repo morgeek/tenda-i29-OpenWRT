@@ -2707,8 +2707,9 @@
     if ($('dm-router-warn')) $('dm-router-warn').hidden = !isRt;
     var apDhcp = ($('dm-ap-proto') && $('dm-ap-proto').value === 'dhcp');
     ['dm-ap-ip', 'dm-ap-mask', 'dm-ap-gw'].forEach(function (id) { if ($(id)) $(id).disabled = apDhcp; });
-    var wanStatic = ($('dm-wan-proto') && $('dm-wan-proto').value === 'static');
-    if ($('dm-wan-static')) $('dm-wan-static').hidden = !wanStatic;
+    var wanProtoVal = ($('dm-wan-proto') && $('dm-wan-proto').value) || 'dhcp';
+    if ($('dm-wan-static')) $('dm-wan-static').hidden = (wanProtoVal !== 'static');
+    if ($('dm-wan-pppoe')) $('dm-wan-pppoe').hidden = (wanProtoVal !== 'pppoe');
     if ($('dm-topo-preview')) {
       if (!isRt) {
         $('dm-topo-preview').textContent = t('dm_topo_ap');
@@ -2752,7 +2753,7 @@
     $('dm-ap-mask').value = dm.lan_mask || '255.255.255.0';
     $('dm-ap-gw').value = dm.lan_gw || '';
     $('dm-ap-dns').value = dm.lan_dns || '';
-    $('dm-wan-proto').value = (dm.wan_proto === 'static') ? 'static' : 'dhcp';
+    $('dm-wan-proto').value = (dm.wan_proto === 'static' || dm.wan_proto === 'pppoe') ? dm.wan_proto : 'dhcp';
     $('dm-wan-vlan').value = String(dm.wan_vlan || 0);
     $('dm-lan-vlan').value = String(dm.lan_vlan || 0);
     $('dm-wan-ip').value = dm.wan_ip || '';
@@ -3977,6 +3978,27 @@
     });
     chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
     var survBand = state.lastSurvey && state.lastSurvey[band === '5g' ? 'radio1' : 'radio0'];
+    var survBox = $('rf-survey-bars');
+    if (survBox) {
+      clearEl(survBox);
+      if (survBand && survBand.length) {
+        survBand.forEach(function (s) {
+          var busy = Math.max(0, Math.min(100, Number(s.busy_pct) || 0));
+          var row = ce('div', 'survey-row');
+          var lbl = ce('span', 'mono', 'Ch ' + (s.channel || s.freq || '?') + (s.in_use ? '*' : ''));
+          var track = ce('div', 'survey-track');
+          var fill = ce('div', 'survey-fill' + (busy >= 60 ? ' is-high' : (busy >= 30 ? ' is-busy' : '')));
+          fill.style.width = busy + '%';
+          track.appendChild(fill);
+          var meta = ce('span', 'survey-meta', busy + '%' + (s.noise_dbm !== undefined ? (' · ' + s.noise_dbm + ' dBm') : ''));
+          row.appendChild(lbl); row.appendChild(track); row.appendChild(meta);
+          survBox.appendChild(row);
+        });
+        survBox.hidden = false;
+      } else {
+        survBox.hidden = true;
+      }
+    }
     if (survBand && survBand.length) {
       var curSurv = survBand.filter(function (s) { return s.in_use; })[0] || survBand[0];
       if (curSurv && curSurv.noise_dbm !== undefined) {
@@ -4560,6 +4582,42 @@
       });
     });
   }
+  function loadDhcpLeases() {
+    var box = $('dhcp-leases-list');
+    if (!box) return;
+    callApi('getDhcpLeases').then(function (r) {
+      if (!r || !r.ok) return;
+      clearEl(box);
+      (r.static || []).forEach(function (l) {
+        var b = ce('span', 'badge badge-neutral mono', (l.name ? l.name + ' ' : '') + l.ip + ' (' + l.mac + ') ');
+        var del = ce('button', 'btn btn-xs', '×');
+        del.type = 'button';
+        del.addEventListener('click', function () {
+          callApi('manageDhcpLease', { action: 'delete', section: l.section }).then(function (res) {
+            toast(res.ok ? t('toast_lease_ok') : (res.error || t('failed')), !res.ok);
+            if (res.ok) loadDhcpLeases();
+          });
+        });
+        b.appendChild(del);
+        box.appendChild(b);
+      });
+    }).catch(function () {});
+  }
+  if ($('dhcp-leases-refresh')) $('dhcp-leases-refresh').addEventListener('click', loadDhcpLeases);
+  if ($('dhcp-lease-form')) {
+    $('dhcp-lease-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('manageDhcpLease', {
+        action: 'add',
+        name: $('lease-name').value.trim(),
+        mac: $('lease-mac').value.trim(),
+        ip: $('lease-ip').value.trim()
+      }).then(function (r) {
+        toast(r.ok ? t('toast_lease_ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) { $('lease-name').value = ''; $('lease-mac').value = ''; $('lease-ip').value = ''; loadDhcpLeases(); }
+      });
+    });
+  }
   if ($('dm-mode')) $('dm-mode').addEventListener('change', syncDeviceModeFields);
   if ($('dm-ap-proto')) $('dm-ap-proto').addEventListener('change', syncDeviceModeFields);
   if ($('dm-wan-proto')) $('dm-wan-proto').addEventListener('change', syncDeviceModeFields);
@@ -4582,6 +4640,8 @@
           wan_mask: $('dm-wan-mask').value.trim(),
           wan_gw: $('dm-wan-gw').value.trim(),
           wan_dns: $('dm-wan-dns').value.trim(),
+          pppoe_user: $('dm-pppoe-user') ? $('dm-pppoe-user').value.trim() : '',
+          pppoe_pass: $('dm-pppoe-pass') ? $('dm-pppoe-pass').value : '',
           lan_ip: $('dm-lan-ip').value.trim() || '192.168.10.1',
           lan_mask: $('dm-lan-mask').value.trim() || '255.255.255.0',
           dhcp_start: Number($('dm-dhcp-start').value) || 100,
