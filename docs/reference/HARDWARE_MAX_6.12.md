@@ -808,3 +808,9 @@ Factual parameters read from the maintainer's own Tenda `4.9.206` dumps (`docs/r
   - **`guest-isolate.ko` (`7 KB`):** simple `br_wifi_guest_isolate_hook` over a hash list of guest interface names — superseded by `table netdev i29_guest_iso`.
   - **`hw_tcp_litepath.ko` (`10 KB`):** thin `lite0` wrapper over `dp_xmit` / `hw_litepath_xmit_fn` (relevant only to post-17 router mode `F12`).
   - **`/etc/sysctl.conf`:** no socket buffer tuning (`rmem`/`wmem` untouched); sets only `nf_conntrack_udp_timeout=60`, `nf_conntrack_max=14000`, `panic_on_rcu_stall=1`.
+- **Stock `/etc/` scripts (read from `ORIG.bin` SquashFS & deleted from scratch, 2026-12-27):**
+  - **`/etc/modules.d/iwlwav-driver-uci`:** `mtlk fastpath=1,1,1 ahb_off=1 loggersid=255,255 dual_pci=1,1` — confirms no `tx_ring_size` override (`4096` default).
+  - **`/etc/init.d/swconfig.sh`:** `wan_fid=1`, `lan_fid=0`, `cpu_fid=0`; `eFlowCtrl=3` (`nFlowCtrl_Min=18, Max=30`) on ports, CPU-port pause disabled (line 813), global `QOS_FLOWCTRL_CFG_SET` all `0x3ff` (relevant context for `D14` and `gswipr_p15` `tx_congestion_drop`).
+  - **`/etc/init.d/bandsteering`:** stock defaults `rssi5g=-80 dBm`, `rssi2g=-60 dBm` (`rssi5g + 20`), args `5 15 3 512` (reference for `T163` / `usteer`).
+  - **`/etc/init.d/rate_check`:** at boot+10s, if `eth1` (`lan0`) is not `1000Mb/s`, forces `10M half` then re-enables auto-negotiation on `GSW dev=1 nPortId=15`.
+  - **Notable stock gaps/bugs:** `/etc/hotplug.d/net/20-smp-tune` hardcodes `NPROCS=1` (zero RPS/XPS); `/etc/sysctl.d/12-nf-conntrack-timeout.conf` has a typo (`lter.nf_conntrack_max=65535`); `/etc/init.d/sysctl` forces `vm.min_free_kbytes=1024`; `/etc/init.d/network` uses `ebtables` DROP rules for `qvlan` isolation; `/etc/init.d/watchdog.init` feeds `/dev/watchdog1` and `/dev/watchdog2` (`-T 30 -t 2`).
