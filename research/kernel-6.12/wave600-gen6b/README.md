@@ -202,6 +202,10 @@ On the whole simulated system `hostapd` left channel 52 in the second of the rep
 - hostapd must be recent. Alpine 3.20's hostapd expects a monitor interface with this driver and then never receives authentication
   frames; the commit packaged by the port (`ca266cc24d87`, 2025-08-26) works.
 
+### Live scan finding (`T226` / `T229` / `W24`, `image17-rc1` `49440d2`, 2026-12-26)
+
+Per-channel read-only scan with zero client drops (`2.4 GHz`: `11->11`, `5 GHz`: `5->5`, `0` kernel errors): `2412`/`2437`/`5180`/`5220` gave `bss=0`; `2442` (active neighbor AP at `-66 dBm`) gave **`bss=1`, `probe_resp=1`, `beacon=0`**. No separate scan RX-filter `UM_MAN_*` command exists in stock `mtlk.ko`; `_scan_do_scan` (`0x00083c80..0x00083cf0`) writes `offset 212 (0xD4)` from `wave_pdb_get_int(param_db, 142)` inside `SET_CHAN` (`0x040B`, `216 B`), and `scan_send_get_chan_load` (`0x00081ce4..0x00081e58`) reads `0x040C` (`LE32`).
+
 ### `W24` (`T229` scan `beacon=0`) & `F11` (`0x040C`) patch plan (Carbon analysis, `T236`)
 
 - **Ruled out:** `wave600_dma_mgmt_rx()` handles `beacon` and `probe_resp` in the exact same `if` block (no driver drop); `offset 6` (`switch_type=1`) and `offset 9` (`bg_scan=1`) are already sent (**do NOT send `offset 6 = 6` blindly** — `wave600_mock.c:399` documents `APP_FATAL 710/0/10` for invalid `switch_type > 2`).
