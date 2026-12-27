@@ -46,7 +46,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 | **181** (T249) | Draft (CI running) | **`F4` auto-channel:** opt-in `/usr/sbin/i29-auto-channel` (non-DFS, hysteresis, client/clock guards, `5/5` tests). **Image 18** |
 | **182** (T250) | Draft (CI running) | **`W12` prep:** `/usr/sbin/i29-mode` AP/client switcher w/ `iw phy` STA cap guard (`4/4` tests). **Image 18** |
 | **183** (T251) | Draft (CI running) | **Simulator stress:** `restarts.py` `tx_frames` arg + `100`-restart matrix (`32`/`8192`). **Image 18** |
-| **184** (T252) | Draft (CI running) | **Hardened UI upgrade:** `flock`, `MemAvailable >= +12 MiB`, symlink reject, `i29-state` check, atomic lock, `cfgbackup save`, `#reconn-banner`, `7/7` tests. **Image 18** |
+| **184**–**185** (T252–T253) | Draft (CI running) | Hardened UI upgrade (`flock`, `MemAvailable`, symlink reject, `i29-state`, `#reconn-banner`, `7/7`) + `rpcd`/ACLs/`97-i29-schedules` crons (`F11`/`F9`/`W12`). **Image 18** |
 | **162** (T226, T229) | Draft | Scan neighbour beacons (`W24`). **Image 18** |
 | **134** (T199) | Draft | After a good night with the seven switches. `gro` stays off |
 
@@ -67,4 +67,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T253 (T196 to T252 are taken), Wi-Fi patch `0061` (`0058`=#179, `0059`=#176, `0060`=#180), packet path patch `0029` (`0027`=#169, `0028`=#172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T254 (T196 to T253 are taken), Wi-Fi patch `0061` (`0058`=#179, `0059`=#176, `0060`=#180), packet path patch `0029` (`0027`=#169, `0028`=#172), trial E84, lines W25 and S18 (`S17` is `umt_sw`).
