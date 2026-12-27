@@ -182,6 +182,13 @@ def receive(vap, sid, src, subif=None, radio=0):
     return ears.heard()
 
 
+def d16_probe_ep_bit(src, sid=128, vap=0, ep_bit=1):
+    """Opt-in D16 probe: emulate RadioID 0 sending subif with ep_bit (0x0800) set.
+    Used once datapath/0028 captures the real live pmac[4..5] bytes on the i29."""
+    subif = ((ep_bit & 1) << 11) | ((vap & 0x7) << 8) | (sid & 0xff)
+    return receive(vap, sid, src, subif=subif, radio=0)
+
+
 def send(name, dst, proto=0x88B5, payload=None, src="02:bb:00:00:00:01", times=1):
     payload = (b"reply" if payload is None else payload).ljust(46, b".")
     frame = mac(dst) + mac(src) + struct.pack("!H", proto) + payload

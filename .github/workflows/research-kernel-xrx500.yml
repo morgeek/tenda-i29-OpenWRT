@@ -30,6 +30,12 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # candidate (maintainer requirement).
 on:
   workflow_dispatch:
+    inputs:
+      no_cache:
+        description: "Disable dl/ and ccache (clean reproducible release build)"
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [main, dev]
     paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
@@ -125,6 +131,18 @@ jobs:
           tail -36 target/linux/lantiq/image/xrx500.mk
           git status --short
 
+      - name: Cache OpenWrt dl/ and ccache (skipped when no_cache=true)
+        if: ${{ inputs.no_cache != true }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            port/dl
+            port/.ccache
+          key: openwrt-xrx500-${{ env.PORT_SHA }}-${{ hashFiles('i29/research/kernel-6.12/config-i29-trim') }}-${{ github.run_id }}
+          restore-keys: |
+            openwrt-xrx500-${{ env.PORT_SHA }}-${{ hashFiles('i29/research/kernel-6.12/config-i29-trim') }}-
+            openwrt-xrx500-${{ env.PORT_SHA }}-
+
       - name: Configure lantiq/xrx500 (Device/tenda_i29 and Device/tenda_i29-guard, one kernel)
         working-directory: port
         run: |
@@ -147,6 +165,10 @@ jobs:
           CONFIG_PACKAGE_kmod-grx500-switch=y
           CONFIG_PACKAGE_kmod-nft-offload=y
           EOF
+          if [ "${{ inputs.no_cache }}" != "true" ]; then
+            echo "CONFIG_CCACHE=y" >> .config
+            mkdir -p .ccache
+          fi
           make defconfig
           for d in tenda_i29 tenda_i29-guard; do
             grep -q "^CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_$d=y" .config || { echo "::error::$d device not selected"; exit 1; }
@@ -160,9 +182,12 @@ jobs:
 
       - name: Build tools, toolchain, kernel, packages and images
         working-directory: port
+        env:
+          CCACHE_MAXSIZE: 2G
         run: |
           make -j"$(nproc)" download || make -j1 V=s download
           make -j"$(nproc)" || make -j1 V=s
+          [ -x staging_dir/host/bin/ccache ] && staging_dir/host/bin/ccache -s || true
 
       - name: Gate - Wi-Fi 6 and PAE hardware offload must be present
         working-directory: port
