@@ -87,7 +87,8 @@ package.preload["nixio.fs"] = function()
 		dir = function() return nil end,
 		chmod = function() return true end,
 		remove = function() return true end,
-		statvfs = function() return nil end
+		statvfs = function() return nil end,
+		access = function() return false end
 	}
 end
 
@@ -425,7 +426,7 @@ do
 		return { read = function() return out end, close = function() end }
 	end
 	local check, apply = mod.methods.checkFirmwareImage.call, mod.methods.applyFirmwareUpgrade.call
-	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) then return c end end end
+	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) and not c:find("logger ", 1, true) then return c end end end
 
 	files[UP] = { size = 8 * 1048576, sha = SHA_A }
 	board = "tenda,i29"

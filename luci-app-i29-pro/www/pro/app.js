@@ -5383,10 +5383,17 @@
     if (r.sysupgrade_msg) l.push('sysupgrade: ' + r.sysupgrade_msg);
     return l.join('\n');
   }
+  function setFwBusy(busy) {
+    ['fw-upload-btn', 'fw-check-btn', 'fw-flash-btn', 'fw-file-in'].forEach(function (id) {
+      if ($(id)) $(id).disabled = !!busy;
+    });
+  }
   if ($('fw-upload-btn') && $('fw-file-in')) {
     $('fw-upload-btn').addEventListener('click', function () {
       var f = $('fw-file-in').files && $('fw-file-in').files[0];
       if (!f) { toast(t('fw_pick'), true); return; }
+      setFwBusy(true);
+      state.fwSha = null;
       fetch('/cgi-bin/fw-upload', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + (state.sid || ''), 'Content-Type': 'application/octet-stream' },
@@ -5394,18 +5401,21 @@
       }).then(function (resp) { return resp.json(); }).then(function (r) {
         if ($('fw-check-out')) $('fw-check-out').textContent = fwResultText(r);
         toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        setFwBusy(false);
         if (r.ok && $('fw-check-btn')) $('fw-check-btn').click();
-      }).catch(function () { toast(t('failed'), true); });
+      }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
     });
   }
   if ($('fw-check-btn')) {
     $('fw-check-btn').addEventListener('click', function () {
       state.fwSha = null;
+      setFwBusy(true);
       callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
+        setFwBusy(false);
         state.fwSha = (r && r.ok && r.sha256) ? r.sha256 : null;   // the image flashed must be the one checked
         if ($('fw-check-out')) $('fw-check-out').textContent = fwResultText(r);
         toast(r.ok ? t('ok') : fwError(r), !r.ok);
-      });
+      }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
     });
   }
   if ($('fw-flash-btn')) {
@@ -5413,10 +5423,21 @@
       if (!state.fwSha) { toast(t('fw_check_first'), true); return; }
       askConfirm(t('ext_fw_flash'), t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
         if (!yes) return;
+        setFwBusy(true);
         callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {
           state.fwSha = null;
-          toast(r.ok ? t('ok') : fwError(r), !r.ok);
-        });
+          if (!r || !r.ok) {
+            setFwBusy(false);
+            toast(fwError(r || {}), true);
+            return;
+          }
+          toast(t('ok'), false);
+          // Show live reconnect banner immediately while sysupgrade flashes and reboots.
+          state.failCount = 2;
+          state.failSince = Date.now();
+          if ($('reconn-banner')) $('reconn-banner').hidden = false;
+          if ($('reconn-sec')) $('reconn-sec').textContent = '0';
+        }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
       });
     });
   }
