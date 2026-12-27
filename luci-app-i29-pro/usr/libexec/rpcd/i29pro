@@ -8196,7 +8196,7 @@ methods.getRadioSurvey = {
 methods.getModeStatus = {
 	call = function()
 		if not fs.access("/usr/sbin/i29-mode") then
-			return { ok = true, mode = IS_STOCK and "ap" or (owrt_is_router() and "router" or "ap"), sta_supported = false, wpa_supplicant = false }
+			return { ok = true, mode = IS_STOCK and "ap" or (O.router_enabled() and "router" or "ap"), sta_supported = false, wpa_supplicant = false }
 		end
 		local out = exec_out("/usr/sbin/i29-mode status 2>/dev/null") or ""
 		local mode = out:match("mode=([%w_]+)") or "ap"
