@@ -94,6 +94,7 @@ jobs:
           python3 tests/test_health612.py
           python3 tests/test_wave600_pairs.py
           python3 tests/test_nas_backup.py
+          python3 tests/test_cpu_schedule.py
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             tools/hwtest/*.sh \
