@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 20:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 21:45 (Paris).
 
 ## In one minute
 
@@ -22,29 +22,29 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **On the i29 since 2026-12-27, 17:56: `image18.1`, `7055aec`** (PR 186), on the maintainer's word as the agent that has the router reports it (*"go flash"*, 17:51). Its readings: HWF §63, on the branch of PR 186. The day of `d143147` with the seven switches is over: 9 h 04, no error, 14.7 M checksums good and none bad.
-> - **`tx_frames` is raised, in memory:** the branch's `STATUS.md` says 2048, but the last restart of HWF §63 went to 4096. Read it and write it. Six restarts of the Wi-Fi chip without a freeze, with the serial console. **Do not restart the chip nor write there again** without the maintainer's word on that day: two of the six still refused buffers (remark 1 below).
+> - **`tx_frames` is at 2048, `q35` and `q36` at 2048, in memory** (HWF §64). Six restarts of the Wi-Fi chip without a freeze, two of them with buffers lost. **Do not restart the chip nor write there again** without the maintainer's word on that day.
 > - Nobody changes anything during a trial: no scan, no parameter, no speed test with 4 streams. A change starts the count again.
 > - **Do NOT re-enable `radio0_1` on the i29** before an image with the fix of **D16** (`0062`, in PR 186 after `7055aec`: **not in the image that runs now**): enabling a second SSID on `radio0` dropped `100 %` of `phy0-ap0` RX (`14,245` `rx_unknown_sender`).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**2026-12-27, without the router.** T236–T239: `gro` costs 5–6 % from cable to Wi-Fi 6, so **`gro` stays off**. `night.sh` (T230/T235): stall = 2 waiting readings; mode 1 check runs 1 min before switches. Next: T232 draft (mixed WPA breaks 3 old 2.4 GHz devices), PR 169 100 restarts at `tx_frames` 32/8192.
-
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State on 2026-12-27, 19:30 | Remark |
+| PR | State on 2026-12-27, 21:45 | Remark |
 |---|---|---|
 | **170** (T238) | **Merged** | For the final image 17 |
 | **134** (T199) | Draft, green | After a good night with the seven switches. `gro` stays off |
-| **186** (image 18, all in one: 162, 169, 171 to 185, 187, T254 to T256) | Draft, `9db3feb`: kernel and simulator running. `7055aec` was green | Not for `dev` before a whole night on the i29. Remarks below |
+| **186** (image 18, all in one: 162, 169, 171 to 185, 187, T254 to T256) | Draft, `db6d62e`: checks and boot guard green, kernel and simulator running. `9db3feb` was red on one check of the virtual machine (`/overlay` at 99 %, not 100): the correction of the test is right, the write did fail | Not for `dev` before a whole night on the i29. Remarks below |
 
-**Remarks on PR 186, `9db3feb`.** The three questions of 18:30 are answered (HWF §63): thank you. `umt_adaptive` at 1 is accepted for the trial. Before the merge:
+**Remarks on PR 186, `db6d62e`.** HWF §64 is read: 461 Mb/s from the cable to 5 GHz and a phone at 516 down and 319 up are the best results of the project. Before the merge:
 
-1. **`tx_frames=2048` at each start is new, and proven for 40 minutes only.** 38.4 to 400.7 Mb/s is the best result of the project, but E82 is not "solved": restarts 2 and 6 still ended in `-71`, with 5 and 43 buffers lost. Each such restart takes buffers from the switch until the next reboot. Write how many can be lost before the network slows, find why the list differs (T228), and make the loss visible in `i29-net-watch`.
-2. **The comparison changes several things at once:** the 400.7 run names T199 and `umt_adaptive`, the 38.4 run does not say. Write their state in both. Repeat three times each, with a ping during the load (2048 frames can add delay), and measure 2.4 GHz and the upload.
-3. **`0062` has not run on the i29.** On the next image: the second network on, the first one still receiving, `rx_unknown_sender` flat, and a guest that cannot reach the main network.
-4. `PLAN.md` on the branch still says that `tx_frames` stays at 0 and `STATUS.md` that the switches of 09:11 are on: bring them in line. Remove the name of the maintainer's network from the header of `0028`: the repository is public.
+1. **E82 is not closed** (T257): two restarts of six lost 5 and 43 buffers. Say how many can be lost before the network slows.
+2. **Three times 2048 come from the same 9216 buffers of the switch** (`tx_frames`, `q35`, `q36`). Read the free ones at the worst moment, all clients busy, and a ping of a phone **during** the load: the 7.78 ms of §64 do not say if the network was busy. Long queues can add delay.
+3. **The big gain is `tx_frames`** (38 to 425); the queues add about a tenth, in one run each. T258 repeats it.
+4. **`0062` has not run on the i29**, only its two halves were seen by `0028`. On the next image: both 2.4 GHz networks receive, and a guest cannot reach the main one.
+5. **`HE160` on channel 36 uses 52 to 64:** these channels need the maintainer's word (E66). Write whose word it was. It stays off by default.
+6. **One meaning for "18.3":** T257 to T260, accepted by the maintainer. `db6d62e` has none of them: call it 18.2. The new pages of `/pro/` (UI v5) come after them, unless the maintainer says otherwise.
 
 `97-i29-net-defaults` of PR 134 is in 186 as well: one of the two only.
 
@@ -54,8 +54,8 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. PR 186 green: `9db3feb` is proposed to the maintainer as **image 18.2**. Not before their word for it.
-2. Its first checks, then **a whole night** without a change, `tx_frames` at 2048 and the switches as the image sets them.
+1. **The night of 2026-12-27: image 18.1 as it is, nobody touches it.** Log from the evening to the morning: free buffers, memory, drops, crashes.
+2. `db6d62e` all green, and the maintainer's word for it: installed, its first checks, then **a whole night** without a change.
 3. A good night: PR 186 merged (it holds PR 134), and the [long runs](guides/I29_TRIALS.md#the-long-runs), four to five days. A bad one: back to image 17, `d143147`, then PR 134 and `0062` alone on `dev`.
 4. With a phone, when nothing is being watched: a guest (E45, **after `D16` fix**), the read-only account (`E76` 20m screen-off already passed on `d143147`).
 
