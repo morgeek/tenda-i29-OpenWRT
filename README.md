@@ -7,7 +7,7 @@
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB of flash, 128 MiB of memory) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
 > [!WARNING]
-> **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
+> **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published: the release `v5.0.0` holds the source only. Read the known defects below before you install anything.
 
 ## State
 

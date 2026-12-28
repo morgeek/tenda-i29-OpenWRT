@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 10:16 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 11:00 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -10,9 +10,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 |---|---|
 | **On the i29** | **`v1.0.0-rc1`, `d29ba5c`** (synced on `main` `272750e`; CI `52191378276`, `10/10` green): `0` firmware crash, `0` kernel warning, `~29.5–30.1 MB` available, `/overlay` `6 %`, `getHealth` `11/11`, `last_reset` (`normal`). **Defaults active from boot:** `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `stats_period=2`, `right_auto=on`. **Live checks:** `515.9 / 319.0 Mbps / 12 ms` phone (`HE80`), `461.3 Mb/s` (`LAN0 → 5 GHz`), `929–941 Mb/s` wired, `4.1 s` freeze-free chip recovery (`J1`), `phy0-ap1` (`0062`) `.152` + Internet + `block_lan=true`, `E73` live scan, `E8`/`E71` backup (`11.1 KB`), `E50` (`/pro/` upgrade), `led.mode=off` (`alert=0`). |
 | **Its switches** | All persisted in image (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `T199`, `T238`). Multi-SSID on 2.4 GHz (`D16`) fixed (`0062`). |
-| **Its Wi-Fi files** | Bundled in the `tenda_i29-guard` image (`i29_wifi_fw.py`). |
-| **On `main`** | **`v1.0.0-rc1` (`272750e`)** |
-| **Next** | **PR `#188` (`agent/v1-rc2`)** (`T257` buffer-loss telemetry + `UI v5` 7-tab layout + `theme-btn` icon + `kpi_ov` + EN/FR `README.md`) → merge into `dev`/`main` when CI is green, then **`E81` long soak (`24 h–7 d`)**. (`F12` Router Mode deferred post-`v1.0.0`.) |
+| **Its Wi-Fi files** | Bundled in the `tenda_i29-guard` image (`i29_wifi_fw.py`). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
+| **Way back** | `db6d62e`, `7055aec`, then `image17-rc2`, `d143147` |
+| **On `main`** | The code of `dev` at `a860371` (`98ecbcf`), with PR `#188`: **newer than what runs on the i29**. The release `v5.0.0` (`c156863`, 2026-12-28, 10:33) holds no image. Nothing of PR `#188` has run on the i29 |
+| **Next** | The `72 h` of `v1.0.0-rc1` (from 03:26 on 2026-12-28), D17 and D14, T257 to T260 ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+
+**Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
 Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 929 to 941 with `right_auto`, the processors at 6 % (§45, §46; `min 850.7 / avg 931.1 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `0.000 %` loss in §55); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), once 342 down and 359 up on image 15 (§44), and `234.2 / 49.2 Mb/s` (`19 ms`) on a `2 m` browser speedtest on `image17-rc2` (`too_old=87.3 %`, `CPU2` `softnet_stat` `dropped=247`); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
 
@@ -47,7 +50,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Start, 4 CPUs, timers, flash | **On the i29** | — |
 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 64 clients per band (E77, HWF §55); 7 networks per radio |
-| Several networks per radio | **Blocked on `radio0` (D16)** | `phy0-ap1` dropped `100 %` of `phy0-ap0` RX (`14,245` `rx_unknown_sender`) on `image17-rc2`; keep off until `PR #172` (`0028`) + `0002` fix. Simulated: 3 SSIDs |
+| Several networks per radio | **On the i29** (`v1.0.0-rc1`, 2026-12-28) | A second network on 2.4 GHz, one phone, with the Internet (D16, closed by `0062`). Three networks: simulated |
 | Cables without the processor | Off at the start; by hand and by itself, a night, **on the i29** (HWF §45, §46, §47) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night, 17 h 36, passed without a fault (HWF §47). `flow_offloading_hw` does not help: it takes routed traffic only |
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
