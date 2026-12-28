@@ -3873,6 +3873,7 @@
       grp.forEach(function (sId) {
         var sb = ce('button', 'btn btn-sm' + (sId === tab ? ' btn-primary' : ''), t('tab_' + sId));
         sb.type = 'button';
+        sb.dataset.subtab = sId;
         sb.addEventListener('click', function () { activateTab(sId); });
         bar.appendChild(sb);
       });
