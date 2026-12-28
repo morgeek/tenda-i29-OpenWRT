@@ -21,7 +21,7 @@ Every stock-`4.9.206` fact below was seen on the i29 or read in its own binaries
 | **Overlay (`/dev/mtdblock7`)** | `3.0 MiB` total; `~1.9 MiB` used (`~1.1 MiB` free) with Core Pro (`Dropbear 2026.95`) + LuCI + `mbedtls 3.6.8 LTS` TLS 1.3 + `i29prod` (measured with v2.0.0; current version 2.8.0) + minified `/pro/`. Remeasure only on another stock 4.9 unit or after a maintainer decision | `df -h /overlay` |
 | **Intel PPA Offload** | LAN Acceleration `enabled`, WAN Acceleration `enabled` (`2048`/`2048` entries, `0` collisions) | `ppacmd status` |
 | **Wi-Fi 6 Radios (`mtlk.ko`)** | `wlan2.1` (5 GHz, ch 40, `160 MHz`, 30 dBm) + `wlan0.1` (2.4 GHz, ch 13, `20 MHz`, 30 dBm) | `iw dev` |
-| **Wi-Fi chip** | `0x0910` rev A1 in the driver (`8086:09d0` in PCI), card type `0x61` rev `0x45`, `PSD.bin` version 133, two antennas per band (`0x05` 2.4 GHz, `0x0A` 5 GHz), mode `DB_2x2`, 8 networks per radio (the base interface is network 7). Firmware `FW_WLAN6.1.1.72_CAE_20201204` | boot log, `/proc/net/mtlk*` ([`docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md`](docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md)) |
+| **Wi-Fi chip** | `0x0910` rev A1 in the driver (`8086:09d0` in PCI), card type `0x61` rev `0x45`, `PSD.bin` version 133, two antennas per band (`0x05` 2.4 GHz, `0x0A` 5 GHz), mode `DB_2x2`, 8 networks per radio (the base interface is network 7). Firmware `FW_WLAN6.1.1.72_CAE_20201204`. On `DB_2x2` (`gen6b`), `radio0` (2.4 GHz) sets `ep_bit=1` (`0x0800`) in DirectConnect `pmac[4..5]` while `radio1` (5 GHz) leaves `ep_bit=0`; stock `mtlk.ko` allocates `2048` DMA1-Tx buffers (`tx_ring_size=4096`) and quiesces in order `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` → `udelay` → `ltq_umt_release` | boot log, `/proc/net/mtlk*` ([`docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md`](docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md)), [`docs/reference/HARDWARE_MAX_6.12.md`](docs/reference/HARDWARE_MAX_6.12.md) |
 | **Wi-Fi PCIe and interrupt** | Two PCIe links at 5 GT/s x1, ASPM and MSI off; the second link is opened as a helper of the first (`DUAL PCI mode`, `ChipID 0x0000` is normal). **One legacy interrupt for both radios**, GIC 143 on CPU 0. Stock command line has `clk_ignore_unused` | `lspci`, `/proc/interrupts` (same report) |
 | **Radio Temperature (`gPVT`)** | `77–78 °C` under idle/22-23 stations (`limitTemperature.sh` throttles at `105–110 °C`) | `iw wlan0 iwlwav gPVT` |
 | **Processor thermal** | Zone `cpu-thermal`: passive trip at 115 °C (CPU held at 150 MHz), critical 125 °C | stock device tree, `/sys/class/thermal` |
@@ -29,13 +29,15 @@ Every stock-`4.9.206` fact below was seen on the i29 or read in its own binaries
 | **Reset button and LEDs** | Button = GPIO1 input `0x16c00104` bit 2 (`gpio-450`), 1 when released, 0 when pressed (seen on 2026-12-18). Held under 3 s: toggles the green LED; **8 s: factory reset**, even if released after 8 s. Failsafe is **disabled** at start-up (hook commented out). `green_led` = bit 3, **white** on the i29; `red_led` = bit 4, **blue**; both lit when low | `mem -d`, debugfs, `/etc/rc.button/reset` (same report) |
 | **`ubusd` Socket Path** | `/var/run/ubus/ubus.sock` (not `/var/run/ubus.sock`) | `ls /var/run/ubus/` |
 | **Hardware access from Linux** | `/dev/mem` can be mapped: registers are read with Tenda's `/usr/sbin/mem -d`. **No `kexec`** (`sys_kexec_load` is a stub): another kernel cannot be started from the running system | [`docs/history/LIVE_READONLY_2026-12-16.md`](docs/history/LIVE_READONLY_2026-12-16.md) |
-| **Linux 6.12 on the bench i29** | In flash behind the boot guard since 2026-12-20; unchanged CI images installed with `sysupgrade` since 2026-12-22. Rescue system and guard fallback proven on the board. All the rest is in the two pages at the right | [`docs/STATUS.md`](docs/STATUS.md), [hardware log](docs/reference/HW_FINDINGS_2026-12-20.md) §16 to §46 |
-| **Serial console (`J1`)** | **Works** (2026-12-20, full boot log and U-Boot prompt). By position: the **square pad, at the far end from the `J1` marking = 3.3 V, never connected**; then TX (i29 to PC); then RX; the **pad next to the `J1` marking = GND**. Numbered 1 (square) to 4 in [`HW_FINDINGS_2026-12-20.md`](docs/reference/HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff); documents of 2026-12-16 to 19 numbered from the other end ("pad 1 = GND" there is the same pad) | multimeter ([`docs/history/UART_AND_PORTS_2026-12-16.md`](docs/history/UART_AND_PORTS_2026-12-16.md)) |
+| **Linux 6.12 on the bench i29** | In flash behind the boot guard since 2026-12-20; unchanged CI images installed with `sysupgrade` since 2026-12-22. Rescue system and guard fallback proven on the board. All the rest is in the two pages at the right | [`docs/STATUS.md`](docs/STATUS.md), [hardware log](docs/reference/HW_FINDINGS_2026-12-20.md) §16 to §64 |
+| **Serial console (`J1`)** | **Works** (2026-12-20, full boot log and U-Boot prompt). By position: the **square pad, at the far end from the `J1` marking = 3.3 V, never connected**; then TX (i29 to PC); then RX; the **pad next to the `J1` marking = GND**. Numbered 1 (square) to 4 in [`HW_FINDINGS_2026-12-20.md`](docs/reference/HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff) ([PCB photo](docs/reference/pcb-photos/i29_front_uart_j1.jpg)); documents of 2026-12-16 to 19 numbered from the other end ("pad 1 = GND" there is the same pad) | multimeter ([`docs/history/UART_AND_PORTS_2026-12-16.md`](docs/history/UART_AND_PORTS_2026-12-16.md)) |
 | **Pro stack from RAM** | The Pro stack (`12a6382`, `i29prod` 2.8.0, OpenWrt 25.12 web stack) ran on the i29 from RAM on 2026-12-17, six blocks, no `[KO]`, `/overlay` unchanged. It was never installed in stock flash; the maintainer stopped all 4.9 stack work on 2026-12-21 | [`docs/history/RAM_TESTS_2026-12-17.md`](docs/history/RAM_TESTS_2026-12-17.md) |
 
 ---
 
 ## 2. Package Architecture Rule (Hardware-Proven)
+
+> Applies to stock `4.9.206` / branch `legacy` only (Linux `6.12` uses OpenWrt `25.12` `apk` packages built for `mips_24kc` without MIPS16).
 
 - **Why `mips_24kc` fails with `Bus error` (`SIGBUS`):** OpenWrt 19.07.1 `mips_24kc` packages are built with `-mips16` (`e_flags = 0x74001005`, `EF_MIPS_ARCH_ASE_M16`). Because the i29's `MIPS interAptiv` CPU does not implement MIPS16e, `dnsmasq`, `iperf3`, and `https-dns-proxy` from `mips_24kc` immediately raise `Bus error` (`exit 138`).
 - **Working binary target:** OpenWrt 19.07.1 **`mips_mips32`** (`e_flags = 0x50001005`, big-endian `musl` soft-float, **0 % MIPS16**), plus our CI-built packages such as `dropbear_2026.95-1_mips_mips32.ipk` and the web stack (`e_flags = 0x70001005`, zero MIPS16, `-march=mips32 -mno-mips16`).
@@ -63,6 +65,8 @@ Format checks enforced by `flash_check_fw_type_and_crc_ap`:
 
 ## 4. Kernel Capabilities (`vmlinux` `4.9.206`) & Hardware Split
 
+> Kernel capability limits below apply to stock `4.9.206` only; Linux `6.12` includes `nftables`, `PPPoE`, and modern OpenWrt `25.12` tooling.
+
 - **Present:** SquashFS v4.0 (XZ), JFFS2, OverlayFS, `xfrm_user` + `kmod-ipsec` + `ltq_crypto.ko` (EIP97 hardware crypto for **IPsec/strongSwan**), `iptables`/`fw3`/`ebtables`.
 - **Absent:** `CONFIG_TUN` (`tun.ko` absent → no OpenVPN without compiling `tun.ko`), `ppp_generic` (no PPPoE → WAN uses DHCP or static IP), `wireguard`, `nf_tables`, `kexec`.
 - **Switch separation:** `eth1` (LAN0/PoE socket) maps to `gswr` (`dev=1`, `nPortId=15`, trunk-capable) and `eth0_4` (LAN1 socket, seen at 1 Gb/s on 2026-12-18) maps to `gswl` (`dev=0`, `nPortId=5`). Note `switch_cli` reports **`eLink: 0` when link is UP** and `1` when DOWN. The i29 is normally cabled on LAN0/PoE only; LAN1 was seen up at 1000 Mb/s on 2026-12-18 ([`docs/history/BENCH_RESULTS_2026-12-18.md`](docs/history/BENCH_RESULTS_2026-12-18.md)), and U-Boot's network (TFTP, recovery) uses LAN1 (disassembly and emulation, [`docs/history/UART_AND_PORTS_2026-12-16.md`](docs/history/UART_AND_PORTS_2026-12-16.md)). LAN0 linked at 100 Mb/s from 2026-12-16 to 2026-12-18 because of a faulty cable; with another one it is back at 1000 Mb/s ([part A](docs/history/BENCH_RESULTS_2026-12-18.md#part-a-cables-and-lan1)).
@@ -75,6 +79,8 @@ Format checks enforced by `flash_check_fw_type_and_crc_ap`:
 ---
 
 ## 5. Build Modes & Preserved Invariants
+
+> Applies to repacking stock `4.9.206` firmware (`tools/tenda_unlock.py`, branch `legacy`) only — not Linux `6.12` `sysupgrade` images.
 
 - **`--b256` (default, recommended):** SquashFS XZ `-b 262144` (matching factory block size) with zero trailing padding; allows `mtdsplit_parse_squashfs` to mount `rootfs_data` JFFS2 cleanly within `12 MiB` `rootfs`.
 - **`--pad-512k`:** SquashFS `-b 524288` + zero-padding to exact factory file length (`10,962,746` bytes for V1.0.0.8).
