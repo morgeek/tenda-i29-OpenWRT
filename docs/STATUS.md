@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 09:45 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 10:16 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -13,7 +13,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | `db6d62e`, `7055aec`, then `image17-rc2`, `d143147` |
 | **On `main`** | The code of `v1.0.0-rc1`, `d29ba5c`, since 2026-12-28, 09:21 (`272750e`), merged by the maintainer. D14 is still not explained |
-| **Next** | Next build (`Image 19` / UI v5, flashable via `sysupgrade` — **no UART needed**): **patch `0063`** (TX `ep_bit` on `radio0` `vap_id >= 1` for `phy0-ap1` internet access) + **IoT Local-Only toggle** + UI v5 (`11 → 7` tabs) + soak `72 h–7 d` + `T257–T260` + `F12` Router Mode bench ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **Next** | **PR `#188` (`agent/v1-rc2`)** (`T257` buffer-loss telemetry + `UI v5` 7-tab layout + `theme-btn` icon + `kpi_ov` + EN/FR `README.md`) → merge into `dev`/`main` when CI is green, then **`E81` long soak (`24 h–7 d`)**. (`F12` Router Mode deferred post-`v1.0.0`; `D16` closed by `0062`.) Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
