@@ -196,8 +196,12 @@
   function syncThemeBtn() {
     var isDark = currentTheme() === 'dark';
     var btn = $('theme-btn');
-    btn.textContent = isDark ? t('theme_light') : t('theme_dark');
-    btn.setAttribute('aria-label', isDark ? t('theme_aria_light') : t('theme_aria_dark'));
+    var lbl = isDark ? t('theme_aria_light') : t('theme_aria_dark');
+    btn.innerHTML = isDark
+      ? '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 018 1zm0 10.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm6.25-4.25a.75.75 0 010 1.5h-1.5a.75.75 0 010-1.5h1.5zm-11 0a.75.75 0 010 1.5h-1.5a.75.75 0 010-1.5h1.5zm9.18-4.43a.75.75 0 011.06 1.06l-1.06 1.06a.75.75 0 11-1.06-1.06l1.06-1.06zm-7.8 7.8a.75.75 0 011.06 1.06l-1.06 1.06a.75.75 0 11-1.06-1.06l1.06-1.06zm8.86 1.06a.75.75 0 11-1.06 1.06l-1.06-1.06a.75.75 0 111.06-1.06l1.06 1.06zm-7.8-7.8a.75.75 0 11-1.06 1.06L3.57 3.88a.75.75 0 111.06-1.06l1.06 1.06zM8 12.75a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5a.75.75 0 01.75-.75z"/></svg>'
+      : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M6.2 1.6a6.8 6.8 0 108.2 8.2.6.6 0 00-.7-.7A5.4 5.4 0 016.9 2.3a.6.6 0 00-.7-.7z"/></svg>';
+    btn.title = lbl;
+    btn.setAttribute('aria-label', lbl);
   }
   function toggleTheme() {
     var target = currentTheme() === 'dark' ? 'light' : 'dark';
