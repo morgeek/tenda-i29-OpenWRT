@@ -5,7 +5,7 @@ written for an i29 that still has Tenda's system in flash. **On an i29 where 6.1
 ([`tools/emu_uboot_ramboot.py`](../../tools/emu_uboot_ramboot.py), which reads the commands from this page): the image arrives intact, starts with the
 right command line, and the flash is not written. The emulator does not cover the Ethernet chip, the cable, or the kernel itself.
 
-In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md).
+In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](../history/FICHE_SEANCE_SERIE.md).
 
 **Only with the serial console working** (wiring: [HW_FINDINGS §15](../reference/HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)).
 
@@ -34,7 +34,7 @@ In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_S
 
   | Front PCB (`10049638 V1.0`, `J1` UART highlighted) | Back PCB |
   |---|---|
-  | ![Tenda i29 V1.0 front PCB with J1 UART header](../hardware/pcb-front-uart.jpg) | ![Tenda i29 V1.0 back PCB](../hardware/pcb-back.jpg) |
+  | ![Tenda i29 V1.0 front PCB with J1 UART header](../reference/pcb-photos/i29_front_uart_j1.jpg) | ![Tenda i29 V1.0 back PCB](../reference/pcb-photos/owner-2026-12-16/i29_bottom_side_rf_shield.jpg) |
 - The injector in **LAN0**, for power. The Mac's USB-C adapter in **LAN1**: U-Boot brings up no other socket.
 - The image `…-tenda_i29-initramfs-kernel.bin` of the CI (artifact of *Research - xrx500 Linux 6.12*, checksum in `SHA256SUMS`). **Not** the `guard` one, whose
   device tree would see writable partitions in the middle of Tenda's system.

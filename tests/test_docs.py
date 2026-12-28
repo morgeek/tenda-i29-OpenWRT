@@ -19,7 +19,7 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN, STATUS, TRIALS = "docs/PLAN.md", "docs/STATUS.md", "docs/guides/I29_TRIALS.md"
 NEXT, INDEX, OLD = "docs/AGENT_NEXT.md", "docs/README.md", "docs/history/"
-DATED = {"docs/reference/HW_FINDINGS_2026-12-20.md", "docs/reference/HARDWARE_READINGS_2026-12-22.md",
+DATED = {"docs/reference/HW_FINDINGS_2026-12-20.md",
          "docs/reference/NETWORK_STOP_2026-12-23.md"}      # named in the code and in patches: they keep their names
 # A heading that announces work. In another page than the plan it may only send the reader there.
 ORDER = re.compile(r"order of work|in what order|next steps|left to do|what is left|remaining|roadmap", re.I)

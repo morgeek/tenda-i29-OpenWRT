@@ -1,6 +1,6 @@
 # Fiche : les essais à faire près du i29, avec un téléphone
 
-Les fonctions de cette fiche ont été simulées, jamais utilisées pour de vrai par un appareil. Les commandes, elles, sont dans [`I29_TRIALS.md`](I29_TRIALS.md) (en anglais, pour la session qui a le routeur). L'image qui tourne et ce qui est prouvé : [`STATUS.md`](../STATUS.md).
+Les fonctions de cette fiche ont été simulées, jamais utilisées pour de vrai par un appareil. Les commandes, elles, sont dans [`I29_TRIALS.md`](../guides/I29_TRIALS.md) (en anglais, pour la session qui a le routeur). L'image qui tourne et ce qui est prouvé : [`STATUS.md`](../STATUS.md).
 
 | Quand | Essais | Temps |
 |---|---|---|
@@ -86,14 +86,14 @@ Attendu : la réception tombe à 20 Mb/s ou un peu moins, l'envoi ne change pas,
 
 **E4. Le téléchargement depuis la maison** (3 min, avec la session)
 
-Il est deux fois plus lent que depuis Internet, et cet essai dit pourquoi. Il faut un ordinateur **Linux** relié par câble : la session y lance [ses deux programmes](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it), qui ne changent aucun réglage.
+Il est deux fois plus lent que depuis Internet, et cet essai dit pourquoi. Il faut un ordinateur **Linux** relié par câble : la session y lance [ses deux programmes](WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it), qui ne changent aucun réglage.
 
 1. Le téléphone en 5 GHz, à 2 m du i29, écran allumé. Ouvrez l'adresse que la session vous donne.
 2. Appuyez sur *Start* quand elle le dit, et laissez faire : cinq téléchargements, moins d'une minute.
 
 Attendu : la page affiche cinq débits, puis « Finished ». La réponse s'écrit sur l'ordinateur.
 
-**E31. La sauvegarde par le NAS** (20 min) : les quatre étapes de [`NAS_BACKUP.md`](NAS_BACKUP.md#set-up). Attendu : `check` répond `OK`, une copie arrive sur le NAS, et `decrypt` la rouvre sur l'ordinateur avec les réglages du réseau et du Wi-Fi.
+**E31. La sauvegarde par le NAS** (20 min) : les quatre étapes de [`NAS_BACKUP.md`](../guides/NAS_BACKUP.md#set-up). Attendu : `check` répond `OK`, une copie arrive sur le NAS, et `decrypt` la rouvre sur l'ordinateur avec les réglages du réseau et du Wi-Fi.
 
 ## Le Wi-Fi s'arrête quelques secondes
 
