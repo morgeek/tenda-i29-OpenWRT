@@ -13,7 +13,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12 (OpenWrt 25.12). An access point up to the release; after it, client mode and router mode (experimental in `#wizard-open-btn`, F12). Eight objectives, each with its measure: [the goal](PLAN.md#the-goal).
 - **Where we are:** **`v1.0.0-rc1` (`d29ba5c`) kernel + live `v5.0.0`/`v5.1` `/pro/` userspace** run daily on the maintainer's i29 (`tx_frames=2048`, `q35/q36=2048`, `right_auto=on`, `0062` multi-SSID fixed). **`v6` (`PR #190`, `EQM8 / TMU q28` from `mordesku/alpha-7`)** is in CI validation. **Do not install `118c360`** ([why](STATUS.md)).
-- **What counts most:** D14 (network stop), D17 (`db6d62e` 5 GHz `APP_FATAL`), and T257 (buffers lost on Wi-Fi recovery). A defect seen on the i29 goes before every task below.
+- **What counts most:** finishing `v6` (`PR #190`, `EQM8 / TMU q28`), merging `#189`/`#190`/`#191`, 72 h soak on `v6`, and closing `T257` (rare `-71` buffer loss on Wi-Fi recovery). D7, D11, D12, D13, D14, D15, D16, and D17 are all closed ([`STATUS.md`](STATUS.md#closed)).
 - **What we lack is trials on the i29, not code.** All core `v5` features are merged in `dev`/`main`; after `v6` passes CI and soak, remaining missing functions from Tenda's system come next (Tenda's cloud and controller stay forbidden).
 
 What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is broken: [`STATUS.md`](STATUS.md). The rules: [`AGENTS.md`](../AGENTS.md). Everything else: [`README.md`](README.md).

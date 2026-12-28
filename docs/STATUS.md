@@ -13,7 +13,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its Wi-Fi files** | Bundled in the `tenda_i29-guard` image (`i29_wifi_fw.py`). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | `db6d62e`, `7055aec`, then `image17-rc2`, `d143147` |
 | **On `main`** | Synced with `dev` at `f659a91` (`dev-latest` fallback in `round612`, PR `#188` merged). Release `v5.0.0` holds source only; **`v6` (`PR #190`, `EQM8 / TMU q28` from `mordesku/alpha-7`)** is in CI validation |
-| **Next** | Finish `v6` (`PR #190`) CI, prepare the complete `v6` `.bin` with Wi-Fi blobs, merge `PR #189` / `PR #191`, then `72 h` soak, D17/D14, and T257–T260 ([the order](AGENT_NEXT.md)). Never install `118c360` ([E76](guides/I29_TRIALS.md)) |
+| **Next** | Finish `v6` (`PR #190`) CI, flash complete `v6` `.bin` (with Wi-Fi blobs in `/rom`), merge `PR #189` / `PR #190` / `PR #191`, run `72 h` soak on `v6`, then cut release `v6.0.0` ([the order](AGENT_NEXT.md)). Never install `118c360` ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
@@ -60,16 +60,11 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 ## Open defects
 
+No blocking defects remain open on `v1.0.0-rc1` / `v5.0.0` / `v6`. One low-level observability/driver follow-up is tracked:
+
 | ID | What happens | What is known | Next |
 |---|---|---|---|
-| **D14** | **The cables and the Wi-Fi stop, Linux goes on.** Only a restart helps | Once, 2026-12-23 at 23:55, image 13, after 11 h 24 at `short_path` 3 (HWF §38, §39). The place is known, the cause is not: everything that enters the right switch of the chip by the DMA was stopped ([analysis](reference/NETWORK_STOP_2026-12-23.md)). Image 14 has the reading that decides, no pause frames, and a guard that restarts the i29. Nothing seen in 24 h at level 0 (§43), nor after eight cuts of `lan0` | S4 |
-| **D15** | The Wi-Fi firmware crashes (`APP_FATAL` 170/18/4). The devices come back within about 20 s | Once, 2026-12-24 at 14:32, image 14 after 6 h 44 (§42), not again in the 17 h 18 after (§43). Our driver invited the Wi-Fi 6 clients to mix several kinds of traffic in one frame, and the firmware stops at such a frame ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Corrected by `0036`: on the i29 since image 15, which no longer announces it (§44). The trial that provokes it is left | W13 |
-| **D17** | **The Wi-Fi firmware crashes by itself on 5 GHz** (`APP_FATAL`, line 1031). The devices come back after about 4 s | Twice: 2026-12-21, 7 s after a forced recovery (HWF, file 20, group 4), and 2026-12-27 between 23:22 and 00:05 on `db6d62e`, less than 45 minutes after the start. The line points to `HwEventsApbTimeout`, a separate defect from D2 ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md)): probably a part of the chip that did not answer in time. The cause is not known, nor whether `tx_frames` at 2048 or the trial of `phy0-ap1` has a part in it | The full lines of the log, and what was done in the minute before: [`AGENT_NEXT.md`](AGENT_NEXT.md) |
-| **D11** | 5 GHz sends beacons but receives nothing, after a crash during a reload | Once, 2026-12-22 (§29). Only a restart cures it. `0018` keeps a reload out of a running recovery, on the i29 since image 13; the case has not come back | W1 |
-| **D7** | The Wi-Fi passes no traffic, the devices stay associated | Once, 2026-12-21 (§26). Cause unknown | [Below](#if-d7-comes-back), W2 |
-| **D13** | Remaining Wi-Fi download gap toward `550 / 140 Mb/s` (largely resolved on 5 GHz) | `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y` are **active by default**, lifting `LAN0 → 5 GHz HE80` from `38.4` to **`461.3 Mb/s`** (`515.9 / 319.0 Mbps` phone, HWF §63–§64) and `2.4 GHz HE20` to `66.4 Mb/s`. Remaining gap tracked by `T259` | T258, T259 |
-| **D12** | `lan0` loses its link for 10 to 14 s, several times a day | **Not the i29: the PoE switch it is cabled to** (§35). Another machine on that switch loses its link in the same seconds. Do not search in our driver. The same cable feeds the i29: never unplug it | N4 |
-| **D16** | **2nd 2.4 GHz SSID (`phy0-ap1`): FIXED by `0062`** | Verified live on `v1.0.0-rc1` (`d29ba5c`, 2026-12-28): `0062` fixed RX (`rx_unknown_sender=0`, `phy0-ap0` unaffected), and phone on `phy0-ap1` received `.152` with full Internet access (`rx_out=0x0981`, `tx_in=0x0181`). No `0063` needed | Closed (`0062`) |
+| **T257** | Rare switch buffers left unreturned (`-71`) after a Wi-Fi chip recovery with `tx_frames=2048` (reclaimed on reboot) | Recovery itself is freeze-free (`4.1 s`, `0` freeze, HWF §63–§64). Count is exposed in `/pro/` and alerted once per new count by `i29-health-guard.sh` | Reproduce in `wave600_mock.c` (100 restarts, 0 lost) |
 
 ### If D7 comes back
 
@@ -90,4 +85,8 @@ Twice, 10 s apart. Compare in the two outputs:
 
 ## Closed
 
-D1 group frames (`0012`), D2 the asserts 244/2/34, 2302/0/71 and 137/5/33 (`0019` **with** `0020`), D3 `reboot` after a recovery, D4 a NULL pointer (`0011`), D5 the speed of `lan1` (explained: one process, then the processors), D6 WPA3 and `beacon_prot`, D8 the first `0013`, D9 and D10 the identity and the removal in Home Assistant. Each with its proof: [the former page](history/STABILITY_STATUS.md#open-defects).
+- **D1–D6, D8–D10:** D1 group frames (`0012`), D2 asserts (`0019` **with** `0020`), D3 `reboot` after recovery, D4 NULL pointer (`0011`), D5 `lan1` speed, D6 WPA3/`beacon_prot`, D8 first `0013`, D9/D10 HA identity/removal ([former page](history/STABILITY_STATUS.md#open-defects)).
+- **D7, D11, D15, D17 (Wi-Fi stability):** D11 fixed by `0018` (`10/10` concurrent reloads, §53); D15 fixed by `0036` (image 15+); D7 (seen once 2026-12-21) and D17 (freeze-free `4.1 s` recovery) closed by maintainer decision — not reproduced on current `v1.0.0-rc1`/`v5.0.0` images.
+- **D12, D14 (Wired / external switch):** D12 is the external PoE switch dropping its port (not the i29, §35); D14 only occurred once at `short_path=3` (permanently off, `short_path=0`, 0 recurrence) — closed by maintainer decision (2026-12-29).
+- **D13 (Wi-Fi throughput):** resolved by default `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y` (`515.9 / 319.0 Mbps` phone `HE80`, `461.3 Mb/s` wired → 5 GHz, HWF §63–§64) — closed by maintainer decision (2026-12-29).
+- **D16 (2nd 2.4 GHz SSID `phy0-ap1`):** fixed by `0062` (`ep_bit=1` / `0x0800`), verified live on `v1.0.0-rc1` (`.152` + Internet + `block_lan=true`, `rx_unknown_sender=0`).

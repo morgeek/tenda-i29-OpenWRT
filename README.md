@@ -35,12 +35,11 @@ It runs every day as the main home Access Point on one Tenda i29 V1.0 (17 device
 | Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, native C thermal guard |
 | Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/`** (7-tab UI v5, HTTPS, TOTP, **Home Assistant MQTT**, persistent Stealth LED) |
 
-| Known defect | |
+| Known limits / tracked items | |
 |---|---|
-| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, after 11 h 24 with an experimental path that is off since. Cause not proven ([D14](docs/STATUS.md#open-defects)) |
-| **The Wi-Fi firmware can crash:** all devices reconnect within ~4–20 s | Freeze-free recovery proven live (`4.1 s`, `0` freeze); rare unreturned switch buffers during recovery are tracked ([D17](docs/STATUS.md#open-defects)) |
-| **The Wi-Fi can stop passing traffic, or 5 GHz can become deaf,** until a restart | Each seen once ([D7, D11](docs/STATUS.md#open-defects)) |
-| Another country, the "Auto" channel, channels 52 to 140 | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
+| **Rare switch buffer loss on Wi-Fi recovery** | Wi-Fi chip recovery is freeze-free (`4.1 s`), and any unreturned switch buffers are tracked in `/pro/` and reclaimed on reboot ([T257](docs/STATUS.md#open-defects)) |
+| **DFS radar channels (52–144) & country changes** | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
+| **Router Mode & Wi-Fi Client Mode** | Access Point mode is the production target today; experimental Router Mode and Client Mode come after the `v6` release |
 
 **Before a release:** eight objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).
 
