@@ -1,0 +1,35 @@
+name: Bug report (Tenda i29 V1.0)
+description: Report an issue on i29 Pro (OpenWrt 25.12 / Linux 6.12)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please **do not paste** personal SSIDs, Wi-Fi passwords, MAC addresses, or private tokens.
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware revision
+      placeholder: Tenda i29 V1.0
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version / commit
+      placeholder: e.g. v5.0.0 (e1f469e)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description and steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: Output of `ubus call i29pro getHealth` and `cat /sys/bus/platform/drivers/grx500-datapath/*/losses`.
+      render: text
