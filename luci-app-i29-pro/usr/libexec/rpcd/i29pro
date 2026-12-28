@@ -7672,7 +7672,13 @@ methods.getExtendedStatus = {
 			load_balance    = load_balance,
 			snmp            = snmp,
 			sta_bridge      = sta_bridge,
-			lan_ports       = (not IS_STOCK) and O.lan_ports() or nil
+			lan_ports       = (not IS_STOCK) and O.lan_ports() or nil,
+			tx_frames       = (not IS_STOCK) and (function()
+				local d = readfile("/sys/bus/pci/devices/0000:01:00.0/dc_diag") or ""
+				local p, h, f, b, l = d:match("tx_frames param=(%d+) told=%d+ held=(%d+) free=(%d+) back=(%d+) lost=(%d+)")
+				if not p then return nil end
+				return { param = tonumber(p), held = tonumber(h), free = tonumber(f), back = tonumber(b), lost = tonumber(l) }
+			end)() or nil
 		}
 	end
 }
