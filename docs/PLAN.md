@@ -27,10 +27,12 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 |---|---|---|
 | **1. Image 15** (`0a441b0`), done | `24 h 03` clean (§50), `E43` both bands (§51), safe live trials (§52), `E11`/`E12`/`E21`/`E23`/`E28` (§53) | **Done** — kept as rollback image |
 | **2. [Image 16](#stage-2-image-16)** (`68f444a`), on the i29 on 2026-12-26 from 10:23 to about 16:20 | Linux `6.12.122`, `right_auto` with turns, `64` clients, `copy_prepare=2`, `stats_period=2`, boot guard, reproducible build (§54–§56) | Its readings are done (§55, §57). Its 24 h (`E80`) and its night (`E81`) were cut short by E82: they are done on image 17 |
-| **3. [Image 17](#stage-3-image-17)**, **Option A** (2026-12-26): **second candidate `d143147` on the i29 now** | In `dev`: T200, T202 (+9.7 MB read), T203, T205 to T216. Second candidate `d143147` verified live (`0` failures, `apk update` OK, `/pro/` checked on phone, `E76` 20m PASS, `7/7` `T199` soak running since `09:11`). Next: **PR 134** (T199, `gro=off`) + **PR 170** (T238) → final image 17. Everything new from `image17-rc2` live tests goes to **[image 18](#image-18-backlog)** | One night with the switches, then the [long runs](guides/I29_TRIALS.md#the-long-runs), four to five days on one image. A serious defect: another image, and the count starts again |
+| **3. [Image 17](#stage-3-image-17)**, **Option A** (2026-12-26): second candidate `d143147` on the i29 on 2026-12-27 | In `dev`: T200, T202 (+9.7 MB read), T203, T205 to T216. Second candidate `d143147` verified live (`0` failures, `apk update` OK, `/pro/` checked on phone, `E76` 20m PASS, `7/7` `T199` soak running since `09:11`). **Overtaken on 2026-12-27 by [image 18](#image-18-backlog)**, which holds all of it: `db6d62e` is on the i29 since 23:22 | One night with the switches, then the [long runs](guides/I29_TRIALS.md#the-long-runs), four to five days on one image. A serious defect: another image, and the count starts again |
 | **4. The release** | Image 17, its source, its licences, its guides | The [release criteria](STATUS.md#release-criteria) hold, and the maintainer says yes |
 
-### Image 18.3 & UI v5 (planned after Image 18.2 validation, 2026-12-27)
+### Defaults of image 18, and UI v5
+
+Written by the agent that has the router. T257 to T260 come before UI v5: [the order the maintainer accepted](#image-183).
 
 - **Defaults baked into `i29-net-tune` (`HWF §64`):** `tmu_q35=2048` and `tmu_q36=2048` (`0` `tx_congestion_drop` over `2.8 GB`, `461.3 Mb/s` local / `515.9 Mbps` phone).
 - **Observability without UART:** `rpcd/i29pro` exposes `getStatus().last_reset` (`reason`, `raw`, `boot_mode`, `boot_why` from `grx500-wdt` + `/proc/cmdline`).
