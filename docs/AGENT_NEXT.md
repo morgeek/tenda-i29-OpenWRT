@@ -7,13 +7,13 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-27, 21:45 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-28, 09:45 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a`, ran on the maintainer's i29 on 2026-12-26 from 10:23 to about 16:20; the second candidate of image 17, `d143147`, on 2026-12-27 until 17:56; **image 18.1, `7055aec`, is there now**. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
-- **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
+- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a`, ran on the maintainer's i29 on 2026-12-26 from 10:23 to about 16:20; the second candidate of image 17, `d143147`, on 2026-12-27 until 17:56; image 18.1, `7055aec`, until 23:22; `db6d62e` until about 03:24; **`v1.0.0-rc1`, `d29ba5c`, is there now**. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
+- **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed (D15, and **D17 on `db6d62e`**, the image before the one that runs). A defect seen on the i29 goes before every task below.
 - **What we lack is trials on the i29, not code.** The functions of Option A (T205 to T208, T210) are in image 17 by [the plan](PLAN.md#the-order), written there as the maintainer's choice of 2026-12-26; nothing else is added before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
 
 What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is broken: [`STATUS.md`](STATUS.md). The rules: [`AGENTS.md`](../AGENTS.md). Everything else: [`README.md`](README.md).
@@ -21,43 +21,39 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 ## Your next task
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
-> - **On the i29 since 2026-12-27, 17:56: `image18.1`, `7055aec`** (PR 186), on the maintainer's word as the agent that has the router reports it (*"go flash"*, 17:51). Its readings: HWF §63, on the branch of PR 186. The day of `d143147` with the seven switches is over: 9 h 04, no error, 14.7 M checksums good and none bad.
-> - **`tx_frames` is at 2048, `q35` and `q36` at 2048, in memory** (HWF §64). Six restarts of the Wi-Fi chip without a freeze, two of them with buffers lost. **Do not restart the chip nor write there again** without the maintainer's word on that day.
+> - **On the i29 since 2026-12-28, 03:26: `v1.0.0-rc1`, `d29ba5c`.** `main` is at the same code since 09:21 (`272750e`), merged by the maintainer. Restarts of the Wi-Fi chip and writes to `tx_frames`: only with the maintainer's word on that day. The serial console is unplugged.
 > - Nobody changes anything during a trial: no scan, no parameter, no speed test with 4 streams. A change starts the count again.
-> - **Do NOT re-enable `radio0_1` on the i29** before an image with the fix of **D16** (`0062`, in PR 186 after `7055aec`: **not in the image that runs now**): enabling a second SSID on `radio0` dropped `100 %` of `phy0-ap0` RX (`14,245` `rx_unknown_sender`).
+> - **D16 is closed** by `0062`: on `v1.0.0-rc1` a phone on the second 2.4 GHz network has an address and the Internet (PR 188). `0063` is not needed. Left: a guest cannot reach the main network, with a real device (E45).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**The pull requests.** The lead agent merges those of image 17.
+**The pull requests.** One is open: **188** (`agent/v1-rc2`, `e968e29`: T257 count of lost buffers, UI v5). It touches no driver. Before its merge:
 
-| PR | State on 2026-12-28, 00:57 | Remark |
-|---|---|---|
-| **170** (T238) | **Merged** | For the final image 17 |
-| **134** (T199) | Draft, green | Superseded by PR 186 (`gro` stays off) |
-| **186** (image 18, all in one: 162, 169, 171 to 185, 187, T254 to T256) | Draft, `da79d90`+merge (`db6d62e` live on i29 since 23:22, `J1` signed off & unplugged; adds `local_only`, `i29-health-guard` thermal fix, persistent LED mode) | Ready for long soak + `v1.0.0` prep |
+1. **The badge of `tx_frames`** is added to `ext-port-badges`, which no page has: it never shows. The element is `port-spd-badges`, emptied at each reading.
+2. **The warning of lost buffers** comes back every half hour until the restart: say it once for each new count (`send_once`).
+3. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0. The README of the branch no longer names the slow 2.4 GHz (66 Mb/s for a goal of 140): keep it. It also says "proven" for a crash seen once.
+4. **Names:** the tag and the release `v1.0.0` exist since 2026-12-12 (the Telnet image and the 4.9 tools), and `v4.2.0` is the latest. The final version cannot take `v1.0.0`: the name is the maintainer's choice.
 
-**Remarks on PR 186, `db6d62e`.** HWF §64 is read: 461 Mb/s from the cable to 5 GHz and a phone at 516 down and 319 up are the best results of the project. Before the merge:
+**What is asked first, in writing, in HWF §65:**
 
-1. **E82 is not closed** (T257): two restarts of six lost 5 and 43 buffers. Say how many can be lost before the network slows.
-2. **Three times 2048 come from the same 9216 buffers of the switch** (`tx_frames`, `q35`, `q36`). Read the free ones at the worst moment, all clients busy, and a ping of a phone **during** the load: the 7.78 ms of §64 do not say if the network was busy. Long queues can add delay.
-3. **The big gain is `tx_frames`** (38 to 425); the queues add about a tenth, in one run each. T258 repeats it.
-4. **`0062` has not run on the i29**, only its two halves were seen by `0028`. On the next image: both 2.4 GHz networks receive, and a guest cannot reach the main one.
-5. **`HE160` on channel 36 uses 52 to 64:** these channels need the maintainer's word (E66). Write whose word it was. It stays off by default.
-6. **One meaning for "18.3":** T257 to T260, accepted by the maintainer. `db6d62e` has none of them: call it 18.2. The new pages of `/pro/` (UI v5) come after them, unless the maintainer says otherwise.
-
-`97-i29-net-defaults` of PR 134 is in 186 as well: one of the two only.
+1. **D17, before any new function.** The Wi-Fi firmware crashed by itself on `db6d62e` (5 GHz, line 1031), less than 45 minutes after the start. Write the full `MAC_EVENT_IND` lines, the time, and what was done just before: speed test, `phy0-ap1` switched, reload. The recovery is good (4.1 s, nothing lost), but a release waits for no crash (R5).
+2. **The 4 h of `db6d62e`**, 23:22 to about 03:24, whose log in `/tmp` is lost if nobody copied it: crashes, `lost`, free buffers, memory. On the image that runs now, the drops of `lan0` go on (05:22, 11 s).
+3. **The upload:** 76 Mb/s at 23:54, against 319 at 19:36 on image 18.1, the same phone and server. One run each: T258 tells whether it is the image.
+4. **The buffers** (T257): `tx_frames`, `q35` and `q36` at 2048 share 9216. The free ones and a ping of a phone, both **during** a full load.
+5. **`HE160` on channel 36 uses 52 to 64** (E66): on whose word. Off by default.
+6. **The local-only network** (`local_only`): with `block_lan` on too, the rule for port 53 comes first and lets DNS out to any server on the Internet. Put the two local `drop` rules before it (not the `accept`, which would undo `block_lan`), and add the case to `guests612_it.sh`.
 
 **Prioritized image 18 backlog:** see [`PLAN.md#image-18-backlog`](PLAN.md#image-18-backlog) (`D16` → `E82`/`D13` → `umt_sw` / `UMT HW` → `FID-per-VLAN` → `W24`/`F11`/`F4` → `wpa_supplicant` + C consolidation → `T232`/`uhttpd`/Eco/UI tweaks). **Do not re-disassemble stock modules** (`mtlk.ko`, `dc_mode-hw.ko`, `ppa_api.ko`, `guest-isolate.ko`, `hw_tcp_litepath.ko`, `/etc/sysctl.conf`): all useful factual findings are already recorded in [`HARDWARE_MAX_6.12.md`](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27) (`ep_bit=1` / `0x0800` on `radio0`, `UMT HW` via `mcpy`, `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` order, `tx_ring_size=4096` / `2048` DMA1-Tx buffers, scan `0x403`/`0x40b` `216 B`/`0x40c`).
 
-**Image 18.3, accepted by the maintainer on 2026-12-27:** T257 (buffers lost at a restart of the Wi-Fi chip, first), T258 (the same speed test for each image), T259 (what is left of D13), T260 (update from `/pro/` with a way back): [the four lines](PLAN.md#image-183). **To prepare without the router, in draft pull requests; nothing enters 18.2.** No word is given for the i29.
+**The next image, accepted by the maintainer on 2026-12-27:** T257 (buffers lost at a restart of the Wi-Fi chip, first), T258 (the same speed test for each image), T259 (what is left of D13), T260 (update from `/pro/` with a way back): [the four lines](PLAN.md#image-183). UI v5 is in PR 188. **To prepare without the router, in draft pull requests.** No word is given for the i29.
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. **The night of 2026-12-27: image 18.1 as it is, nobody touches it.** Log from the evening to the morning: free buffers, memory, drops, crashes.
-2. `db6d62e` all green, and the maintainer's word for it: installed, its first checks, then **a whole night** without a change.
-3. A good night: PR 186 merged (it holds PR 134), and the [long runs](guides/I29_TRIALS.md#the-long-runs), four to five days. A bad one: back to image 17, `d143147`, then PR 134 and `0062` alone on `dev`.
-4. With a phone, when nothing is being watched: a guest (E45, **after `D16` fix**), the read-only account (`E76` 20m screen-off already passed on `d143147`).
+1. **The image that runs stays, and nobody touches it: 24 h, then 72 h.** The count started at 03:26 on 2026-12-28. A crash of the firmware is written and the count goes on; a stop of the network ends it.
+2. The next image is proposed by its commit once D17 is read and T257 is done. 
+3. The [long runs](guides/I29_TRIALS.md#the-long-runs) on that one. Way back: `db6d62e`, `7055aec`, then image 17, `d143147`.
+4. With a phone, when nothing is being watched: a guest (E45), the read-only account (`E76` 20m screen-off already passed on `d143147`).
 
 A line of the plan is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
@@ -67,4 +63,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T261 (T196 to T260 are taken), Wi-Fi patch `0063`, packet path patch `0030` (`0058` to `0062` and `0027` to `0029` are in PR 186), trial E85, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T261 (T196 to T260 are taken), Wi-Fi patch `0063`, packet path patch `0030`, trial E85, lines W25 and S18 (`S17` is `umt_sw`).
