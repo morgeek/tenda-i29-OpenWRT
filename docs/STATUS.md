@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 08:45 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 09:15 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,10 +8,10 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`image18.3`, `db6d62e`** (PR `#186`, CI `52164613743`, `10/10` green), installed 2026-12-27 23:22 Paris: auto-confirmed (`0 attempt(s)`), `0` `0x047A`, `i29prod` native, `wpa_supplicant` stopped, `MemAvailable` `27.6 MB` (`load 0.25`), `/overlay` `308 KB / 5.2 MB` (`6 %`), `cpu-thermal` `68.4 °C`, `getHealth` `11/11`, `last_reset` exposed (`0x73c00c08`, `normal`). **Defaults active straight from boot:** `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `stats_period=2`. Spontaneous `FW MAC_EVENT_IND (0x3338) APP_FATAL` (`radio 1`, `line=1031`) recovered in **`4.1 s`** (`11` back, `9,200` free, `lost=0`, **`0` freeze**). Phone Google Speed Test (Turin, `HE80`, `23:54`): **`437.4 / 76.2 Mbps / 20 ms`** (vs `515.9 / 319.0 / 12 ms` peak on `18.1` and `234.2 / 49.2 / 19 ms` on `17-rc2`). `J1` signed off clean — case may be closed. |
-| **Its switches** | All persisted in image (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `T199`, `T238`). `radio0_1` disabled again until TX patch `0063` lands. |
+| **On the i29** | **The image of `d29ba5c`, most likely** (the same files as `dev` at `0efc76b`; CI `52191378276`, green at 03:20), started 2026-12-28 at 03:26 Paris, read at 09:02 without a change: it holds `52149a9`, `9fb9357` and `da79d90`; the build is told from these and from the hour, not yet by a checksum. 5 h 36: `0` firmware crash, `0` kernel warning, `29.3 MB` available, all the switches on, `tx_frames` 2048, one drop of `lan0` (11 s, 05:22). Before it **`image18.3`, `db6d62e`** (PR `#186`, CI `52164613743`, `10/10` green), about 4 h, installed 2026-12-27 23:22 Paris: auto-confirmed (`0 attempt(s)`), `0` `0x047A`, `i29prod` native, `wpa_supplicant` stopped, `MemAvailable` `27.6 MB` (`load 0.25`), `/overlay` `308 KB / 5.2 MB` (`6 %`), `cpu-thermal` `68.4 °C`, `getHealth` `11/11`, `last_reset` exposed (`0x73c00c08`, `normal`). **Defaults active straight from boot:** `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `stats_period=2`. Spontaneous `FW MAC_EVENT_IND (0x3338) APP_FATAL` (`radio 1`, `line=1031`) recovered in **`4.1 s`** (`11` back, `9,200` free, `lost=0`, **`0` freeze**). Phone Google Speed Test (Turin, `HE80`, `23:54`): **`437.4 / 76.2 Mbps / 20 ms`** (vs `515.9 / 319.0 / 12 ms` peak on `18.1` and `234.2 / 49.2 / 19 ms` on `17-rc2`). `J1` signed off clean — case may be closed. |
+| **Its switches** | All persisted in image (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `T199`, `T238`). `radio0_1` was switched on again on 2026-12-28 at 08:37, without a client: off until TX patch `0063` lands. |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
-| **Way back** | `image17-rc2`, `d143147`, then `image17-rc1`, `49440d2` |
+| **Way back** | `db6d62e`, `7055aec`, then `image17-rc2`, `d143147` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
 | **Next** | Next build (`Image 19` / UI v5, flashable via `sysupgrade` — **no UART needed**): **patch `0063`** (TX `ep_bit` on `radio0` `vap_id >= 1` for `phy0-ap1` internet access) + **IoT Local-Only toggle** + UI v5 (`11 → 7` tabs) + soak `72 h–7 d` + `T257–T260` + `F12` Router Mode bench ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
 
