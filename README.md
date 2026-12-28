@@ -2,7 +2,7 @@
 
 > i29 Pro is an independent project based on [OpenWrt](https://openwrt.org/). It is not affiliated with, produced by or endorsed by the OpenWrt project.
 
-> 🛟 **Guide en français : [récupérer un i29 par le port LAN1, sans console série](docs/guides/RECUPERATION_LAN1.md)**.
+> 🛟 **Guide en français : [récupérer un i29 par le port LAN1, sans console série](docs/guides/RECUPERATION_LAN1.md)** · 🖥️ **[Try the live `/pro/` interactive demo](https://morgeek.github.io/tenda-i29-OpenWRT/)** (runs in your browser, no hardware required).
 
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB of flash, 128 MiB of memory) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
@@ -43,6 +43,19 @@ It runs every day as the main home Access Point on one Tenda i29 V1.0 (17 device
 | Another country, the "Auto" channel, channels 52 to 140 | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
 
 **Before a release:** eight objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UB["Stock U-Boot + LAN1 Recovery (0x5151/0x5252)"] --> BG["Boot Guard (3-boot auto-rollback)"]
+    BG -->|3 failures| RS["SSH Rescue System (192.168.2.1)"]
+    BG -->|Normal boot| K["OpenWrt 25.12 / Linux 6.12.122 (GRX350)"]
+    K --> HW["GSWIP-R Bridge Offload + WAV654 gen6b Wi-Fi 6"]
+    K --> SVC["i29prod (C) + i29-mqttd (C) + rpcd/i29pro"]
+    SVC --> UI["/pro/ Web UI (HTTPS + TOTP)"]
+    SVC --> HA["Home Assistant (MQTT 5)"]
+```
 
 ## Install (English — HW V1.0 only)
 
