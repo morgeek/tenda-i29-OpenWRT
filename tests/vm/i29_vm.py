@@ -118,6 +118,13 @@ class I29:
         return True
 
     def stop(self):
+        sock = os.path.join(self.work, "mux")
+        if os.path.exists(sock):
+            subprocess.run(["ssh", "-S", sock, "-O", "exit", "root@127.0.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            try:
+                os.remove(sock)
+            except OSError:
+                pass
         if self.p:
             self.p.kill()
             self.p.wait()
