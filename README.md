@@ -40,17 +40,19 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 
 **Before a release:** eight objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).
 
-## Install (English)
+## Install (English — HW V1.0 only)
 
-1. **Step 1 — Unlock Tenda i29 (HW V1.0 only):** Download `US_i29V1.0in_V1.0.0.8_telnet_access.bin` from the [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) and flash it from Tenda's web UI over a wired Ethernet cable (opens root Telnet on LAN, `root` / `Tenda` — change password immediately).
-2. **Step 2 — Upgrade to i29 Pro (`6.12` + `/pro/`):** Follow [the install guide](docs/guides/FIRST_FLASH_6.12.md) to install the `tenda_i29-guard` image. Once on `6.12`, all future updates are done directly from the `/pro/` firmware page (`sysupgrade`, **no serial console needed**).
-3. **Emergency recovery (no serial console):** U-Boot listens on **LAN1** at every power-on for [`tools/tenda_restore.py`](tools/tenda_restore.py) ([guide](docs/guides/RECUPERATION_LAN1.md)), and the 6.12 rescue system starts automatically after 3 failed boots (`192.168.2.1` SSH).
+1. **Step 1 — Unlock Tenda i29 (from stock Tenda web UI):** Download `US_i29V1.0in_V1.0.0.8_telnet_access.bin` from the [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) and flash it over **wired Ethernet** from Tenda's web UI. This opens root Telnet on the LAN (`root` / `Tenda` — change password at once with `passwd root`).
+2. **Step 2 — Install i29 Pro (`6.12` + `/pro/`):** Follow [the first-install guide](docs/guides/FIRST_FLASH_6.12.md). Because CI images do not bundle Tenda's proprietary Wi-Fi blobs, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (or [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)) extracts the 9 Wi-Fi firmware files from Tenda's official `.bin` and injects them into the `tenda_i29-guard` image before flashing. **No serial console is required.**
+3. **Step 3 — Future updates:** Once on `6.12` (image 14+), upload any new `tenda_i29-guard` image from the **`/pro/` firmware page** (or `sysupgrade`) — settings and Wi-Fi blobs are preserved automatically.
+4. **Emergency recovery (no serial console):** U-Boot listens on **LAN1** at every power-on for [`tools/tenda_restore.py`](tools/tenda_restore.py) ([guide](docs/guides/RECUPERATION_LAN1.md)), and the 6.12 rescue system starts automatically after 3 failed boots (`192.168.2.1` SSH).
 
-## Installation simplifiée (Français — HW V1.0 uniquement)
+## Installation (Français — HW V1.0 uniquement)
 
-1. **Étape 1 — Débloquer le Tenda i29 (HW V1.0 uniquement) :** Télécharge `US_i29V1.0in_V1.0.0.8_telnet_access.bin` dans la [release `v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) et flashe-le depuis l'interface web Tenda d'origine en **câble Ethernet** (ouvre Telnet root sur le LAN, `root` / `Tenda` — change le mot de passe tout de suite).
-2. **Étape 2 — Passer à i29 Pro (`6.12` + `/pro/`) :** Suis [le guide d'installation](docs/guides/FIRST_FLASH_6.12.md) pour installer l'image `tenda_i29-guard`. Une fois sur `6.12`, toutes les mises à jour suivantes se font directement depuis la page Firmware de `/pro/` (**sans console série**).
-3. **Récupération d'urgence (sans console série) :** En cas de souci, U-Boot écoute sur le port **LAN1** à chaque allumage avec [`tools/tenda_restore.py`](tools/tenda_restore.py) ([guide pas à pas](docs/guides/RECUPERATION_LAN1.md)), et le système de secours `6.12` démarre tout seul après 3 échecs (`192.168.2.1` en SSH).
+1. **Étape 1 — Débloquer le Tenda i29 (depuis l'interface Tenda d'origine) :** Télécharge `US_i29V1.0in_V1.0.0.8_telnet_access.bin` dans la [release `v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) et flashe-le en **câble Ethernet** depuis l'interface web Tenda. Cela ouvre Telnet root sur le LAN (`root` / `Tenda` — change le mot de passe tout de suite avec `passwd root`).
+2. **Étape 2 — Installer i29 Pro (`6.12` + `/pro/`) :** Suis [le guide de première installation](docs/guides/FIRST_FLASH_6.12.md). Comme les images CI ne contiennent pas les firmwares Wi-Fi propriétaires de Tenda, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (ou [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)) extrait les 9 fichiers Wi-Fi du `.bin` officiel Tenda et les injecte dans l'image `tenda_i29-guard` avant le flash. **Aucune console série n'est requise.**
+3. **Étape 3 — Mises à jour suivantes :** Une fois sur `6.12` (image 14+), il suffit d'envoyer la nouvelle image `tenda_i29-guard` depuis la **page Firmware de `/pro/`** (ou `sysupgrade`) — tes réglages et les firmwares Wi-Fi sont conservés automatiquement.
+4. **Récupération d'urgence (sans console série) :** En cas de souci, U-Boot écoute sur le port **LAN1** à chaque allumage avec [`tools/tenda_restore.py`](tools/tenda_restore.py) ([guide pas à pas](docs/guides/RECUPERATION_LAN1.md)), et le système de secours `6.12` démarre tout seul après 3 échecs (`192.168.2.1` en SSH).
 
 > [!IMPORTANT]
 > **An image straight from the CI holds no Wi-Fi firmware:** Tenda's cannot be published. For a first installation, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29. An upgrade that starts from image 14 or later keeps the files that the i29 has, and refuses an image that would leave it without Wi-Fi. Image 13 and the ones before see nothing: the Wi-Fi is then gone.
