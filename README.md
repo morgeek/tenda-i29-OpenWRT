@@ -20,6 +20,17 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
 | `/pro/`, Home Assistant (MQTT), `apk update`, settings backup, upgrades that keep the settings | `apk update` works (`8,954` packages), `E27`–`E34` passed. What was not tried yet is [listed](docs/guides/I29_TRIALS.md#what-has-never-run-there) |
 
+### Tenda Stock (4.9) vs i29 Pro (6.12)
+
+| Feature | Tenda Stock (`4.9`) | i29 Pro (`6.12.122`) |
+|---|---|---|
+| Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12` / `Linux 6.12.122`** + `apk` (`8,954` packages) |
+| 5 GHz Wi-Fi 6 (`HE80`) | ~300–450 Mb/s | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** `LAN0 → 5 GHz` |
+| Wired switching | Hardware switch | **`929–941 Mb/s`** (`right_auto=on`, `0` drops) |
+| Multi-SSID & IoT | Basic guest SSID | **`0062` multi-SSID** + `block_lan` + **`local_only`** (IoT without Internet) + `HE160` opt-in |
+| Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free chip recovery, native C thermal guard |
+| Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/`** (7-tab UI v5, HTTPS, TOTP, **Home Assistant MQTT**, persistent Stealth LED) |
+
 | Known defect | |
 |---|---|
 | **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, after 11 h 24 with a faster path that is off since. Cause not proven ([D14](docs/STATUS.md#open-defects)) |
@@ -33,8 +44,8 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 
 There is no download yet. An installation needs half a day, a serial console soldered inside the i29, and a full backup; it can leave the router unusable if a step is skipped.
 
-1. **From Tenda's system:** [the guide](docs/guides/FIRST_FLASH_6.12.md), from the files to the first start. It tries everything from the memory of the router before it writes anything.
-2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
+1. **From Tenda's system:** [the guide](docs/guides/FIRST_FLASH_6.12.md) (first install uses UART/Telnet unlock and tests from RAM before writing).
+2. **From an i29 that already runs 6.12:** `sysupgrade` or the `/pro/` firmware page with a `tenda_i29-guard` image (**no serial console needed**).
 
 > [!IMPORTANT]
 > **An image straight from the CI holds no Wi-Fi firmware:** Tenda's cannot be published. For a first installation, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29. An upgrade that starts from image 14 or later keeps the files that the i29 has, and refuses an image that would leave it without Wi-Fi. Image 13 and the ones before see nothing: the Wi-Fi is then gone.
