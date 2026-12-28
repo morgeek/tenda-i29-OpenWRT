@@ -11,30 +11,34 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 
 ## State
 
-It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. In figures, with the image, the date and the proof of each: [`docs/STATUS.md`](docs/STATUS.md).
+It runs every day as the main home Access Point on one Tenda i29 V1.0 (17 devices on 2.4 GHz, up to 7 on 5 GHz). Full measurements, dates and logs: [`docs/STATUS.md`](docs/STATUS.md).
+
+- **Working daily:** Wi-Fi 6 on 2.4 & 5 GHz (WPA2/WPA3, multi-SSID + guest/IoT isolation), 1 Gb/s hardware-offloaded wired bridge, `/pro/` web UI (HTTPS + TOTP), Home Assistant (MQTT), `apk` package manager (`8,954` packages), automatic 3-boot rescue system, and settings-preserving `sysupgrade` / `/pro/` updates.
+- **In progress:** `v6` validation (adding WAN egress buffering from upstream `alpha-7`), 72 h stability soak, and preparing the first complete binary release.
+- **Planned later:** Experimental Router Mode (separate from AP mode) and Wi-Fi Client Mode.
 
 | Works on the i29 | |
 |---|---|
-| Wi-Fi 6 on both bands, WPA2 and WPA3 | Phone 5 GHz `HE80` (Turin): **`515.9 Mbps` DL / `319.0 Mbps` UL / `12 ms`** (`437.4 / 76.2` on `rc1`); `LAN0 → 5 GHz`: **`461.3 Mb/s`** (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`); multi-SSID (`D16`) fixed (`0062`); `HE160` opt-in (`HE80` default) |
-| Both sockets at 1 Gb/s | **`929–941 Mb/s`** (`0 s < 800`, UDP `0.000 %` loss) with `right_auto=on` default |
-| Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
-| `/pro/`, Home Assistant (MQTT), `apk update`, settings backup, upgrades that keep the settings | `apk update` works (`8,954` packages), `E27`–`E34` passed. What was not tried yet is [listed](docs/guides/I29_TRIALS.md#what-has-never-run-there) |
+| Wi-Fi 6 on both bands, WPA2 and WPA3 | Phone 5 GHz `HE80`: **`515.9 Mbps` DL / `319.0 Mbps` UL / `12 ms`**; wired → 5 GHz: **`461.3 Mb/s`**; multi-SSID & IoT isolation (`block_lan` / `local_only`) verified live; `HE160` opt-in (`HE80` default) |
+| Both Ethernet ports at 1 Gb/s | **`929–941 Mb/s`** (`0` drops, hardware bridge offload on by default) |
+| Boot guard and rescue system | Three failed starts boot into the SSH rescue system (`192.168.2.1`) automatically; recovery proven without a serial console |
+| `/pro/`, Home Assistant (MQTT), `apk`, settings backup, upgrades | `apk update` works (`8,954` packages); `/pro/` upgrades keep settings and Wi-Fi firmware automatically. Untested features are [listed](docs/guides/I29_TRIALS.md#what-has-never-run-there) |
 
 ### Tenda Stock (4.9) vs i29 Pro (6.12)
 
 | Feature | Tenda Stock (`4.9`) | i29 Pro (`6.12.122`) |
 |---|---|---|
 | Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12` / `Linux 6.12.122`** + `apk` (`8,954` packages) |
-| 5 GHz Wi-Fi 6 (`HE80`) | Stock AX3000 (not benchmarked) | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** `LAN0 → 5 GHz` |
-| Wired switching | Hardware switch | **`929–941 Mb/s`** (`right_auto=on`, `0` drops) |
-| Multi-SSID & IoT | Basic guest SSID | **`0062` multi-SSID** + `block_lan` + **`local_only`** (IoT without Internet) + `HE160` opt-in |
-| Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free chip recovery, native C thermal guard |
+| 5 GHz Wi-Fi 6 (`HE80`) | Stock AX3000 (not benchmarked) | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** wired → 5 GHz |
+| Wired switching | Hardware switch | **`929–941 Mb/s`** (hardware bridge offload on by default, `0` drops) |
+| Multi-SSID & IoT | Basic guest SSID | Multi-SSID on both bands + LAN isolation + **Local-Only IoT** (no Internet) + `HE160` opt-in |
+| Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, native C thermal guard |
 | Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/`** (7-tab UI v5, HTTPS, TOTP, **Home Assistant MQTT**, persistent Stealth LED) |
 
 | Known defect | |
 |---|---|
-| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, after 11 h 24 with a faster path that is off since. Cause not proven ([D14](docs/STATUS.md#open-defects)) |
-| **The Wi-Fi firmware can crash:** all devices reconnect, within ~4–20 s | Hardware fault recovery with `tx_frames=2048` proven live on `J1` (`4.1 s`, `0` freeze); `T257` tracks rare `-71` buffer loss |
+| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, after 11 h 24 with an experimental path that is off since. Cause not proven ([D14](docs/STATUS.md#open-defects)) |
+| **The Wi-Fi firmware can crash:** all devices reconnect within ~4–20 s | Freeze-free recovery proven live (`4.1 s`, `0` freeze); rare unreturned switch buffers during recovery are tracked ([D17](docs/STATUS.md#open-defects)) |
 | **The Wi-Fi can stop passing traffic, or 5 GHz can become deaf,** until a restart | Each seen once ([D7, D11](docs/STATUS.md#open-defects)) |
 | Another country, the "Auto" channel, channels 52 to 140 | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
 
@@ -43,19 +47,19 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 ## Install (English — HW V1.0 only)
 
 1. **Step 1 — Unlock Tenda i29 (from stock Tenda web UI):** Download `US_i29V1.0in_V1.0.0.8_telnet_access.bin` from the [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) and flash it over **wired Ethernet** from Tenda's web UI. This opens root Telnet on the LAN (`root` / `Tenda` — change password at once with `passwd root`).
-2. **Step 2 — Install i29 Pro (`6.12` + `/pro/`):** Follow [the first-install guide](docs/guides/FIRST_FLASH_6.12.md). Because CI images do not bundle Tenda's proprietary Wi-Fi blobs, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (or [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)) extracts the 9 Wi-Fi firmware files from Tenda's official `.bin` and injects them into the `tenda_i29-guard` image before flashing. **No serial console is required.**
-3. **Step 3 — Future updates:** Once on `6.12` (image 14+), upload any new `tenda_i29-guard` image from the **`/pro/` firmware page** (or `sysupgrade`) — settings and Wi-Fi blobs are preserved automatically.
+2. **Step 2 — Install i29 Pro (`6.12` + `/pro/`):** Download the latest green `xrx500-6.12-i29-trim-research` artifact from [GitHub Actions (*Research - xrx500 Linux 6.12*)](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml) and follow [the first-install guide](docs/guides/FIRST_FLASH_6.12.md). Because CI images cannot bundle Tenda's proprietary Wi-Fi blobs, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (or [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)) extracts the 9 Wi-Fi firmware files from Tenda's official `.bin` and injects them into the `tenda_i29-guard` image before flashing. **No serial console is required.**
+3. **Step 3 — Future updates:** Once on i29 Pro `6.12`, upload any new `tenda_i29-guard` image from the **`/pro/` firmware page** (or `sysupgrade`) — settings and Wi-Fi firmware are preserved automatically.
 4. **Emergency recovery (no serial console):** U-Boot listens on **LAN1** at every power-on for [`tools/tenda_restore.py`](tools/tenda_restore.py) ([guide](docs/guides/RECUPERATION_LAN1.md)), and the 6.12 rescue system starts automatically after 3 failed boots (`192.168.2.1` SSH).
 
 ## Installation (Français — HW V1.0 uniquement)
 
 1. **Étape 1 — Débloquer le Tenda i29 (depuis l'interface Tenda d'origine) :** Télécharge `US_i29V1.0in_V1.0.0.8_telnet_access.bin` dans la [release `v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) et flashe-le en **câble Ethernet** depuis l'interface web Tenda. Cela ouvre Telnet root sur le LAN (`root` / `Tenda` — change le mot de passe tout de suite avec `passwd root`).
-2. **Étape 2 — Installer i29 Pro (`6.12` + `/pro/`) :** Suis [le guide de première installation](docs/guides/FIRST_FLASH_6.12.md). Comme les images CI ne contiennent pas les firmwares Wi-Fi propriétaires de Tenda, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (ou [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)) extrait les 9 fichiers Wi-Fi du `.bin` officiel Tenda et les injecte dans l'image `tenda_i29-guard` avant le flash. **Aucune console série n'est requise.**
-3. **Étape 3 — Mises à jour suivantes :** Une fois sur `6.12` (image 14+), il suffit d'envoyer la nouvelle image `tenda_i29-guard` depuis la **page Firmware de `/pro/`** (ou `sysupgrade`) — tes réglages et les firmwares Wi-Fi sont conservés automatiquement.
+2. **Étape 2 — Installer i29 Pro (`6.12` + `/pro/`) :** Télécharge le dernier artefact vert `xrx500-6.12-i29-trim-research` depuis [GitHub Actions (*Research - xrx500 Linux 6.12*)](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml) et suis [le guide de première installation](docs/guides/FIRST_FLASH_6.12.md). Comme les images CI ne peuvent pas contenir les firmwares Wi-Fi propriétaires de Tenda, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (ou [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)) extrait les 9 fichiers Wi-Fi du `.bin` officiel Tenda et les injecte dans l'image `tenda_i29-guard` avant le flash. **Aucune console série n'est requise.**
+3. **Étape 3 — Mises à jour suivantes :** Une fois sur i29 Pro `6.12`, il suffit d'envoyer la nouvelle image `tenda_i29-guard` depuis la **page Firmware de `/pro/`** (ou `sysupgrade`) — tes réglages et les firmwares Wi-Fi sont conservés automatiquement.
 4. **Récupération d'urgence (sans console série) :** En cas de souci, U-Boot écoute sur le port **LAN1** à chaque allumage avec [`tools/tenda_restore.py`](tools/tenda_restore.py) ([guide pas à pas](docs/guides/RECUPERATION_LAN1.md)), et le système de secours `6.12` démarre tout seul après 3 échecs (`192.168.2.1` en SSH).
 
 > [!IMPORTANT]
-> **An image straight from the CI holds no Wi-Fi firmware:** Tenda's cannot be published. For a first installation, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29. An upgrade that starts from image 14 or later keeps the files that the i29 has, and refuses an image that would leave it without Wi-Fi. Image 13 and the ones before see nothing: the Wi-Fi is then gone.
+> **An image straight from the CI holds no Wi-Fi firmware:** Tenda's cannot be published. For a first installation, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) injects the 9 Wi-Fi files from your official Tenda `.bin`. Subsequent upgrades on recent 6.12 images keep the Wi-Fi files automatically and refuse any image that would leave the i29 without Wi-Fi.
 >
 > **The first start has no password.** Set one at once.
 
@@ -77,7 +81,7 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 
 ## Screenshots of `/pro/`
 
-The pages of the Linux 6.12 system on 2026-12-25, with made-up data (no personal SSIDs, MACs, keys, or hostnames). "not tried on the i29 yet" marks what has only run in a simulator.
+The pages of `/pro/` on Linux 6.12 (captured 2026-12-25, prior to the 7-tab UI v5 layout), with made-up data (no personal SSIDs, MACs, keys, or hostnames). "not tried on the i29 yet" marks what has only run in a simulator.
 
 | Overview, dark | The same, light, in French (also in German and Spanish) |
 |---|---|
