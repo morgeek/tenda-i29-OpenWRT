@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-28, 09:45 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-28, 11:00 (Paris).
 
 ## In one minute
 
@@ -21,19 +21,20 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 ## Your next task
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
-> - **On the i29 since 2026-12-28, 03:26: `v1.0.0-rc1`, `d29ba5c`.** `main` is at the same code since 09:21 (`272750e`), merged by the maintainer. Restarts of the Wi-Fi chip and writes to `tx_frames`: only with the maintainer's word on that day. The serial console is unplugged.
+> - **On the i29 since 2026-12-28, 03:26: `v1.0.0-rc1`, `d29ba5c`.** `main` (`98ecbcf`) and `dev` hold PR 188 since 10:32: **newer than the i29**, and never run there. Restarts of the Wi-Fi chip and writes to `tx_frames`: only with the maintainer's word on that day. The serial console is unplugged.
 > - Nobody changes anything during a trial: no scan, no parameter, no speed test with 4 streams. A change starts the count again.
 > - **D16 (`radio0_1`) is fixed by `0062`** (live on `v1.0.0-rc1`: `.152` + Internet + `block_lan=true` OK, `rx_unknown_sender=0`).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**The pull requests.** One is open: **188** (`agent/v1-rc2`, `e968e29`: T257 count of lost buffers, UI v5). It touches no driver. Before its merge:
+**The pull requests.** None is open. PR 188 was merged on 2026-12-28 at 10:32 with two faults still in it, and `v5.0.0` was published at 10:33. To do, in one small pull request:
 
-1. **The badge of `tx_frames`** is added to `ext-port-badges`, which no page has: it never shows. The element is `port-spd-badges`, emptied at each reading.
-2. **The warning of lost buffers** comes back every half hour until the restart: say it once for each new count (`send_once`).
-3. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0. The README of the branch no longer names the slow 2.4 GHz (66 Mb/s for a goal of 140): keep it. It also says "proven" for a crash seen once.
-4. **Names:** the tag and the release `v1.0.0` exist since 2026-12-12 (the Telnet image and the 4.9 tools), and `v4.2.0` is the latest. The final version cannot take `v1.0.0`: the name is the maintainer's choice.
+1. **The badge of `tx_frames`** is added to `ext-port-badges`, which no page has: it never shows. The element is `port-spd-badges`, emptied at each reading (`app.js`).
+2. **The warning of lost buffers** can come back every half hour until the restart: say it once for each new count (`i29-health-guard.sh`).
+3. **The release `v5.0.0`** has no image, so nobody can install it, and its run of checksums failed for that reason. Its text does not say that D14 and D17 are not explained, nor that the 72 h are not done, and it gives the functions of PR 188 as working. Test version or final version: the maintainer's choice.
+4. **The proof of what is marked PASS** (E45, E50, E73, E82): the date, the image and the log, in HWF §65. E82 rests on one crash that came by itself. The "300 to 450 Mb/s" of Tenda in the README has no measure behind it.
+5. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
 
 **What is asked first, in writing, in HWF §65:**
 
@@ -46,7 +47,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **Prioritized image 18 backlog:** see [`PLAN.md#image-18-backlog`](PLAN.md#image-18-backlog) (`D16` → `E82`/`D13` → `umt_sw` / `UMT HW` → `FID-per-VLAN` → `W24`/`F11`/`F4` → `wpa_supplicant` + C consolidation → `T232`/`uhttpd`/Eco/UI tweaks). **Do not re-disassemble stock modules** (`mtlk.ko`, `dc_mode-hw.ko`, `ppa_api.ko`, `guest-isolate.ko`, `hw_tcp_litepath.ko`, `/etc/sysctl.conf`): all useful factual findings are already recorded in [`HARDWARE_MAX_6.12.md`](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27) (`ep_bit=1` / `0x0800` on `radio0`, `UMT HW` via `mcpy`, `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` order, `tx_ring_size=4096` / `2048` DMA1-Tx buffers, scan `0x403`/`0x40b` `216 B`/`0x40c`).
 
-**The next image, accepted by the maintainer on 2026-12-27:** T257 (buffers lost at a restart of the Wi-Fi chip, first), T258 (the same speed test for each image), T259 (what is left of D13), T260 (update from `/pro/` with a way back): [the four lines](PLAN.md#image-183). UI v5 is in PR 188. **To prepare without the router, in draft pull requests.** No word is given for the i29.
+**The next image, accepted by the maintainer on 2026-12-27:** T257 (buffers lost at a restart of the Wi-Fi chip, first), T258 (the same speed test for each image), T259 (what is left of D13), T260 (update from `/pro/` with a way back): [the four lines](PLAN.md#image-183). UI v5 is in `dev`. **To prepare without the router, in draft pull requests.** No word is given for the i29.
 
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
