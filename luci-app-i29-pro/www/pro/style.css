@@ -1307,3 +1307,5 @@ body.is-kiosk .kpi-val { font-size: 32px; }
 .survey-fill.is-busy { background: var(--warn, #f59e0b); }
 .survey-fill.is-high { background: var(--bad, #ef4444); }
 .survey-meta { text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+
+.v5-subnav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border, #2a3140); }

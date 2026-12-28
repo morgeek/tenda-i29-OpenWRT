@@ -23,7 +23,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
 > - **On the i29 since 2026-12-28, 03:26: `v1.0.0-rc1`, `d29ba5c`.** `main` is at the same code since 09:21 (`272750e`), merged by the maintainer. Restarts of the Wi-Fi chip and writes to `tx_frames`: only with the maintainer's word on that day. The serial console is unplugged.
 > - Nobody changes anything during a trial: no scan, no parameter, no speed test with 4 streams. A change starts the count again.
-> - **D16 is closed** by `0062`: on `v1.0.0-rc1` a phone on the second 2.4 GHz network has an address and the Internet (PR 188). `0063` is not needed. Left: a guest cannot reach the main network, with a real device (E45).
+> - **D16 (`radio0_1`) is fixed by `0062`** (live on `v1.0.0-rc1`: `.152` + Internet + `block_lan=true` OK, `rx_unknown_sender=0`).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
