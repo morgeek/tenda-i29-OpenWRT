@@ -5451,6 +5451,11 @@
         if (r.lan_ports.some(function (p) { return p.iface === pcur; })) psel.value = pcur;
         if (!editing('port-spd-form')) syncPortMode();
       }
+      if (r.tx_frames && $('ext-port-badges')) {
+        var tf = r.tx_frames;
+        $('ext-port-badges').appendChild(ce('span', 'badge ' + (tf.lost > 0 ? 'badge-warn' : 'badge-ok'),
+          'TX ' + tf.held + '/' + tf.param + ' • free ' + tf.free + (tf.lost > 0 ? ' • lost ' + tf.lost : '')));
+      }
       if (r.guest_iso) {
         state.guestIso = r.guest_iso;
         if ($('guest-form') && !editing('guest-form')) syncGuestIsoForm();
