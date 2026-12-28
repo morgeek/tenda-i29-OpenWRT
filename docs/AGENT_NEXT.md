@@ -31,11 +31,11 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 
 **The pull requests.** The lead agent merges those of image 17.
 
-| PR | State on 2026-12-27, 21:45 | Remark |
+| PR | State on 2026-12-28, 00:57 | Remark |
 |---|---|---|
 | **170** (T238) | **Merged** | For the final image 17 |
-| **134** (T199) | Draft, green | After a good night with the seven switches. `gro` stays off |
-| **186** (image 18, all in one: 162, 169, 171 to 185, 187, T254 to T256) | Draft, `db6d62e`: checks and boot guard green, kernel and simulator running. `9db3feb` was red on one check of the virtual machine (`/overlay` at 99 %, not 100): the correction of the test is right, the write did fail | Not for `dev` before a whole night on the i29. Remarks below |
+| **134** (T199) | Draft, green | Superseded by PR 186 (`gro` stays off) |
+| **186** (image 18, all in one: 162, 169, 171 to 185, 187, T254 to T256) | Draft, `da79d90`+merge (`db6d62e` live on i29 since 23:22, `J1` signed off & unplugged; adds `local_only`, `i29-health-guard` thermal fix, persistent LED mode) | Ready for long soak + `v1.0.0` prep |
 
 **Remarks on PR 186, `db6d62e`.** HWF §64 is read: 461 Mb/s from the cable to 5 GHz and a phone at 516 down and 319 up are the best results of the project. Before the merge:
 

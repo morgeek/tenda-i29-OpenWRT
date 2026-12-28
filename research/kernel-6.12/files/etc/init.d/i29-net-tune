@@ -1,0 +1,139 @@
+#!/bin/sh /etc/rc.common
+# Apply network packet-path and bridge-offload defaults verified on the real i29 V1.0 (T199, image 17).
+# Each switch is measured in docs/reference/HW_FINDINGS_2026-12-20.md (§45-§47, §50-§53):
+#   rx_csum=2        hardware RX checksum trust (947,751 valid + 20 bad UDP + 20 bad IPv4, missed=0, false_alarm=0)
+#   rx_prefetch=Y    prefetch while copying received frames (rx_copy -36..-38 %, poll -18..-20 %)
+#   tx_short_sync=Y  flush only sent bytes on TX (tx_sync -10..-12 %)
+#   copy_prepare=2   pref 30 on RX/TX copies (E78: 427.3 Mb/s with T199, rx_copy -49.8 %, 100 MB SHA-256 verified)
+#   right_auto       GSWIP-R hardware bridge offload with turns (E81: avg 931.1 Mb/s, 0 s < 800, UDP 600M 0.000 % loss)
+#   stats_period=2   periodic FW station stats for live RSSI (E79: updates every 2 s, 0 errors)
+#   umt_adaptive=Y   adaptive idle backoff on UMT SW polling (S17: -59.6 % CPU2 ticks, 0 drops)
+#   irq_47_affinity=2  pin grx500-ports IRQ 47 to CPU1 (MIPS GIC writable, offloads CPU0 from Wi-Fi IRQ 38)
+#   tmu_q35=2048     TMU CPU egress queue depth (HWF §64: eliminates drops, 461.3 Mb/s 1-stream)
+#   tmu_q36=2048     TMU DirectConnect Wi-Fi queue depth (HWF §64: 0 tx_congestion_drop over 2.8 GB)
+# tx_frames=2048 is set at module load via /etc/modules.conf (38.4 -> 400.7 Mb/s LAN0->5 GHz, E82 57 back / 0 freeze).
+# Kept OFF by default: short_path (0, D14), shortcut (0), rx_spread (0), dc_mcast_fair (N).
+# Override any knob in /etc/i29pro_net_tune.conf (key=value), e.g. right_auto=off or stats_period=0.
+# "apply" runs without rc.common (tests); I29_SYSROOT prefixes /sys, I29_NET_TUNE replaces the config file.
+START=99
+
+apply() {
+	sys=${I29_SYSROOT:-}
+	cfg=${I29_NET_TUNE:-/etc/i29pro_net_tune.conf}
+
+	rx_csum=2
+	rx_prefetch=Y
+	tx_short_sync=Y
+	copy_prepare=2
+	right_auto="lan0 lan1"
+	stats_period=2
+	umt_adaptive=Y
+	irq_47_affinity=2
+	tmu_q35=2048
+	tmu_q36=2048
+
+	if [ -r "$cfg" ]; then
+		while IFS='=' read -r k v; do
+			case "$k" in
+				''|'#'*) continue ;;
+				rx_csum) rx_csum=$v ;;
+				rx_prefetch) rx_prefetch=$v ;;
+				tx_short_sync) tx_short_sync=$v ;;
+				copy_prepare) copy_prepare=$v ;;
+				right_auto) right_auto=$v ;;
+				stats_period) stats_period=$v ;;
+				umt_adaptive) umt_adaptive=$v ;;
+				irq_47_affinity) irq_47_affinity=$v ;;
+				tmu_q35) tmu_q35=$v ;;
+				tmu_q36) tmu_q36=$v ;;
+			esac
+		done < "$cfg"
+	fi
+
+	applied=""
+
+	for d in "$sys"/sys/bus/platform/drivers/grx500-datapath/*.datapath; do
+		[ -d "$d" ] || continue
+		if [ -w "$d/rx_csum" ]; then
+			case "$rx_csum" in
+				0|1|2) echo "$rx_csum" > "$d/rx_csum" && applied="$applied rx_csum=$rx_csum" ;;
+			esac
+		fi
+		break
+	done
+
+	mp="$sys/sys/module/grx500_datapath/parameters"
+	if [ -w "$mp/rx_prefetch" ]; then
+		case "$rx_prefetch" in
+			Y|N) echo "$rx_prefetch" > "$mp/rx_prefetch" && applied="$applied rx_prefetch=$rx_prefetch" ;;
+		esac
+	fi
+	if [ -w "$mp/tx_short_sync" ]; then
+		case "$tx_short_sync" in
+			Y|N) echo "$tx_short_sync" > "$mp/tx_short_sync" && applied="$applied tx_short_sync=$tx_short_sync" ;;
+		esac
+	fi
+	if [ -w "$mp/copy_prepare" ]; then
+		case "$copy_prepare" in
+			0|1|2) echo "$copy_prepare" > "$mp/copy_prepare" && applied="$applied copy_prepare=$copy_prepare" ;;
+		esac
+	fi
+
+	ra=""
+	for f in "$sys"/sys/bus/platform/drivers/grx500-dsa/*/right_auto "$sys/sys/devices/platform/switch/right_auto"; do
+		[ -e "$f" ] && ra="$f" && break
+	done
+	if [ -n "$ra" ] && [ -w "$ra" ]; then
+		case "$right_auto" in
+			off|"lan0"|"lan1"|"lan0 lan1"|"lan1 lan0")
+				echo "$right_auto" > "$ra" && applied="$applied right_auto='$right_auto'" ;;
+		esac
+	fi
+
+	wp="$sys/sys/module/wave600_wifi/parameters"
+	if [ -w "$wp/stats_period" ]; then
+		case "$stats_period" in
+			0|1|2|5|10) echo "$stats_period" > "$wp/stats_period" && applied="$applied stats_period=$stats_period" ;;
+		esac
+	fi
+
+	up="$sys/sys/module/grx500_umt/parameters"
+	if [ -w "$up/umt_adaptive" ]; then
+		case "$umt_adaptive" in
+			Y|N|1|0) echo "$umt_adaptive" > "$up/umt_adaptive" && applied="$applied umt_adaptive=$umt_adaptive" ;;
+		esac
+	fi
+
+	# Offload Ethernet/switch IRQ (grx500-ports) to CPU1 so Wi-Fi IRQ 38 stays alone on CPU0.
+	if [ -n "$irq_47_affinity" ]; then
+		case "$irq_47_affinity" in
+			[1-9a-f])
+				irq47=$(awk '/grx500-ports/{sub(/:.*/,"",$1); print $1; exit}' "$sys/proc/interrupts" 2>/dev/null)
+				if [ -n "$irq47" ] && [ -w "$sys/proc/irq/$irq47/smp_affinity" ]; then
+					echo "$irq_47_affinity" > "$sys/proc/irq/$irq47/smp_affinity" && applied="$applied irq${irq47}_aff=$irq_47_affinity"
+				fi
+				;;
+		esac
+	fi
+
+	# Raise TMU queue depths (32 -> 2048) on ep0 (q35) and Wi-Fi DC ep8 (q36) — HWF §64.
+	for d in "$sys"/sys/bus/platform/drivers/grx500-datapath/*.datapath; do
+		[ -w "$d/queues" ] || continue
+		case "$tmu_q35" in
+			[0-9]*) [ "$tmu_q35" -ge 8 ] && [ "$tmu_q35" -le 2048 ] && [ $((tmu_q35 % 8)) -eq 0 ] && echo "35 $tmu_q35" > "$d/queues" && applied="$applied q35=$tmu_q35" ;;
+		esac
+		case "$tmu_q36" in
+			[0-9]*) [ "$tmu_q36" -ge 8 ] && [ "$tmu_q36" -le 2048 ] && [ $((tmu_q36 % 8)) -eq 0 ] && echo "36 $tmu_q36" > "$d/queues" && applied="$applied q36=$tmu_q36" ;;
+		esac
+		break
+	done
+
+	[ -n "$applied" ] && logger -t i29-net-tune "applied:$applied" 2>/dev/null
+	return 0
+}
+
+start() {
+	apply
+}
+
+[ "${1:-}" = apply ] && [ -z "${initscript:-}" ] && { apply; exit $?; }

@@ -841,6 +841,32 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("POLL_CLIENT %d.%u sid=%u active=%u\n", r, vap, sid, c->is_active);
 		break;
 	}
+#ifdef WAVE600_UM_MAN_GET_CHANNEL_LOAD_REQ
+	case WAVE600_UM_MAN_GET_CHANNEL_LOAD_REQ: {	/* F11 / 0059: gen6b 0x040C */
+		u32 load = r ? 4 : 12;
+
+		if (len != 4 || !cfm || cfm_len < 4) {
+			violation("GET_CHANNEL_LOAD: req=%zu cfm=%zu (expected 4)", len, cfm_len);
+			break;
+		}
+		put_unaligned_le32(load, cfm);
+		ml("CH_LOAD %d.%u load=%u\n", r, vap, load);
+		break;
+	}
+#endif
+#ifdef WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ
+	case WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ: {	/* F9 / 0060: gen6b 0x0478 */
+		struct wave600_umi_rts_threshold *rt = (void *)cfm;
+
+		if (len != 8 || !cfm || cfm_len < 8) {
+			violation("SET_RTS_THRESHOLD: req=%zu cfm=%zu (expected 8)", len, cfm_len);
+			break;
+		}
+		rt->status = 0;
+		ml("RTS %d.%u off=%u thr=%u\n", r, vap, p[3], p[0] | (p[1] << 8));
+		break;
+	}
+#endif
 	case WAVE600_UM_MAN_SET_802_1X_FILTER_REQ: {
 		u16 sid = p[2] | p[3] << 8;	/* u16Status comes first */
 
@@ -1836,6 +1862,17 @@ static DECLARE_DELAYED_WORK(fw_idle, fw_look);
 static void fw_look(struct work_struct *work)
 {
 	if (!READ_ONCE(fw_dead) && wave600_read32(mdev, WAVE600_SHARED_RAM_BASE + CONTROL + 8) & BIT(0)) {
+		if (dc) {
+			unsigned long flags;
+			u32 cfg;
+
+			spin_lock_irqsave(&sw_lock, flags);
+			cfg = sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_CFG));
+			spin_unlock_irqrestore(&sw_lock, flags);
+			if (umt_enabled || (cfg & 1))
+				violation("the chip is asked to stop while UMT (%d) or DQM DQREQ (%#x) is active (E82)",
+					  umt_enabled, cfg);
+		}
 		stops++;
 		fw_crash();
 	}

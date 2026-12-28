@@ -103,6 +103,13 @@ led_refresh() {
 	[ -w "$LED/trigger" ] || return 0
 	led_locating && return 0
 	_cnt="/tmp/i29_led_net.fails"
+	# Persistent Stealth Off chosen in /pro/: keep both LEDs dark across reboots and alerts
+	if [ "$(cat /etc/i29pro_led.mode 2>/dev/null)" = "off" ]; then
+		rm -f "$_cnt" /tmp/i29_led_blue
+		led_set "$LED" none
+		led_set "$LED2" none
+		return 0
+	fi
 	_sick=0
 	[ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ] && _sick=1
 	if led_is_off; then
@@ -440,9 +447,11 @@ if [ -x /sbin/limitTemperature.sh ]; then
 	fi
 fi
 
-# 3-bis. 6.12: its thermal guard, i29-thermal (procd service), in place of limitTemperature.sh
+# 3-bis. 6.12: its thermal guard, i29-thermal (procd service) or native in i29prod (Image 18+)
 if [ "$OWRT" = "1" ] && [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-thermal >/dev/null 2>&1; then
-	if ! ps w | grep -v grep | grep -q "i29-thermal"; then
+	if [ -x /usr/sbin/i29prod ] && /usr/sbin/i29prod --has-thermal-guard >/dev/null 2>&1 && pidof i29prod >/dev/null 2>&1; then
+		:
+	elif ! ps w | grep -v grep | grep -q "i29-thermal"; then
 		logger -t i29-health "i29-thermal not running; starting"
 		/etc/init.d/i29-thermal start >/dev/null 2>&1 || true
 		send_alert "Thermal guard i29-thermal was restarted"

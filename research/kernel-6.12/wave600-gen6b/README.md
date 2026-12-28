@@ -202,9 +202,14 @@ On the whole simulated system `hostapd` left channel 52 in the second of the rep
 - hostapd must be recent. Alpine 3.20's hostapd expects a monitor interface with this driver and then never receives authentication
   frames; the commit packaged by the port (`ca266cc24d87`, 2025-08-26) works.
 
+### Live scan finding (`T226` / `T229` / `W24`, `image17-rc1` `49440d2`, 2026-12-26)
+
+Per-channel read-only scan with zero client drops (`2.4 GHz`: `11->11`, `5 GHz`: `5->5`, `0` kernel errors): `2412`/`2437`/`5180`/`5220` gave `bss=0`; `2442` (active neighbor AP at `-66 dBm`) gave **`bss=1`, `probe_resp=1`, `beacon=0`**. No separate scan RX-filter `UM_MAN_*` command exists in stock `mtlk.ko`; `_scan_do_scan` (`0x00083c80..0x00083cf0`) writes `offset 212 (0xD4)` from `wave_pdb_get_int(param_db, 142)` inside `SET_CHAN` (`0x040B`, `216 B`), and `scan_send_get_chan_load` (`0x00081ce4..0x00081e58`) reads `0x040C` (`LE32`).
+
 ### `W24` (`T229` scan `beacon=0`) & `F11` (`0x040C`) patch plan (Carbon analysis, `T236`)
 
 - **Ruled out:** `wave600_dma_mgmt_rx()` handles `beacon` and `probe_resp` in the exact same `if` block (no driver drop); `offset 6` (`switch_type=1`) and `offset 9` (`bg_scan=1`) are already sent (**do NOT send `offset 6 = 6` blindly** — `wave600_mock.c:399` documents `APP_FATAL 710/0/10` for invalid `switch_type > 2`).
 - **Confirmed `mtlk.ko` width (`0x00083cdc`):** `sb v0, 212(v1)` — **`u8` byte store** at `offset 212 (0xD4)` from `wave_pdb_get_int(param_db, 142)`, never written in `core_cfg_send_set_chan` (`0x2c5f8..0x2ce00`), i.e. scan-only.
-- **`0058` (`W24` plan, image 18):** set `out[212]` on `W600_SWITCH_TYPE_SCAN` (confirm `param 142` default value, `0` on `NORMAL`), raise active scan dwell `100 -> 110 ms` (`>= 100 TU`), and model `out[212]` beacon gating with 3 neighbor BSSs in `wave600_mock.c`.
-- **`0059` (`F11` plan, image 18):** wire `0x040C` (`{0,0,0,0}` → `LE32 load_pct`, **`1000 ms` timeout**, not stock `30 s`) at the end of each scanned channel dwell before `wave600_chan_close()`; for the home channel combine `0x040C` with cached `0x041B` noise (`g6b_strongest`) under `SURVEY_INFO_IN_USE | TIME | TIME_BUSY | NOISE_DBM` (do not read resetting `chUtilization_t` counters from `dump_survey`).
+- **`0058` (`W24` draft, image 18):** exposes `scan_param_d4` (`u8`, default `0`, `0644`) written to `out[212]` (`0xD4`) on `W600_SWITCH_TYPE_SCAN` only (`0` on `NORMAL`) for safe runtime testing on image 18 without risking an unconfirmed boot value, and raises active scan dwell `100 -> 110 ms` (`>= 100 TU`).
+- **`0059` (`F11` draft, image 18):** wires `0x040C` (`{0,0,0,0}` → `LE32 load_pct`, **`1000 ms` timeout**, not stock `30 s`) at the end of each scanned channel dwell before `wave600_chan_close()`; for the home channel combines `0x040C` with cached `0x041B` noise (`g6b_strongest`) under `SURVEY_INFO_IN_USE | TIME | TIME_BUSY | NOISE_DBM` (does not read resetting `chUtilization_t` counters from `dump_survey`). Mock handler added in `mock/wave600_mock.c`.
+- **`0061` (`MIMO/OFDMA` cleanup, image 18):** skips unsupported `HE_MU_OPERATION (0x047A)` when `wdev->gen6b` is set (silences `-122` boot warning; DL OFDMA is enabled by default in firmware `6.1.1.72` and MU-MIMO is off in both stock and our image).

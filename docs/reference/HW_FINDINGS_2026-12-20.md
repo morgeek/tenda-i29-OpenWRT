@@ -2104,3 +2104,51 @@ Strictly read-only capture during a real multi-GB download to a Mac on `5 GHz` (
 | `umt_sw` polling (`CPU2`) | `84,237,649` ticks / `3,128,108` writes (**`96.3 %` empty overall**; `80 %` empty even during active download) | Directly motivates `datapath/0029` (`umt_adaptive` in PR `#186`) |
 
 *Caveat:* remote server throttling cannot be excluded from the i29 alone, but `1.48 %` internal chip losses and `+127` `gswipr_p15` drops independently explain low TCP throughput. Image 18 (`#186`, `datapath/0027` + `0029`) stages both fixes (`tx_frames` ladder `32 → 256 → 2048` with `J1`, and `umt_adaptive=1`).
+
+## 63. Image 18.1 (`7055aec`) live + `J1`: `D16`, `S17`, `E82`, `D13` (`400.7 Mb/s`) & hardware audit (2026-12-27, 17:56–18:36 local)
+
+On maintainer's explicit chat approval (*"Oui récupéré les logs avant le flash, go flash"*, 17:51 Paris), pre-flash `image17-rc2` (`d143147`) `night.sh` soak archived (`1,034` lines, `9h04`, `0` errors/warnings/crashes, `rx_csum` `14,727,280` good / `0` bad). Flashed `image18.1` (`7055aec`, CI `52122564097`, `10/10` green, `guard-squashfs-sysupgrade.bin` SHA-256 `7f03e668…`, assembled w/ 9 Wi-Fi blobs: `6,947,113 B`, SHA-256 `129012b1…`). Auto-confirmed on first boot (`0 attempt(s) not confirmed`). Passive `J1` UART capture active throughout.
+
+| Test / Subsystem | Live measurement on `image18.1` (`7055aec`) | Verdict |
+|---|---|---|
+| Boot, `0061`, `T245`/`T246` | `0` Oops/`APP_FATAL`, **`0` `HE_MU_OPERATION (0x047A)` warning**, `i29prod` native active (`2,040 kB` VSZ), `wpa_supplicant` stopped in pure AP mode, **`MemAvailable` `29.9 MB` at boot** (`24.5–26.0 MB` after recoveries + T199), `/overlay` `308 KB / 5.2 MB` (`4.9 MB` free) | **PASS** |
+| `/pro/` HTTPS, ACLs, RPCs | `HTTP/1.1 200 OK`, `nosniff`, `DENY`, `Referrer-Policy`, `HSTS`, `app.js` gzip `58,101 B`, `viewer` ACL present (`887 B`), `getHealth` `11/11` `true`, `rts_threshold: 2347`, `lan0`/`lan1` `1000 Mb/s full`, `getModeStatus` & `getDhcpLeases` OK. Cosmetic bug caught: `getExtendedStatus.sta_bridge.wpa_supplicant` checked `which` instead of `pidof` (fixed in `18.2`) | **PASS** |
+| `F11` (`0x040C` survey) | `iw dev phy0-ap0 survey dump`: `active: 100 ms / busy: 1 ms -> 0 ms -> 1 ms` live on ch 11 (quiet air) | **PASS** |
+| **`S17` (`0029` `umt_adaptive`)** | 15 s A/B at identical traffic (`5,739` vs `5,729` pkts): `umt_adaptive=0` → `75,069` ticks (`5,005/s`), `2,699` writes; `umt_adaptive=1` → **`30,359` ticks (`2,024/s`, `−59.6 %`)**, `2,482` writes, `0` softnet drops, `ping 1.1.1.1`: `0 %` loss, `6.84/7.48/9.13 ms` | **WIN (`default=1` in `18.2`)** |
+| **`D16` (`0028` 2nd SSID capture)** | Enabling `phy0-ap1` (`radio0_1`) jumped `rx_unknown_sender` `11 -> 253 -> 529`. Exact `0028` bytes (MACs omitted): `sub-interface 0880, 0881, 0884, 0885, 0886, 0889` (`pmac 4e 28 90 00 08 8X 00 01`, `dw0 00004000`, `dw1 ...1000`) → **`ep_bit=1` (`0x0800`) on `radio0` (2.4 GHz)** confirmed to the single bit | **PROVEN (`0062` in `18.2`)** |
+| **`E82` (`tx_frames` CBM return)** | `0025` already returns via `grx500_cbm_cpu_return()` (CPU ports `0..3`). 6 recoveries run w/ `J1`: `#1` (`32→32`) OK `4.03 s`; `#2` (`32→32`, `held=19`) **PR `#154` branch `(B)`** caught (`step 3 ring slot 3 at=5 out=5 had=2 addr=0x2174d8c0 ret=0`, `-71`, `5` lost, no freeze); `#3` (`32→2048`) **`8/8` back**, `0` freeze; `#4` (`2048→2048`, `held=23`) **`23/23` back (`back=31`)**, `lost` unchanged, `0` freeze `4.10 s`; `#5` (`2048→32`) **`26/26` back (`back=57`)**, `0` freeze; `#6` (`2048→4096`) branch `(B)` again (`slot 26 at=27 out=43 had=40 addr=0x20d7c0c0 ret=0`, `43` lost, no freeze) | **SOLVED (`57` back, `0` freeze)** |
+| **`D13` (`LAN0 → 5 GHz` HE80, `-31 dBm`, `200 MB`, 1-stream)** | Control **`tx_frames=32`**: **`38.4 Mb/s`** (`41.71 s`). **`tx_frames=2048` + `T199` + `umt_adaptive=Y`**: **`400.7 Mb/s`** (`3.99 s`, **`×10.4`!**). **`tx_frames=4096`**: **`403.8 Mb/s`** (`3.96 s`, `+0.8 %` — sweet spot is `2048`). Bridge `4-stream 400 MB`: `308.2 Mb/s`. Cloudflare: `205.5 Mb/s` (1s `50 MB`), `263.2 Mb/s` (4s `100 MB`), `233.8 Mb/s` UL (`20 MB`, `0.68 s`). `rx_csum=2`: **`3,135,959` good / `0` bad**. `right_auto=on`: `known=23 written=21`. `61.0 °C` Wi-Fi / `70.0 °C` SoC | **BREAKTHROUGH (`default=2048` in `18.2`)** |
+
+### Deep hardware audit (`J1` + live sysfs, read-only)
+
+- **PCIe links:** `0000:01:00.0` (`irq=38`) and `0000:03:00.0` (`irq=43`, both `8086:09d0`) run at `5.0 GT/s PCIe x1` (root port `1bef:0030` max `5.0 GT/s x1`).
+- **IRQ affinity (`MIPS GIC`):** both `IRQ 38` (`wave600_wifi`) and `IRQ 47` (`grx500-ports`) defaulted to `CPU0`. Verified `/proc/irq/47/smp_affinity` is writable: writing `2` immediately moved `grx500-ports` interrupts (`254` in `1 s`) onto `CPU1`. Added as `irq_47_affinity=2` in `i29-net-tune`.
+- **Wi-Fi PHY capabilities (`iw list`):** `phy1` (`5 GHz`) advertises `HE160/5GHz` & `VHT 160 MHz` (`ch 36–48` `23 dBm`, `52–64` DFS `20 dBm`, `100–140` DFS `23 dBm`, `149–165` `13 dBm`); `phy0` (`2.4 GHz`) `HE20` `ch 1–13` (`20 dBm`). *(Future post-parity trial: `HE160` exceeds stock Tenda `80 MHz`.)*
+- **U-Boot / boot / storage:** `ROM VER: 2.1.0`, `cps cpu/ddr run in 800/666 Mhz`, PHY fw `0x8548`, 4 CPUs online via CPS+VMB in `0.52 s`, `thermal_zone0` critical trip `125 °C`, `cpufreq` `userspace` `800/600/150 MHz`, `cfgbackup` `copy 41` (`11,050 B`, slot `0`), `Slab` `24.5 MB` (`15.7 MB` unreclaimable), `0` runtime kernel warnings (`1` benign `fs/super.c:647` during `image17-rc2` `sysupgrade` unmount).
+- **Datapath / PAE / queues / switch:** `grx500-pae` active (`tfcr_num=0080` = `128` HW flows, `gctrl0=0008, gctrl1=0201`); `umt0` `perd=0x9c40` (`200 µs` @ `200 MHz`), `gctrl=0xa000ff05`; `ls0..ls3`: only `ls2` active (`dequeued=3,765,942`, `ls0`/`ls1`/`ls3` = `0`); `rx_spread cpus=0`; `gswipl`/`gswipr` `1023` pieces, `pressure=10`; `gswipr_p0` `3.73M` TX / `0` drop / `0` CRC, `gswipr_p9` `958k` RX / `0` drop / `0` CRC. **Future tuning lead:** `queues` shows `queue=35 (to=ep0)` `limit=32` (`dropped=0,9844,0,0`) and `queue=36 (to=ep8)` `limit=32` (writable sysfs).
+- **Crypto / CPU / unused modules:** `GRX500 rev 1.2`, `MIPS interAptiv V2.0`, `ASEs: dsp mt eva`, `4` HW watchpoints; **no HW crypto accelerator (EIP123) or USB controller in DT** (`/proc/crypto` pure software); `0000:03:00.0` bound to `wave600_wifi` (`IRQ 43` unused); `cal_dump` `3,081 B`; loaded AP-unused router/QoS modules (`sch_cake`/`htb`/`hfsc`/`pie`/`tbf`/`ingress`, `ppp*`/`pppoe`/`slhc`) total `~212 KB` code (kept so `F12` Router Mode works without installs).
+- **5 GHz `HE160` confirmed:** `iw list` reports `HE160/5GHz`, `VHT 160 MHz`, `MCS 0–11` 2x2 @ `160 MHz`, `short GI 160/80+80` (exceeds stock Tenda `80 MHz`).
+
+## 64. Image 18.1 (`7055aec`): TMU `queues=2048`, `IRQ 47 → CPU1`, `HE160` live trial, `515.9 / 319.0 Mbps` phone speedtest & LED reality (2026-12-27, 19:02–19:39 local)
+
+All tests performed live in RAM on `image18.1` (`7055aec`) with `J1` passive UART capture active (no MACs/SSIDs/IPs printed).
+
+### TMU queue depth & IRQ affinity A/B (`LAN0 → 5 GHz HE80`, `-42 dBm`, same Mac)
+
+| Configuration | `1-stream 200 MB` | `4-stream 400 MB` | `8-stream 400 MB` | `tx_congestion_drop` | `Δq35 dropped` |
+|---|---|---|---|---|---|
+| `tx_frames=32` (old default) | `38.4 Mb/s` (`41.71 s`) | — | — | `+127/min` | — |
+| `tx_frames=2048` + `T199` + `umt_adaptive=Y` (`q=32`, `IRQ47=CPU0`) | `424.7 Mb/s` (`3.77 s`) | `434.1 Mb/s` (`7.37 s`) | — | `0` | `+3,083` |
+| `+ q35=256, q36=256, IRQ47=CPU1` | `443.6 Mb/s` (`3.61 s`) | `391.9 Mb/s` (`8.17 s`) | — | `0` | `+1,672` |
+| `+ q35=1024, q36=2048, IRQ47=CPU1` | `460.1 Mb/s` (`3.48 s`) | `441.6 Mb/s` (`7.25 s`) | — | `0` | `+2,742` |
+| **`+ q35=2048, q36=2048, IRQ47=CPU1`** | **`461.3 Mb/s` (`3.47 s`, `×12.0`!)** | **`459.7 Mb/s` (`6.96 s`)** | **`452.4 Mb/s` (`7.07 s`)** | **`0`** (`1,736→1,736`) | **`+439` (`8-stream`)** |
+
+- `1.1.1.1` WAN ping: `0 %` loss, `6.18 / 7.78 / 13.62 ms`; `free_standard=9,043`; `queue=36` (Wi-Fi DC) `dropped=0`; `IRQ 47` (`grx500-ports`) `100 %` on `CPU1`. Defaulted in `i29-net-tune` for **Image 18.3**.
+
+### `HE160`, `2.4 GHz`, `LAN0`/`LAN1` & real phone Google Speed Test
+
+- **`HE160` (`ch 36`, `center1: 5250 MHz`, `width 3`):** DFS CAC `60 s` passed with `0` errors (`the firmware reports radars`, ETSI TPC `20 dBm`); one household client (`sid 4`) linked at **`160 MHz HE-MCS 6 2x2` (`1,297.1 Mb/s` PHY @ `-56 dBm`)**. Mac (`HE80` max): `436.5 Mb/s` (1s DL), `425.6 Mb/s` (4s DL), `84.5 Mb/s` UL. Restored **`HE80` (`23 dBm`, instant start, no DFS wait)** as default; `HE160` kept as working opt-in.
+- **Phone Google Speed Test (same server **Turin**, same phone `sid 0` at `HE80 MCS 9 -46 dBm`):** morning `10:19` (`image17-rc2`, `tx_frames=32`, `q=32`) **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** → `19:36` (`tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y` + `T199`) **`515.9 Mbps` DL (`×2.2`) / `319.0 Mbps` UL (`×6.5`) / `12 ms` (`−37 %`)** (`914,416` OK / `36` lost = `0.004 %`, `rx_csum` `7,812,767` good / `0` bad, `61.0 °C` Wi-Fi / `69.6 °C` SoC, `MemAvailable` `26.1 MB`). *(Marseille `25 ms` run at `19:35`: `374.3 / 37.9 Mbps`.)*
+- **`2.4 GHz HE20` (`ch 11`, `-18 dBm`):** `66.4 Mb/s` DL (`100 MB`, 11 IoT clients sharing airtime). **`LAN0`/`LAN1`:** both `up 1000 full`, `0` drops (`E81`: `931.1 Mb/s` wired).
+- **`J1` confirmation of `0062` (`radio1`) & board facts:** `0028` logged `sub-interface 0000` and `0002` (`ep_bit=0`) on `5 GHz`, proving both halves of `0062`. `W25Q128BV` `16 MiB` SPI NOR (`mtd0`/`mtd4` RO `0x800`, `mtd6`/`mtd11` RW `0xc00`), `LTQ_MPS_CHIPID=0x20020713`, L1 I/D `32 KB`, L2 `256 KB`. **RAM correction:** U-Boot's `DRAM: 224 MiB` aliases above `128 MiB` (`HARDWARE_MAP.md:38`); real physical DDR is **`128 MiB`** (never boot with `mem=224M`).
+- **LED reality:** physical LEDs are **white** (`green_led` `sysfs` label) and **blue** (`red_led` `sysfs` label) — there is no red or green LED. `/pro/` UI (`i18n.js`) already labels them *White/Blue* (*Blanche/Bleue*) with full controls (`LED On`, `Stealth Off`, `Find Me`, night schedule); kernel `sysfs` labels remain unchanged for backward compatibility with `reset`, `i29-health-guard.sh`, `rpcd`, and `sysupgrade`.

@@ -210,6 +210,11 @@
     }
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
     if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_enabled: true, ntp_servers: '0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', nas_backup: { enabled: true, key_set: true, key_type: 'ssh-ed25519', key_tail: 'q7Xn0dDemo42', exporter: true, last_pull: Math.floor(Date.now() / 1000) - 3600 }, services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
+    if (obj === 'i29pro' && method === 'getRadioSurvey') return { ok: true, radio0: [{ channel: 1, freq: 2412, in_use: false, busy_pct: 22, noise_dbm: -88 }, { channel: 6, freq: 2437, in_use: true, busy_pct: 12, noise_dbm: -90 }, { channel: 11, freq: 2462, in_use: false, busy_pct: 41, noise_dbm: -84 }], radio1: [{ channel: 36, freq: 5180, in_use: true, busy_pct: 4, noise_dbm: -92 }] };
+    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: devMode.mode || 'ap', sta_supported: false, wpa_supplicant: false };
+    if (obj === 'i29pro' && method === 'setRtsThreshold') return { ok: true, radio: args.radio || 'radio0', rts: String(args.rts || 'off') };
+    if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };
+    if (obj === 'i29pro' && method === 'manageDhcpLease') return { ok: true, action: args.action || 'add' };
     if (obj === 'i29pro' && method === 'scanRf') {
       if (args.band === '24g') {
         return {
@@ -528,7 +533,7 @@
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
   };
-  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }

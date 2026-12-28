@@ -35,7 +35,12 @@ case "$LEN" in
 esac
 [ "$LEN" -ge 4194304 ] && [ "$LEN" -le 16777216 ] || send_json "400 Bad Request" '{"ok":false,"error":"Expected 4-16 MiB firmware image"}'
 
-# Require upload size + 4 MiB RAM headroom in /tmp before streaming bytes.
+# Reject concurrent uploads or uploads while a sysupgrade is scheduled/running.
+if [ -e /tmp/i29_fw_upgrading ]; then
+	send_json "409 Conflict" '{"ok":false,"error":"Firmware upgrade already in progress"}'
+fi
+
+# Require upload size + 4 MiB /tmp headroom, and + 12 MiB MemAvailable for sysupgrade stage2.
 TMP_AVAIL_KB=$(df -k /tmp 2>/dev/null | awk 'NR==2 {print $4}')
 NEED_KB=$(( (LEN / 1024) + 4096 ))
 case "$TMP_AVAIL_KB" in
@@ -43,8 +48,27 @@ case "$TMP_AVAIL_KB" in
 	*) [ "$TMP_AVAIL_KB" -ge "$NEED_KB" ] || send_json "507 Insufficient Storage" '{"ok":false,"error":"Not enough free RAM in /tmp (need image + 4 MiB)"}' ;;
 esac
 
+MEMINFO="${I29_MEMINFO:-/proc/meminfo}"
+if [ -r "$MEMINFO" ]; then
+	MEM_AVAIL_KB=$(awk '/^MemAvailable:/ {print $2; exit}' "$MEMINFO" 2>/dev/null)
+	NEED_MEM_KB=$(( (LEN / 1024) + 12288 ))
+	case "$MEM_AVAIL_KB" in
+		''|*[!0-9]*) ;;
+		*) [ "$MEM_AVAIL_KB" -ge "$NEED_MEM_KB" ] || send_json "507 Insufficient Storage" '{"ok":false,"error":"Not enough MemAvailable for safe sysupgrade (need image + 12 MiB)"}' ;;
+	esac
+fi
+
+LOCK="/tmp/i29_fw_upload.lock"
+if command -v flock >/dev/null 2>&1; then
+	exec 9>"$LOCK"
+	flock -n 9 || send_json "409 Conflict" '{"ok":false,"error":"Another firmware upload is already running"}'
+fi
+
 TMP="/tmp/i29_fw_upload.bin.part"
 DST="/tmp/i29_fw_upload.bin"
+if [ -L "$TMP" ] || [ -L "$DST" ]; then
+	send_json "400 Bad Request" '{"ok":false,"error":"Refusing symlink target in /tmp"}'
+fi
 rm -f "$TMP"
 head -c "$LEN" > "$TMP" || { rm -f "$TMP"; send_json "500 Internal Server Error" '{"ok":false,"error":"Write failed"}'; }
 GOT=$(wc -c < "$TMP" | tr -d ' ')
@@ -56,4 +80,5 @@ fi
 chmod 600 "$TMP"
 mv "$TMP" "$DST"
 SHA=$(sha256sum "$DST" 2>/dev/null | awk '{print $1}')
+echo "$SHA" | grep -qE '^[0-9a-fA-F]{64}$' || { rm -f "$DST"; send_json "500 Internal Server Error" '{"ok":false,"error":"Failed to compute SHA-256 checksum"}'; }
 send_json "200 OK" "{\"ok\":true,\"path\":\"$DST\",\"size\":$GOT,\"sha256\":\"$SHA\"}"

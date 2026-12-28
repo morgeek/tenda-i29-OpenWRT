@@ -176,10 +176,19 @@ def receive(vap, sid, src, subif=None, radio=0):
     frame = b"\xff" * 6 + mac(src) + b"\x88\xb5" + b"hello".ljust(60, b".")
     if DC == "1":
         # Both radios share the DMA channel: the port is always the last one configured (9)
-        cmd(f"dc 9 {(vap << 8 | sid) if subif is None else subif} {frame.hex()}")
+        # On gen6b DB_2x2 (D16), RadioID 0 (2.4 GHz) sets ep_bit=1 (0x0800) in pmac[4..5]
+        default_subif = ((1 << 11) if (GEN6B == "1" and radio == 0) else 0) | (vap << 8) | sid
+        cmd(f"dc 9 {default_subif if subif is None else subif} {frame.hex()}")
     else:
         cmd(f"rx {radio} {vap} {sid} {frame.hex()}")
     return ears.heard()
+
+
+def d16_probe_ep_bit(src, sid=128, vap=0, ep_bit=1):
+    """Opt-in D16 probe: emulate RadioID 0 sending subif with ep_bit (0x0800) set.
+    Used once datapath/0028 captures the real live pmac[4..5] bytes on the i29."""
+    subif = ((ep_bit & 1) << 11) | ((vap & 0x7) << 8) | (sid & 0xff)
+    return receive(vap, sid, src, subif=subif, radio=0)
 
 
 def send(name, dst, proto=0x88B5, payload=None, src="02:bb:00:00:00:01", times=1):
@@ -353,6 +362,8 @@ if DC == "1":
     check(receive(vap, sid, LAPTOP) == [], "a guest that forges a Home client's address reaches nothing")
     check(receive(vap, sid, "02:cc:00:00:00:99") == [], "a guest with an unknown address reaches nothing")
     check(receive(0, where[LAPTOP][1], VISITOR) == [], "a Home client that forges a guest's address reaches nothing")
+    if GEN6B == "1":
+        check(receive(0, where[LAPTOP][1], LAPTOP, subif=where[LAPTOP][1], radio=0) == [], "gen6b radio0 rejects subif missing ep_bit (0x0800)")
     now = received("wlan0", LAPTOP), received("wlan0-guest", VISITOR)
     check(now == before, "forged frames are counted for nobody", (before, now))
 log()
@@ -581,6 +592,13 @@ if GEN6B == "1":
     (again, lost), out = retries(LAPTOP)
     check(again and again * 5 == lost * 3 and again < 1000 and re.search(r"tx bitrate:.*HE-MCS 9 HE-NSS 2 HE-GI 0 ", out),
           "stats_period=1: iw shows the retries since the first reading, and the real rate", out)
+
+    srv_rc, srv_out = sh("iw dev wlan0 survey dump")
+    check(srv_rc == 0 and "[in use]" in srv_out
+          and re.search(r"noise:\s*-93 dBm", srv_out)
+          and re.search(r"channel active time:\s*100 ms", srv_out)
+          and re.search(r"channel busy time:\s*12 ms", srv_out),
+          "dump_survey (0059 / F11): 0x040C load + cached 0x041B noise", (srv_rc, srv_out))
 
     print("=== the signal of a client that sends data only (0053)")
     set_param("stats_period", 0)

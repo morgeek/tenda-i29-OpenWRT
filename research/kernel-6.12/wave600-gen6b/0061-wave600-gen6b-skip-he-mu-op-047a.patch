@@ -1,0 +1,21 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: gen6b: skip unsupported HE_MU_OPERATION (0x047A)
+
+gen6b firmware 6.1.1.72 does not implement 0x047A (already rejected with
+-EOPNOTSUPP by 0001); DL OFDMA is enabled by default in the firmware and
+MU-MIMO is off in both stock and our image. Return 0 immediately when
+wdev->gen6b is set to eliminate the harmless -122 boot warning.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c	2026-12-27 12:51:07
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c	2026-12-27 12:51:07
+@@ -681,6 +681,10 @@
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_he_mu_operation_config p;
+ 	int ret;
++
++	/* gen6b 6.1.1.72 does not implement 0x047A (DL OFDMA is on by default in fw). */
++	if (wdev->gen6b)
++		return 0;
+ 
+ 	memset(&p, 0, sizeof(p));
+ 	p.enable_he_mu_operation = enable_he_mu;

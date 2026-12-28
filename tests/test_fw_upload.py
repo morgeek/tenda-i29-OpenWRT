@@ -79,6 +79,25 @@ def test_low_tmp_space_rejected():
     assert "Status: 507 Insufficient Storage" in out, out
 
 
+def test_low_mem_available_rejected():
+    with tempfile.NamedTemporaryFile("w", delete=False) as mf:
+        mf.write("MemTotal: 121752 kB\nMemAvailable: 12000 kB\n")
+        mem_path = mf.name
+    try:
+        out = run_cgi(
+            {
+                "HTTP_AUTHORIZATION": "Bearer " + "a" * 32,
+                "CONTENT_LENGTH": "8388608",
+                "I29_MEMINFO": mem_path,
+            },
+            ubus_allow=True,
+            tmp_avail_kb=32768,
+        )
+        assert "Status: 507 Insufficient Storage" in out and "MemAvailable" in out, out
+    finally:
+        os.unlink(mem_path)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

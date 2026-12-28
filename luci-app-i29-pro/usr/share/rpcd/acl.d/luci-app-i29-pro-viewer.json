@@ -23,7 +23,10 @@
 					"getConfigDiff",
 					"getMqtt",
 					"getExtendedStatus",
-					"getQosConfig"
+					"getQosConfig",
+					"getRadioSurvey",
+					"getModeStatus",
+					"getDhcpLeases"
 				],
 				"i29prod": [
 					"getFast",
