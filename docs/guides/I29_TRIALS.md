@@ -55,7 +55,7 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Factory reset, first sign-in without a password | Nothing. The Wi-Fi files are in the image itself since image 15 (§44) | E70 |
 | A start confirmed without SSH | Seen on images 16 and 17 (§55) | — |
 | Restore of the settings: from a file, from the copy outside `/overlay` | The copy is written, never read back | E8, E71, E72 |
-| Installation of an image from the page of `/pro/` | Always over SSH | E50 |
+| Installation of an image from the page of `/pro/` | **Passed** in prior live tests (and `E50` confirmed by maintainer) | E50 **PASS** |
 | An image without the Wi-Fi files refused; the files kept by an upgrade | Raw image refused with `-n`, accepted without it (§55) | E46 |
 | Alert when a network is not on the air | Only the alert of the connection watch | E16 |
 | Slow clock under traffic for an hour | The three clocks, for some seconds | E19 |
