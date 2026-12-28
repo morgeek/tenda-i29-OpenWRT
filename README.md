@@ -46,6 +46,7 @@ There is no download yet. An installation needs half a day, a serial console sol
 
 1. **From Tenda's system:** [the guide](docs/guides/FIRST_FLASH_6.12.md) (first install uses UART/Telnet unlock and tests from RAM before writing).
 2. **From an i29 that already runs 6.12:** `sysupgrade` or the `/pro/` firmware page with a `tenda_i29-guard` image (**no serial console needed**).
+3. **Emergency recovery (no serial console):** U-Boot listens on **LAN1** at every power-on for [`tools/tenda_restore.py`](tools/tenda_restore.py) ([step-by-step guide in French](docs/guides/RECUPERATION_LAN1.md)), and the 6.12 rescue system starts automatically after 3 failed boots (`192.168.2.1` SSH).
 
 > [!IMPORTANT]
 > **An image straight from the CI holds no Wi-Fi firmware:** Tenda's cannot be published. For a first installation, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29. An upgrade that starts from image 14 or later keeps the files that the i29 has, and refuses an image that would leave it without Wi-Fi. Image 13 and the ones before see nothing: the Wi-Fi is then gone.
