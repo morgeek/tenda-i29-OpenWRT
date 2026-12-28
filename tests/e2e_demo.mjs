@@ -177,7 +177,8 @@ async function main() {
     assert.equal(await page.locator('#he-audit-card [style]').count(), 0, 'Expected 0 inline style attributes in #he-audit-card');
 
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
-    await page.click('.nav-btn[data-tab="routes"]');
+    await page.click('.nav-btn[data-tab="network"]');
+    await page.click('#tab-network .v5-subnav button[data-subtab="routes"]');
     await page.locator('#rt6-tbody', { hasText: 'fe80::/64' }).waitFor({ state: 'visible', timeout: 5000 });
     const rtTdDisp = await cellDisplay(page, '#rt-tbody td');
     assert.equal(rtTdDisp, 'table-cell', `Expected tabular desktop #rt-tbody cell, got: ${rtTdDisp}`);
@@ -327,7 +328,8 @@ async function main() {
     assert.equal(await page.locator('#wifi-subtabs [style], #tx-limit-card [style], #rf-diag-card [style], #nr-card [style]').count(), 0, 'Expected 0 inline style attributes in Wi-Fi sub-tabs');
 
     // 5b. Processes & Logs DBG spam filter
-    await page.click('.nav-btn[data-tab="processes"]');
+    await page.click('.nav-btn[data-tab="diagnostics"]');
+    await page.click('#tab-diagnostics .v5-subnav button[data-subtab="processes"]');
     await page.locator('#log-out', { hasText: 'i29prod v2.6.0' }).waitFor({ state: 'visible', timeout: 5000 });
     const logFilteredTxt = await page.textContent('#log-out');
     assert(!logFilteredTxt.includes('td_multiap_steer: DBG'), 'Expected steer DBG spam hidden by default');
@@ -409,7 +411,8 @@ async function main() {
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
 
     // 7b. Home Assistant (MQTT 5): status hero, 5 sub-tabs, 8 events and 8 controls with switches, test button, no inline style
-    await page.click('.nav-btn[data-tab="homeassistant"]');
+    await page.click('.nav-btn[data-tab="system"]');
+    await page.click('#tab-system .v5-subnav button[data-subtab="homeassistant"]');
     await page.locator('#ha-hero[data-state="connected"]').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#ha-subtabs [role="tab"]').count(), 5, 'Expected 5 Home Assistant sub-tabs');
     assert.equal(await page.inputValue('#ha-host'), '192.168.1.20');
@@ -485,7 +488,7 @@ async function main() {
     await mPage.locator('#sidebar.is-open').waitFor({ state: 'detached', timeout: 5000 });
     assert.equal(await mPage.locator('.main-col').evaluate((el) => el.inert), false, '.main-col inert should clear after Escape');
 
-    const mobileTabs = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security'];
+    const mobileTabs = ['overview', 'clients', 'network', 'wifi', 'diagnostics', 'system', 'security'];
     for (const tab of mobileTabs) {
       await mPage.click('#menu-btn');
       await mPage.waitForSelector('#sidebar.is-open');
@@ -583,7 +586,13 @@ async function main() {
     assert.equal(await untried('h2[data-i18n="guest_title"]'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
-      await o.click(`.nav-btn[data-tab="${tab}"]`);
+      const subParent = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
+      if (subParent[tab]) {
+        await o.click(`.nav-btn[data-tab="${subParent[tab]}"]`);
+        await o.click(`#tab-${subParent[tab]} .v5-subnav button[data-subtab="${tab}"]`);
+      } else {
+        await o.click(`.nav-btn[data-tab="${tab}"]`);
+      }
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
       for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
     };

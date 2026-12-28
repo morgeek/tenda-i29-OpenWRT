@@ -196,8 +196,12 @@
   function syncThemeBtn() {
     var isDark = currentTheme() === 'dark';
     var btn = $('theme-btn');
-    btn.textContent = isDark ? t('theme_light') : t('theme_dark');
-    btn.setAttribute('aria-label', isDark ? t('theme_aria_light') : t('theme_aria_dark'));
+    var lbl = isDark ? t('theme_aria_light') : t('theme_aria_dark');
+    btn.innerHTML = isDark
+      ? '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 018 1zm0 10.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm6.25-4.25a.75.75 0 010 1.5h-1.5a.75.75 0 010-1.5h1.5zm-11 0a.75.75 0 010 1.5h-1.5a.75.75 0 010-1.5h1.5zm9.18-4.43a.75.75 0 011.06 1.06l-1.06 1.06a.75.75 0 11-1.06-1.06l1.06-1.06zm-7.8 7.8a.75.75 0 011.06 1.06l-1.06 1.06a.75.75 0 11-1.06-1.06l1.06-1.06zm8.86 1.06a.75.75 0 11-1.06 1.06l-1.06-1.06a.75.75 0 111.06-1.06l1.06 1.06zm-7.8-7.8a.75.75 0 11-1.06 1.06L3.57 3.88a.75.75 0 111.06-1.06l1.06 1.06zM8 12.75a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5a.75.75 0 01.75-.75z"/></svg>'
+      : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M6.2 1.6a6.8 6.8 0 108.2 8.2.6.6 0 00-.7-.7A5.4 5.4 0 016.9 2.3a.6.6 0 00-.7-.7z"/></svg>';
+    btn.title = lbl;
+    btn.setAttribute('aria-label', lbl);
   }
   function toggleTheme() {
     var target = currentTheme() === 'dark' ? 'light' : 'dark';
@@ -3853,28 +3857,66 @@
     });
   }
 
-  // Tab navigation + lazy tab loading
+  // Tab navigation + UI v5 sub-tabs + #tab/subtab deep URLs + Cmd+K quick jump
+  var SUB_PARENT = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
+  var SUB_GROUP = { network: ['network', 'firewall', 'routes'], diagnostics: ['diagnostics', 'processes'], system: ['system', 'homeassistant'] };
+  function activateTab(tab) {
+    if (!tab || ALL_TABS.indexOf(tab) < 0) return;
+    state.tab = tab;
+    closeDrawer(false);
+    setMoreActions(false);
+    var navKey = SUB_PARENT[tab] || tab;
+    document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('is-active', b.dataset.tab === navKey); });
+    ALL_TABS.forEach(function (tId) { $('tab-' + tId).hidden = (tId !== tab); });
+    $('page-title').textContent = t('tab_' + tab);
+    var sec = $('tab-' + tab), grp = SUB_GROUP[navKey];
+    if (sec && grp) {
+      var bar = sec.querySelector('.v5-subnav');
+      if (!bar) { bar = ce('div', 'v5-subnav'); sec.insertBefore(bar, sec.firstChild); }
+      bar.innerHTML = '';
+      grp.forEach(function (sId) {
+        var sb = ce('button', 'btn btn-sm' + (sId === tab ? ' btn-primary' : ''), t('tab_' + sId));
+        sb.type = 'button';
+        sb.dataset.subtab = sId;
+        sb.addEventListener('click', function () { activateTab(sId); });
+        bar.appendChild(sb);
+      });
+    }
+    try { location.hash = '#' + (SUB_PARENT[tab] ? navKey + '/' + tab : tab); } catch (e) {}
+    if (isMobileNav()) {
+      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
+    }
+    if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
+    else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
+    else if (tab === 'clients') loadRoamEvents();
+    else if (tab === 'processes') loadProcessesTab();
+    else if (tab === 'routes' || tab === 'network') { loadNetworkAndRoutes(); if (tab === 'network') loadExtendedParity(); }
+    else if (tab === 'firewall') { loadFirewallTab(); loadExtendedParity(); }
+    else if (tab === 'system') { refreshAll(true); loadSystemTab(); loadExtendedParity(); }
+    if (tab === 'homeassistant') { loadHa(true); startHaPoll(); } else stopHaPoll();
+  }
   document.querySelectorAll('.nav-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var tab = btn.dataset.tab;
-      state.tab = tab;
-      closeDrawer(false);
-      setMoreActions(false);
-      document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
-      ALL_TABS.forEach(function (tId) { $('tab-' + tId).hidden = (tId !== tab); });
-      $('page-title').textContent = t('tab_' + tab);
-      if (isMobileNav()) {
-        try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
+    btn.addEventListener('click', function () { activateTab(btn.dataset.tab); });
+  });
+  function syncFromHash() {
+    var h = (location.hash || '').replace(/^#/, '');
+    if (!h) return;
+    var parts = h.split('/');
+    var target = parts[1] || parts[0];
+    if (ALL_TABS.indexOf(target) >= 0 && target !== state.tab) activateTab(target);
+  }
+  window.addEventListener('hashchange', syncFromHash);
+  syncFromHash();
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      var choice = prompt('Jump to (' + ALL_TABS.join(', ') + '):', state.tab);
+      if (choice) {
+        var q = choice.trim().toLowerCase();
+        var hit = ALL_TABS.find(function (id) { return id === q || id.indexOf(q) === 0; });
+        if (hit) activateTab(hit);
       }
-      if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
-      else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
-      else if (tab === 'clients') loadRoamEvents();
-      else if (tab === 'processes') loadProcessesTab();
-      else if (tab === 'routes' || tab === 'network') { loadNetworkAndRoutes(); if (tab === 'network') loadExtendedParity(); }
-      else if (tab === 'firewall') { loadFirewallTab(); loadExtendedParity(); }
-      else if (tab === 'system') { refreshAll(true); loadSystemTab(); loadExtendedParity(); }
-      if (tab === 'homeassistant') { loadHa(true); startHaPoll(); } else stopHaPoll();
-    });
+    }
   });
 
   // Topbar, Language & Auth
@@ -5413,6 +5455,11 @@
         });
         if (r.lan_ports.some(function (p) { return p.iface === pcur; })) psel.value = pcur;
         if (!editing('port-spd-form')) syncPortMode();
+      }
+      if (r.tx_frames && $('ext-port-badges')) {
+        var tf = r.tx_frames;
+        $('ext-port-badges').appendChild(ce('span', 'badge ' + (tf.lost > 0 ? 'badge-warn' : 'badge-ok'),
+          'TX ' + tf.held + '/' + tf.param + ' • free ' + tf.free + (tf.lost > 0 ? ' • lost ' + tf.lost : '')));
       }
       if (r.guest_iso) {
         state.guestIso = r.guest_iso;

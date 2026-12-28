@@ -474,6 +474,13 @@ if [ "$OWRT" = "1" ]; then
 		send_alert "High processor temperature: ${ST}C"
 		ALERT=1
 	fi
+	# T257: warn when Wi-Fi recovery leaves switch buffers unreturned (reboot reclaims them)
+	_txl=$(sed -n 's/^tx_frames .* lost=\([0-9]*\).*/\1/p' /sys/bus/pci/devices/0000:01:00.0/dc_diag 2>/dev/null)
+	if [ -n "$_txl" ] && [ "$_txl" -gt 0 ] 2>/dev/null; then
+		logger -t i29-health "WARNING: $_txl switch buffer(s) lost after Wi-Fi recovery (reboot to reclaim)"
+		send_alert "Wi-Fi recovery lost $_txl switch buffer(s) (reboot to reclaim)"
+		[ "$_txl" -ge 32 ] && ALERT=1
+	fi
 fi
 
 # 4. Radio temperature check (warn only, never force reboot)
