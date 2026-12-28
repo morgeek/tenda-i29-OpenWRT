@@ -109,6 +109,10 @@ The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is
 | [`research/kernel-6.12/README.md`](research/kernel-6.12/README.md) | How the 6.12 image is built, and its patches |
 | [`AGENTS.md`](AGENTS.md) | Rules for contributors |
 
+## Credits
+
+- **[mordesku/openwrt-tp-link-ax50](https://github.com/mordesku/openwrt-tp-link-ax50)** — Upstream community OpenWrt 25.12 / Linux 6.12 port for Intel GRX350 (`xrx500`) and `wave600_wifi`, including the `alpha-7` `EQM8 / TMU q28` WAN egress buffering (`lantiq,gswr-wan-eqm-route`) enabled in `v6`.
+
 ## License
 
 The original code of this repository is licensed under the **GNU General Public License v2.0 only**: see [`LICENSE`](LICENSE).
