@@ -33,7 +33,7 @@ jobs:
           set -eu
           case "$TAG" in *[!A-Za-z0-9._-]*|'') echo "ERROR: unexpected tag name" >&2; exit 1 ;; esac
           dir="$RUNNER_TEMP/assets"; mkdir -p "$dir"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern '*'
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern '*' || true
           rm -f "$dir/SHA256SUMS"
           if [ -z "$(ls -A "$dir")" ]; then echo "No asset on $TAG: nothing to sum"; exit 0; fi
           (cd "$dir" && LC_ALL=C ls | while IFS= read -r f; do sha256sum -- "$f"; done) > "$RUNNER_TEMP/SHA256SUMS"
