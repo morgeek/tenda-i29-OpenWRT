@@ -33,7 +33,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 **What is asked first, in writing, in HWF §65:**
 
 1. **D17, before any new function.** The Wi-Fi firmware crashed by itself on `db6d62e` (5 GHz, line 1031), less than 45 minutes after the start. Write the full `MAC_EVENT_IND` lines, the time, and what was done just before: speed test, `phy0-ap1` switched, reload. The recovery is good (4.1 s, nothing lost), but a release waits for no crash (R5).
-2. **The night of `db6d62e`**, 23:22 to the morning: crashes, `lost`, free buffers, memory, temperature, devices sent away. The page has nothing on it yet.
+2. **The night of `db6d62e`**, 23:22 to the morning: crashes, `lost`, free buffers, memory, temperature, devices sent away, and the drops of `lan0` (the power supply of the switch may have been changed on the evening of 2026-12-27, N4). The page has nothing on it yet.
 3. **The upload:** 76 Mb/s at 23:54, against 319 at 19:36 on image 18.1, the same phone and server. One run each: T258 tells whether it is the image.
 4. **The buffers** (T257): `tx_frames`, `q35` and `q36` at 2048 share 9216. The free ones and a ping of a phone, both **during** a full load.
 5. **`HE160` on channel 36 uses 52 to 64** (E66): on whose word. Off by default.
