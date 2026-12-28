@@ -1,6 +1,8 @@
 # Risk reduction plan — raising the odds of the three tracks
 
-> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md); where they differ, it wins.
+> **History (2026-12-24):** plan of 2026-12-15. Since then: no SPI clip was bought, the serial console works (2026-12-20), and Linux 6.12 is installed behind the boot guard. Nothing of this page is to be run any more. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
+
+> The order of the work is now defined in [PLAN.md](../PLAN.md); where they differ, it wins.
 
 State: **2026-12-15**. Requested by the maintainer: raise the chance of success of every track as far as it goes, and record it in Git.
 This plan ranks the actions by what they add, says what each costs, and links the tool or the runbook that carries it out.
@@ -81,7 +83,7 @@ Rules built into the tool:
 What the RAM trial **cannot** prove: the boot path (`rc.local`, `S09i29-rollback`, the ubus socket link at boot), the JFFS2 space after
 the real install, and `opkg` itself. Those are covered by `deploy_pro_stack.sh --check`, its backup gate, and action 7.
 
-Tested in CI-like conditions by [`tests/test_ram_trial.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
+Tested in CI-like conditions by [`tests/test_ram_trial.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
 under BusyBox `ash`. It checks the plans, that unmounts are the exact reverse of mounts, the restarts, the timer and `confirm`, the
 BusyBox guard, the library symlink case, and that no file outside the RAM directory changes.
 
@@ -105,9 +107,9 @@ BusyBox guard, the library symlink case, and that no file outside the RAM direct
 
 A CH341A also works, but only a 3.3 V version: the common black board drives its data lines at 5 V.
 
-**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](../UART_AND_PORTS_2026-12-16.md)).
+**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](UART_AND_PORTS_2026-12-16.md)).
 It carries no PoE: LAN0 stays on the injector for power, and a plain Ethernet cable goes from the PC into LAN1. No DC adapter is needed. Runbook:
-[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
+[`UBOOT_RECOVERY_G2.md`](../guides/UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
 
 **Then (read-only first):** env copy B, and the ideas of axes A4–A8. The DRAM size (axis A3) is settled: 128 MiB, measured on
 2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md#7-dram-size)).

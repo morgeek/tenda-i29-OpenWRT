@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal read-only TFTP server for the U-Boot session of docs/UART_RAM_BOOT.md. No install, macOS and Linux.
+"""Minimal read-only TFTP server for the U-Boot session of docs/guides/UART_RAM_BOOT.md. No install, macOS and Linux.
 
     sudo python3 -I tools/tftp_serve.py DIRECTORY [--bind 192.168.2.2] [--port 69]
 

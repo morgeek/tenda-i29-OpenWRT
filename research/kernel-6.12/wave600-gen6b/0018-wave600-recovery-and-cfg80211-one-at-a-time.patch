@@ -1,0 +1,220 @@
+wifi: wave600: a firmware recovery and a cfg80211 operation no longer run at the same time
+
+The recovery ran in its own work, without the wiphy mutex that cfg80211 holds when it calls the driver. When the
+firmware crashed during a Wi-Fi reload, both went on together:
+
+- an interrupted stop_ap still had ap_started set, so the recovery brought the AP back; the stop then sent its next
+  requests to the restarted firmware and marked the VAP as gone. At the next start the firmware was asked to add a VAP
+  it already had, and to tune and calibrate a radio that was beaconing;
+- requests such as SET_ANTENNAS or REQUEST_SID went to a dead firmware, or to one that was starting, and waited for
+  their timeout.
+
+The recovery now:
+
+- refuses every request that is not its own, from the crash to the end (-ENETRESET), checked under ipc.lock, so that a
+  request is either refused or already in its slot and aborted;
+- takes the wiphy mutex of both radios. The interrupted operation ends first, and what it leaves is what is restored.
+  Later operations wait for the restarted firmware instead of failing.
+
+An operation of cfg80211 may therefore wait for the whole recovery (4 to 5.4 s on the i29), with the RTNL held.
+
+Reproduced and corrected on the fake firmware (mock/scenario.py). Not run on the board. On the i29, 5 GHz was left
+without clients after such a crossing on 2026-12-22 (HW_FINDINGS section 29); that this was the cause is not proven.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -221,6 +221,7 @@
+ 	enum wave600_state state;
+ 	struct work_struct recovery_work;
+ 	atomic_t in_recovery;
++	struct task_struct *recovery_task;	/* the only one the firmware may hear during a recovery */
+ 
+ 	u32 chip_id;
+ 	u32 chip_rev;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -735,6 +735,10 @@
+ 
+ 	/* Find a free command slot */
+ 	spin_lock_irqsave(&ipc->lock, flags);
++	if (wave600_recovery_refuses(wdev)) {
++		spin_unlock_irqrestore(&ipc->lock, flags);
++		return -ENETRESET;
++	}
+ 	for (slot = 0; slot < min(ipc->man_req_num, (u32)WAVE600_IPC_MAX_MAN_REQS); slot++) {
+ 		if (!ipc->cmds[slot].in_use) {
+ 			cmd = &ipc->cmds[slot];
+@@ -1110,6 +1114,10 @@
+ 		return -EOPNOTSUPP;
+ 
+ 	spin_lock_irqsave(&ipc->lock, flags);
++	if (wave600_recovery_refuses(wdev)) {
++		spin_unlock_irqrestore(&ipc->lock, flags);
++		return -ENETRESET;
++	}
+ 	if (ipc->dbg_cmd.in_use) {
+ 		spin_unlock_irqrestore(&ipc->lock, flags);
+ 		dev_err(wdev->dev, "no free DBG request slot\n");
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -8,7 +8,8 @@
+  * 1. Isolation:
+  *    - Mask host interrupts in MAC (HOST_IRQ_MASK = 0).
+  *    - Detach NAPI and stop all netdev TX queues.
+- *    - Abort pending IPC mailbox commands with -ENETRESET.
++ *    - Abort pending IPC mailbox commands with -ENETRESET and refuse new ones.
++ *    - Wait for the cfg80211 operation in progress and hold the next ones.
+  *    - Flush uncompleted TX descriptors in the DMA ring.
+  *
+  * 2. Hardware Reset & Core Bring-up:
+@@ -129,9 +130,30 @@
+ 		device_remove_file(wdev->dev, &dev_attr_recovery_trigger);
+ }
+ 
++static void wave600_recovery_end(struct wave600_dev *wdev, enum wave600_state state)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&wdev->ipc.lock, flags);
++	wdev->state = state;
++	wdev->recovery_task = NULL;
++	spin_unlock_irqrestore(&wdev->ipc.lock, flags);
++	atomic_set(&wdev->in_recovery, 0);
++}
++
++static void wave600_recovery_unlock(struct wiphy *locked[2])
++{
++	int i;
++
++	for (i = 1; i >= 0; i--)
++		if (locked[i])
++			mutex_unlock(&locked[i]->mtx);
++}
++
+ static void wave600_recovery_work_fn(struct work_struct *work)
+ {
+ 	struct wave600_dev *wdev = container_of(work, struct wave600_dev, recovery_work);
++	struct wiphy *locked[2] = { };
+ 	u8 prev_sta_macs[2][WAVE600_MAX_STATIONS][ETH_ALEN];
+ 	u8 prev_sta_vap[2][WAVE600_MAX_STATIONS];
+ 	int prev_sta_cnt[2] = { 0, 0 };
+@@ -143,7 +165,11 @@
+ 		return;
+ 	}
+ 
++	/* From here on, wave600_recovery_refuses() turns away every request that is not ours */
++	spin_lock_irqsave(&wdev->ipc.lock, flags);
++	wdev->recovery_task = current;
+ 	wdev->state = W600_STATE_RECOVERY;
++	spin_unlock_irqrestore(&wdev->ipc.lock, flags);
+ 	dev_warn(wdev->dev, "=== WAV654 HARDWARE FAULT RECOVERY STARTING ===\n");
+ 
+ 	/* ------------------------------------------------------------------ */
+@@ -154,6 +180,32 @@
+ 	wdev->ipc.irq_enabled = false;
+ 	tasklet_kill(&wdev->ipc.tasklet);
+ 
++	/* Abort pending IPC mailbox commands */
++	spin_lock_irqsave(&wdev->ipc.lock, flags);
++	for (i = 0; i < WAVE600_IPC_MAX_MAN_REQS; i++) {
++		if (wdev->ipc.cmds[i].in_use) {
++			wdev->ipc.cmds[i].status = -ENETRESET;
++			complete(&wdev->ipc.cmds[i].done);
++		}
++	}
++	if (wdev->ipc.dbg_cmd.in_use) {
++		wdev->ipc.dbg_cmd.status = -ENETRESET;
++		complete(&wdev->ipc.dbg_cmd.done);
++	}
++	spin_unlock_irqrestore(&wdev->ipc.lock, flags);
++
++	/*
++	 * cfg80211 calls the driver with the wiphy mutex held. An operation the crash has interrupted ends quickly
++	 * now, since its requests are refused; wait for it, so that the APs restored below are the ones hostapd
++	 * still wants. Those that come later wait for the restarted firmware. This is the only place that holds
++	 * the mutex of both radios.
++	 */
++	for (i = 0; i < 2; i++) {
++		locked[i] = wdev->radios[i].wiphy;
++		if (locked[i])
++			mutex_lock_nested(&locked[i]->mtx, i);
++	}
++
+ 	cancel_delayed_work(&wdev->telemetry_work);
+ 	wave600_dma_stop_netdev(wdev);
+ 
+@@ -183,20 +235,6 @@
+ 		}
+ 	}
+ 
+-	/* Abort pending IPC mailbox commands */
+-	spin_lock_irqsave(&wdev->ipc.lock, flags);
+-	for (i = 0; i < WAVE600_IPC_MAX_MAN_REQS; i++) {
+-		if (wdev->ipc.cmds[i].in_use) {
+-			wdev->ipc.cmds[i].status = -ENETRESET;
+-			complete(&wdev->ipc.cmds[i].done);
+-		}
+-	}
+-	if (wdev->ipc.dbg_cmd.in_use) {
+-		wdev->ipc.dbg_cmd.status = -ENETRESET;
+-		complete(&wdev->ipc.dbg_cmd.done);
+-	}
+-	spin_unlock_irqrestore(&wdev->ipc.lock, flags);
+-
+ 	/* Flush uncompleted TX descriptors in the DMA ring */
+ 	spin_lock_irqsave(&wdev->dma.tx_lock, flags);
+ 	for (i = 0; i < WAVE600_DMA_RING_SIZE; i++) {
+@@ -337,8 +375,7 @@
+ 		}
+ 	}
+ 
+-	wdev->state = W600_STATE_RUNNING;
+-	atomic_set(&wdev->in_recovery, 0);
++	wave600_recovery_end(wdev, W600_STATE_RUNNING);
+ 
+ 	/*
+ 	 * Notify both hostapd (via synthetic RX Deauth) and over-the-air
+@@ -381,12 +418,13 @@
+ 	}
+ 
+ 	schedule_delayed_work(&wdev->telemetry_work, msecs_to_jiffies(1000));
++	wave600_recovery_unlock(locked);
+ 
+ 	dev_info(wdev->dev, "=== WAV654 HARDWARE FAULT RECOVERY COMPLETED SUCCESSFULLY ===\n");
+ 	return;
+ 
+ err_out:
+ 	dev_err(wdev->dev, "=== WAV654 HARDWARE RECOVERY FAILED (%d) ===\n", ret);
+-	wdev->state = W600_STATE_FAULT;
+-	atomic_set(&wdev->in_recovery, 0);
++	wave600_recovery_end(wdev, W600_STATE_FAULT);
++	wave600_recovery_unlock(locked);
+ }
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.h
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.h
+@@ -6,8 +6,19 @@
+ #ifndef __WAVE600_RECOVERY_H__
+ #define __WAVE600_RECOVERY_H__
+ 
+-struct wave600_dev;
+-struct wave600_radio;
++#include <linux/sched.h>
++#include "wave600.h"
++
++/*
++ * A firmware that crashed or restarts hears the recovery only. Without this, a request of cfg80211 waits for a dead
++ * firmware until its timeout, or lands between two requests of the recovery. Call with ipc.lock held: a request is then
++ * either refused here or already in its slot, where the recovery aborts it.
++ */
++static inline bool wave600_recovery_refuses(struct wave600_dev *wdev)
++{
++	return (wdev->state == W600_STATE_FAULT || wdev->state == W600_STATE_RECOVERY) &&
++	       wdev->recovery_task != current;
++}
+ 
+ void wave600_recovery_init(struct wave600_dev *wdev);
+ void wave600_recovery_cleanup(struct wave600_dev *wdev);

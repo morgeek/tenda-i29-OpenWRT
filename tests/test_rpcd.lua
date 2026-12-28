@@ -87,7 +87,8 @@ package.preload["nixio.fs"] = function()
 		dir = function() return nil end,
 		chmod = function() return true end,
 		remove = function() return true end,
-		statvfs = function() return nil end
+		statvfs = function() return nil end,
+		access = function() return false end
 	}
 end
 
@@ -176,6 +177,22 @@ assert(mod.valid_peer_host("192.168.1.7") and not mod.valid_peer_host("192.168.0
 assert(mod.valid_rfc1918_ip("10.0.0.1") and mod.valid_rfc1918_ip("172.16.5.2"))
 assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.1"))
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
+-- traceroute ends before rpcd stops the call, 30 s, and loses the whole answer: hops x questions x seconds
+do
+	local f = assert(io.open("luci-app-i29-pro/usr/libexec/rpcd/i29pro"))
+	local hops, asked, wait = f:read("*a"):match('"traceroute %-m (%d+) %-q (%d+) %-w (%d+) %-n'); f:close()
+	assert(hops and hops * asked * wait <= 25, "traceroute may last too long for rpcd")
+end
+
+-- Network masks: no holes, and a home network has room for two devices
+assert(mod.mask_len("255.255.255.0") == 24 and mod.mask_len("255.255.255.255") == 32 and mod.mask_len("0.0.0.0") == 0
+	and mod.mask_len("128.0.0.0") == 1 and mod.mask_len("255.255.254.0") == 23)
+for _, m in ipairs({ "255.0.255.0", "0.255.255.255", "255.255.255.1", "255.255.255.253", "1.2.3.4", "256.0.0.0", "24", "", "255.255.255" }) do
+	assert(mod.mask_len(m) == nil, m)
+end
+assert(mod.lan_mask_ok("255.255.255.0") and mod.lan_mask_ok("255.0.0.0") and mod.lan_mask_ok("255.255.255.252"))
+assert(not mod.lan_mask_ok("255.255.255.254") and not mod.lan_mask_ok("255.255.255.255") and not mod.lan_mask_ok("254.0.0.0")
+	and not mod.lan_mask_ok("255.0.255.0") and not mod.lan_mask_ok("0.0.0.0"))
 local test_pin = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 assert(mod.valid_spki_pin(test_pin), "Canonical sha256 SPKI pin rejected")
 assert(not mod.valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="), "Non-canonical Base64 pad bits accepted")
@@ -221,6 +238,7 @@ assert(not mod.restore_allowed_rel("etc/shadow"), "etc/shadow must be rejected")
 assert(not mod.restore_allowed_rel("usr/bin/malicious"), "Non-config path must be rejected")
 assert(mod.restore_allowed_rel("etc/hostapd.psk.radio1_0") and mod.restore_allowed_rel("etc/i29acme/account.key"))
 assert(mod.restore_allowed_rel("etc/hotplug.d/net/99-i29-rps"))
+assert(mod.restore_allowed_rel("etc/uhttpd.crt") and mod.restore_allowed_rel("etc/uhttpd.key"))
 -- Shell metacharacters in allowlisted prefixes (previously reached `mkdir -p '%s'` / `chmod 600 %s`)
 for _, evil in ipairs({
 	"etc/config/a';reboot;'/f", "etc/hostapd.psk.x;reboot", "etc/config/$(reboot)",
@@ -244,6 +262,9 @@ assert(mod.restore_file_mode("etc/i29pro_fleet.json", nil) == 600)
 assert(mod.restore_file_mode("etc/hostapd.psk.radio1_0", 644) == 600)
 assert(mod.restore_file_mode("etc/i29acme/account.key", nil) == 600)
 assert(mod.restore_file_mode("etc/dropbear/authorized_keys", nil) == 600)
+assert(mod.restore_file_mode("etc/config/i29mqtt", 644) == 600, "broker password readable")
+assert(mod.restore_file_mode("etc/dropbear/dropbear_ed25519_host_key", nil) == 600)
+assert(mod.restore_file_mode("etc/uhttpd.key", 644) == 600 and mod.restore_file_mode("etc/uhttpd.crt", nil) == 644)
 assert(mod.restore_file_mode("etc/rc.button/reset", 755) == 755, "reset button lost its exec bit")
 assert(mod.restore_file_mode("etc/rc.button/reset", nil) == 755)
 assert(mod.restore_file_mode("etc/hotplug.d/net/99-i29-rps", nil) == 755)
@@ -385,6 +406,7 @@ do
 	local saved = { fs_stub.readfile, fs_stub.stat, fs_stub.remove, io.popen, io.open, os.rename, os.execute }
 	local UP, AP = "/tmp/i29_fw_upload.bin", "/tmp/i29_fw_apply.bin"
 	local board, files, test_rc, ran, uci_type = "tenda,i29-guard", {}, 0, {}, {}
+	local test_msg, test_cmd = "Image check failed.", nil
 	local SHA_A, SHA_B = string.rep("a", 64), string.rep("b", 64)
 	fs_stub.readfile = function(p) if p == "/tmp/sysinfo/board_name" then return board .. "\n" end return nil end
 	fs_stub.stat = function(p) local f = files[p] return f and { type = "reg", size = f.size } or nil end
@@ -395,16 +417,16 @@ do
 	io.popen = function(cmd)
 		local out = ""
 		local sp = cmd:match("sha256sum (%S+)")
-		local tp = cmd:match("sysupgrade %-T (%S+)")
+		local tp = cmd:match("sysupgrade [-n ]*%-T (%S+)")
 		local sec = cmd:match("uci %-q get firewall%.([%w_]+)")
 		if sp then out = files[sp] and (files[sp].sha .. "  " .. sp .. "\n") or ""
-		elseif tp then out = "Image check failed.\n" .. "i29rc=" .. test_rc .. "\n"
+		elseif tp then test_cmd = cmd out = test_msg .. "\n" .. "i29rc=" .. test_rc .. "\n"
 		elseif sec then out = uci_type[sec] and (uci_type[sec] .. "\n") or ""
 		elseif cmd:find("uci -q delete", 1, true) then ran[#ran + 1] = cmd end
 		return { read = function() return out end, close = function() end }
 	end
 	local check, apply = mod.methods.checkFirmwareImage.call, mod.methods.applyFirmwareUpgrade.call
-	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) then return c end end end
+	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) and not c:find("logger ", 1, true) then return c end end end
 
 	files[UP] = { size = 8 * 1048576, sha = SHA_A }
 	board = "tenda,i29"
@@ -428,6 +450,20 @@ do
 	assert(r.ok == true and files[UP] == nil and files[AP] ~= nil, "the checked image was not set aside")
 	assert(flashed():find("sysupgrade " .. AP, 1, true), "sysupgrade did not get the image set aside: " .. tostring(flashed()))
 	assert(not flashed():find("-n", 1, true), "settings dropped without being asked")
+	assert(not test_cmd:find("-n", 1, true), "checked as if the settings were dropped")
+
+	-- An image without the i29's Wi-Fi firmware (U6): platform.sh refuses it, the page gets a reason that it can translate
+	ran, files[UP], test_rc = {}, { size = 8 * 1048576, sha = SHA_A }, 1
+	assert(check({}).reason == nil, "another refusal was called a lack of Wi-Fi firmware")
+	test_msg = "i29: no Wi-Fi firmware in this image, nor in the settings that are kept"
+	r = check({})
+	assert(r.ok == false and r.reason == "no_wifi", "no reason for an image without Wi-Fi firmware")
+	r = apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A, keep_config = false })
+	assert(r.ok == false and r.reason == "no_wifi" and not flashed(), "an image without Wi-Fi firmware was flashed")
+	assert(test_cmd:find("sysupgrade -n -T ", 1, true), "Wi-Fi files kept with the settings counted, but the settings are dropped")
+	files[UP], test_rc = { size = 8 * 1048576, sha = SHA_A }, 0
+	assert(apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A, keep_config = false }).ok and flashed():find("sysupgrade -n ", 1, true),
+		"settings not dropped when asked")
 
 	local pf = mod.methods.managePortForward.call
 	uci_type = { cfg02dc81 = "zone", defaults = "defaults", i29pf_8080_tcp = "redirect" }

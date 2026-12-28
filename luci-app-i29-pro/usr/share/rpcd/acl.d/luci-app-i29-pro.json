@@ -9,10 +9,14 @@
 					"getFirewallOverview", "getSystemOverview", "getHardwareOverview",
 					"getRoamingEvents", "getStaDetails", "getRadioAdvanced",
 					"getTotpStatus", "getAuditLog", "auditClientsHe", "getConfigDiff", "getMqtt",
-					"getExtendedStatus", "getQosConfig"
+					"getExtendedStatus", "getQosConfig", "getPacketData",
+					"getRadioSurvey", "getModeStatus", "getDhcpLeases"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
+				],
+				"session": [
+					"destroy"
 				]
 			}
 		},
@@ -34,7 +38,8 @@
 					"setDhcpPool", "managePortForward", "setWanMacClone", "setLanPortSpeed",
 					"factoryReset", "setQosConfig", "checkFirmwareImage", "applyFirmwareUpgrade",
 					"setUplinkWatchdog", "setWebTimeout", "setRadiusSsid",
-					"setLoadBalance", "setSnmpConfig", "setStaBridge"
+					"setLoadBalance", "setSnmpConfig", "setStaBridge", "setSettingsCopy", "setSystemTime",
+					"setRtsThreshold", "manageDhcpLease"
 				]
 			}
 		}

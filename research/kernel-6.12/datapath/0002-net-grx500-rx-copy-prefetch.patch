@@ -1,0 +1,77 @@
+net: grx500-datapath: optional prefetch while copying a received frame
+
+Each received frame is copied from memory that is never in the cache. The kernel's memcpy() for MIPS leaves its prefetches
+out when DMA is not coherent (arch/mips/lib/memcpy.S), because it may touch lines past the source.
+
+Copy by 64 bytes and prefetch 128 bytes ahead, never outside the frame. The gain is unknown: it is a switch, off by
+default, to be compared on the router: /sys/module/grx500_datapath/parameters/rx_prefetch.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers), compiled for MIPS
+against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -30,6 +30,7 @@
+ #include <linux/of_reserved_mem.h>
+ #include <linux/phy.h>
+ #include <linux/platform_device.h>
++#include <linux/prefetch.h>
+ #include <linux/rtnetlink.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+@@ -1538,6 +1539,35 @@ static struct net_device *grx500_dcdp_rx_netdev(struct grx500_datapath *dp, cons
+ 	return dp->dcdp_ports[0].active ? dp->dcdp_ports[0].dev : NULL;
+ }
+ 
++static bool rx_prefetch;
++module_param(rx_prefetch, bool, 0644);
++MODULE_PARM_DESC(rx_prefetch, "Prefetch received frames while copying them (default: off)");
++
++/*
++ * The kernel's memcpy() never prefetches when DMA is not coherent, because it may
++ * touch lines past the end of the source. Here the frame's length bounds it: a line
++ * outside the frame must not enter the cache, the hardware may be writing to it.
++ */
++static void grx500_rx_copy(struct sk_buff *skb, const u8 *src, u32 len)
++{
++	const u32 chunk = 64, ahead = 128;
++	u8 *dst = skb_put(skb, len);
++	u32 off, line;
++
++	if (!READ_ONCE(rx_prefetch)) {
++		memcpy(dst, src, len);
++		return;
++	}
++	for (line = 0; line < min(ahead, len); line += L1_CACHE_BYTES)
++		prefetch(src + line);
++	for (off = 0; off < len; off += chunk) {
++		for (line = off + ahead; line < min(off + ahead + chunk, len);
++		     line += L1_CACHE_BYTES)
++			prefetch(src + line);
++		memcpy(dst + off, src + off, min(chunk, len - off));
++	}
++}
++
+ static int grx500_poll(struct napi_struct *napi, int budget)
+ {
+ 	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
+@@ -1598,8 +1628,8 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 
+ 				skb = napi_alloc_skb(napi, wlan_len);
+ 				if (skb) {
+-					skb_put_data(skb, data + GRX500_PMAC_SIZE,
+-						     wlan_len);
++					grx500_rx_copy(skb, data + GRX500_PMAC_SIZE,
++						       wlan_len);
+ 					grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
+ 					start = grx500_cost_start();
+ 					skb->protocol = eth_type_trans(skb, wlan_ndev);
+@@ -1623,7 +1653,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 			} else {
+ 				skb = napi_alloc_skb(napi, len);
+ 				if (skb) {
+-					skb_put_data(skb, data, len);
++					grx500_rx_copy(skb, data, len);
+ 					grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
+ 					start = grx500_cost_start();
+ 					skb->protocol = eth_type_trans(skb, dp->ndev);

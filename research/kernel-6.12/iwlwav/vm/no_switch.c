@@ -23,13 +23,16 @@ int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data) { return -EOP
 EXPORT_SYMBOL_GPL(grx500_dcdp_setup_tc);
 int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id, struct sk_buff *skb) { return -ENODEV; }
 EXPORT_SYMBOL_GPL(grx500_dcdp_xmit);
+int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif_id, const struct sk_buff *skb, const u8 *dest) { return -ENODEV; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_xmit_copy);
+void grx500_dcdp_quiesce_tx(struct grx500_dcdp_port *port) { }
+EXPORT_SYMBOL_GPL(grx500_dcdp_quiesce_tx);
+u32 grx500_dcdp_frames_out(struct grx500_dcdp_port *port) { return 0; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_frames_out);
+u32 grx500_dcdp_frames_free(void) { return 0; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_frames_free);
+int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 *out_lost) { return -ENODEV; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_frames_back);
 
-/* nor sensors in this kernel */
-struct device *devm_hwmon_device_register_with_info(struct device *dev, const char *name, void *data, const void *chip, const void *groups);
-struct device *devm_hwmon_device_register_with_info(struct device *dev, const char *name, void *data, const void *chip, const void *groups)
-{
-	return ERR_PTR(-ENODEV);
-}
-EXPORT_SYMBOL_GPL(devm_hwmon_device_register_with_info);
 MODULE_DESCRIPTION("wave600_wifi without the GRX500 switch");
 MODULE_LICENSE("GPL");

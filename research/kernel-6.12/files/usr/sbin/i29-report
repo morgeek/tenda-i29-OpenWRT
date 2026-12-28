@@ -31,6 +31,7 @@ report() {
 	part "processor and memory"; grep -E 'system type|cpu model|processor|ASEs' /proc/cpuinfo; cat /proc/meminfo | head -n 8; cat /proc/interrupts
 	part "flash"; cat /proc/mtd; for m in /sys/class/mtd/mtd*; do case "$m" in *ro) ;; *) echo "${m##*/} flags $(cat "$m/flags") ecc $(cat "$m/ecc_failures" 2>/dev/null)" ;; esac; done
 	n=$(sed -n 's/^\(mtd[0-9]*\):.*"uboot"$/\1/p' /proc/mtd); [ -n "$n" ] && sha256sum "/dev/${n}ro" 2>/dev/null || sha256sum "/dev/$n" 2>/dev/null
+	i29-state version 2>/dev/null; i29-state status 2>/dev/null; i29-cfgbackup status 2>/dev/null
 	part "Ethernet"; for i in /sys/class/net/*; do echo "${i##*/} carrier=$(cat "$i/carrier" 2>/dev/null) speed=$(cat "$i/speed" 2>/dev/null) state=$(cat "$i/operstate") rx=$(cat "$i/statistics/rx_packets") tx=$(cat "$i/statistics/tx_packets") err=$(cat "$i/statistics/rx_errors")/$(cat "$i/statistics/tx_errors")"; done; ip addr; ip route
 	part "PCI and Wi-Fi"; show /sys/bus/pci/devices/*/vendor /sys/bus/pci/devices/*/device; ls -l /lib/firmware | grep -iE 'gen6|cal_|PSD'; iw dev 2>&1; iw phy 2>/dev/null | grep -E 'Wiphy|MHz \[|antenn' | head -n 70; iw reg get 2>/dev/null | head -n 12; wifi status 2>/dev/null | grep -E '"(up|pending|retry_setup_failed)"'
 	pcidump

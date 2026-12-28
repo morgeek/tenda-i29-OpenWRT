@@ -1,0 +1,68 @@
+wifi: wave600: ask for padding behind Wi-Fi 6 frames
+
+A Wi-Fi 6 receiver says how much padding (packet extension) it wants behind a frame, to have the time to read its end: its answer must leave
+16 us later. The driver gives neither PPE thresholds nor a nominal padding, which means "none", for any width, number of streams and
+modulation.
+
+Intel's own driver for this chip (release ugw_8.4.2), and the one of the i29's own system, ask for 16 us everywhere: PPET16 = 0 and
+PPET8 = 7 for one and two streams and for the four sizes of a frame. Ask for the same. In Linux, mt76 does too, and iwlwifi for 80 and
+160 MHz. The one bit left over at the end is 1 with Intel; it is 0 here, as the standard wants it. Costs at most 16 us per group of frames.
+
+What was lost without it is not known: an answer that is late or missing makes the client send the frames again.
+
+Needs 0037, for the same lines of the tables.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): mac80211.c; include/linux/ieee80211.h and mt76_connac_gen_ppe_thresh() of
+Linux 6.12.
+Proof: fake firmware (mock/), where the scenario works out the padding from the beacons of hostapd as a client does, and simulated chip
+(iwlwav/vm). Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 96611ac..c8e8a60 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1336,6 +1336,12 @@ static const struct cfg80211_ops wave600_cfg80211_ops = {
+ /* Wiphy registration & 802.11ax (HE) Capabilities                    */
+ /* ------------------------------------------------------------------ */
+ 
++/*
++ * The padding that clients put behind each Wi-Fi 6 frame, so that the chip can answer it in time:
++ * 16 us with any modulation (PPET16 = 0, PPET8 = 7), for one and two streams, each of four sizes.
++ */
++#define WAVE600_PPE_THRES	{ 0x79, 0x1c, 0xc7, 0x71, 0x1c, 0xc7, 0x71 }
++
+ /*
+  * Clients may send whatever is announced here. So no more than what the vendor announces for this
+  * chip: it does not take STBC, and its firmware does nothing with BSR and BQR.
+@@ -1358,6 +1364,7 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_2g[] = {
+ 				.phy_cap_info = {
+ 					[0] = IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G,
+ 					[1] = IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD,
++					[6] = IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT,
+ 				},
+ 			},
+ 			.he_mcs_nss_supp = {
+@@ -1368,6 +1375,7 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_2g[] = {
+ 				.rx_mcs_80p80 = cpu_to_le16(0xffff),
+ 				.tx_mcs_80p80 = cpu_to_le16(0xffff),
+ 			},
++			.ppe_thres = WAVE600_PPE_THRES,
+ 		},
+ 	},
+ };
+@@ -1391,6 +1399,7 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_5g[] = {
+ 					[0] = IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G |
+ 					      IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G,
+ 					[1] = IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD,
++					[6] = IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT,
+ 				},
+ 			},
+ 			.he_mcs_nss_supp = {
+@@ -1401,6 +1410,7 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_5g[] = {
+ 				.rx_mcs_80p80 = cpu_to_le16(0xffff),
+ 				.tx_mcs_80p80 = cpu_to_le16(0xffff),
+ 			},
++			.ppe_thres = WAVE600_PPE_THRES,
+ 		},
+ 	},
+ };

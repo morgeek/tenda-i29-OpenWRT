@@ -1,0 +1,101 @@
+net: grx500: one lock for the registers of the switch tables
+
+All the tables of the right switch are read and written through one set of registers: a number, the words, then "go". Two files use them.
+grx500-gswip.c, for the addresses of right_auto and right_fdb, holds a lock of its own. grx500-pae.c, for the tables of routed traffic, held
+another one. So the two could cut each other in the middle, and a table that is read fills all the words.
+
+On the i29 it takes one reading of the file "status" of the driver while right_auto adds or removes an address: "status" reads a rule of the
+PAE. The address is then written with the words of the rule, or in another place. tools/hwtest/first_checks.sh, path_load.sh and
+wifi_down.sh read "status"; no program of the image does. right_auto is off by default, and the PAE has no route on a bridge.
+
+grx500-pae.c now holds the lock of grx500-gswip.c around each access, and keeps its own for its lists.
+
+Sources: our own code.
+Proof: test/test_gswip.py runs both files on simulated registers, with a reading of "status" that comes at each place of a write, then of a
+read. The driver before writes and reads wrong addresses. Compiled for the i29. Not on the i29, where nobody has seen this fault: found by reading.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -125,7 +125,8 @@
+ #define GRX500_BM_EQCGN(half)		(0x059 + (half))
+ 
+ static DEFINE_MUTEX(grx500_gswip_bm_lock);
+-static DEFINE_MUTEX(grx500_gswip_pce_lock);
++DEFINE_MUTEX(grx500_gswip_pce_lock);
++EXPORT_SYMBOL_GPL(grx500_gswip_pce_lock);
+ static DEFINE_MUTEX(grx500_gswip_pmac_lock);
+ 
+ static u32 grx500_gswip_read(void __iomem *base, u16 word)
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-pae.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-pae.c
+@@ -4,6 +4,7 @@
+ #include <linux/bitops.h>
+ #include <linux/errno.h>
+ #include <linux/etherdevice.h>
++#include <linux/grx500-gswip.h>
+ #include <linux/grx500-pae.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
+@@ -156,6 +157,7 @@
+ 	u32 ctrl;
+ 	int i, ret;
+ 
++	guard(mutex)(&grx500_gswip_pce_lock);
+ 	ret = read_poll_timeout(grx500_pae_read, ctrl,
+ 				!(ctrl & GRX500_PCE_RTBL_BUSY), 1, 1000,
+ 				false, ctx->base, GRX500_PCE_RTBL_CTRL);
+@@ -190,6 +192,7 @@
+ 	u32 ctrl;
+ 	int i, ret;
+ 
++	guard(mutex)(&grx500_gswip_pce_lock);
+ 	ret = read_poll_timeout(grx500_pae_read, ctrl,
+ 				!(ctrl & GRX500_PCE_RTBL_BUSY), 1, 1000,
+ 				false, ctx->base, GRX500_PCE_RTBL_CTRL);
+@@ -776,6 +779,7 @@
+ 	u32 ctrl;
+ 	int i, ret;
+ 
++	guard(mutex)(&grx500_gswip_pce_lock);
+ 	ret = read_poll_timeout(grx500_pae_read, ctrl,
+ 				!(ctrl & GRX500_PCE_TBL_BUSY), 1, 1000,
+ 				false, ctx->base, GRX500_PCE_TBL_CTRL);
+@@ -970,6 +974,7 @@
+ 		return;
+ 
+ 	mutex_lock(&ctx->lock);
++	mutex_lock(&grx500_gswip_pce_lock);
+ 	*gctrl0 = grx500_pae_read(ctx->base, 0x456);
+ 	*gctrl1 = grx500_pae_read(ctx->base, 0x457);
+ 	*tfcr_num = grx500_pae_read(ctx->base, 0x46f);
+@@ -992,6 +997,7 @@
+ 		}
+ 		grx500_pae_write(ctx->base, GRX500_PCE_TBL_CTRL, 0);
+ 	}
++	mutex_unlock(&grx500_gswip_pce_lock);
+ 	mutex_unlock(&ctx->lock);
+ }
+ EXPORT_SYMBOL_GPL(grx500_pae_debug_regs);
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -3,6 +3,7 @@
+ #define _LINUX_GRX500_GSWIP_H
+ 
+ #include <linux/ethtool.h>
++#include <linux/mutex.h>
+ #include <linux/types.h>
+ 
+ struct mii_bus;
+@@ -28,6 +29,12 @@
+ 	bool key_mode;
+ };
+ 
++/*
++ * All the tables of a switch, those of the PAE too, are read and written through one set of registers.
++ * Held from the first of them to the last.
++ */
++extern struct mutex grx500_gswip_pce_lock;
++
+ /* Called by the CBM packet-path owner after switch and DMA initialization. */
+ int grx500_gswip_prepare_pmac(struct mii_bus *bus, bool right);
+ int grx500_gswip_prepare_pce(struct mii_bus *bus, bool right);

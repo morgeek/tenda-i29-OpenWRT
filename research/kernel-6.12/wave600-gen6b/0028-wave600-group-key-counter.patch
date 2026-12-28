@@ -1,0 +1,197 @@
+wifi: wave600: a group key never starts again with a counter already used
+
+Frames to a whole network (broadcast, multicast) are encrypted with the group key and numbered by a counter of the firmware, one for
+each VAP. A number must not come back with the same key. The driver gave every group key to the firmware with the same first number,
+so the numbers started again with a key that was still in use:
+
+- when hostapd renews the key: the old one stays in use until SET_DEFAULT_KEY_INDEX, a moment later;
+- after a recovery of the firmware: the driver gives the same key again;
+- when an interface comes back up: hostapd gives its key before the VAP exists, and ADD_VAP clears the counter.
+
+Each start now has its own number, in the two high bytes of the counter: 65,535 starts, each with room for 2^32 frames. The key of an
+interface whose VAP is not there yet is kept, and sent once the VAP is. Clients see higher numbers only, which they accept at any time.
+Nothing changes for the keys of single clients, which hostapd makes new at each association.
+
+Read in firmware 6.1.1.72: one counter for each VAP, whatever the key and the cipher; of the first number only bytes 0, 1, 4 and 5 are
+taken, bytes 2 and 3 become zero.
+
+Shown by wave600-gen6b/mock: fails without this patch, passes with it, in the four modes. Applies after 0027. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index c20596f..ef6dd0e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -156,6 +156,7 @@ struct wave600_vif {
+ 	} group_keys[4];
+ 	bool has_default_group_key;
+ 	u8 default_group_key_idx;
++	u16 group_key_starts;	/* how often a group key was given to the firmware, never cleared */
+ 
+ 	/* DirectConnect: group frames copied as unicast since mcast_window (jiffies) */
+ 	unsigned long mcast_window;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 6fa811b..b4e837e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -116,6 +116,69 @@ static int wave600_radio_setup(struct wave600_radio *radio, bool is_5g)
+ 	return ret;
+ }
+ 
++static int wave600_set_default_key_idx(struct wave600_vif *vif,
++				       u16 key_type, u8 key_index);
++
++/*
++ * A frame counter must never come back with the same key. The firmware has one counter for the group frames of a VAP and
++ * counts on from the value given with SET_KEY, so each start has to be above the one before: a key is given again after a
++ * firmware recovery, or when its interface comes back, and a new key is given while the old one is still in use, until
++ * SET_DEFAULT_KEY_INDEX.
++ *
++ * Firmware 6.1.1.72 takes bytes 0, 1, 4 and 5 of the value and puts zero in bytes 2 and 3, so the number of the start goes
++ * into the two high bytes. That leaves 2^32 group frames to each start.
++ */
++static int wave600_group_key_start(struct wave600_vif *vif, struct wave600_umi_set_key *req, bool new_key)
++{
++	if (vif->group_key_starts == U16_MAX) {
++		if (!new_key)
++			return -EOVERFLOW;
++		vif->group_key_starts = 0;
++	}
++
++	memset(req->tx_seq_num, 0, sizeof(req->tx_seq_num));
++	req->tx_seq_num[0] = 1;
++	req->tx_seq_num[4] = vif->group_key_starts & 0xff;
++	req->tx_seq_num[5] = vif->group_key_starts >> 8;
++	vif->group_key_starts++;
++	return 0;
++}
++
++/* The group keys that the driver holds, for a VAP that the firmware has just been given */
++static void wave600_send_group_keys(struct wave600_vif *vif)
++{
++	struct wave600_radio *radio = vif->radio;
++	struct wave600_dev *wdev = radio->wdev;
++	int k, ret;
++
++	for (k = 0; k < WAVE600_MAX_HW_KEY_INDEX && k < ARRAY_SIZE(vif->group_keys); k++) {
++		struct wave600_umi_set_key kcfm;
++
++		if (!vif->group_keys[k].valid)
++			continue;
++
++		memset(&kcfm, 0, sizeof(kcfm));
++		ret = wave600_group_key_start(vif, &vif->group_keys[k].req, false);
++		if (!ret)
++			ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++						    WAVE600_UM_MAN_SET_KEY_REQ,
++						    WAVE600_MC_MAN_SET_KEY_CFM,
++						    &vif->group_keys[k].req,
++						    sizeof(vif->group_keys[k].req),
++						    &kcfm, sizeof(kcfm), 2000,
++						    vif->vap_id);
++		if (ret || kcfm.status)
++			dev_warn(wdev->dev,
++				 "Radio %u VAP %u restore SET_KEY idx=%d failed: ret=%d status=%u\n",
++				 radio->radio_idx, vif->vap_id, k, ret,
++				 le16_to_cpu(kcfm.status));
++	}
++
++	if (vif->has_default_group_key)
++		wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY,
++					    vif->default_group_key_idx);
++}
++
+ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *ndev,
+ 				     struct cfg80211_ap_settings *settings)
+ {
+@@ -236,6 +299,9 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 		dev_warn(wdev->dev, "Radio %u start_ap: TS_VAP_CONFIGURE failed: %d\n",
+ 			 radio->radio_idx, ret);
+ 
++	/* An interface that comes back: hostapd has given its group key before the AP (see add_key) */
++	wave600_send_group_keys(vif);
++
+ 	radio->chandef = settings->chandef;
+ 	vif->ap_started = true;
+ 	netif_carrier_on(ndev);
+@@ -250,9 +316,6 @@ err:
+ 	return ret;
+ }
+ 
+-static int wave600_set_default_key_idx(struct wave600_vif *vif,
+-				       u16 key_type, u8 key_index);
+-
+ /* After a firmware restart: bring one AP back, with the radio if it is the first. */
+ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ {
+@@ -308,35 +371,7 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ 
+ 	wave600_send_ts_vap_configure(vif, 1, 1, 64);
+ 
+-	/* Restore AP group keys (GTK) and default key index after AP setup */
+-	{
+-		int k;
+-
+-		for (k = 0; k < WAVE600_MAX_HW_KEY_INDEX && k < ARRAY_SIZE(vif->group_keys); k++) {
+-			struct wave600_umi_set_key kcfm;
+-
+-			if (!vif->group_keys[k].valid)
+-				continue;
+-
+-			memset(&kcfm, 0, sizeof(kcfm));
+-			ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-						    WAVE600_UM_MAN_SET_KEY_REQ,
+-						    WAVE600_MC_MAN_SET_KEY_CFM,
+-						    &vif->group_keys[k].req,
+-						    sizeof(vif->group_keys[k].req),
+-						    &kcfm, sizeof(kcfm), 2000,
+-						    vif->vap_id);
+-			if (ret || kcfm.status)
+-				dev_warn(wdev->dev,
+-					 "Radio %u VAP %u restore SET_KEY idx=%d failed: ret=%d status=%u\n",
+-					 radio->radio_idx, vif->vap_id, k, ret,
+-					 le16_to_cpu(kcfm.status));
+-		}
+-
+-		if (vif->has_default_group_key)
+-			wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY,
+-						    vif->default_group_key_idx);
+-	}
++	wave600_send_group_keys(vif);
+ 
+ 	dev_info(wdev->dev, "Radio %u AP %s restored successfully after recovery\n",
+ 		 radio->radio_idx, vif->ndev->name);
+@@ -1041,6 +1076,25 @@ static int wave600_cfg80211_add_key(struct wiphy *wiphy,
+ 
+ 	memcpy(req.tk, params->key, min_t(size_t, params->key_len, sizeof(req.tk)));
+ 
++	if (key_type == WAVE600_UMI_RSN_GROUP_KEY) {
++		bool new_key = true;
++		int k;
++
++		if (!vif->vap_added) {
++			/* ADD_VAP clears the counter of the VAP: the firmware gets this key in start_ap */
++			vif->group_keys[key_index].valid = true;
++			vif->group_keys[key_index].req = req;
++			return 0;
++		}
++		for (k = 0; k < ARRAY_SIZE(vif->group_keys); k++)
++			if (vif->group_keys[k].valid &&
++			    !memcmp(vif->group_keys[k].req.tk, req.tk, sizeof(req.tk)))
++				new_key = false;
++		ret = wave600_group_key_start(vif, &req, new_key);
++		if (ret)
++			return ret;
++	}
++
+ 	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+ 				    WAVE600_UM_MAN_SET_KEY_REQ,
+ 				    WAVE600_MC_MAN_SET_KEY_CFM,
+@@ -1127,7 +1181,7 @@ static int wave600_cfg80211_set_default_key(struct wiphy *wiphy,
+ 
+ 	{
+ 		struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
+-		int ret = wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY, key_index);
++		int ret = vif->vap_added ? wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY, key_index) : 0;
+ 
+ 		if (!ret) {
+ 			vif->has_default_group_key = true;

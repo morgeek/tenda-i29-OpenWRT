@@ -46,7 +46,7 @@ sleep 0.5
 
 # --- bus and fake objects
 mkdir -p /var/run/ubus
-ubusd > "$W/ubusd.log" 2>&1 & PIDS="$PIDS $!"
+ubusd > "$W/ubusd.log" 2>&1 & UBUSD=$!; PIDS="$PIDS $UBUSD"
 sleep 0.3
 mkdir -p "$W/fx" "$W/cfg"
 fast() {	# $1 = stations, $2 = LAN0 up
@@ -66,7 +66,7 @@ A='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan2.1","band":"5 GHz","ssid":"Home","h
 N='{"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"-","ip":"-","signal":-75}'
 fast "$A" true
 echo '{"led":true,"guest_wifi":false,"radio_24":true,"radio_5":true,"blocked":[]}' > "$W/fx/haState.json"
-"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & PIDS="$PIDS $!"
+"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & FAKED=$!; PIDS="$PIDS $FAKED"
 sleep 0.3
 ubus list | grep -qx i29prod && ok "fake i29prod on the bus" || { ko "fake objects: $(cat "$W/fake.log")"; exit 1; }
 
@@ -121,6 +121,13 @@ st=$(sub "$B/state" 1 15 | cut -d' ' -f2-)
 jcheck "$st" "d['clients']==1 and d['led']=='ON' and d['lan0_link']=='ON' and d['rf5_temp']==78" && ok "state every 10 s" || ko "state: $st"
 grep -q 'connected to 127.0.0.1' "$W/d.log" && ok "log" || ko "log"
 
+echo "=== Home Assistant restarts, seven times in a row (the answers are read further down)"
+# %r = 1 for the copy that the broker kept, %U = when it came
+( mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "homeassistant/device/$ID/config" -W 66 -F '%r %U' > "$W/rd" 2>/dev/null ) & RD=$!
+sleep 0.5
+T0=$(date +%s)
+for i in 1 2 3 4 5 6 7; do pubha -t homeassistant/status -m online; done
+
 echo "=== events"
 ( sub "$B/event" 2 12 > "$W/events" ) & SP=$!
 sleep 0.5
@@ -136,6 +143,14 @@ pubha -t "$B/cmd/led" -m OFF -D PUBLISH response-topic "$B/resp/led" -D PUBLISH 
 wait $SP
 grep -q '{"ok":true}' "$W/resp" && ok "LED off: answer on the MQTT 5 response topic" || ko "resp: $(cat "$W/resp")"
 grep -q '"cmd":"led","on":false' "$W/fx/commands.log" && ok "i29pro haCommand called" || ko "commands.log: $(cat "$W/fx/commands.log" 2>/dev/null)"
+sleep 1.1
+( sub "$B/cmd/led/result" 1 6 > "$W/resp" ) & SP=$!	# topics that the login of the i29 may write, but not for an answer
+sleep 0.5
+pubha -t "$B/cmd/led" -m ON -D PUBLISH response-topic "$B/availability"
+wait $SP
+grep -q '{"ok":true}' "$W/resp" && ok "response topic outside resp/: answer on the usual topic" || ko "resp: $(cat "$W/resp")"
+v=$(sub "$B/availability" 1 3)
+[ "$v" = "$B/availability online" ] && ok "and nothing written where the sender asked" || ko "availability: '$v'"
 sleep 1.1
 ( sub "$B/cmd/reboot/result" 1 6 > "$W/resp" ) & SP=$!
 sleep 0.5
@@ -164,12 +179,31 @@ wait $SP
 grep -q '{"ok":true}' "$W/resp" && grep -q '"cmd":"client_disconnect".*"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1"' "$W/fx/commands.log" &&
 	ok "client disconnect with its interface" || ko "disconnect: $(cat "$W/resp") $(tail -1 "$W/fx/commands.log")"
 
-echo "=== Home Assistant restarts"
-( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!	# retained copy + the new one
+echo "=== ubusd restarts: the values go on"
+kill $UBUSD $FAKED; wait $UBUSD $FAKED 2>/dev/null
+sleep 6		# one reading fails (every 5 s)
+ubusd > "$W/ubusd.log" 2>&1 & PIDS="$PIDS $!"
+sleep 0.3
+sed -i 's/"cpu_pct":5.0/"cpu_pct":77.0/' "$W/fx/getFast.json"
+"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & PIDS="$PIDS $!"
+st=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "$B/state" -W 25 2>/dev/null | grep -m 1 '"cpu":77')
+[ -n "$st" ] && ok "new values after ubusd came back" || ko "still the old values: $(tail -n 2 "$W/d.log" | cut -c 1-200)"
+sleep 1.1
+( sub "$B/cmd/led/result" 1 6 > "$W/resp" ) & SP=$!
 sleep 0.5
-pubha -t homeassistant/status -m online
+pubha -t "$B/cmd/led" -m OFF
 wait $SP
-[ "$(wc -l < "$W/rd")" = 2 ] && ok "discovery sent again on homeassistant/status" || ko "rediscovery: $(wc -l < "$W/rd")"
+grep -q '{"ok":true}' "$W/resp" && ok "and a command gets through" || ko "resp: $(cat "$W/resp")"
+
+echo "=== Home Assistant restarts: what the seven messages gave"
+wait $RD
+v=$(python3 - "$W/rd" "$T0" <<'PY'
+import sys
+got = [line.split() for line in open(sys.argv[1])]
+print(" ".join([str(sum(r == "1" for r, _ in got))] + ["%.0f" % (float(t) - float(sys.argv[2])) for r, t in got if r == "0"]))
+PY
+)
+case "$v" in "1 "[0-3]" "5[7-9]|"1 "[0-3]" "6[0-4]) ok "discovery sent again at once, then one last time a minute later (s: ${v#1 })";; *) ko "rediscovery: '$v'";; esac
 
 echo "=== /pro/ buttons: republish (SIGUSR2)"
 ( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!
@@ -251,6 +285,23 @@ sed -i "s/test-i29-pw/wrong/" "$W/cfg/i29mqtt"
 sleep 2
 grep -q '"state":"refused"' "$W/status" && ok "refused, reason: $(python3 -c "import json;print(json.load(open('$W/status'))['reason'])")" || ko "refused: $(cat "$W/status")"
 kill -TERM $DPID; wait $DPID 2>/dev/null
+
+echo "=== a broker that lets the i29 in and drops it at once"
+sed -i "s/option port .*/option port '$((PORT + 1))'/" "$W/cfg/i29mqtt"
+cat > "$W/drop.py" <<'PY'
+import socket, sys, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(5)
+while True:
+    c = s.accept()[0]; c.recv(4096); c.sendall(bytes([0x20, 3, 0, 0, 0])); print("in", flush=True); time.sleep(0.3); c.close()
+PY
+python3 "$W/drop.py" $((PORT + 1)) > "$W/drop.log" 2>&1 & DROP=$!
+sleep 1
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" > "$W/d7.log" 2>&1 & DPID=$!
+sleep 25
+kill -TERM $DPID $DROP; wait $DPID 2>/dev/null
+n=$(grep -c in "$W/drop.log")
+[ "$n" -ge 3 ] && [ "$n" -le 5 ] && ok "tries again after 2, 4, 8 s: $n times in 25 s" || ko "came back $n times in 25 s: $(cat "$W/d7.log" "$W/drop.log" | tail -5)"
+sed -i "s/option port .*/option port '$PORT'/" "$W/cfg/i29mqtt"
 
 echo "=== off"
 sed -i "s/option enabled '1'/option enabled '0'/" "$W/cfg/i29mqtt"

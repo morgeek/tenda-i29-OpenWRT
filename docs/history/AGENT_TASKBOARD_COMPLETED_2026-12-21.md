@@ -1,35 +1,35 @@
 # Completed agent task rows and briefs (2026-12-21)
 
-Completed rows and detailed briefs moved from the active queue in [`AGENT_TASKBOARD.md`](../AGENT_TASKBOARD.md). They remain here as a dated record. Evidence links are preserved; detailed briefs follow the completion table.
+Completed rows and detailed briefs moved from the active queue in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md). They remain here as a dated record. Evidence links are preserved; detailed briefs follow the completion table.
 
 | ID | Title | Area | Size | Status at archive |
 |---|---|---|---|---|
 | T16 | Refresh verified facts for the 6.12 system on the i29 | docs | S | **done** (2026-12-21; commits `cd8b667`, `1570565`) |
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **done** (2026-12-17): `RESULT: PASS`, both drivers keep the same values ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 | T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
-| T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](../STEERING_6.12.md). Simulated radios only, not the i29 |
+| T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](../reference/STEERING_6.12.md). Simulated radios only, not the i29 |
 | T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **done** 2026-12-17 and checked on the i29, merged (PR #29). Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 | T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](DTS_REVIEW.md). Two faults found on the flash controller, fixed |
 | T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **done** 2026-12-17 by the agent at the router, merged (PR #31) |
-| T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](../WIFI_PLAN_B.md). Feasible; a current version exists |
+| T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
 | T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md). Three faults fixed |
 | T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](WIFI_DRIVERS_VM_2026-12-18.md)) |
 | T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **done** (lead, 2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, both drivers pass with synthetic files, green in CI on `d7c9bd1`, now a blocking step of the Research CI; the chip also checks the start sequence (W1): [task details](#t43--the-simulated-wi-fi-chip-in-ci) |
-| T44 | CPU frequency on 6.12 (plan C0): driver, profiles, thermal limit | 6.12 | M | **done off-board** (lead, 2026-12-18): [C0](../FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612). Proof on the i29: bench §5.3 (read-only), then from RAM 🔌 |
-| T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **done** (lead, 2026-12-18): table in [`WAV600_GEN6B_STUDY.md` §10](../WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18), patch 0005, one risk to check on the first Wi-Fi start |
-| T45 | K1/K2/K4/N3: the 6.12 kernel's first steps on an emulated processor, from U-Boot's jump; the CPU state U-Boot leaves; DMA coherence and Tenda's command line | 6.12 / CI | M | **done** (lead, 2026-12-18): [`KERNEL_START_EMULATION.md`](../KERNEL_START_EMULATION.md), `tools/emu_kernel_start.py`, a Research CI step. Reaches `calibrate_delay`; going further needs interrupts (QEMU board model) |
+| T44 | CPU frequency on 6.12 (plan C0): driver, profiles, thermal limit | 6.12 | M | **done off-board** (lead, 2026-12-18): [C0](../reference/FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612). Proof on the i29: bench §5.3 (read-only), then from RAM 🔌 |
+| T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **done** (lead, 2026-12-18): table in [`WAV600_GEN6B_STUDY.md` §10](../reference/WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18), patch 0005, one risk to check on the first Wi-Fi start |
+| T45 | K1/K2/K4/N3: the 6.12 kernel's first steps on an emulated processor, from U-Boot's jump; the CPU state U-Boot leaves; DMA coherence and Tenda's command line | 6.12 / CI | M | **done** (lead, 2026-12-18): [`KERNEL_START_EMULATION.md`](../reference/KERNEL_START_EMULATION.md), `tools/emu_kernel_start.py`, a Research CI step. Reaches `calibrate_delay`; going further needs interrupts (QEMU board model) |
 | T46 | N7: the Ethernet switch at work on Tenda's system, read-only | device | S | **done** (2026-12-18, agent with network access, PR #36): [results](NO_UART_RESULTS_2026-12-18.md) |
-| T47 | Test 7: identification registers of the chip, read-only, for the emulator (`--ids`); S2: the console line by line | device / 6.12 | S | **script ready, S2 done** (2026-12-18): `tools/hwtest/soc_ids.sh`, [test 7](../NO_UART_TESTS.md#test-7-identification-registers), [console table](../UART_RAM_BOOT.md#the-console-line-by-line). Test 7 run on 2026-12-18 (15 reads, PR #36); the 21-read version (pins, gates) is still to run 🔌 |
-| T48 | K5/S4: debug RAM test image (names, hang detectors, serial SysRq, ramoops); K7: kernel version guard | 6.12 / CI | M | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/debug/`, CI step, [how to use it](../UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try). Not proven: that the RAM survives U-Boot's start after a restart (first try 🔌) |
-| T49 | K3 clock gates, N1 pins of the right switch, N6 PHY firmware | 6.12 | M | **done off-board** (lead, 2026-12-18): [table](../KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6), patch `soc/996` (console clock never switched off), emulator checks the gates. N1 waits for test 7's pin values 🔌 |
-| T50 | S1: variant RAM test images, one device tree change each (N2, LAN1 `phy-mode`, timer 118) | 6.12 / CI | S | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/variants/`, CI step, [symptom table](../UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try) |
-| T51 | S6: the bench sheet in French for the first RAM start | docs | S | **done** (lead, 2026-12-18): [`FICHE_SEANCE_SERIE.md`](../FICHE_SEANCE_SERIE.md); `tests/test_bench_sheet.py` keeps its commands equal to the emulated ones |
+| T47 | Test 7: identification registers of the chip, read-only, for the emulator (`--ids`); S2: the console line by line | device / 6.12 | S | **script ready, S2 done** (2026-12-18): `tools/hwtest/soc_ids.sh`, [test 7](NO_UART_TESTS.md#test-7-identification-registers), [console table](../guides/UART_RAM_BOOT.md#the-console-line-by-line). Test 7 run on 2026-12-18 (15 reads, PR #36); the 21-read version (pins, gates) is still to run 🔌 |
+| T48 | K5/S4: debug RAM test image (names, hang detectors, serial SysRq, ramoops); K7: kernel version guard | 6.12 / CI | M | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/debug/`, CI step, [how to use it](../guides/UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try). Not proven: that the RAM survives U-Boot's start after a restart (first try 🔌) |
+| T49 | K3 clock gates, N1 pins of the right switch, N6 PHY firmware | 6.12 | M | **done off-board** (lead, 2026-12-18): [table](../reference/KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6), patch `soc/996` (console clock never switched off), emulator checks the gates. N1 waits for test 7's pin values 🔌 |
+| T50 | S1: variant RAM test images, one device tree change each (N2, LAN1 `phy-mode`, timer 118) | 6.12 / CI | S | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/variants/`, CI step, [symptom table](../guides/UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try) |
+| T51 | S6: the bench sheet in French for the first RAM start | docs | S | **done** (lead, 2026-12-18): [`FICHE_SEANCE_SERIE.md`](../guides/FICHE_SEANCE_SERIE.md); `tests/test_bench_sheet.py` keeps its commands equal to the emulated ones |
 | T52 | Temperature sensor channel; N5 addresses the Mac always finds | 6.12 | S | **done off-board** (lead, 2026-12-18): channel 0 as Tenda's `ltq_grx500_get_temp` ([why](NO_UART_RESULTS_2026-12-18.md#what-the-lead-did-with-these-results-2026-12-18)); rescue `net.sh`; RAM and main images by the hotplug script `30-i29-addresses` (2026-12-19; a netifd alias had broken plan B, see `HANDOFF_2026-12-18.md`) |
-| T54 | K6: a second kernel ready to try from RAM (FRITZ!Box 6.18 port) | 6.12 / CI | M | **done off-board** (lead, 2026-12-19): `research/kernel-6.12/k6/`, CI step, [`K6_SECOND_KERNEL.md`](../K6_SECOND_KERNEL.md) |
-| T53 | LEDs and health alert on 6.12 as on main (rules, "find me", night, checks, webhook) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](../FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-2026-12-18-leds-checked-on-the-board-hwf-18), `tests/test_health612.py` |
+| T54 | K6: a second kernel ready to try from RAM (FRITZ!Box 6.18 port) | 6.12 / CI | M | **done off-board** (lead, 2026-12-19): `research/kernel-6.12/k6/`, CI step, [`K6_SECOND_KERNEL.md`](K6_SECOND_KERNEL.md) |
+| T53 | LEDs and health alert on 6.12 as on main (rules, "find me", night, checks, webhook) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](../reference/FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-2026-12-18-leds-checked-on-the-board-hwf-18), `tests/test_health612.py` |
 
 ## Detailed briefs from completed tasks
 
@@ -42,7 +42,7 @@ dummy firmware with the right names; `PSD.bin` and `ProgModel` are not needed if
 
 ### T42 — Corrections of `wave600_wifi` elsewhere (done 2026-12-18)
 
-**Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
+**Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/reference/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
 
 
 Their details, kept for the record; the outcome is in the table of §3.
@@ -75,7 +75,7 @@ Their details, kept for the record; the outcome is in the table of §3.
 - **Scope:** `tools/harden_pro.sh`, `tools/build_pro_firmware.py` if needed, tests. **DoD:** `shellcheck`, `tests/test_firmware_build.py`, `tests/vm/router_vm_test.py` (QEMU), and a step for the bench session that checks it on the i29.
 
 ### T32 — The i29's own `gen6b` Wi-Fi firmware in the 6.12 image
-- **Why:** the CI image carries the AX50's gen6 firmware; the i29 needs `ap_ram_gen6b_wrx_600b_real_phy.bin` and the other `*_gen6b*` files ([`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md)). They are vendor files: **never in Git, never in a CI artifact**.
+- **Why:** the CI image carries the AX50's gen6 firmware; the i29 needs `ap_ram_gen6b_wrx_600b_real_phy.bin` and the other `*_gen6b*` files ([`WAV600_GEN6B_STUDY.md`](../reference/WAV600_GEN6B_STUDY.md)). They are vendor files: **never in Git, never in a CI artifact**.
 - **Do:** a script run on the maintainer's PC that takes the factory image or rootfs the maintainer already has, extracts the needed files, checks their names and SHA-256 against a list in Git (names and hashes only), and places them where `port/apply.sh` (PR #21) picks them up for a local build. Add a check that refuses to build if they are missing, and a guard against committing them.
 - **Scope:** `research/kernel-6.12/`, `tools/`, `.gitignore`. **DoD:** tested on a synthetic SquashFS with dummy files of the same names; no vendor byte in the PR.
 
@@ -92,8 +92,8 @@ about firmware version, HIM messages and calibration, the clocks and GPIO state 
 
 ### T39 — Plan B for the Wi-Fi
 
-**Goal:** know the price of the other road before we need it. MaxLinear publishes the sources of its driver for this chip family (`iwlwav-dev`), used to write our `gen6b` patch ([study](../WAV600_GEN6B_STUDY.md)). Study, without writing code: which kernel and which `mac80211` it expects, its licence file by file, what it needs outside itself (the PPA and the switch
-interfaces of the vendor kernel, `hostapd` changes), whether it can run without them, and whether others have ported it. **Deliver** `docs/WIFI_PLAN_B.md`: feasible or not, a list of the work with sizes, and the first small experiment that would prove it. Public sources only.
+**Goal:** know the price of the other road before we need it. MaxLinear publishes the sources of its driver for this chip family (`iwlwav-dev`), used to write our `gen6b` patch ([study](../reference/WAV600_GEN6B_STUDY.md)). Study, without writing code: which kernel and which `mac80211` it expects, its licence file by file, what it needs outside itself (the PPA and the switch
+interfaces of the vendor kernel, `hostapd` changes), whether it can run without them, and whether others have ported it. **Deliver** `docs/history/WIFI_PLAN_B.md`: feasible or not, a list of the work with sizes, and the first small experiment that would prove it. Public sources only.
 
 ### T40 — Our port against the one that runs on a GRX350
 
@@ -103,7 +103,7 @@ interfaces of the vendor kernel, `hostapd` changes), whether it can run without 
 
 ### T41 — MaxLinear's driver against our kernel
 
-**Goal:** turn the sizes of [`WIFI_PLAN_B.md`](../WIFI_PLAN_B.md) into facts: work item 1. Build `maxlinear/iwlwav-dev` for MIPS and our 6.12 kernel, without DirectConnect; fix what the compiler reports with small patches; give the size of the four modules. **Deliver** the patches and a build script in `research/kernel-6.12/iwlwav/`. Not the driver itself, and **no firmware**: do not download `wave_fw_bin`.
+**Goal:** turn the sizes of [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) into facts: work item 1. Build `maxlinear/iwlwav-dev` for MIPS and our 6.12 kernel, without DirectConnect; fix what the compiler reports with small patches; give the size of the four modules. **Deliver** the patches and a build script in `research/kernel-6.12/iwlwav/`. Not the driver itself, and **no firmware**: do not download `wave_fw_bin`.
 
 ### T33 — `tests/test_ram_trial.py` on macOS
 - **Why:** PR #17 saw one failure on the maintainer's Mac, with or without its change. It passes on Linux and in CI.

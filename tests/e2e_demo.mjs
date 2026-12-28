@@ -383,6 +383,11 @@ async function main() {
     await page.click('#ssub-tab-backup');
     await page.waitForSelector('#ssub-panel-backup:not([hidden])');
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
+    // The web server takes 64 KiB per request: a larger backup is refused by the page, which says the limit
+    await page.setInputFiles('#restore-file', { name: 'backup.tar.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(48001) });
+    await page.click('#restore-btn');
+    await page.locator('#toast-region', { hasText: /48 K[Bo]/ }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.setInputFiles('#restore-file', []);
 
     await page.click('#ssub-tab-audit');
     await page.waitForSelector('#ssub-panel-audit:not([hidden])');
@@ -429,7 +434,15 @@ async function main() {
     const alertCnt = await page.locator('#health-alerts-detail .alert-item').count();
     assert(alertCnt >= 2, `Expected >= 2 alert explanation cards, got ${alertCnt}`);
     await page.locator('#health-alerts-detail', { hasText: 'steerd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Settings Not Kept' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
+    // The settings that could not be put back: two answers, and the message goes once one is given
+    const back = page.locator('#health-alerts-detail .alert-item', { hasText: 'Your Settings Did Not Come Back' });
+    assert.deepEqual(await back.locator('button').allTextContents(), ['Try again', 'Keep today’s settings'], 'Expected the two answers in the alert card');
+    await back.locator('button', { hasText: 'Keep' }).click();
+    await page.click('#confirm-ok-btn');
+    await back.waitFor({ state: 'detached', timeout: 10000 });
     await page.click('#health-explain-btn');
     await page.locator('#health-alerts-detail').waitFor({ state: 'hidden', timeout: 5000 });
     await page.click('#health-explain-btn');
@@ -587,19 +600,52 @@ async function main() {
     await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
-    assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
+    assert.equal(await o.getAttribute('#pssid-max', 'max'), '64', '6.12: not the number of devices that the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
-    await o.selectOption('#rcfg-ch', '36'); await o.selectOption('#rcfg-ht', 'VHT160');
-    await o.selectOption('#rcfg-ch', '132');
-    assert.equal(await o.inputValue('#rcfg-ht'), 'VHT40', '6.12: channel 132 keeps a width it cannot have');
-    await o.selectOption('#rcfg-ch', '52'); await o.selectOption('#rcfg-ht', 'VHT80');
-    await o.click('#radio-cfg-form button[type=submit]');
-    assert(/5 GHz stays off for 1 min/.test(await o.textContent('#confirm-body')), '6.12: radar check not announced');
-    await o.keyboard.press('Escape');
+    // Until W7: no radar channel, no 160 MHz, no other country, and the card says why
+    assert.deepEqual(await o.locator('#rcfg-ch option').evaluateAll((e) => e.map((x) => x.value)), ['36', '40', '44', '48'], '6.12: radar channels offered');
+    assert.deepEqual(await o.locator('#rcfg-ht option:not([disabled])').evaluateAll((e) => e.map((x) => x.value)), ['VHT20', 'VHT40', 'VHT80', 'auto'], '6.12: 160 MHz offered');
+    assert(await o.evaluate(() => document.querySelector('#rcfg-country').readOnly), '6.12: the country can be changed');
+    assert(/52 to 140/.test(await o.textContent('[data-i18n="radio_cfg_desc"]')), '6.12: the limits are not explained');
+    // What the router refuses or could not write is said in the language of the page
+    const answered = async (answer, words) => {
+      await o.evaluate((a) => {
+        window.realFetch = window.realFetch || window.fetch;
+        window.fetch = (url, opts) => {
+          const q = opts && opts.body ? JSON.parse(opts.body) : {};
+          if (!q.params || q.params[2] !== 'setRadioConfig') return window.realFetch(url, opts);
+          return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, a] }), { status: 200 }));
+        };
+      }, answer);
+      await o.click('#radio-cfg-form button[type=submit]');
+      await o.click('#confirm-ok-btn');
+      await o.locator('#toast-region', { hasText: words }).first().waitFor({ state: 'visible', timeout: 5000 });
+      await o.evaluate(() => { window.fetch = window.realFetch; });
+    };
+    await answered({ ok: false, refused: 'radar', error: 'raw words' }, 'Choose channel 36, 40, 44 or 48');
+    await answered({ ok: false, refused: 'busy', error: 'raw words' }, 'another change is being saved');
+    await answered({ ok: false, not_saved: '/etc/config/wireless', error: 'raw words' }, 'could not write /etc/config/wireless');
     await o.selectOption('#rcfg-band', '24g');
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
+    assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
+    // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
+    await o.click('#wsub-tab-fleet');
+    assert(await o.isVisible('#nr-off') && !(await o.isVisible('#nr-steer')), '6.12: steering is off, the neighbours card says otherwise');
+    const steer = async (on) => {
+      await o.evaluate((v) => {
+        document.querySelector('#steer-en').checked = v;
+        document.querySelector('#steer-form button[type=submit]').click();
+      }, on);
+      await o.locator('#nr-steer').waitFor({ state: on ? 'visible' : 'hidden', timeout: 8000 });
+      assert.equal(await o.isVisible('#nr-off'), !on, '6.12: 802.11k said to be off while steering uses it');
+    };
+    await o.evaluate(() => { document.querySelector('#steer-btm').checked = false; });
+    await steer(true);
+    assert.equal(await o.evaluate(() => window.lastSteer && window.lastSteer.en_btm), true, '6.12: a box that nobody sees switches 802.11v off');
+    await steer(false);
     await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -613,11 +659,144 @@ async function main() {
     assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.click('.nav-btn[data-tab="system"]');
+    // Before a factory reset: the Wi-Fi files that were added to the image go too
+    await o.click('#ext-reset-btn');
+    assert(/tools\/i29_wifi_fw\.py/.test(await o.textContent('#confirm-body')), '6.12: nothing said about the Wi-Fi files before a reset');
+    await o.keyboard.press('Escape');
+    // An image without the i29's Wi-Fi firmware: the page says so in the user's language, with the remedy
+    await o.evaluate(() => {
+      const before = window.fetch;
+      window.fetch = (url, opts) => {
+        const q = opts && opts.body ? JSON.parse(opts.body) : {};
+        if (!q.params || q.params[2] !== 'checkFirmwareImage') return before(url, opts);
+        window.fetch = before;
+        const r = { ok: false, error: 'This image has no Wi-Fi firmware for the i29', reason: 'no_wifi', size: 7340032, board: 'tenda,i29-guard' };
+        return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, r] }), { status: 200 }));
+      };
+      document.querySelector('#fw-check-btn').click();
+    });
+    await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
     await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
     await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
     await o.click('#webto-form button[type=submit]');
     await o.waitForSelector('#login-view:not([hidden])', { timeout: 15000 });
     assert.equal(await o.locator('#login-view a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: LuCI link on the login page');
+    // Sign-in: the page says why it is refused, from what the web server and the router answer
+    const refused = async (answers, words) => {
+      await o.evaluate((a) => {
+        window.fetch = (url, opts) => {
+          const q = JSON.parse(opts.body);
+          const r = Object.assign({ jsonrpc: '2.0', id: q.id }, a[q.params[2]] || { result: [0, {}] });
+          return Promise.resolve(new Response(JSON.stringify(r), { status: 200 }));
+        };
+      }, answers);
+      await o.fill('#login-pass', 'some password');
+      await o.click('#login-btn');
+      await o.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+    };
+    const silentCode = async (p) => {
+      await p.evaluate(() => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); });
+      await p.fill('#login-totp', '123456');
+      await p.click('#login-btn');
+      await p.locator('#login-error', { hasText: 'No answer' }).waitFor({ state: 'visible', timeout: 5000 });
+    };
+    const passes = { login: { result: [0, { ubus_rpc_session: 'a'.repeat(32) }] } };
+    await refused({ login: { result: [6] } }, 'Invalid');
+    await refused({ login: { error: { code: -32004, message: 'Too many failed logins, try again later' } } }, 'Wait one minute');
+    await refused({ ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, broken: true }] } }, 'rm /etc/i29pro_totp.secret');
+    // Not the password: the router answers without checking it, or does not answer
+    await refused({ login: { error: { code: -32000, message: 'Object not found' } } }, 'could not check the password (Object not found)');
+    await refused({ ...passes, getTotpStatus: { result: [4] } }, 'could not check the password');
+    const silent = async (p, words) => {
+      await p.evaluate(() => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); });
+      await p.fill('#login-pass', 'some password');
+      await p.click('#login-btn');
+      await p.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+    };
+    await silent(o, 'open this address instead: https://127.0.0.1/');
+    // The clock of the router: said when it is not the one of this computer, whose time zone the page can write as the router wants it
+    const clock = async (timezoneId, rule) => {
+      const zCtx = await browser.newContext({ timezoneId, viewport: { width: 1280, height: 900 } });
+      const z = await zCtx.newPage();
+      z.on('pageerror', (x) => pageErrs.push('clock: ' + x.message));
+      await z.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+      await z.waitForSelector('#app-shell:not([hidden])');
+      const hint = z.locator('#sys-form').locator('xpath=preceding-sibling::p[contains(@class, "tz-hint")]');
+      await z.click('.nav-btn[data-tab="system"]');
+      if (rule) {
+        await hint.waitFor({ state: 'visible', timeout: 5000 });
+        assert(/\d\d:\d\d.*\d\d:\d\d/.test(await hint.textContent()), `clock of ${timezoneId}: the two hours are missing`);
+      } else {
+        assert(!(await hint.isVisible()), 'clock: a difference is said where there is none');
+      }
+      await z.click('#sys-tz-btn');
+      assert.equal(await z.inputValue('#sys-tz'), rule || 'UTC0', `time zone of ${timezoneId}`);
+      if (timezoneId === 'America/St_Johns') {   // the demo takes this one
+        await z.click('#sys-form button[type=submit]');
+        await hint.waitFor({ state: 'hidden', timeout: 15000 });
+        // A restored backup: the page names what was not taken from it
+        await z.click('.nav-btn[data-tab="security"]');
+        await z.click('#ssub-tab-backup');
+        await z.setInputFiles('#restore-file', { name: 'i29.tar.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(400) });
+        await z.click('#restore-btn');
+        await z.click('#confirm-dialog[open] #confirm-ok-btn');
+        await z.locator('#toast-region', { hasText: '5 GHz 100 → 36' }).waitFor({ timeout: 5000 });
+      }
+      await zCtx.close();
+    };
+    await clock('UTC', '');
+    await clock('Europe/Paris', 'CET-1CEST,M3.5.0,M10.5.0/3');
+    await clock('America/St_Johns', '<-0330>3:30<-0230>,M3.2.0,M11.1.0');
+    await clock('Australia/Lord_Howe', '<+1030>-10:30<+11>-11,M10.1.0,M4.1.0');
+    // The same over https (no server needed: the files are given by this test)
+    const sCtx = await browser.newContext({ serviceWorkers: 'block' });
+    const s = await sCtx.newPage();
+    await s.route('https://i29.test/**', async (route) => {
+      const u = new URL(route.request().url());
+      await route.fulfill({ response: await route.fetch({ url: baseUrl.replace(/\/$/, '') + u.pathname + u.search }) });
+    });
+    await s.goto('https://i29.test/?owrt=1');
+    await s.waitForSelector('#app-shell:not([hidden])');
+    await s.evaluate(() => document.querySelector('#logout-btn').click());
+    await s.waitForSelector('#login-view:not([hidden])');
+    await silent(s, 'No answer from the router');
+    await sCtx.close();
+    // 2FA on, and the router has not got the time after a power cut: said before the code is typed, and when it is refused
+    const noTime = { ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, clock_unset: true }] },
+      manageTotp: { result: [0, { ok: false, enabled: true, verified: false, clock_unset: true, error: 'Invalid 6-digit TOTP code' }] } };
+    await refused(noTime, 'does not know the time');
+    assert(await o.isVisible('#login-totp'), '2FA without the time: no field for the code');
+    await o.fill('#login-totp', '123456');
+    await o.click('#login-btn');
+    await o.waitForFunction(() => !document.querySelector('#login-btn').disabled && /date -s/.test(document.querySelector('#login-error').textContent)
+      && !document.querySelector('#login-error').hidden, null, { timeout: 5000 });
+    // The code, when the connection is lost: not "invalid code"
+    await silentCode(o);
+    await o.evaluate(() => { document.querySelector('#login-totp-wrap').hidden = true; });
+    await refused({ login: { result: [6] } }, 'Invalid');
+    // No password on the router: the page asks for one before anything else
+    await o.evaluate((login) => {
+      window.sent = [];
+      window.fetch = (url, opts) => {
+        const q = JSON.parse(opts.body), m = q.params[2];
+        window.sent.push(m);
+        const a = { login, getTotpStatus: { result: [0, { ok: true, enabled: false, no_password: true }] }, setRootPassword: { result: [0, { ok: true }] } };
+        return Promise.resolve(new Response(JSON.stringify(Object.assign({ jsonrpc: '2.0', id: q.id }, a[m] || { result: [0, {}] })), { status: 200 }));
+      };
+    }, passes.login);
+    await o.fill('#login-pass', '');
+    await o.click('#login-btn');
+    await o.waitForSelector('#first-pw:not([hidden])', { timeout: 5000 });
+    assert(!(await o.isVisible('#app-shell')) && !(await o.isVisible('#login-pass')), 'no password: the console opened');
+    await o.fill('#fpw-new', 'a-long-password'); await o.fill('#fpw-conf', 'another-password');
+    await o.click('#fpw-btn');
+    await o.locator('#login-error', { hasText: 'match' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.deepEqual(await o.evaluate(() => window.sent), ['login', 'getTotpStatus'], 'no password: something else was asked first');
+    await o.fill('#fpw-conf', 'a-long-password');
+    await o.press('#fpw-conf', 'Enter');
+    await o.waitForSelector('#app-shell:not([hidden])', { timeout: 5000 });
+    assert.equal(await o.evaluate(() => window.sent[2]), 'setRootPassword');
+    assert(!(await o.isVisible('#login-view')), 'the login page stayed');
     await oCtx.close();
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);

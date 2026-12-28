@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: YOUR FULL NAME <you@example.org>
+Subject: [PATCH 4/5] wave600: check the address of a received frame
+
+The driver reads a management frame at the address that the firmware
+wrote in the descriptor, without checking it. An address outside of the
+memory is a data bus error in interrupt context, which stops the router.
+Seen on a Tenda i29 (GRX350, WAV654) when the first client associated,
+in the read of the metrics that follow the frame.
+
+Check that the whole buffer is in memory. If not, say so in the log and
+give the descriptor back without reading the frame.
+---
+ .../net/wireless/intel/wave600/wave600_dma.c       | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index 74f864f9de..a1f2f18124 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -471,6 +471,17 @@ int wave600_dma_tx_clean(struct wave600_dma *dma, int budget)
+ 	return ret;
+ }
+ 
++/* A wrong address from the firmware would be a bus error, in interrupt context */
++static bool wave600_dma_buf_in_ram(struct wave600_dev *wdev, u32 addr)
++{
++	if (pfn_valid(PHYS_PFN(addr)) &&
++	    pfn_valid(PHYS_PFN(addr + WAVE600_DMA_MGMT_BUF_SIZE - 1)))
++		return true;
++
++	dev_warn_ratelimited(wdev->dev, "Mgmt RX: no memory at 0x%08x, frame ignored\n", addr);
++	return false;
++}
++
+ /*
+  * An EAPOL frame that the firmware has not marked as one. Where an Ethernet
+  * frame has its type, a management frame has a part of its sender's address:
+@@ -535,7 +546,8 @@ static int wave600_dma_mgmt_rx(struct wave600_dma *dma, int budget)
+ 		offset = FIELD_GET(W600_TX_OFFSET, info3);
+ 		len = FIELD_GET(W600_TX_LENGTH, info3);
+ 
+-		if (hd->payload_addr && len > 0 && offset + len <= WAVE600_DMA_MGMT_BUF_SIZE) {
++		if (hd->payload_addr && len > 0 && offset + len <= WAVE600_DMA_MGMT_BUF_SIZE &&
++		    wave600_dma_buf_in_ram(wdev, le32_to_cpu(hd->payload_addr))) {
+ 			u32 payload_addr = le32_to_cpu(hd->payload_addr);
+ 			u8 *data = (u8 *)phys_to_virt(payload_addr + offset);
+ 			struct ethhdr *eth = (struct ethhdr *)data;

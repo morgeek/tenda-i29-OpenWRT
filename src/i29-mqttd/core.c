@@ -190,7 +190,7 @@ static json_object *origin_obj(void)
 
 	add_s(o, "name", "i29-mqttd");
 	add_s(o, "sw_version", MQ_VERSION);
-	add_s(o, "support_url", "https://github.com/morgeek/tenda-i29-OpenWRT/blob/fix/audit-p0/docs/MQTT_HOME_ASSISTANT_SPEC.md");
+	add_s(o, "support_url", "https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/guides/HOME_ASSISTANT.md");
 	return o;
 }
 
@@ -1105,6 +1105,14 @@ void mq_started(const struct mq_cfg *c, const char *cause, mq_pub_fn pub, void *
 }
 
 /* ---------- commands ---------- */
+
+bool mq_resp_topic_ok(const struct mq_cfg *c, const char *topic)
+{
+	char prefix[96];
+	size_t n = (size_t)snprintf(prefix, sizeof(prefix), "%s/%s/resp/", c->base, c->id);
+
+	return n < sizeof(prefix) && !strncmp(topic, prefix, n) && topic[n] && !strpbrk(topic + n, "+#");
+}
 
 int mq_command(const struct mq_cfg *c, struct mq_state *s, json_object *ha, const char *topic_in,
 	       const char *payload, size_t len, time_t now, struct mq_action *a, const char **err)

@@ -1,6 +1,6 @@
 #!/bin/bash
 # CPU clock and temperature sensor of the i29, read on the running stock-kernel system (4.9 with the Pro stack), for the
-# drivers of the 6.12 image: grx500-cpufreq (docs/FEATURES_6.12_PLAN.md C0) and grx500_hwmon (i29-thermal).
+# drivers of the 6.12 image: grx500-cpufreq (docs/reference/FEATURES_6.12_PLAN.md C0) and grx500_hwmon (i29-thermal).
 # Needs no serial console. Nothing is written to flash, to U-Boot or to /etc: a restart undoes everything.
 #
 #   tools/hwtest/clock_probe.sh read     read-only: clock registers (CGU), CPU frequency files, temperature sensor

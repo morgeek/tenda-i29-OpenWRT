@@ -9,6 +9,7 @@
   var AB_KEY = 'i29_ab_snaps';
   var WIZ_KEY = 'i29_wizard_done';
   var ZERO_SID = '00000000000000000000000000000000';
+  var SIGN_IN_MS = 20000;   // no answer after that: say so
   var MAX_HIST = 90;
   var ALL_TABS = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security', 'homeassistant'];
 
@@ -329,7 +330,7 @@
     close.setAttribute('aria-label', 'Dismiss notification');
     close.addEventListener('click', function () { el.remove(); });
     el.appendChild(span); el.appendChild(close); reg.appendChild(el);
-    setTimeout(function () { if (el.parentNode) el.remove(); }, 4500);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, Math.max(4500, String(msg).length * 60)); // time to read it
   }
 
   function askConfirm(title, body, okLabel) {
@@ -376,12 +377,28 @@
       return r.json();   // the timeout also covers a body that stalls after the headers
     }).finally(function () { if (tmr) clearTimeout(tmr); }).then(function (j) {
       var ms = Math.round(performance.now() - t0);
-      if (j.error) throw new Error(j.error.message || 'ubus RPC error');
+      if (j.error) {
+        var err = new Error(j.error.message || 'ubus RPC error');
+        err.code = j.error.code;
+        throw err;
+      }
       var res = j.result || [];
       if (res[0] === 6) throw new Error('SESSION_EXPIRED');
       if (res[0] !== 0) throw new Error('ubus status ' + res[0]);
       return { data: res[1] || {}, ms: ms };
     });
+  }
+
+  // Why a sign-in failed. The password is blamed only when the router refused it.
+  function signInError(e) {
+    if (e.message === 'TOTP_BROKEN') return t('err_totp_broken');
+    if (e.code === -32004) return t('err_login_wait');   // the web server refuses this address for a minute (uhttpd patch 100)
+    if (e.message === 'BAD_LOGIN') return t('err_login');
+    if (e.message === 'SESSION_EXPIRED') return t('err_session');
+    if (e.name === 'TypeError' || e.name === 'AbortError') {   // no answer; over http, the redirection to https ends here too
+      return location.protocol === 'http:' ? t('err_login_http', { url: 'https://' + location.hostname + location.pathname }) : t('err_login_net');
+    }
+    return t('err_login_srv', { raw: e.message });
   }
 
   function setLoggedIn(sid) {
@@ -397,12 +414,40 @@
     refreshAll(true);
   }
 
+  // A router without a root password (new, or after a factory reset): the login card asks for one, with this session, and the
+  // console opens only once it is set. '' puts the login card back.
+  function firstPassword(sid) {
+    var on = !!sid;
+    state.firstSid = sid;
+    $('first-pw').hidden = !on;
+    ['login-user', 'login-pass'].forEach(function (id) { $(id).closest('.field').hidden = on; });
+    $('login-btn').hidden = on;
+    $('fpw-new').value = ''; $('fpw-conf').value = '';
+    if (on) { $('login-totp-wrap').hidden = true; $('login-error').hidden = true; $('fpw-new').focus(); }
+  }
+
+  function saveFirstPassword() {
+    var sid = state.firstSid, p1 = $('fpw-new').value, err = $('login-error');
+    err.hidden = true;
+    if (p1.length < 12 || p1.length > 64 || p1 !== $('fpw-conf').value) { err.textContent = t('toast_pw_match'); err.hidden = false; return; }
+    $('fpw-btn').disabled = true;
+    ubusRpc(sid, 'i29pro', 'setRootPassword', { password: p1 }).then(function (res) {
+      if (!res.data || !res.data.ok) throw new Error((res.data && res.data.error) || t('failed'));
+      firstPassword('');
+      setLoggedIn(sid);
+      toast(t('toast_pw_ok'));
+    }).catch(function (e) {
+      if (e.message === 'SESSION_EXPIRED') { logout(t('err_session')); return; }
+      err.textContent = (e.name === 'TypeError' || e.name === 'AbortError') ? signInError(e) : e.message; err.hidden = false;
+    }).finally(function () { $('fpw-btn').disabled = false; });
+  }
+
   function logout(msg) {
     stopPolling();
     if (typeof closeDrawer === 'function') closeDrawer(false);
     if (typeof setMoreActions === 'function') setMoreActions(false);
     // Invalidate the rpcd session server-side (fire and forget): a leaked sid must not outlive logout.
-    [state.sid, state.pendingSid].forEach(function (s) {
+    [state.sid, state.pendingSid, state.firstSid].forEach(function (s) {
       if (s && s !== ZERO_SID) ubusRpc(s, 'session', 'destroy', {}).catch(function () {});
     });
     state.sid = '';
@@ -412,6 +457,7 @@
     $('login-view').hidden = false;
     if ($('login-totp-wrap')) $('login-totp-wrap').hidden = true;
     if ($('login-totp')) $('login-totp').value = '';
+    firstPassword('');
     var err = $('login-error');
     if (msg) { err.textContent = msg; err.hidden = false; } else { err.hidden = true; }
     $('login-pass').value = '';
@@ -423,12 +469,17 @@
       // Backend refuses admin methods for sessions that did not pass 2FA (e.g. 2FA was
       // enabled from another browser): force a fresh login with the TOTP code.
       if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
+      if (res.data && res.data.error === 'PASSWORD_REQUIRED') throw new Error('PASSWORD_REQUIRED');
+      // Refusals of the plugin that have their own words here
+      if (res.data && res.data.refused) res.data.error = t('refused_' + res.data.refused);
+      if (res.data && res.data.not_saved) res.data.error = t('err_not_saved', { file: res.data.not_saved });
       $('live-ms').textContent = res.ms + ' ms';
       $('live-pill').classList.remove('is-err');
       return res.data;
     }).catch(function (e) {
       if (e.message === 'SESSION_EXPIRED') logout(t('err_session'));
       else if (e.message === 'TOTP_REQUIRED') logout(t('err_totp_required'));
+      else if (e.message === 'PASSWORD_REQUIRED') logout(t('err_no_password'));
       else $('live-pill').classList.add('is-err');
       throw e;
     });
@@ -589,7 +640,8 @@
       var ln = document.createElementNS(ns, 'line');
       ln.setAttribute('x1', '0'); ln.setAttribute('x2', String(W));
       ln.setAttribute('y1', y.toFixed(1)); ln.setAttribute('y2', y.toFixed(1));
-      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.12');
+      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.11');
+      if (g < 2) ln.setAttribute('stroke-dasharray', '3 3');
       ln.setAttribute('vector-effect', 'non-scaling-stroke');
       svg.appendChild(ln);
     }
@@ -625,15 +677,25 @@
         });
         var pts = coords.map(function (p) { return p[0] + ',' + p[1]; }).join(' ');
         if (sIdx === 0) {
+          var gradId = svgId + '-grad';
+          var defs = document.createElementNS(ns, 'defs');
+          var lg = document.createElementNS(ns, 'linearGradient');
+          lg.setAttribute('id', gradId); lg.setAttribute('x1', '0'); lg.setAttribute('y1', '0');
+          lg.setAttribute('x2', '0'); lg.setAttribute('y2', '1');
+          var st0 = document.createElementNS(ns, 'stop');
+          st0.setAttribute('offset', '0%'); st0.setAttribute('stop-color', s.color); st0.setAttribute('stop-opacity', '0.22');
+          var st1 = document.createElementNS(ns, 'stop');
+          st1.setAttribute('offset', '100%'); st1.setAttribute('stop-color', s.color); st1.setAttribute('stop-opacity', '0.01');
+          lg.appendChild(st0); lg.appendChild(st1); defs.appendChild(lg); svg.appendChild(defs);
           var area = document.createElementNS(ns, 'polygon');
-          area.setAttribute('fill', s.color);
-          area.setAttribute('fill-opacity', '0.09');
+          area.setAttribute('fill', 'url(#' + gradId + ')');
           area.setAttribute('points', coords[0][0] + ',' + (H - pad) + ' ' + pts + ' ' + coords[coords.length - 1][0] + ',' + (H - pad));
           svg.appendChild(area);
         }
         var pl = document.createElementNS(ns, 'polyline');
         pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', s.color);
-        pl.setAttribute('stroke-width', '2'); pl.setAttribute('points', pts);
+        pl.setAttribute('stroke-width', '1.85'); pl.setAttribute('points', pts);
+        pl.setAttribute('stroke-linecap', 'round'); pl.setAttribute('stroke-linejoin', 'round');
         pl.setAttribute('vector-effect', 'non-scaling-stroke');
         svg.appendChild(pl);
       }
@@ -655,8 +717,11 @@
     var hl = (d && d.health) || {}, ndr = (d && d.ndr) || {}, sys = (d && d.system) || {}, th = (d && d.thermal) || {};
     var items = [];
     var rules = [
+      { pat: 'too hot', pfx: 'alt_wifi_hot', tab: 'system', args: {} },
       { pat: 'i29-thermal', pfx: 'alt_therm_ow', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'band steering daemon', pfx: 'alt_steer_ow', tab: 'system', args: {} },
+      { pat: 'settings in ram', pfx: 'alt_ram_only', tab: 'system', args: {} },
+      { pat: 'settings not put back', pfx: 'alt_restore', tab: 'system', args: {}, acts: ['retry', 'keep'] },
       { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },
       { pat: 'limittemperature', pfx: 'alt_therm_guard', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
@@ -674,7 +739,7 @@
         if (low.indexOf(rules[i].pat) !== -1) { hit = rules[i]; break; }
       }
       if (hit) {
-        items.push({ title: t(hit.pfx + '_t'), what: t(hit.pfx + '_w', hit.pfx === 'alt_uplink' ? { raw: raw } : hit.args), fix: t(hit.pfx + '_f'), tab: hit.tab, targetId: '' });
+        items.push({ title: t(hit.pfx + '_t'), what: t(hit.pfx + '_w', hit.pfx === 'alt_uplink' ? { raw: raw } : hit.args), fix: t(hit.pfx + '_f'), tab: hit.tab, targetId: '', acts: hit.acts });
       } else {
         items.push({ title: t('alt_generic_t'), what: t('alt_generic_w', { raw: raw }), fix: t('alt_generic_f'), tab: 'processes', targetId: '' });
       }
@@ -703,6 +768,18 @@
       });
     }
     return items;
+  }
+
+  // The two answers to "your settings did not come back" (i29-cfgbackup)
+  function settingsCopy(act) {
+    askConfirm(t('alt_restore_' + act), t('alt_restore_f'), t('alt_restore_' + act)).then(function (yes) {
+      if (!yes) return;
+      callApi('setSettingsCopy', { action: act }).then(function (r) {
+        if (!r.ok) { toast(r.error || t('alt_restore_err'), true); return; }
+        if (!r.reboot) { toast(t('ok')); return; }
+        callApi('rebootSystem').then(function () { toast(t('toast_reboot')); stopPolling(); });
+      });
+    });
   }
 
   function renderBanners(d) {
@@ -747,7 +824,13 @@
           }
         });
         card.appendChild(body);
-        card.appendChild(go);
+        (it.acts || []).forEach(function (act) {
+          var b = ce('button', 'btn btn-sm', t('alt_restore_' + act));
+          b.type = 'button';
+          b.addEventListener('click', function () { settingsCopy(act); });
+          card.appendChild(b);
+        });
+        if (!it.acts) card.appendChild(go);
         hDet.appendChild(card);
       });
     }
@@ -802,15 +885,31 @@
 
   function renderOverview(d) {
     var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
-    $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
-    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105, high: th.high_c || 110 });
-    if (th.rf24_temp_c != null || th.rf5_temp_c != null) {
-      guardStr += ' · ' + t('kpi_rf_sub', {
-        t24: th.rf24_temp_c != null ? th.rf24_temp_c : '-',
-        t5: th.rf5_temp_c != null ? th.rf5_temp_c : '-'
-      });
+    var wifiC = (th.rf24_temp_c != null && th.rf5_temp_c != null)
+      ? Math.max(th.rf24_temp_c, th.rf5_temp_c)
+      : (th.rf5_temp_c != null ? th.rf5_temp_c : th.rf24_temp_c);
+    var sameChipRf = (th.rf24_temp_c != null && th.rf5_temp_c != null && th.rf24_temp_c === th.rf5_temp_c);
+    if (th.soc_temp_c != null && wifiC != null) {
+      $('kpi-temp').textContent = wifiC + '° / ' + th.soc_temp_c + '°C';
+    } else {
+      $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
     }
-    $('kpi-temp-sub').textContent = guardStr;
+    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105, high: th.high_c || 110 });
+    var parts = [];
+    if (th.rf24_temp_c != null || th.rf5_temp_c != null) {
+      if (sameChipRf && th.soc_temp_c != null) {
+        parts.push(t('kpi_wifi_cpu_sub', { wifi: wifiC, cpu: th.soc_temp_c }));
+      } else {
+        parts.push(t('kpi_rf_sub', {
+          t24: th.rf24_temp_c != null ? th.rf24_temp_c : '-',
+          t5: th.rf5_temp_c != null ? th.rf5_temp_c : '-'
+        }));
+        if (th.soc_temp_c != null) parts.push(t('kpi_cpu_temp_sub', { cpu: th.soc_temp_c }));
+      }
+    } else if (th.soc_temp_c != null) {
+      parts.push(t('kpi_cpu_temp_sub', { cpu: th.soc_temp_c }));
+    }
+    $('kpi-temp-sub').textContent = parts.length ? (parts.join(' · ') + ' · ' + guardStr) : guardStr;
     $('kpi-cpu').textContent = (sys.cpu_pct != null ? sys.cpu_pct + '%' : '—');
     var cpuPrefix = sys.cpu_freq_mhz ? (sys.cpu_freq_mhz + ' MHz ' + (sys.cpu_governor || '') + ' · ') : '';
     $('kpi-cpu-sub').textContent = cpuPrefix + t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
@@ -845,18 +944,18 @@
 
     var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'LAN0/PoE (HW)' : 'LAN0/PoE';
     drawSpark('chart-tp', 'leg-tp', [
-      { label: ethLabel, color: '#0969da', data: state.hist.eth1 },
-      { label: '5 GHz', color: '#2da44e', data: state.hist.w5g },
-      { label: '2.4 GHz', color: '#d29922', data: state.hist.w24g }
+      { label: ethLabel, color: '#006fff', data: state.hist.eth1 },
+      { label: '5 GHz', color: '#10b981', data: state.hist.w5g },
+      { label: '2.4 GHz', color: '#f59e0b', data: state.hist.w24g }
     ], 1, 'Mbps', 'tip-tp');
     drawSpark('chart-tc', 'leg-tc', [
-      { label: t('lbl_temp'), color: '#e11d48', data: state.hist.temp },
-      { label: t('lbl_cpu'), color: '#8250df', data: state.hist.cpu }
+      { label: t('lbl_temp'), color: '#f43f5e', data: state.hist.temp },
+      { label: t('lbl_cpu'), color: '#6366f1', data: state.hist.cpu }
     ], 100, '', 'tip-tc');
     if ($('chart-ping')) {
       drawSpark('chart-ping', 'leg-ping', [
-        { label: t('lbl_gw_rtt'), color: '#2da44e', data: state.hist.gw_ms },
-        { label: t('lbl_wan_rtt'), color: '#0969da', data: state.hist.wan_ms }
+        { label: t('lbl_gw_rtt'), color: '#10b981', data: state.hist.gw_ms },
+        { label: t('lbl_wan_rtt'), color: '#006fff', data: state.hist.wan_ms }
       ], 10, 'ms', 'tip-ping');
     }
 
@@ -881,7 +980,10 @@
     $('led-state').textContent = (leds.green_brightness > 0 || whiteTrig !== 'none')
       ? t(whiteTrig === 'timer' ? 'led_white_blink' : 'led_white_on')
       : t(leds.red_brightness > 0 ? 'led_blue_on' : 'led_off_state');
-    $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' });
+    var lr = d.last_reset || {};
+    var lrTxt = lr.reason === 'watchdog' ? ' · reset: watchdog' : (lr.reason === 'normal' ? ' · reset: normal' : '');
+    if (lr.boot_mode && lr.boot_mode !== 'main') lrTxt += ' (' + lr.boot_mode + (lr.boot_why ? '/' + lr.boot_why : '') + ')';
+    $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' }) + lrTxt;
 
     var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);
     [
@@ -985,7 +1087,7 @@
     var tot = 0;
     ranked.forEach(function (s) { tot += metric(s); });
     if (!(tot > 0)) tot = 1;
-    var COLS = ['#0969da', '#2da44e', '#8250df', '#d29922', '#e11d48'];
+    var COLS = ['#006fff', '#10b981', '#6366f1', '#f59e0b', '#f43f5e'];
     var ns = 'http://www.w3.org/2000/svg', W = 420, H = 22, x = 0;
     ranked.forEach(function (s, idx) {
       var val = metric(s), w = (val / tot) * W;
@@ -1059,6 +1161,21 @@
   function renderTopologySvg(d) {
     var svg = $('topo-svg');
     if (!svg) return;
+    var card = $('topo-card');
+    if (card) {
+      card.classList.add('topo-card-live');
+      if (state.topoPaused) card.classList.add('is-paused'); else card.classList.remove('is-paused');
+    }
+    var mBtn = $('topo-motion-btn');
+    if (mBtn && !mBtn._topoBound) {
+      mBtn._topoBound = true;
+      mBtn.addEventListener('click', function () {
+        state.topoPaused = !state.topoPaused;
+        var c = $('topo-card');
+        if (c) c.classList.toggle('is-paused', !!state.topoPaused);
+        mBtn.textContent = t(state.topoPaused ? 'resume' : 'pause');
+      });
+    }
     clearEl(svg);
     var leg = $('topo-legend');
     if (leg) {
@@ -1075,78 +1192,127 @@
       return el;
     }
     function trunc(s, n) { s = String(s || ''); return s.length > n ? (s.slice(0, n - 1) + '…') : s; }
+    function goTab(tabName) {
+      var nb = document.querySelector('.nav-btn[data-tab="' + tabName + '"]');
+      if (nb) nb.click();
+    }
 
     var pg = d.ping || {}, sys = d.system || {}, ppa = d.ppa || {}, th = d.thermal || {};
     var ports = d.ports || [], p0 = ports[0] || {}, names = getSavedNames(), stas = d.stations || [];
     var knownSet = {}; (d.known_macs || []).forEach(function (m) { knownSet[m.toLowerCase()] = true; });
     var hasKnown = !!(d.known_macs && d.known_macs.length);
     var ethNow = (state.hist && state.hist.eth1 && state.hist.eth1.length) ? state.hist.eth1[state.hist.eth1.length - 1] : 0;
+    var flowDur = ethNow >= 100 ? '1.1s' : (ethNow >= 10 ? '2.0s' : '3.8s');
+    svg.style.setProperty('--flow-dur', flowDur);
 
-    // Gateway -> AP Trunk edge
-    svg.appendChild(mk('line', { x1: 152, y1: 135, x2: 272, y2: 135, class: 'topo-edge ' + (p0.up !== false ? 'topo-edge-ok' : '') }));
-    svg.appendChild(mk('text', { x: 212, y: 124, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, socketText(p0.name || 'eth1') + ' ' + (p0.up ? fmtLinkSpeed(p0.speed) : '—')));
-    var hwPct = (ppa.bridge_hw_pct != null) ? ppa.bridge_hw_pct : ppa.hw_ratio_pct;
-    var hwRatio = !cap('ppa') ? ethNow + ' Mbps' : ((hwPct != null) ? ('PPA ' + hwPct + '% HW') : 'PPA HW');
-    svg.appendChild(mk('text', { x: 212, y: 151, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, hwRatio));
-
-    // Gateway box
-    svg.appendChild(mk('rect', { x: 14, y: 95, width: 138, height: 80, rx: 10, class: 'topo-node-box' }));
-    svg.appendChild(mk('text', { x: 83, y: 120, 'text-anchor': 'middle', class: 'topo-lbl' }, 'Gateway / WAN'));
-    svg.appendChild(mk('text', { x: 83, y: 139, 'text-anchor': 'middle', class: 'topo-sub' }, pg.gw_ip || '192.168.1.1'));
-    svg.appendChild(mk('text', { x: 83, y: 156, 'text-anchor': 'middle', class: 'topo-sub' }, (pg.gw_rtt_ms != null ? pg.gw_rtt_ms : '-') + 'ms • ' + (pg.wan_rtt_ms != null ? pg.wan_rtt_ms : '-') + 'ms'));
-
-    // AP center node
-    svg.appendChild(mk('rect', { x: 272, y: 78, width: 170, height: 114, rx: 12, class: 'topo-node-box topo-node-ap' }));
-    svg.appendChild(mk('text', { x: 357, y: 106, 'text-anchor': 'middle', class: 'topo-lbl' }, t('topo_ap_name')));
-    svg.appendChild(mk('text', { x: 357, y: 125, 'text-anchor': 'middle', class: 'topo-sub' }, 'GRX350 AX3000'));
-    svg.appendChild(mk('text', { x: 357, y: 144, 'text-anchor': 'middle', class: 'topo-sub' }, (th.temp_c != null ? th.temp_c : '-') + '°C • CPU ' + (sys.cpu_pct != null ? sys.cpu_pct : '-') + '%'));
-    var hwFlows = (ppa.bridge_hw != null) ? ((ppa.bridge_hw || 0) + (ppa.route_hw || 0)) : null;
-    svg.appendChild(mk('text', { x: 357, y: 163, 'text-anchor': 'middle', class: 'topo-sub' }, (sys.mem_avail_kb ? (sys.mem_avail_kb / 1024).toFixed(1) + 'M RAM' : '') + (hwFlows != null ? (' • ' + hwFlows + ' HW') : '')));
-
-    // Radios
     var r5 = null, r2 = null;
     (d.radios || []).forEach(function (r) { if (r.band === '5 GHz') r5 = r; else if (r.band === '2.4 GHz') r2 = r; });
     var st5 = stas.filter(function (s) { return s.band === '5 GHz'; }).sort(function (a, b) { return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0)); });
     var st2 = stas.filter(function (s) { return s.band !== '5 GHz'; }).sort(function (a, b) { return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0)); });
+    var hwPct = (ppa.bridge_hw_pct != null) ? ppa.bridge_hw_pct : ppa.hw_ratio_pct;
+    var hwRatio = !cap('ppa') ? ethNow + ' Mbps' : ((hwPct != null) ? ('PPA ' + hwPct + '% HW') : 'PPA HW');
+    var modeTxt = (state.modeStatus && state.modeStatus.mode === 'router') ? 'ROUTER' : 'AP';
 
-    svg.appendChild(mk('path', { d: 'M442,115 C480,115 480,66 518,66', class: 'topo-edge topo-edge-primary' }));
-    svg.appendChild(mk('path', { d: 'M442,155 C480,155 480,204 518,204', class: 'topo-edge topo-edge-ok' }));
+    // Animated Trunk edge: Gateway -> i29 Pro
+    var trunkOk = p0.up !== false;
+    svg.appendChild(mk('path', { d: 'M162,148 L288,148', class: 'topo-edge ' + (trunkOk ? 'topo-edge-ok' : '') }));
+    if (trunkOk) svg.appendChild(mk('path', { d: 'M162,148 L288,148', class: 'topo-flow topo-flow-ok' }));
+    svg.appendChild(mk('text', { x: 225, y: 136, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, socketText(p0.name || 'eth1') + ' ' + (p0.up ? fmtLinkSpeed(p0.speed) : '—')));
+    svg.appendChild(mk('text', { x: 225, y: 164, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, hwRatio));
 
-    [[r5, '5 GHz', st5.length, 28], [r2, '2.4 GHz', st2.length, 166]].forEach(function (pair) {
-      var r = pair[0], title = pair[1], cnt = pair[2], y = pair[3];
-      svg.appendChild(mk('rect', { x: 518, y: y, width: 142, height: 76, rx: 10, class: 'topo-node-box' }));
-      svg.appendChild(mk('text', { x: 589, y: y + 24, 'text-anchor': 'middle', class: 'topo-lbl' }, title));
-      svg.appendChild(mk('text', { x: 589, y: y + 43, 'text-anchor': 'middle', class: 'topo-sub' }, r ? ('Ch ' + r.channel + ' • ' + r.width) : '-'));
-      svg.appendChild(mk('text', { x: 589, y: y + 61, 'text-anchor': 'middle', class: 'topo-sub' }, cnt + ' STAs' + (cap('air_stats') ? ' • ' + (r && r.noise_dbm != null ? (r.noise_dbm + ' dBm') : '-') : '')));
+    // Animated Radio edges: i29 Pro -> 5 GHz & 2.4 GHz
+    svg.appendChild(mk('path', { d: 'M468,128 C504,128 504,74 540,74', class: 'topo-edge topo-edge-primary' }));
+    svg.appendChild(mk('path', { d: 'M468,168 C504,168 504,222 540,222', class: 'topo-edge topo-edge-ok' }));
+    if (st5.length > 0) svg.appendChild(mk('path', { d: 'M468,128 C504,128 504,74 540,74', class: 'topo-flow topo-flow-primary' }));
+    if (st2.length > 0) svg.appendChild(mk('path', { d: 'M468,168 C504,168 504,222 540,222', class: 'topo-flow topo-flow-ok' }));
+
+    // Gateway / WAN Hub (clickable -> network tab, uses .topo-hub so client pills stay first .topo-clickable)
+    var gwG = mk('g', { class: 'topo-hub', tabindex: '0', role: 'button', 'aria-label': 'Gateway / WAN' });
+    gwG.appendChild(mk('rect', { x: 16, y: 98, width: 146, height: 100, rx: 14, class: 'topo-node-box' }));
+    gwG.appendChild(mk('circle', { cx: 89, cy: 124, r: 12, class: 'topo-glyph-ok' }));
+    gwG.appendChild(mk('ellipse', { cx: 89, cy: 124, rx: 5.5, ry: 12, class: 'topo-glyph-ok' }));
+    gwG.appendChild(mk('line', { x1: 77, y1: 124, x2: 101, y2: 124, class: 'topo-glyph-ok' }));
+    gwG.appendChild(mk('text', { x: 89, y: 152, 'text-anchor': 'middle', class: 'topo-lbl' }, 'Gateway / WAN'));
+    gwG.appendChild(mk('text', { x: 89, y: 169, 'text-anchor': 'middle', class: 'topo-sub' }, pg.gw_ip || '192.168.1.1'));
+    gwG.appendChild(mk('text', { x: 89, y: 185, 'text-anchor': 'middle', class: 'topo-sub' }, (pg.gw_rtt_ms != null ? pg.gw_rtt_ms : '-') + 'ms • ' + (pg.wan_rtt_ms != null ? pg.wan_rtt_ms : '-') + 'ms'));
+    gwG.addEventListener('click', function () { goTab('network'); });
+    gwG.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); goTab('network'); } });
+    svg.appendChild(gwG);
+
+    // Center i29 Pro AP Disc Hub (UniFi-inspired)
+    var apG = mk('g', { class: 'topo-hub', tabindex: '0', role: 'button', 'aria-label': t('topo_ap_name') });
+    apG.appendChild(mk('rect', { x: 288, y: 74, width: 180, height: 148, rx: 16, class: 'topo-node-box topo-node-ap' }));
+    apG.appendChild(mk('circle', { cx: 378, cy: 112, r: 22, class: 'topo-ap-halo' }));
+    apG.appendChild(mk('circle', { cx: 378, cy: 112, r: 19, class: 'topo-ap-disc' }));
+    apG.appendChild(mk('circle', { cx: 378, cy: 112, r: 4.5, class: 'topo-ap-core' }));
+    apG.appendChild(mk('rect', { x: 416, y: 84, width: 42, height: 16, rx: 8, class: 'topo-badge-bg' }));
+    apG.appendChild(mk('text', { x: 437, y: 95, 'text-anchor': 'middle', class: 'topo-badge-txt' }, modeTxt));
+    apG.appendChild(mk('text', { x: 378, y: 150, 'text-anchor': 'middle', class: 'topo-lbl' }, t('topo_ap_name')));
+    apG.appendChild(mk('text', { x: 378, y: 168, 'text-anchor': 'middle', class: 'topo-sub' }, 'GRX350 AX3000 • CPU ' + (sys.cpu_pct != null ? sys.cpu_pct : '-') + '%'));
+    var topoWifiC = (th.rf24_temp_c != null && th.rf5_temp_c != null)
+      ? Math.max(th.rf24_temp_c, th.rf5_temp_c)
+      : (th.rf5_temp_c != null ? th.rf5_temp_c : th.rf24_temp_c);
+    var topoTempLbl = (th.soc_temp_c != null && topoWifiC != null)
+      ? ('Wi-Fi ' + topoWifiC + '°C • CPU ' + th.soc_temp_c + '°C')
+      : ((th.temp_c != null ? th.temp_c : '-') + '°C');
+    apG.appendChild(mk('text', { x: 378, y: 185, 'text-anchor': 'middle', class: 'topo-sub' }, topoTempLbl));
+    var hwFlows = (ppa.bridge_hw != null) ? ((ppa.bridge_hw || 0) + (ppa.route_hw || 0)) : null;
+    apG.appendChild(mk('text', { x: 378, y: 202, 'text-anchor': 'middle', class: 'topo-sub' }, (sys.mem_avail_kb ? (sys.mem_avail_kb / 1024).toFixed(1) + 'M RAM' : '') + (hwFlows != null ? (' • ' + hwFlows + ' HW') : '')));
+    apG.addEventListener('click', function () { goTab('system'); });
+    apG.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); goTab('system'); } });
+    svg.appendChild(apG);
+
+    // Radio Hub nodes (clickable -> wifi tab)
+    [[r5, '5 GHz', st5.length, 32, 'topo-glyph'], [r2, '2.4 GHz', st2.length, 180, 'topo-glyph-ok']].forEach(function (pair) {
+      var r = pair[0], title = pair[1], cnt = pair[2], y = pair[3], gCls = pair[4];
+      var rg = mk('g', { class: 'topo-hub', tabindex: '0', role: 'button', 'aria-label': title });
+      rg.appendChild(mk('rect', { x: 540, y: y, width: 148, height: 84, rx: 12, class: 'topo-node-box' }));
+      rg.appendChild(mk('path', { d: 'M556,' + (y + 26) + ' a8,8 0 0,1 14,0', class: gCls }));
+      rg.appendChild(mk('path', { d: 'M559,' + (y + 30) + ' a4,4 0 0,1 8,0', class: gCls }));
+      rg.appendChild(mk('text', { x: 619, y: y + 27, 'text-anchor': 'middle', class: 'topo-lbl' }, title));
+      rg.appendChild(mk('text', { x: 619, y: y + 48, 'text-anchor': 'middle', class: 'topo-sub' }, r ? ('Ch ' + r.channel + ' • ' + r.width) : '-'));
+      rg.appendChild(mk('text', { x: 619, y: y + 66, 'text-anchor': 'middle', class: 'topo-sub' }, cnt + ' STAs' + (cap('air_stats') ? ' • ' + (r && r.noise_dbm != null ? (r.noise_dbm + ' dBm') : '-') : '')));
+      rg.addEventListener('click', function () { goTab('wifi'); });
+      rg.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); goTab('wifi'); } });
+      svg.appendChild(rg);
     });
+
+    function drawSignalBars(g, x, y, sig) {
+      var lvl = sig >= -58 ? 3 : (sig >= -72 ? 2 : 1);
+      var col = lvl === 3 ? '#22c55e' : (lvl === 2 ? '#f5b441' : '#f9636b');
+      [5, 9, 13].forEach(function (h, i) {
+        g.appendChild(mk('rect', { x: x + i * 4.5, y: y + (13 - h), width: 3, height: h, rx: 1, fill: i < lvl ? col : 'var(--border-strong)' }));
+      });
+    }
 
     function drawBandClients(list, radioY, baseY) {
       var top = list.slice(0, 3);
       top.forEach(function (s, idx) {
-        var py = baseY + idx * 32;
-        svg.appendChild(mk('line', { x1: 660, y1: radioY, x2: 690, y2: py + 13, class: 'topo-edge' }));
+        var py = baseY + idx * 34;
+        svg.appendChild(mk('path', { d: 'M688,' + radioY + ' C706,' + radioY + ' 704,' + (py + 14) + ' 722,' + (py + 14), class: 'topo-edge' }));
         var rf = s._rf || calcRfHealth(s, Date.now());
         var pillCls = rf.score >= 80 ? 'topo-pill-good' : (rf.score >= 55 ? 'topo-pill-warn' : 'topo-pill-bad');
         var host = fmtClientHost(s.hostname);
         var disp = names[s.mac] || host || s.mac;
         var g = mk('g', { class: 'topo-node topo-clickable', tabindex: '0', role: 'button', 'aria-label': disp + ' (' + (s.signal || -99) + ' dBm, RF ' + rf.score + ')' });
-        g.appendChild(mk('rect', { x: 690, y: py, width: 158, height: 26, rx: 7, class: pillCls }));
-        g.appendChild(mk('text', { x: 698, y: py + 17, class: 'topo-sub' }, trunc(disp, 13) + ' ' + (s.signal != null ? s.signal : -99) + ' dBm'));
+        g.appendChild(mk('rect', { x: 722, y: py, width: 184, height: 28, rx: 8, class: pillCls }));
+        drawSignalBars(g, 730, py + 7.5, s.signal != null ? s.signal : -99);
+        g.appendChild(mk('text', { x: 749, y: py + 18, class: 'topo-sub' }, trunc(disp, 13) + ' ' + (s.signal != null ? s.signal : -99) + ' dBm'));
         var unk = hasKnown && !knownSet[s.mac.toLowerCase()];
         g.addEventListener('click', function () { openClientDetail(s, unk); });
         g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openClientDetail(s, unk); } });
         svg.appendChild(g);
       });
       if (list.length > 3) {
-        var my = baseY + 99;
+        var my = baseY + 106;
         var mg = mk('g', { class: 'topo-clickable', tabindex: '0', role: 'button', 'aria-label': t('topo_more', { n: list.length - 3 }) });
-        mg.appendChild(mk('text', { x: 694, y: my + 8, class: 'topo-edge-lbl' }, t('topo_more', { n: list.length - 3 })));
-        mg.addEventListener('click', function () { var nb = document.querySelector('.nav-btn[data-tab="clients"]'); if (nb) nb.click(); });
+        mg.appendChild(mk('text', { x: 728, y: my + 8, class: 'topo-edge-lbl' }, t('topo_more', { n: list.length - 3 })));
+        mg.addEventListener('click', function () { goTab('clients'); });
         svg.appendChild(mg);
       }
     }
-    drawBandClients(st5, 66, 12);
-    drawBandClients(st2, 204, 150);
+    drawBandClients(st5, 74, 14);
+    drawBandClients(st2, 222, 162);
   }
 
   function calcRfHealth(s, nowMs) {
@@ -1624,11 +1790,15 @@
         clearEl(sb2);
         sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), (st.backend || 'steerd') + ': ' + (st.enable ? 'ON' : 'OFF')));
         // Real state read from hostapd, not the steerd setting; '-' when the router cannot tell.
-        if ($('nr-off')) $('nr-off').hidden = st.dot11k !== false;
+        // usteer switches 802.11k on by itself, and writes hostapd's list of neighbours every second.
+        var usteerOn = st.backend === 'usteer' && !!st.enable;
+        if ($('nr-off')) $('nr-off').hidden = usteerOn || st.dot11k !== false;
+        if ($('nr-steer')) $('nr-steer').hidden = !usteerOn;
         [['802.11r', st.dot11r], ['802.11k', st.dot11k]].forEach(function (x) {
           sb2.appendChild(ce('span', 'badge ' + (x[1] ? 'badge-neutral' : ''), x[0] + ': ' + (x[1] == null ? '-' : (x[1] ? 'ON' : 'OFF'))));
         });
-        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
+        sb2.appendChild(ce('span', 'badge', st.backend === 'usteer' ? '2.4 → 5 GHz: ≥ ' + st.lrssi_2 + ' dBm • 2.4 ↔ 5 GHz: < ' + st.lrssi_5 + ' dBm'
+          : '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
       }
       if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
       if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
@@ -1688,24 +1858,85 @@
     });
   }
 
+  function normalizePssidEnc(enc) {
+    var v = String(enc || 'psk2-aes').toLowerCase().trim();
+    if (v === 'psk2' || v === 'psk2+ccmp' || v === 'psk2-aes') return 'psk2-aes';
+    if (v === 'sae-mixed' || v === 'psk3-mixed-aes') return 'psk3-mixed-aes';
+    if (v === 'sae' || v === 'psk3-aes') return 'psk3-aes';
+    if (v === 'none' || v === 'open') return 'none';
+    return v;
+  }
+
+  function pssidEncLabel(enc) {
+    var n = normalizePssidEnc(enc);
+    if (n === 'psk2-aes') return 'WPA2-PSK (AES)';
+    if (n === 'psk3-mixed-aes') return 'WPA2/WPA3-SAE Mixed';
+    if (n === 'psk3-aes') return 'WPA3-SAE Only';
+    if (n === 'none') return t('enc_open');
+    return String(enc || '');
+  }
+
+  function findSsidWpaMismatch(primarySsids) {
+    if (!primarySsids) return null;
+    var a = primarySsids['24g'], b = primarySsids['5g'];
+    if (!a || !b || a.disabled || b.disabled) return null;
+    var s24 = String(a.ssid || '').trim(), s5 = String(b.ssid || '').trim();
+    if (!s24 || s24 !== s5) return null;
+    var e24 = normalizePssidEnc(a.encryption), e5 = normalizePssidEnc(b.encryption);
+    if (e24 === e5) return null;
+    return { ssid: s24, e24: e24, e5: e5 };
+  }
+
+  function renderPssidWpaWarn(d) {
+    var box = $('pssid-wpa-warn'), txt = $('pssid-wpa-warn-txt'), btn = $('pssid-wpa-match-btn');
+    if (!box || !txt) return;
+    var base = (d && d.primary_ssids) || null;
+    if (!base) { box.hidden = true; return; }
+    var eff = {
+      '24g': base['24g'] ? Object.assign({}, base['24g']) : null,
+      '5g': base['5g'] ? Object.assign({}, base['5g']) : null
+    };
+    var band = $('pssid-band') ? ($('pssid-band').value || '5g') : '5g';
+    if ($('pssid-ssid') && $('pssid-enc') && $('pssid-en') && eff[band]) {
+      eff[band].ssid = $('pssid-ssid').value.trim();
+      eff[band].encryption = $('pssid-enc').value;
+      eff[band].disabled = !$('pssid-en').checked;
+    }
+    var m = findSsidWpaMismatch(eff);
+    if (!m) { box.hidden = true; return; }
+    var other = band === '5g' ? '24g' : '5g';
+    var otherEnc = other === '5g' ? m.e5 : m.e24;
+    var otherLbl = other === '5g' ? '5 GHz' : '2.4 GHz';
+    txt.textContent = t('pssid_wpa_mismatch', { ssid: m.ssid, e24: pssidEncLabel(m.e24), e5: pssidEncLabel(m.e5) });
+    if (btn) {
+      btn.dataset.targetEnc = otherEnc;
+      btn.textContent = t('pssid_wpa_match_btn', { band: otherLbl, enc: pssidEncLabel(otherEnc) });
+      btn.hidden = !$('pssid-enc') || !$('pssid-enc').querySelector('option[value="' + otherEnc + '"]');
+    }
+    box.hidden = false;
+  }
+
   function hydratePrimarySsidForm(d, force) {
     var form = $('primary-ssid-form');
     if (!form || !d || !d.primary_ssids) return;
-    if (!force && form.contains(document.activeElement)) return;
+    if (!force && form.contains(document.activeElement)) { renderPssidWpaWarn(d); return; }
     var band = $('pssid-band').value || '5g';
-    var cfg = d.primary_ssids[band]; if (!cfg) return;
+    var cfg = d.primary_ssids[band]; if (!cfg) { renderPssidWpaWarn(d); return; }
     $('pssid-ssid').value = cfg.ssid || '';
-    var enc = cfg.encryption || 'psk2-aes';
+    var enc = normalizePssidEnc(cfg.encryption || 'psk2-aes');
     if ($('pssid-enc').querySelector('option[value="' + enc + '"]')) $('pssid-enc').value = enc;
     $('pssid-max').value = String(cfg.maxassoc || (state.lastData.caps && state.lastData.caps.max_clients) || 64);
     $('pssid-en').checked = !cfg.disabled;
     $('pssid-hid').checked = !!cfg.hidden;
     $('pssid-iso').checked = !!cfg.isolate;
+    if ($('pssid-ft')) $('pssid-ft').checked = !!cfg.ieee80211r;
+    if ($('pssid-md')) $('pssid-md').value = cfg.mobility_domain || '';
     if (force) $('pssid-key').value = '';
+    renderPssidWpaWarn(d);
   }
 
   // Same rules as O.radio_plan in the rpcd plugin: widest channel in MHz, and seconds of radar check before the band is back.
-  function radioTopWidth(ch) { return ch === 140 ? 20 : (ch >= 132 ? 40 : 160); }
+  function radioTopWidth(ch) { return ch === 140 ? 20 : (ch >= 132 ? 40 : (cap('radar') ? 160 : 80)); }
   function radarCheckSec(ch, width) {
     var span = width / 5, base = ch >= 100 ? 100 : 36;
     var first = base + Math.floor((ch - base) / span) * span, last = first + span - 4;
@@ -1729,6 +1960,7 @@
       : ['auto', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'];
     chList.forEach(function (c) {
       if (c === 'auto' && !cap('acs')) return;
+      if (band === '5g' && Number(c) >= 52 && !cap('radar')) return;   // refused by the plugin (O.radio_refused)
       var o = document.createElement('option');
       o.value = c;
       o.textContent = (c === 'auto') ? 'Auto (ACS)' : ('Ch ' + c);
@@ -1765,6 +1997,7 @@
     updateTxPowerReadout();
     syncCsaBtn();
     $('rcfg-country').value = String(cfg.country || 'FR').toUpperCase();
+    $('rcfg-country').readOnly = !cap('country');
   }
 
   function hydrateMacFilterForm(d, force) {
@@ -1890,7 +2123,8 @@
       var ln = document.createElementNS(ns, 'line');
       ln.setAttribute('x1', '0'); ln.setAttribute('x2', String(W));
       ln.setAttribute('y1', y.toFixed(1)); ln.setAttribute('y2', y.toFixed(1));
-      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.12');
+      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.11');
+      if (g < 2) ln.setAttribute('stroke-dasharray', '3 3');
       ln.setAttribute('vector-effect', 'non-scaling-stroke');
       svg.appendChild(ln);
     }
@@ -1911,11 +2145,13 @@
         return x.toFixed(1) + ',' + y.toFixed(1);
       }).join(' ');
       var plSig = document.createElementNS(ns, 'polyline');
-      plSig.setAttribute('fill', 'none'); plSig.setAttribute('stroke', '#2da44e');
-      plSig.setAttribute('stroke-width', '2'); plSig.setAttribute('points', sigPts);
+      plSig.setAttribute('fill', 'none'); plSig.setAttribute('stroke', '#10b981');
+      plSig.setAttribute('stroke-width', '1.85'); plSig.setAttribute('points', sigPts);
+      plSig.setAttribute('stroke-linecap', 'round'); plSig.setAttribute('stroke-linejoin', 'round');
       var plRate = document.createElementNS(ns, 'polyline');
-      plRate.setAttribute('fill', 'none'); plRate.setAttribute('stroke', '#0969da');
-      plRate.setAttribute('stroke-width', '2'); plRate.setAttribute('points', ratePts);
+      plRate.setAttribute('fill', 'none'); plRate.setAttribute('stroke', '#006fff');
+      plRate.setAttribute('stroke-width', '1.85'); plRate.setAttribute('points', ratePts);
+      plRate.setAttribute('stroke-linecap', 'round'); plRate.setAttribute('stroke-linejoin', 'round');
       svg.appendChild(plSig); svg.appendChild(plRate);
     }
     var it1 = ce('span', 'leg-item'); it1.appendChild(ce('i', 'leg-sw leg-sw-sig'));
@@ -2055,11 +2291,12 @@
   function loadTotpUi() {
     var b = $('totp-state-badge'); if (!b) return;
     callApi('getTotpStatus', {}).then(function (r) {
-      var en = !!(r && r.enabled);
-      b.textContent = t(en ? 'enabled' : 'disabled');
-      b.className = 'badge ' + (en ? 'badge-ok' : '');
+      var en = !!(r && r.enabled), broken = !!(r && r.broken);
+      b.textContent = t(broken ? 'totp_broken' : (en ? 'enabled' : 'disabled'));
+      b.className = 'badge ' + (broken ? 'badge-bad' : (en ? 'badge-ok' : ''));
+      b.title = broken ? t('err_totp_broken') : '';
       if ($('totp-setup-btn')) $('totp-setup-btn').hidden = en;
-      if ($('totp-disable-form')) $('totp-disable-form').hidden = !en;
+      if ($('totp-disable-form')) $('totp-disable-form').hidden = !en || broken;
       if (en && $('totp-enroll-box')) $('totp-enroll-box').hidden = true;
     }).catch(function () {});
   }
@@ -2531,8 +2768,9 @@
     if ($('dm-router-warn')) $('dm-router-warn').hidden = !isRt;
     var apDhcp = ($('dm-ap-proto') && $('dm-ap-proto').value === 'dhcp');
     ['dm-ap-ip', 'dm-ap-mask', 'dm-ap-gw'].forEach(function (id) { if ($(id)) $(id).disabled = apDhcp; });
-    var wanStatic = ($('dm-wan-proto') && $('dm-wan-proto').value === 'static');
-    if ($('dm-wan-static')) $('dm-wan-static').hidden = !wanStatic;
+    var wanProtoVal = ($('dm-wan-proto') && $('dm-wan-proto').value) || 'dhcp';
+    if ($('dm-wan-static')) $('dm-wan-static').hidden = (wanProtoVal !== 'static');
+    if ($('dm-wan-pppoe')) $('dm-wan-pppoe').hidden = (wanProtoVal !== 'pppoe');
     if ($('dm-topo-preview')) {
       if (!isRt) {
         $('dm-topo-preview').textContent = t('dm_topo_ap');
@@ -2553,6 +2791,17 @@
       mb.appendChild(ce('span', 'badge badge-neutral', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
       mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? (socketText(dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (LAN0/PoE)')));
       mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-neutral' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
+      if (state.modeStatus && state.modeStatus.ok) {
+        mb.appendChild(ce('span', 'badge ' + (state.modeStatus.sta_supported ? 'badge-ok' : ''), 'STA: ' + (state.modeStatus.sta_supported ? 'OK' : '—')));
+      } else if (!state.modeStatusFetched) {
+        state.modeStatusFetched = true;
+        callApi('getModeStatus').then(function (ms) {
+          if (ms && ms.ok) {
+            state.modeStatus = ms;
+            hydrateDeviceModeForm(dm, false);
+          }
+        }).catch(function () {});
+      }
     }
     if (!form || !dm) return;
     // Never overwrite the user's unsaved edits with polled values (the 3 s refresh used to
@@ -2565,7 +2814,7 @@
     $('dm-ap-mask').value = dm.lan_mask || '255.255.255.0';
     $('dm-ap-gw').value = dm.lan_gw || '';
     $('dm-ap-dns').value = dm.lan_dns || '';
-    $('dm-wan-proto').value = (dm.wan_proto === 'static') ? 'static' : 'dhcp';
+    $('dm-wan-proto').value = (dm.wan_proto === 'static' || dm.wan_proto === 'pppoe') ? dm.wan_proto : 'dhcp';
     $('dm-wan-vlan').value = String(dm.wan_vlan || 0);
     $('dm-lan-vlan').value = String(dm.lan_vlan || 0);
     $('dm-wan-ip').value = dm.wan_ip || '';
@@ -2654,7 +2903,7 @@
           t('cpu_clk_badge', { mhz: cf.cur_mhz, gov: cf.governor || '-' })));
       }
       var thFallback = (state.lastData && state.lastData.thermal) || {};
-      var socC = rft.soc_c != null ? rft.soc_c : thFallback.temp_c;
+      var socC = rft.soc_c != null ? rft.soc_c : (thFallback.soc_temp_c != null ? thFallback.soc_temp_c : thFallback.temp_c);
       var rf24C = rft.rf24_c != null ? rft.rf24_c : thFallback.rf24_temp_c;
       var rf5C = rft.rf5_c != null ? rft.rf5_c : thFallback.rf5_temp_c;
       if (socC != null) cpb.appendChild(ce('span', 'badge ' + (socC < 90 ? 'badge-ok' : 'badge-warn'), t('th_soc_badge', { c: socC })));
@@ -2743,6 +2992,61 @@
       tdA.appendChild(rw);
       [tdN, tdE, tdR, tdA].forEach(function (c) { tr.appendChild(c); });
       tb.appendChild(tr);
+    });
+  }
+
+  // The time zone of this computer as the router writes it (POSIX, "CET-1CEST,M3.5.0,M10.5.0/3"). Null when no rule
+  // of this form gives the changes of this year and of the next three.
+  function computerTz() {
+    var year = new Date().getFullYear(), HALF = 1800000;
+    var offset = function (at) { return -new Date(at).getTimezoneOffset(); };
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var hm = function (min) { var a = Math.abs(min), m = a % 60; return (min < 0 ? '-' : '') + Math.floor(a / 60) + (m ? ':' + pad(m) : ''); };
+    var name = function (at) {
+      var p = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(new Date(at)).filter(function (x) { return x.type === 'timeZoneName'; })[0];
+      var o = offset(at), a = Math.abs(o);
+      if (p && /^[A-Z]{3,5}$/.test(p.value)) return p.value;
+      return '<' + (o < 0 ? '-' : '+') + pad(Math.floor(a / 60)) + (a % 60 ? pad(a % 60) : '') + '>';
+    };
+    // [{ at, from, to }]: the changes of one year, to the half hour
+    var changes = function (y) {
+      var out = [], end = Date.UTC(y + 1, 0, 1), prev = offset(Date.UTC(y, 0, 1));
+      for (var at = Date.UTC(y, 0, 1); at < end; at += HALF) {
+        var now = offset(at);
+        if (now !== prev) { out.push({ at: at, from: prev, to: now }); prev = now; }
+      }
+      return out;
+    };
+    // Month, day of the week, minute of the day (by the clock before the change) and the weeks of the month it may be: 5 is the last
+    var rule = function (c) {
+      var d = new Date(c.at + c.from * 60000), day = d.getUTCDate(), w = Math.ceil(day / 7);
+      var last = day + 7 > new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      return { key: [d.getUTCMonth() + 1, d.getUTCDay(), d.getUTCHours() * 60 + d.getUTCMinutes()].join(), weeks: last ? (w < 5 ? [5, w] : [5]) : [w] };
+    };
+    var now = Date.now(), years = [0, 1, 2, 3].map(function (i) { return changes(year + i); });
+    if (years.every(function (c) { return !c.length; })) return name(now) + hm(-offset(now));
+    if (!years.every(function (c) { return c.length === 2 && c[0].from === c[1].to && c[0].to === c[1].from; })) return null;
+    var up = years.map(function (c) { return c[0].to > c[0].from ? c[0] : c[1]; }), down = years.map(function (c) { return c[0].to > c[0].from ? c[1] : c[0]; });
+    var text = function (list) {
+      var r = list.map(rule), weeks = r[0].weeks.filter(function (w) { return r.every(function (x) { return x.weeks.indexOf(w) >= 0; }); });
+      if (!weeks.length || r.some(function (x) { return x.key !== r[0].key; })) return null;
+      var k = r[0].key.split(',');
+      return ',M' + k[0] + '.' + weeks[0] + '.' + k[1] + (Number(k[2]) === 120 ? '' : '/' + hm(Number(k[2])));
+    };
+    var a = text(up), b = text(down), std = up[0].from, dst = up[0].to;
+    if (!a || !b) return null;
+    return name(down[0].at + 86400000) + hm(-std) + name(up[0].at + 86400000) + (dst === std + 60 ? '' : hm(-dst)) + a + b;
+  }
+
+  // The schedules and the logs follow the clock of the router: say it when its time zone is not the one of this computer
+  function renderClockHint(z) {
+    var m = /^([+-])(\d\d)(\d\d)$/.exec(z || ''), now = new Date();
+    var router = m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : null;
+    var differs = router !== null && router !== -now.getTimezoneOffset();
+    var hhmm = function (d) { return d.toISOString().slice(11, 16); };
+    document.querySelectorAll('.tz-hint').forEach(function (el) {
+      el.hidden = !differs;
+      if (differs) el.querySelector('span').textContent = t('tz_differs', { r: hhmm(new Date(now.getTime() + router * 60000)), c: hhmm(new Date(now.getTime() - now.getTimezoneOffset() * 60000)) });
     });
   }
 
@@ -2845,10 +3149,27 @@
       renderDaemonStats();
     });
   }
+  function loadPacketData() {
+    var tb = $('pkt-data-body');
+    if (!tb) return;
+    callApi('getPacketData').then(function (r) {
+      if (!r || !r.ok || !Array.isArray(r.interfaces)) return;
+      clearEl(tb);
+      r.interfaces.forEach(function (row) {
+        var tr = document.createElement('tr');
+        [row.iface, String(row.rx_packets || 0), String(row.tx_packets || 0), fmtBytes(row.rx_bytes || 0), fmtBytes(row.tx_bytes || 0),
+          String((row.rx_errors || 0) + (row.tx_errors || 0)), String((row.rx_dropped || 0) + (row.tx_dropped || 0))].forEach(function (val) {
+          tr.appendChild(ce('td', 'mono', val));
+        });
+        tb.appendChild(tr);
+      });
+    }).catch(function () {});
+  }
   function loadSystemTab() {
     callApi('getSystemOverview').then(renderSystemData).catch(function () {});
     loadHardwareOverview();
     loadDaemonStats();
+    loadPacketData();
   }
 
   function renderWalkTest(d) {
@@ -3045,6 +3366,7 @@
     }
     state.lastData = Object.assign({}, state.lastData || {}, d);
     if (d.caps) applyCaps();
+    if (d.utc_offset) renderClockHint(d.utc_offset);
     if (d.security) { try { localStorage.setItem('i29_luci', cap('luci') ? '1' : '0'); } catch (e) {} }
     if (d.web_timeout_s != null) state.idleSec = Number(d.web_timeout_s) || 0;
     calcStaRates(state.lastData.stations || [], Date.now());
@@ -3261,7 +3583,7 @@
   });
 
   // ---------------------------------------------------------------------------------------------
-  // Home Assistant (MQTT 5, i29-mqttd). docs/MQTT_HOME_ASSISTANT_SPEC.md
+  // Home Assistant (MQTT 5, i29-mqttd). docs/reference/MQTT_HOME_ASSISTANT_SPEC.md
   // ---------------------------------------------------------------------------------------------
   var HA_EVENTS = [
     { k: 'client_join', ico: 'green', p: 'M6 10a4 4 0 118 0v1H6v-1zm4-8a3 3 0 110 6 3 3 0 010-6z' },
@@ -3568,35 +3890,46 @@
   $('theme-btn').addEventListener('click', toggleTheme);
   $('logout-btn').addEventListener('click', function () { logout(''); });
 
+  $('fpw-btn').addEventListener('click', saveFirstPassword);
   $('login-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (state.firstSid) { saveFirstPassword(); return; }   // Enter in one of the two fields
     if (state.pendingSid && $('login-totp-wrap') && !$('login-totp-wrap').hidden) {
       var code = ($('login-totp').value || '').trim();
       $('login-btn').disabled = true; $('login-error').hidden = true;
-      ubusRpc(state.pendingSid, 'i29pro', 'manageTotp', { action: 'verify', code: code }).then(function (tr) {
+      ubusRpc(state.pendingSid, 'i29pro', 'manageTotp', { action: 'verify', code: code }, SIGN_IN_MS).then(function (tr) {
         if (tr.data && tr.data.verified) {
           var ps = state.pendingSid; state.pendingSid = '';
           $('login-totp-wrap').hidden = true; $('login-totp').value = '';
-          setLoggedIn(ps);
+          if (state.pendingNoPw) firstPassword(ps); else setLoggedIn(ps);
         } else {
-          $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
+          $('login-error').textContent = t(tr.data && tr.data.clock_unset ? 'err_totp_clock' : 'err_totp'); $('login-error').hidden = false;
         }
-      }).catch(function () {
-        $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
+      }).catch(function (e) {
+        if (e.message === 'SESSION_EXPIRED') { logout(t('err_session')); return; }   // too long before the code: password again
+        $('login-error').textContent = signInError(e); $('login-error').hidden = false;
       }).finally(function () { $('login-btn').disabled = false; });
       return;
     }
     var user = $('login-user').value.trim(), pass = $('login-pass').value;
     $('login-btn').disabled = true; $('login-error').hidden = true;
-    ubusRpc(ZERO_SID, 'session', 'login', { username: user, password: pass }).then(function (res) {
+    ubusRpc(ZERO_SID, 'session', 'login', { username: user, password: pass }, SIGN_IN_MS).catch(function (e) {
+      throw e.message === 'SESSION_EXPIRED' ? new Error('BAD_LOGIN') : e;   // "permission denied", to a login
+    }).then(function (res) {
       var sid = res.data && res.data.ubus_rpc_session;
-      if (!sid) throw new Error('Invalid credentials');
-      return ubusRpc(sid, 'i29pro', 'getTotpStatus', {}).then(function (tr) {
+      if (!sid) throw new Error('BAD_LOGIN');
+      return ubusRpc(sid, 'i29pro', 'getTotpStatus', {}, SIGN_IN_MS).then(function (tr) {
+        if (tr.data && tr.data.broken) throw new Error('TOTP_BROKEN');
         if (tr.data && tr.data.enabled && $('login-totp-wrap')) {
           state.pendingSid = sid;
+          state.pendingNoPw = !!tr.data.no_password;
           $('login-totp-wrap').hidden = false;
           $('login-totp').value = '';
           $('login-totp').focus();
+          // The router has not got the time yet (power cut): say it before the right code is refused
+          if (tr.data.clock_unset) { $('login-error').textContent = t('err_totp_clock'); $('login-error').hidden = false; }
+        } else if (tr.data && tr.data.no_password) {
+          firstPassword(sid);
         } else {
           setLoggedIn(sid);
         }
@@ -3605,8 +3938,8 @@
         ubusRpc(sid, 'session', 'destroy', {}).catch(function () {});
         throw e;
       });
-    }).catch(function () {
-      $('login-error').textContent = t('err_login'); $('login-error').hidden = false;
+    }).catch(function (err) {
+      $('login-error').textContent = signInError(err); $('login-error').hidden = false;
     }).finally(function () { $('login-btn').disabled = false; });
   });
 
@@ -3705,6 +4038,34 @@
       if (sc < bestScore) { bestScore = sc; bestCh = ch; }
     });
     chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
+    var survBand = state.lastSurvey && state.lastSurvey[band === '5g' ? 'radio1' : 'radio0'];
+    var survBox = $('rf-survey-bars');
+    if (survBox) {
+      clearEl(survBox);
+      if (survBand && survBand.length) {
+        survBand.forEach(function (s) {
+          var busy = Math.max(0, Math.min(100, Number(s.busy_pct) || 0));
+          var row = ce('div', 'survey-row');
+          var lbl = ce('span', 'mono', 'Ch ' + (s.channel || s.freq || '?') + (s.in_use ? '*' : ''));
+          var track = ce('div', 'survey-track');
+          var fill = ce('div', 'survey-fill' + (busy >= 60 ? ' is-high' : (busy >= 30 ? ' is-busy' : '')));
+          fill.style.width = busy + '%';
+          track.appendChild(fill);
+          var meta = ce('span', 'survey-meta', busy + '%' + (s.noise_dbm !== undefined ? (' · ' + s.noise_dbm + ' dBm') : ''));
+          row.appendChild(lbl); row.appendChild(track); row.appendChild(meta);
+          survBox.appendChild(row);
+        });
+        survBox.hidden = false;
+      } else {
+        survBox.hidden = true;
+      }
+    }
+    if (survBand && survBand.length) {
+      var curSurv = survBand.filter(function (s) { return s.in_use; })[0] || survBand[0];
+      if (curSurv && curSurv.noise_dbm !== undefined) {
+        chWrap.appendChild(ce('span', 'badge', 'Noise: ' + curSurv.noise_dbm + ' dBm' + (curSurv.busy_pct !== undefined ? (' · ' + curSurv.busy_pct + '%') : '')));
+      }
+    }
     var curBandLbl = band === '5g' ? '5 GHz' : '2.4 GHz';
     var curRadio = (state.lastData && state.lastData.radios || []).filter(function (x) { return x.band === curBandLbl; })[0];
     if (curRadio && Number(curRadio.channel) !== bestCh && csaPossible(band)) {
@@ -3754,7 +4115,12 @@
     b24.disabled = true; b5.disabled = true;
     var chWrap = $('rf-channels'), tb = $('rf-tbody'); clearEl(chWrap); clearEl(tb);
     chWrap.appendChild(ce('span', 'badge', t('scanning_band', { band: band === '5g' ? '5 GHz' : '2.4 GHz' })));
-    callApi('scanRf', { band: band }).then(function (r) {
+    Promise.all([
+      callApi('scanRf', { band: band }),
+      callApi('getRadioSurvey').catch(function () { return null; })
+    ]).then(function (pair) {
+      var r = pair[0];
+      if (pair[1] && pair[1].ok) state.lastSurvey = pair[1];
       state.lastRfScan = { band: band, res: r };
       renderRfScanResult();
       toast(t('toast_rf_done', { n: (r.aps || []).length }));
@@ -3783,6 +4149,15 @@
   });
 
   // Guest SSID
+  function syncGuestIsoForm() {
+    var gi = state.guestIso;
+    if (!gi) return;
+    var gb = ($('guest-band') && $('guest-band').value) || '24g';
+    if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? gi.block_5g : gi.block_24g);
+    if ($('guest-local-only')) $('guest-local-only').checked = !!(gb === '5g' ? gi.local_5g : gi.local_24g);
+    if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
+  }
+  if ($('guest-band')) $('guest-band').addEventListener('change', syncGuestIsoForm);
   $('guest-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var band = $('guest-band').value, en = $('guest-en').checked;
@@ -3793,8 +4168,13 @@
     var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: band === '5g' ? 'radio1_1' : 'radio0_1' });
     askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
       if (!yes) return;
-      callApi('configureGuestSsid', { band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan }).then(function (r) {
-        toast(r.ok ? t('toast_guest_ok') : (r.error || t('failed')), !r.ok);
+      callApi('configureGuestSsid', {
+        band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan,
+        block_lan: $('guest-block-lan') ? $('guest-block-lan').checked : false,
+        local_only: $('guest-local-only') ? $('guest-local-only').checked : false,
+        allow_hosts: $('guest-allow-hosts') ? $('guest-allow-hosts').value.trim() : ''
+      }).then(function (r) {
+        toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
         refreshAll(true);
       });
     });
@@ -3962,10 +4342,23 @@
       .then(function (yes) {
         if (!yes) return;
         callApi('setWifiTuning', payload).then(function (r) {
+          if (r.ok && payload.rts_threshold !== undefined) {
+            var rtsVal = String(payload.rts_threshold);
+            callApi('setRtsThreshold', { radio: 'radio0', rts: rtsVal }).catch(function () {});
+            callApi('setRtsThreshold', { radio: 'radio1', rts: rtsVal }).catch(function () {});
+          }
           toast(r.ok ? t('toast_wt_ok') : (r.error || t('failed')), !r.ok);
           refreshAll(true);
         });
       });
+  });
+
+  $('sys-tz-btn').addEventListener('click', function () {
+    var z = computerTz();
+    if (!z) { toast(t('tz_no_rule'), true); return; }
+    $('sys-tz').value = z;
+    $('sys-tz').focus();   // the status that comes every few seconds leaves the form alone
+    toast(t('tz_filled'));
   });
 
   $('sys-form').addEventListener('submit', function (e) {
@@ -3983,8 +4376,28 @@
     callApi('setSystemSettings', sysPayload).then(function (r) {
       toast(r.ok ? t('toast_sys_ok') : (r.error || t('failed')), !r.ok);
       loadSystemTab();
+      refreshAll(true);   // the clock of the router may have changed
     });
   });
+
+  if ($('sys-time-now-btn') && $('sys-manual-time')) {
+    $('sys-time-now-btn').addEventListener('click', function () {
+      var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      $('sys-manual-time').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+        p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    });
+  }
+  if ($('sys-time-form') && $('sys-manual-time')) {
+    $('sys-time-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var dt = $('sys-manual-time').value.trim();
+      if (!dt) return;
+      callApi('setSystemTime', { datetime: dt }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) refreshAll(true);
+      });
+    });
+  }
 
   $('cron-save-btn').addEventListener('click', function () {
     var content = $('cron-edit').value;
@@ -4098,6 +4511,19 @@
   }
 
   if ($('pssid-band')) $('pssid-band').addEventListener('change', function () { hydratePrimarySsidForm(state.lastData, true); });
+  ['pssid-ssid', 'pssid-enc', 'pssid-en'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener(id === 'pssid-ssid' ? 'input' : 'change', function () { renderPssidWpaWarn(state.lastData); });
+  });
+  if ($('pssid-wpa-match-btn')) {
+    $('pssid-wpa-match-btn').addEventListener('click', function () {
+      var target = this.dataset.targetEnc;
+      if (target && $('pssid-enc') && $('pssid-enc').querySelector('option[value="' + target + '"]')) {
+        $('pssid-enc').value = target;
+        renderPssidWpaWarn(state.lastData);
+      }
+    });
+  }
   if ($('rcfg-band')) $('rcfg-band').addEventListener('change', function () { hydrateRadioCfgForm(state.lastData, true); });
   if ($('rcfg-ch')) $('rcfg-ch').addEventListener('change', syncRadioWidths);
   if ($('rcfg-txp')) $('rcfg-txp').addEventListener('input', function () { updateTxPowerReadout(); });
@@ -4156,7 +4582,9 @@
         callApi('setPrimarySsid', {
           band: band, ssid: ssid, encryption: enc, key: key,
           maxassoc: Number($('pssid-max').value) || Number($('pssid-max').max) || 64,
-          disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked
+          disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked,
+          ft: $('pssid-ft') ? $('pssid-ft').checked : false,
+          mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : ''
         }).then(function (r) {
           toast(r.ok ? t('toast_pssid_ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) { $('pssid-key').value = ''; refreshAll(true); }
@@ -4217,6 +4645,42 @@
       });
     });
   }
+  function loadDhcpLeases() {
+    var box = $('dhcp-leases-list');
+    if (!box) return;
+    callApi('getDhcpLeases').then(function (r) {
+      if (!r || !r.ok) return;
+      clearEl(box);
+      (r.static || []).forEach(function (l) {
+        var b = ce('span', 'badge badge-neutral mono', (l.name ? l.name + ' ' : '') + l.ip + ' (' + l.mac + ') ');
+        var del = ce('button', 'btn btn-xs', '×');
+        del.type = 'button';
+        del.addEventListener('click', function () {
+          callApi('manageDhcpLease', { action: 'delete', section: l.section }).then(function (res) {
+            toast(res.ok ? t('toast_lease_ok') : (res.error || t('failed')), !res.ok);
+            if (res.ok) loadDhcpLeases();
+          });
+        });
+        b.appendChild(del);
+        box.appendChild(b);
+      });
+    }).catch(function () {});
+  }
+  if ($('dhcp-leases-refresh')) $('dhcp-leases-refresh').addEventListener('click', loadDhcpLeases);
+  if ($('dhcp-lease-form')) {
+    $('dhcp-lease-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('manageDhcpLease', {
+        action: 'add',
+        name: $('lease-name').value.trim(),
+        mac: $('lease-mac').value.trim(),
+        ip: $('lease-ip').value.trim()
+      }).then(function (r) {
+        toast(r.ok ? t('toast_lease_ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) { $('lease-name').value = ''; $('lease-mac').value = ''; $('lease-ip').value = ''; loadDhcpLeases(); }
+      });
+    });
+  }
   if ($('dm-mode')) $('dm-mode').addEventListener('change', syncDeviceModeFields);
   if ($('dm-ap-proto')) $('dm-ap-proto').addEventListener('change', syncDeviceModeFields);
   if ($('dm-wan-proto')) $('dm-wan-proto').addEventListener('change', syncDeviceModeFields);
@@ -4239,6 +4703,8 @@
           wan_mask: $('dm-wan-mask').value.trim(),
           wan_gw: $('dm-wan-gw').value.trim(),
           wan_dns: $('dm-wan-dns').value.trim(),
+          pppoe_user: $('dm-pppoe-user') ? $('dm-pppoe-user').value.trim() : '',
+          pppoe_pass: $('dm-pppoe-pass') ? $('dm-pppoe-pass').value : '',
           lan_ip: $('dm-lan-ip').value.trim() || '192.168.10.1',
           lan_mask: $('dm-lan-mask').value.trim() || '255.255.255.0',
           dhcp_start: Number($('dm-dhcp-start').value) || 100,
@@ -4334,7 +4800,7 @@
       e.preventDefault();
       callApi('setBandSteering', {
         enable: $('steer-en').checked,
-        en_btm: $('steer-btm').checked,
+        en_btm: $('steer-btm').checked || !cap('btm_switch'),
         lrssi_5: Number($('steer-l5').value),
         lrssi_2: Number($('steer-l2').value),
         rssi_delta: Number($('steer-delta').value)
@@ -4391,7 +4857,8 @@
   if ($('restore-btn')) {
     $('restore-btn').addEventListener('click', function () {
       var inp = $('restore-file'), file = inp && inp.files && inp.files[0];
-      if (!file || file.size > 196608) { toast(t('restore_pick_err'), true); return; }
+      // The web server takes 64 KiB per request: 48,000 bytes once written in base64 (today's backups: about 9 KiB)
+      if (!file || file.size > 48000) { toast(t('restore_pick_err'), true); return; }
       askConfirm(t('dlg_restore_t'), t('dlg_restore_b'), t('restore_btn')).then(function (yes) {
         if (!yes) return;
         var fr = new FileReader();
@@ -4399,7 +4866,10 @@
           var bytes = new Uint8Array(fr.result), bin = '';
           for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
           callApi('restoreBackup', { b64: btoa(bin) }).then(function (r) {
-            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) : (r.error || t('failed')), !r.ok);
+            var kept = (Array.isArray(r.replaced) ? r.replaced : []).map(function (x) {
+              return (x.radio === 'radio1' ? '5 GHz' : '2.4 GHz') + ' ' + (x.from || '-') + ' → ' + x.to;
+            }).join(', ');
+            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) + (kept ? ' ' + t('toast_restore_fit', { what: kept }) : '') : (r.error || t('failed')), !r.ok);
             refreshAll(true);
           });
         };
@@ -4705,7 +5175,7 @@
   if ($('totp-setup-btn')) {
     $('totp-setup-btn').addEventListener('click', function () {
       callApi('manageTotp', { action: 'setup' }).then(function (r) {
-        if (!r || !r.ok) { toast((r && r.error) || t('failed'), true); return; }
+        if (!r || !r.ok) { toast(r && r.clock_unset ? t('totp_clock_setup') : ((r && r.error) || t('failed')), true); return; }
         var qr = $('totp-qr'); if (qr) { clearEl(qr); qr.appendChild(makeQrSvg(r.otpauth_uri)); }
         if ($('totp-secret')) $('totp-secret').textContent = r.secret || '-';
         if ($('totp-enroll-box')) $('totp-enroll-box').hidden = false;
@@ -4716,7 +5186,7 @@
     $('totp-enable-form').addEventListener('submit', function (e) {
       e.preventDefault();
       callApi('manageTotp', { action: 'enable', code: $('totp-enable-code').value.trim() }).then(function (r) {
-        toast(r.ok ? t('toast_totp_on') : (r.error || t('failed')), !r.ok);
+        toast(r.ok ? t('toast_totp_on') : r.clock_unset ? t('totp_clock_setup') : (r.error || t('failed')), !r.ok);
         if (r.ok) { $('totp-enable-code').value = ''; loadTotpUi(); loadAuditLog(); }
       });
     });
@@ -4725,7 +5195,7 @@
     $('totp-disable-form').addEventListener('submit', function (e) {
       e.preventDefault();
       callApi('manageTotp', { action: 'disable', code: $('totp-disable-code').value.trim() }).then(function (r) {
-        toast(r.ok ? t('toast_totp_off') : (r.error || t('failed')), !r.ok);
+        toast(r.ok ? t('toast_totp_off') : r.clock_unset ? t('err_totp_clock') : (r.error || t('failed')), !r.ok);
         if (r.ok) { $('totp-disable-code').value = ''; loadTotpUi(); loadAuditLog(); }
       });
     });
@@ -4944,11 +5414,17 @@
         if (r.lan_ports.some(function (p) { return p.iface === pcur; })) psel.value = pcur;
         if (!editing('port-spd-form')) syncPortMode();
       }
+      if (r.guest_iso) {
+        state.guestIso = r.guest_iso;
+        if ($('guest-form') && !editing('guest-form')) syncGuestIsoForm();
+      }
       if (r.uplink && $('uplink-form')) {
         if (!editing('uplink-form')) {
           $('up-ip1').value = r.uplink.ip1 || '';
           $('up-ip2').value = r.uplink.ip2 || '';
           $('up-int').value = String(r.uplink.interval_s || 60);
+          if ($('up-act')) $('up-act').value = r.uplink.action || 'alert';
+          if ($('up-fails')) $('up-fails').value = String(r.uplink.fails_before_action || 3);
           $('up-en').checked = !!r.uplink.enabled;
         }
         var ub = $('uplink-badges'); clearEl(ub);
@@ -5049,18 +5525,26 @@
       });
     });
   }
+  function fwError(r) { return r.reason === 'no_wifi' ? t('fw_no_wifi') : (r.error || t('failed')); }
   function fwResultText(r) {
-    var l = [t(r.ok ? 'fw_res_ok' : 'fw_res_bad') + (r.error ? ' ' + r.error : '')];
+    var l = [t(r.ok ? 'fw_res_ok' : 'fw_res_bad') + (r.error ? ' ' + fwError(r) : '')];
     if (r.size) l.push(t('fw_res_size', { mb: (r.size / 1048576).toFixed(1) }));
     if (r.board) l.push(t('fw_res_board', { b: r.board }));
     if (r.sha256) l.push('SHA-256: ' + r.sha256);
     if (r.sysupgrade_msg) l.push('sysupgrade: ' + r.sysupgrade_msg);
     return l.join('\n');
   }
+  function setFwBusy(busy) {
+    ['fw-upload-btn', 'fw-check-btn', 'fw-flash-btn', 'fw-file-in'].forEach(function (id) {
+      if ($(id)) $(id).disabled = !!busy;
+    });
+  }
   if ($('fw-upload-btn') && $('fw-file-in')) {
     $('fw-upload-btn').addEventListener('click', function () {
       var f = $('fw-file-in').files && $('fw-file-in').files[0];
       if (!f) { toast(t('fw_pick'), true); return; }
+      setFwBusy(true);
+      state.fwSha = null;
       fetch('/cgi-bin/fw-upload', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + (state.sid || ''), 'Content-Type': 'application/octet-stream' },
@@ -5068,18 +5552,21 @@
       }).then(function (resp) { return resp.json(); }).then(function (r) {
         if ($('fw-check-out')) $('fw-check-out').textContent = fwResultText(r);
         toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        setFwBusy(false);
         if (r.ok && $('fw-check-btn')) $('fw-check-btn').click();
-      }).catch(function () { toast(t('failed'), true); });
+      }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
     });
   }
   if ($('fw-check-btn')) {
     $('fw-check-btn').addEventListener('click', function () {
       state.fwSha = null;
+      setFwBusy(true);
       callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
+        setFwBusy(false);
         state.fwSha = (r && r.ok && r.sha256) ? r.sha256 : null;   // the image flashed must be the one checked
         if ($('fw-check-out')) $('fw-check-out').textContent = fwResultText(r);
-        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-      });
+        toast(r.ok ? t('ok') : fwError(r), !r.ok);
+      }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
     });
   }
   if ($('fw-flash-btn')) {
@@ -5087,19 +5574,31 @@
       if (!state.fwSha) { toast(t('fw_check_first'), true); return; }
       askConfirm(t('ext_fw_flash'), t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
         if (!yes) return;
+        setFwBusy(true);
         callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {
           state.fwSha = null;
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-        });
+          if (!r || !r.ok) {
+            setFwBusy(false);
+            toast(fwError(r || {}), true);
+            return;
+          }
+          toast(t('ok'), false);
+          // Show live reconnect banner immediately while sysupgrade flashes and reboots.
+          state.failCount = 2;
+          state.failSince = Date.now();
+          if ($('reconn-banner')) $('reconn-banner').hidden = false;
+          if ($('reconn-sec')) $('reconn-sec').textContent = '0';
+        }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
       });
     });
   }
   if ($('ext-reset-btn')) {
     $('ext-reset-btn').addEventListener('click', function () {
-      askConfirm(t('ext_reset_btn'), t('fw_reset_ask'), t('ext_reset_btn')).then(function (yes) {
+      var added = state.lastData && state.lastData.caps && state.lastData.caps.wifi_added;
+      askConfirm(t('ext_reset_btn'), t('fw_reset_ask') + (added ? ' ' + t('fw_reset_wifi') : ''), t('ext_reset_btn')).then(function (yes) {
         if (!yes) return;
         callApi('factoryReset', { confirm: 'RESET_FACTORY' }).then(function (r) {
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+          toast(r.ok ? t(r.copy_kept ? 'fw_reset_copy_kept' : 'ok') : (r.error || t('failed')), !r.ok || !!r.copy_kept);
         });
       });
     });
@@ -5107,7 +5606,14 @@
   if ($('uplink-form')) {
     $('uplink-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      callApi('setUplinkWatchdog', { enabled: $('up-en').checked, ip1: $('up-ip1').value.trim(), ip2: $('up-ip2').value.trim(), interval_s: Number($('up-int').value || 60) }).then(function (r) {
+      callApi('setUplinkWatchdog', {
+        enabled: $('up-en').checked,
+        ip1: $('up-ip1').value.trim(),
+        ip2: $('up-ip2').value.trim(),
+        interval_s: Number($('up-int').value || 60),
+        action: $('up-act') ? $('up-act').value : 'alert',
+        fails_before_action: $('up-fails') ? Number($('up-fails').value || 3) : 3
+      }).then(function (r) {
         toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
         if (r.ok && document.activeElement) document.activeElement.blur();
         if (r.ok) loadExtendedParity();

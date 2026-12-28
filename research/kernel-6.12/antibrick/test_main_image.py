@@ -67,6 +67,8 @@ klen, load, entry, comp, root, used = split(MAIN)
 raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(MAIN[64:klen])
 print("  kernel uImage %d B, unpacks to %d B at %#x; SquashFS %d B at +%#x" % (klen, len(raw), load, used, root))
 check(comp == 3 and load == entry == 0xa0020000, "kernel: LZMA, loaded and started at 0xa0020000")
+banner = re.search(rb"Linux version \S+ \(([^)]*)\)", raw)
+check(banner is not None and banner.group(1) == b"i29@i29", "the kernel does not name the computer that built it: %s" % (banner and banner.group(1).decode()))
 check(klen <= L["MAIN_KERNEL_MAX"], "kernel: %d B, the guard reads at most %d" % (klen, L["MAIN_KERNEL_MAX"]))
 # U-Boot unpacks from IMAGE_RAM to the load address; the guard keeps its own data at SCRATCH_RAM.
 check((load & 0x1fffffff) + len(raw) <= (L["SCRATCH_RAM"] & 0x1fffffff), "unpacked kernel ends below the guard's scratch memory")
@@ -74,12 +76,17 @@ check(MAIN[root:root + 4] == b"hsqs", "SquashFS on the first block after the ker
 end = (root + used + BLOCK - 1) // BLOCK * BLOCK
 check(MAIN[end:end + 4] == b"\xde\xad\xc0\xde", "end marker after the root file system: /overlay starts empty")
 part = mk.main_part(MAIN)
-check(len(part) <= L["MAIN_INSTALL_MAX"], "first installation: %d of %d KiB" % (len(part) // 1024, L["MAIN_INSTALL_MAX"] // 1024))
-overlay = L["CFG_OFF"] - L["MAIN_OFF"] - len(part) + BLOCK
+# An image of the CI has no Wi-Fi firmware yet: tools/i29_wifi_fw.py adds the nine files of the i29 on the owner's computer (512 KiB
+# in the SquashFS, measured on 2026-12-25). An image that is only just small enough here would be refused there (A46).
+wifi = 0 if b"i29_wifi_firmware" in MAIN else 10 * BLOCK
+check(len(part) + wifi <= L["MAIN_INSTALL_MAX"], "first installation: %d KiB, and %d for the Wi-Fi files to come, of %d" % (len(part) // 1024, wifi // 1024, L["MAIN_INSTALL_MAX"] // 1024))
+overlay = L["CFG_OFF"] - L["MAIN_OFF"] - len(part) - wifi + BLOCK
 print("  /overlay after a first installation: %d KiB (JFFS2, before compression)" % (overlay // 1024))
 meta = metadata(MAIN)
 devices = ((meta or {}).get("supported_devices")) or []
 check(devices == ["tenda,i29-guard"], "sysupgrade metadata: supported_devices %s" % devices)
+compat_version = (meta or {}).get("compat_version", "1.0")
+check(compat_version == "%d.0" % g.L["LAYOUT_VERSION"], "made for layout %s of the flash, which sysupgrade and i29-flash compare" % compat_version)
 
 
 # --- 2. the device tree that Linux will use -----------------------------------------------------------------------
@@ -153,6 +160,12 @@ if listing is not None:
     for f in files[:2]:
         check("/" + f in names, "/" + f)
     check(any(re.fullmatch(r"/etc/rc\.d/S\d+i29-confirm", n) for n in names), "i29-confirm enabled at boot (/etc/rc.d)")
+    # What each build made different (T185, "The same bytes twice" in README.md)
+    keys = sorted(n for n in names if n.startswith("/etc/apk/keys/"))
+    check(keys == ["/etc/apk/keys/openwrt-25.12.pem"], "packages: OpenWrt's key is the only one trusted: %s" % keys)
+    rights = subprocess.run(["unsquashfs", "-lln", "-n", sq], check=True, capture_output=True, text=True).stdout
+    loose = [line.split("squashfs-root", 1)[1] for line in rights.splitlines() if re.match(r"[-d](.{4}w|.{7}w).*squashfs-root/", line)]
+    check(rights.count("squashfs-root/") > 500 and not loose, "no file or folder can be written by another user than root: %s" % loose[:5])
     check("/lib/modules" in {n[:12] for n in names} and any("wave600" in n for n in names), "Wi-Fi driver module (wave600)")
 
     def text(f):
@@ -163,11 +176,12 @@ if listing is not None:
             return ""
     check("tenda,i29-guard)\n\t\tucidef_set_interface_lan \"lan0 lan1\" \"dhcp\"" in text(files[2]), "network: both sockets in br-lan, address by DHCP")
     check("tenda,i29-guard) default_do_upgrade" in text(files[3]), "sysupgrade writes 'firmware' on tenda,i29-guard")
+    check("i29_wifi_after \"$1\" && return 0" in text(files[3]), "sysupgrade refuses an image that would leave the i29 without Wi-Fi")
     check("tenda,i29-guard)" in text(files[4]), "Wi-Fi calibration read from the 'calibration' partition")
     # The Pro stack: package i29-pro (pro/stage.sh) and the files/ of the image
     for f in ("/usr/libexec/rpcd/i29pro", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
               "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
-              "/usr/sbin/i29-thermal", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
+              "/usr/sbin/i29-thermal", "/usr/sbin/i29-wifi-schedule", "/etc/hotplug.d/ntp/30-i29-wifi-schedule", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/etc/uci-defaults/96-i29-guest-isolation", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)
     # Without them netifd has no Wi-Fi at all (2026-12-17: they were missing, found by starting this image on a virtual machine)
     for f in ("/sbin/wifi", "/lib/netifd/wireless.uc", "/usr/share/hostap/common.uc", "/usr/share/hostap/hostapd.uc", "/usr/sbin/hostapd"):
@@ -190,6 +204,7 @@ if RESCUE_IMG:
     with open(RESCUE_IMG, "rb") as fh:
         rescue = fh.read()
     mk.check_rescue(rescue)
+    check(mk.version(rescue) == (g.L["BOOT_VERSION"], g.L["LAYOUT_VERSION"]), "the rescue system says which one it is: %s" % rescue[32:64].rstrip(b"\0").decode())
 img = mk.build(g.GUARD, rescue, MAIN)
 stock = t.factory()
 with open(os.path.join(g.REPO, "dumps", "2026-12-14", "mtd1.bin"), "rb") as fh:

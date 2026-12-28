@@ -54,7 +54,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mount -t proc proc /proc; mount -t sysfs sysfs /sys
 echo 1 > /proc/sys/kernel/printk
 way=$(cat /tmp/way)
-[ "$way" = door ] && {		# the commands of docs/UART_RAM_BOOT.md, with /dev as small as there: Tenda's kernel started with init=/bin/sh
+[ "$way" = door ] && {		# the commands of docs/guides/UART_RAM_BOOT.md, with /dev as small as there: Tenda's kernel started with init=/bin/sh
 	mkdir /tmp/dev; mount -o move /dev /tmp/dev; mount -t tmpfs tmpfs /dev
 	n=$(sed -n 's/^mtd\([0-9]*\):.*"rootfs_data"$/\1/p' /proc/mtd)
 	mknod /dev/mtd$n c 90 $((n * 2)); mknod /dev/mtdblock$n b 31 $n

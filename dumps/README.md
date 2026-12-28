@@ -18,4 +18,4 @@ Every file came from the maintainer's own Tenda i29 V1.0, read with `cat /dev/mt
 | `i29.dtb` | Live device tree (`/sys/firmware/fdt`). Its decompiled text is docs/raw/2026-12-14/i29.dts. |
 | `SHA256SUMS` | Hashes of the committed files, plus the hashes of the original mtd2 and mtd3, which are not published. |
 
-Analysis: docs/UBOOT_RECOVERY_G2.md, docs/raw/2026-12-14/T21_findings.md. Tools: tools/emu_uboot.py (`python3 tools/emu_uboot.py dumps/2026-12-14/uboot_main.bin dumps/2026-12-14/syms.json`).
+Analysis: docs/guides/UBOOT_RECOVERY_G2.md, docs/raw/2026-12-14/T21_findings.md. Tools: tools/emu_uboot.py (`python3 tools/emu_uboot.py dumps/2026-12-14/uboot_main.bin dumps/2026-12-14/syms.json`).

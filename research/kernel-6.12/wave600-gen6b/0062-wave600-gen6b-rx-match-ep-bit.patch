@@ -1,0 +1,30 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: gen6b: match RadioID 0 ep_bit (0x0800) in rx_match (D16)
+
+On gen6b DB_2x2 (Tenda i29), RadioID 0 (2.4 GHz) sets ep_bit=1 (0x0800)
+in the DirectConnect PMAC source sub-interface (pmac[4..5]), while
+RadioID 1 (5 GHz) leaves ep_bit=0. Verified live via datapath/0028 with
+phy0-ap1 enabled: 2.4 GHz frames arrive with subif 0x0880..0x0889
+(0x0800 | (vap_id << 8) | sid), causing 100% of phy0-ap0 RX frames to
+be dropped as rx_unknown_sender as soon as a second SSID exists.
+
+Include BIT(11) (0x0800) in the expected subif for gen6b radio_idx == 0
+in wave600_vif_rx_match() while preserving strict VAP and SID isolation.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -86,9 +86,13 @@ bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32
+ 		return false;
+ 	wdev = vif->radio->wdev;
+ 	if (READ_ONCE(wdev->radios[0].num_vifs) > 1 || READ_ONCE(wdev->radios[1].num_vifs) > 1) {
+-		if (subif != wave600_vif_subif(vif, sta->sid))
++		u16 want = wave600_vif_subif(vif, sta->sid);
++
++		if (wdev->gen6b && vif->radio->radio_idx == 0)
++			want |= 0x0800;
++		if (subif != want)
+ 			return false;
+ 	}
+ 	WRITE_ONCE(sta->last_rx, jiffies);
+ 	sta->rx_packets++;
+ 	sta->rx_bytes += len;

@@ -41,55 +41,44 @@ async function main() {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_EXEC || undefined });
 
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
     const page = await ctx.newPage();
 
-    // 1. Overview Dark EN
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#app-shell:not([hidden])');
-    await page.locator('#topo-svg .topo-clickable').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#live-ev-tbody', { hasText: 'Joined' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(OUT_DIR, 'pro-overview-dark-en.png') });
+    const shot = async (name) => {
+      await page.waitForTimeout(1000); // the curves and the figures of the first refresh
+      await page.screenshot({ path: path.join(OUT_DIR, `6.12-${name}.png`) });
+    };
+    // Opens a page, and one of its tabs; ready: something that is there once the page is filled
+    const open = async (tab, sub, ready, text) => {
+      await page.click(`.nav-btn[data-tab="${tab}"]`);
+      if (sub) await page.click(sub);
+      await page.locator(ready, { hasText: text }).first().waitFor({ state: 'visible', timeout: 5000 });
+    };
 
-    // 2. Overview Light FR
+    // owrt=1: the pages of the Linux 6.12 system. The pictures of Tenda's Linux 4.9 (pro-*.png) are no longer made
+    await page.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+    await page.waitForSelector('#app-shell:not([hidden])');
+    await open('overview', '', '#page-title', 'Overview');
+    await page.waitForTimeout(4000); // the traffic needs two readings
+    await shot('overview-dark-en');
+
     await page.selectOption('#lang-select', 'fr');
     await page.click('#theme-btn');
     await page.locator('#page-title', { hasText: 'Vue d’ensemble' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(OUT_DIR, 'pro-overview-light-fr.png') });
-
-    // Reset to Dark EN for remaining screenshots
+    await shot('overview-light-fr');
     await page.click('#theme-btn');
     await page.selectOption('#lang-select', 'en');
-    await page.locator('#page-title', { hasText: 'Overview' }).waitFor({ state: 'visible', timeout: 5000 });
 
-    // 3. Clients Dark EN (with HE audit populated)
-    await page.click('.nav-btn[data-tab="clients"]');
-    await page.locator('#cli-tbody', { hasText: '.lan' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.click('#he-audit-btn');
-    await page.locator('#he-audit-tbody', { hasText: '802.11ax' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(OUT_DIR, 'pro-clients-dark-en.png') });
+    await open('clients', '', '#cli-tbody', '.lan');
+    await shot('clients-dark-en');
+    await open('wifi', '', '#radios-grid', 'Channel 36');
+    await shot('wifi-dark-en');
+    await open('system', '', '#daemon-badges', 'Direct kernel');
+    await shot('system-dark-en');
+    await open('homeassistant', '', '#tab-homeassistant', 'Connected');
+    await shot('homeassistant-dark-en');
 
-    // 4. Wi-Fi & RF Dark EN (with Guided Troubleshooter populated)
-    await page.click('.nav-btn[data-tab="wifi"]');
-    await page.locator('#radios-grid .badge', { hasText: 'RF A' }).first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.click('#wsub-tab-rf');
-    await page.click('#btn-rf-diag');
-    await page.locator('#rf-diag-list .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(OUT_DIR, 'pro-wifi-dark-en.png') });
-
-    // 5. System Dark EN (3-sensor thermal & CPUfreq + daemon stats)
-    await page.click('.nav-btn[data-tab="system"]');
-    await page.locator('#cpu-prof-badges', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#daemon-badges', { hasText: 'Direct kernel' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(OUT_DIR, 'pro-system-dark-en.png') });
-
-    // 6. Security Dark EN
-    await page.click('.nav-btn[data-tab="security"]');
-    await page.click('#ssub-tab-audit');
-    await page.locator('#ndr-card', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(OUT_DIR, 'pro-security-dark-en.png') });
-
-    console.log('Captured 6 updated screenshots in', OUT_DIR);
+    console.log('Captured 6 screenshots in', OUT_DIR);
   } finally {
     await browser.close();
     srv.close();

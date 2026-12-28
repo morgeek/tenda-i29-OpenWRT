@@ -1,0 +1,273 @@
+net: grx500-datapath: observe, then use, the checksum verdict of the switch
+
+The CPU reads every received byte again to verify TCP and UDP checksums before it can group frames (GRO). The switch
+can do it: it reports in the PMAC header ("ver_done" and the offsets of the headers) and in the descriptor ("tcp_err").
+
+Add the file rx_csum: 0 off (default), 1 observe, 2 use. In observe mode software verifies each frame too, and "missed"
+counts those the switch wrongly calls good. Use it only once that stays at 0 with damaged frames on the wire. A verdict
+is trusted only if it names the headers found in the frame; anything else goes to the stack unverified, as before.
+
+Bit positions: struct pmac_rx_hdr and struct dma_rx_desc_1 of datapath_api_gswip30.h
+(Intel UGW, GPL-2.0, https://github.com/paldier/K3C at ca7353eb). No code taken.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers), compiled for MIPS
+against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -39,9 +39,13 @@
+ #include <linux/timer.h>
+ #include <linux/u64_stats_sync.h>
+ #include <linux/udp.h>
++#include <linux/unaligned.h>
+ #include <linux/vmalloc.h>
++#include <net/checksum.h>
+ #include <net/dsa.h>
+ #include <net/flow_offload.h>
++#include <net/ip.h>
++#include <net/ip6_checksum.h>
+ #include <net/pkt_cls.h>
+ #include <lantiq_dmax.h>
+ 
+@@ -282,6 +286,16 @@ struct grx500_cost {
+ };
+ 
+ static DEFINE_PER_CPU(struct grx500_cost, grx500_cost);
++
++/* What the switch says of the checksums. Written by the receive poll only. */
++struct grx500_rx_csum_stats {
++	u32 other;		/* not TCP or UDP, or a fragment */
++	u32 unverified;		/* the switch gives no verdict, or on other offsets */
++	u32 good;
++	u32 bad;
++	u32 missed;		/* observe: the switch says good, software says bad */
++	u32 false_alarm;	/* observe: the switch says bad, software says good */
++};
+ static bool grx500_cost_on;
+ static ktime_t grx500_cost_since;
+ 
+@@ -327,6 +341,7 @@ struct grx500_datapath {
+ 	u64 tx_dropped;
+ 	atomic_long_t tx_timeout_dropped;
+ 	u32 rx_bad_descriptor;
++	struct grx500_rx_csum_stats rx_csum;
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+ 	bool started;
+@@ -1539,6 +1554,140 @@ static struct net_device *grx500_dcdp_rx_netdev(struct grx500_datapath *dp, cons
+ 	return dp->dcdp_ports[0].active ? dp->dcdp_ports[0].dev : NULL;
+ }
+ 
++enum grx500_rx_csum_mode {
++	GRX500_RX_CSUM_OFF,
++	GRX500_RX_CSUM_OBSERVE,
++	GRX500_RX_CSUM_USE,
++};
++
++static unsigned int grx500_rx_csum_mode;
++
++/* The TCP or UDP part of an Ethernet frame. @type: as in the PMAC header. */
++struct grx500_l4 {
++	u32 ip_offset;
++	u32 offset;
++	u32 len;
++	u8 proto;
++	u8 type;
++};
++
++static bool grx500_find_l4(const u8 *eth, u32 len, struct grx500_l4 *l4)
++{
++	u32 ip = ETH_HLEN, end;
++	u16 proto;
++
++	if (len < ip + sizeof(struct iphdr))
++		return false;
++	proto = get_unaligned_be16(eth + 12);
++	if (proto == ETH_P_8021Q) {
++		ip += VLAN_HLEN;
++		if (len < ip + sizeof(struct iphdr))
++			return false;
++		proto = get_unaligned_be16(eth + 16);
++	}
++	if (proto == ETH_P_IP) {
++		u32 hlen = (eth[ip] & 0xf) * 4;
++
++		if (eth[ip] >> 4 != 4 || hlen < sizeof(struct iphdr) ||
++		    get_unaligned_be16(eth + ip + 6) & (IP_MF | IP_OFFSET))
++			return false;
++		l4->proto = eth[ip + 9];
++		l4->type = 0;
++		l4->offset = ip + hlen;
++		end = ip + get_unaligned_be16(eth + ip + 2);
++	} else if (proto == ETH_P_IPV6) {
++		if (len < ip + sizeof(struct ipv6hdr) || eth[ip] >> 4 != 6)
++			return false;
++		l4->proto = eth[ip + 6];
++		l4->type = 2;
++		l4->offset = ip + sizeof(struct ipv6hdr);
++		end = l4->offset + get_unaligned_be16(eth + ip + 4);
++	} else {
++		return false;
++	}
++	if (l4->proto == IPPROTO_UDP)
++		l4->type++;
++	else if (l4->proto != IPPROTO_TCP)
++		return false;
++	if (end > len || end < l4->offset +
++	    (l4->proto == IPPROTO_UDP ? sizeof(struct udphdr) : sizeof(struct tcphdr)))
++		return false;
++	l4->ip_offset = ip;
++	l4->len = end - l4->offset;
++	return true;
++}
++
++static bool grx500_sw_csum_ok(const u8 *eth, const struct grx500_l4 *l4)
++{
++	const u8 *ip = eth + l4->ip_offset;
++	__wsum sum;
++
++	if (l4->type == 1 && !get_unaligned_be16(eth + l4->offset + 6))
++		return true;	/* UDP over IPv4 without a checksum */
++	sum = csum_partial(eth + l4->offset, l4->len, 0);
++	if (l4->type >= 2) {
++		struct in6_addr addr[2];
++
++		memcpy(addr, ip + 8, sizeof(addr));
++		return !csum_ipv6_magic(&addr[0], &addr[1], l4->len, l4->proto, sum);
++	}
++	return !csum_tcpudp_magic(get_unaligned((__be32 *)(ip + 12)),
++				  get_unaligned((__be32 *)(ip + 16)),
++				  l4->len, l4->proto, sum);
++}
++
++/*
++ * The switch puts its verdict in two places: PMAC byte 0, bit 6 "checksum looked at",
++ * and descriptor word 1, bit 19 "TCP/UDP error" (struct pmac_rx_hdr and dma_rx_desc_1
++ * of Intel's datapath_api_gswip30.h). Trust it only when it also names the headers
++ * found here. Everything else is left to the stack, as before.
++ */
++static void grx500_rx_csum(struct grx500_datapath *dp, struct sk_buff *skb,
++			   const u8 *pmac, u32 len, u32 dw0, u32 dw1)
++{
++	unsigned int mode = READ_ONCE(grx500_rx_csum_mode);
++	struct grx500_rx_csum_stats *st = &dp->rx_csum;
++	const u8 *eth = pmac + GRX500_PMAC_SIZE;
++	struct grx500_l4 l4;
++	bool good, sw_good;
++
++	if (mode == GRX500_RX_CSUM_OFF)
++		return;
++	if (!grx500_find_l4(eth, len - GRX500_PMAC_SIZE, &l4)) {
++		st->other++;
++		return;
++	}
++	if (!(pmac[0] & BIT(6)) || (pmac[0] & 0x3f) != l4.ip_offset ||
++	    (pmac[1] >> 3) * 4 != l4.offset - l4.ip_offset ||
++	    (pmac[1] & 7) != l4.type) {
++		if (!st->unverified++)
++			dev_info(dp->dev, "RX checksum: no usable verdict, pmac=%8ph dw0=%08x dw1=%08x\n",
++				 pmac, dw0, dw1);
++		return;
++	}
++	good = !(dw1 & BIT(19));
++	if (good)
++		st->good++;
++	else
++		st->bad++;
++	if (mode == GRX500_RX_CSUM_USE) {
++		if (good)
++			skb->ip_summed = CHECKSUM_UNNECESSARY;
++		return;
++	}
++	sw_good = grx500_sw_csum_ok(eth, &l4);
++	if (good == sw_good)
++		return;
++	if (good)
++		st->missed++;
++	else
++		st->false_alarm++;
++	if (st->missed + st->false_alarm <= 4)
++		dev_info(dp->dev, "RX checksum: switch says %s, software says %s, pmac=%8ph dw0=%08x dw1=%08x\n",
++			 good ? "good" : "bad", sw_good ? "good" : "bad",
++			 pmac, dw0, dw1);
++}
++
+ static bool rx_prefetch;
+ module_param(rx_prefetch, bool, 0644);
+ MODULE_PARM_DESC(rx_prefetch, "Prefetch received frames while copying them (default: off)");
+@@ -1580,12 +1729,12 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 	       ((__raw_readl(ls + GRX500_LS_PORT_STATUS) >> 7) & 0xf)) {
+ 		phys_addr_t frame;
+ 		struct sk_buff *skb;
+-		u32 ptr, flags, len, offset;
++		u32 dw0, dw1, ptr, flags, len, offset;
+ 		u8 *data;
+ 		int pool;
+ 
+-		(void)__raw_readl(ls);
+-		(void)__raw_readl(ls + 4);
++		dw0 = __raw_readl(ls);
++		dw1 = __raw_readl(ls + 4);
+ 		ptr = __raw_readl(ls + 8);
+ 		flags = __raw_readl(ls + 12);
+ 		len = flags & 0xffff;
+@@ -1637,6 +1786,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 						wlan_ndev->stats.rx_errors++;
+ 						dev_kfree_skb_any(skb);
+ 					} else {
++						grx500_rx_csum(dp, skb, data, len, dw0, dw1);
+ 						napi_gro_receive(napi, skb);
+ 						wlan_ndev->stats.rx_packets++;
+ 						wlan_ndev->stats.rx_bytes += wlan_len;
+@@ -1663,6 +1813,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 						u64_stats_update_end(&dp->rx_syncp);
+ 						dev_kfree_skb_any(skb);
+ 					} else {
++						grx500_rx_csum(dp, skb, data, len, dw0, dw1);
+ 						napi_gro_receive(napi, skb);
+ 						u64_stats_update_begin(&dp->rx_syncp);
+ 						dp->rx_packets++;
+@@ -2926,8 +3077,43 @@ static ssize_t cpu_cost_store(struct device *dev, struct device_attribute *attr,
+ }
+ static DEVICE_ATTR_RW(cpu_cost);
+ 
++static ssize_t rx_csum_show(struct device *dev,
++			    struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	const struct grx500_rx_csum_stats *st = &dp->rx_csum;
++
++	return sysfs_emit(buf,
++			  "mode=%u other=%u unverified=%u good=%u bad=%u missed=%u false_alarm=%u\n",
++			  READ_ONCE(grx500_rx_csum_mode), READ_ONCE(st->other),
++			  READ_ONCE(st->unverified), READ_ONCE(st->good),
++			  READ_ONCE(st->bad), READ_ONCE(st->missed),
++			  READ_ONCE(st->false_alarm));
++}
++
++static ssize_t rx_csum_store(struct device *dev, struct device_attribute *attr,
++			     const char *buf, size_t count)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	unsigned int mode;
++	int ret;
++
++	ret = kstrtouint(buf, 0, &mode);
++	if (ret)
++		return ret;
++	if (mode > GRX500_RX_CSUM_USE)
++		return -EINVAL;
++	WRITE_ONCE(grx500_rx_csum_mode, GRX500_RX_CSUM_OFF);
++	synchronize_net();
++	memset(&dp->rx_csum, 0, sizeof(dp->rx_csum));
++	WRITE_ONCE(grx500_rx_csum_mode, mode);
++	return count;
++}
++static DEVICE_ATTR_RW(rx_csum);
++
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
++	&dev_attr_rx_csum.attr,
+ 	NULL
+ };
+ 

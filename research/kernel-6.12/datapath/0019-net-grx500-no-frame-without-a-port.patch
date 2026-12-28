@@ -1,0 +1,36 @@
+net: grx500: send no frame that has no port
+
+The driver reads the output of a frame from the tag that tag_grx500.c puts in front of it. When eth0 comes up, IPv6 also sends
+a few frames by eth0 itself: they have no tag, and the first bytes of the sender's address passed for the list of the ports.
+With the addresses of Tenda the frame came back to the processor, eight bytes too short, and could enter the bridge as a
+frame of lan0.
+
+Drop what does not start with the tag, and count it in tx_dropped of eth0.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN), and research/kernel-6.12/datapath/profile with the real DSA, where
+this was found: a simulated hardware that checks each descriptor refused these frames. Not run on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -205,6 +205,7 @@
+ #define GRX500_CBM_FRAME_OFFSET	(CBM_DMA_DATA_OFFSET + NET_IP_ALIGN + NET_SKB_PAD)
+ #define CBM_DMA_DATA_OFFSET	128
+ #define GRX500_PMAC_SIZE	8
++#define GRX500_PMAC_PORT_MAP_EN	0x80	/* its first four bytes, in a frame for a port */
+ #define GRX500_RX_BUFFER_OFFSET	GRX500_CBM_FRAME_OFFSET
+ 
+ struct grx500_eqm_route {
+@@ -2439,8 +2440,12 @@
+ 		return NETDEV_TX_OK;
+ 	}
+ 
++	/*
++	 * What the kernel sends by eth0 itself, IPv6 when it comes up, has no tag of tag_grx500.c:
++	 * its addresses would pass for a port map.
++	 */
+ 	pmap = ((u16)skb->data[6] << 8) | skb->data[7];
+-	if (unlikely(!pmap)) {
++	if (unlikely(!pmap || get_unaligned_be32(skb->data) != GRX500_PMAC_PORT_MAP_EN)) {
+ 		stats_flags = u64_stats_update_begin_irqsave(&dp->tx_syncp);
+ 		dp->tx_dropped++;
+ 		u64_stats_update_end_irqrestore(&dp->tx_syncp, stats_flags);

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Part A of docs/PRO_UI_AUDIT_6.12.md on the i29: the controls of /pro/ that cut nothing. Each one is set through ubus,
+# Part A of docs/reference/PRO_UI_AUDIT_6.12.md on the i29: the controls of /pro/ that cut nothing. Each one is set through ubus,
 # as the page does, then checked in the kernel or in the daemon that owns it, then put back.
 #   ssh root@ROUTER 'sh -s read'  < tools/hwtest/pro_ui_check.sh      reads only
 #   ssh root@ROUTER 'sh -s write' < tools/hwtest/pro_ui_check.sh      about 5 minutes
@@ -32,7 +32,9 @@ read_checks() {
 	echo "== version"; cat /proc/version | cut -c1-60; md5sum /usr/libexec/rpcd/i29pro /usr/sbin/i29-health-guard.sh
 	echo "== what the image can do (caps) and health"
 	call getStatus; note "caps: $(get '@.caps')"
-	same "client limit" "$(get '@.caps.max_clients')" 32
+	# what the driver announces since patch 0048; before it, 32
+	top=$(iw phy | awk '/Maximum associated stations/ {print $NF; exit}')
+	same "client limit" "$(get '@.caps.max_clients')" "${top:-32}"
 	same "cpufreq offered" "$(get '@.caps.cpufreq')" "$([ -e $CF/scaling_governor ] && echo true || echo false)"
 	same "WPA-Enterprise offered" "$(get '@.caps.radius')" "$(hostapd -veap >/dev/null 2>&1 && echo true || echo false)"
 	same "rate limit offered" "$(get '@.caps.qos')" "$(command -v tc >/dev/null && echo true || echo false)"

@@ -6,7 +6,7 @@
 
 IMAGE is the RAM test image (`*tenda_i29-initramfs-kernel.bin`) or the flash kernel; System.map comes from the same
 build. The image is unpacked where U-Boot puts it, the registers are set as U-Boot's `bootm` leaves them (read in
-`dumps/2026-12-14/uboot_full.dis`, see docs/KERNEL_START_EMULATION.md) and the kernel runs on an emulated processor, with
+`dumps/2026-12-14/uboot_full.dis`, see docs/reference/KERNEL_START_EMULATION.md) and the kernel runs on an emulated processor, with
 a model of the serial port, of the Coherence Manager, CPC and GIC, and of the few registers read before the console.
 
 Proves: the kernel gets through its entry code, the EVA set-up (the same SegCtl values as Tenda's 4.9 kernel), the CPU,
@@ -15,7 +15,7 @@ prints `Linux version 6.12...` on the serial port; it stops at `calibrate_delay`
 Does not prove: anything the model answers in place of the chip (listed at the end of each run), what comes after
 `calibrate_delay`, nor the other processors. Unicorn's P5600 stands for the interAptiv: the CP0 registers that differ and
 the MT instructions are answered here, each one listed in the code with its source.
---ids takes the report of tools/hwtest/soc_ids.sh (test 7 of docs/NO_UART_TESTS.md, read on the i29): the read-only
+--ids takes the report of tools/hwtest/soc_ids.sh (test 7 of docs/history/NO_UART_TESTS.md, read on the i29): the read-only
 fields of the chip replace the model's assumed ones, and the registers U-Boot sets up are compared with its values.
 --k6: the image is the second kernel of research/kernel-6.12/k6 (the FRITZ!Box 6.18 port, linked at 0x80500000): its own
 banner, SegCtl values and processor start (the i29's first stage leaves the other processors waiting in the mailbox) are
@@ -44,7 +44,7 @@ args = [a for a in args if a not in ("--log", "--ids", "--k6")]
 if len(args) != 2:
     raise SystemExit(__doc__)
 HERE = os.path.dirname(os.path.abspath(__file__))
-DOC = os.path.join(os.path.dirname(HERE), "docs", "UART_RAM_BOOT.md")
+DOC = os.path.join(os.path.dirname(HERE), "docs", "guides", "UART_RAM_BOOT.md")
 failures = []
 
 

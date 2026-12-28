@@ -1,0 +1,202 @@
+net: grx500: count what lan0 sends
+
+"losses" and "ethtool -S lan0" said that lan0 had sent nothing, although it carried 400 Mb/s: what the CPU sends to port 15
+of the right switch has the mark "redirect" (tag_grx500.c), and the counters of the port pass over such frames. The table of
+the redirected frames has them. The vendor counts what this port sends with that table alone.
+
+Add its two counters at the end of the list: "gswip_tx_redirect" and "gswip_tx_redirect_drop", 0 for every other port.
+"out" of gswipr_p15 in "losses" now holds them. With the detour of lantiq,gswr-wan-eqm-route, the frames that the switch sends
+to lan0 by itself come back with the mark: they are counted when they really leave.
+
+The vendor does not trust one reading of this table: it asks for each counter in three steps, 20 times, and keeps what most
+answers agree on. Do the same with 15 readings and their median, for "wan_detour" too, which read it once.
+
+"switches": "in" and "out" are what the port holds at this moment, not what has passed. Call them "holds_in" and "holds_out".
+
+Nothing changes for the frames themselves.
+
+Sources: GSW_RMON_Redirect_Get() of Lantiq's switch driver (gsw_flow_core.c), then update_port_mib_lower_lvl() and
+dp_get_port_vap_mib() of its datapath library (datapath_mib.c), GPL-2.0, in the sources that Netgear published for the D7000 v2
+(UGW 7.1.1).
+
+Seen on an i29: with this driver, no frame counted out by port 15 at 400 Mb/s; with Tenda's system, 57,837,054 unicast frames
+that the switch had sent by itself, and no broadcast or multicast frame, although the CPU had sent 347,887 frames by this port,
+those of the Wi-Fi clients to everybody among them.
+Tested: research/kernel-6.12/datapath/test (the real grx500-gswip.c on simulated tables that give wrong answers, then the whole
+packet driver in QEMU with KASAN). Compiled for MIPS against 6.12.112. That the new counter follows lan0 on the i29: not yet seen.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -3678,16 +3678,19 @@
+ static int grx500_port_losses(struct grx500_datapath *dp, bool right, u8 port, char *buf, int len)
+ {
+ 	/* The good frames, in then out, in the order of grx500_gswip_get_rmon_stats() */
+-	static const u8 frames[] = { 1, 3, 11, 0, 2, 10 };
++	static const u8 frames[] = { 1, 3, 11, 18, 0, 2, 10 };
++	int i, start = len, n_frames = ARRAY_SIZE(frames);
+ 	u64 st[GRX500_GSWIP_RMON_STATS], n[2] = {};
+-	int i, start = len;
+ 
+ 	if (!dp->gswip[right] ||
+ 	    grx500_gswip_get_rmon_stats(dp->gswip[right], right, port, st) ||
+ 	    !memchr_inv(st, 0, sizeof(st)))
+ 		return 0;
+-	for (i = 0; i < ARRAY_SIZE(frames); i++) {
+-		n[i / 3] += st[frames[i]];
++	/* With the detour, the frames of the last three come back with the mark: count them once */
++	if (dp->has_gswr_wan_eqm && right && port == GRX500_WAN_ENDPOINT)
++		n_frames -= 3;
++	for (i = 0; i < n_frames; i++) {
++		n[i >= 3] += st[frames[i]];
+ 		st[frames[i]] = 0;
+ 	}
+ 	len += sysfs_emit_at(buf, len, "gswip%c_p%u in=%llu out=%llu",
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -116,6 +116,8 @@
+ #define GRX500_BM_RAM_WRITE		BIT(5)
+ #define GRX500_BM_RAM_TBL_QMAP		0x0e
+ #define GRX500_BM_RAM_TBL_REDIR		0x18
++#define GRX500_GSWIP_REDIRECT		BIT(7)	/* in a list of counters: of that table */
++#define GRX500_GSWIP_REDIRECT_READS	15
+ #define GRX500_BM_FSQM_GCTRL		0x046
+ #define GRX500_BM_CONS_SEG		0x047
+ #define GRX500_BM_CONS_PKT		0x048
+@@ -503,6 +505,43 @@
+ 	return 0;
+ }
+ 
++/*
++ * One counter of the frames that carry the mark "redirect". The vendor does not trust one reading
++ * of this table: it asks in these three steps, 20 times, and keeps what most answers agree on
++ * (GSW_RMON_Redirect_Get()). The median is right as long as fewer than half of them are wrong.
++ */
++static int grx500_gswip_redirect_read(void __iomem *base, u8 index, u32 *count)
++{
++	u32 ctrl, val, sorted[GRX500_GSWIP_REDIRECT_READS];
++	int i, n, ret;
++
++	ret = read_poll_timeout(grx500_gswip_read, ctrl,
++				!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
++				false, base, GRX500_BM_RAM_CTRL);
++	if (ret)
++		return ret;
++	grx500_gswip_write(base, GRX500_BM_RAM_ADDR, index);
++	for (n = 0; n < ARRAY_SIZE(sorted); n++) {
++		grx500_gswip_write(base, GRX500_BM_RAM_CTRL,
++				   GRX500_BM_RAM_BUSY | GRX500_BM_RAM_TBL_REDIR);
++		grx500_gswip_write(base, GRX500_BM_RAM_CTRL, GRX500_BM_RAM_TBL_REDIR);
++		grx500_gswip_write(base, GRX500_BM_RAM_CTRL,
++				   GRX500_BM_RAM_BUSY | GRX500_BM_RAM_TBL_REDIR);
++		ret = read_poll_timeout(grx500_gswip_read, ctrl,
++					!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
++					false, base, GRX500_BM_RAM_CTRL);
++		if (ret)
++			return ret;
++		val = (grx500_gswip_read(base, GRX500_BM_RAM_VAL1) << 16) |
++		      grx500_gswip_read(base, GRX500_BM_RAM_VAL0);
++		for (i = n; i > 0 && sorted[i - 1] > val; i--)
++			sorted[i] = sorted[i - 1];
++		sorted[i] = val;
++	}
++	*count = sorted[ARRAY_SIZE(sorted) / 2];
++	return 0;
++}
++
+ /* In the order of grx500_gswip_get_rmon_stats() */
+ const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN] = {
+ 	"gswip_tx_broadcast",
+@@ -523,6 +562,8 @@
+ 	"gswip_rx_undersize_good",
+ 	"gswip_tx_pause",
+ 	"gswip_rx_pause",
++	"gswip_tx_redirect",
++	"gswip_tx_redirect_drop",
+ };
+ EXPORT_SYMBOL_GPL(grx500_gswip_rmon_names);
+ 
+@@ -548,9 +589,16 @@
+ 		0x1d, /* rx_undersize_good */
+ 		0x0d, /* tx_pause */
+ 		0x20, /* rx_pause */
++		/*
++		 * What the CPU sends to port 15, lan0 on the i29, has the mark "redirect"
++		 * (tag_grx500.c). The counters of the port pass over it: the vendor counts what
++		 * that port sends with these two, which are in another table.
++		 */
++		GRX500_GSWIP_REDIRECT | 0x04, /* tx_redirect */
++		GRX500_GSWIP_REDIRECT | 0x05, /* tx_redirect_drop */
+ 	};
+ 	void __iomem *base;
+-	int i, ret;
++	int i, ret = 0;
+ 
+ 	if (!grx500_gswip_bus_valid(bus, right) || port > (right ? 15 : 5))
+ 		return -EINVAL;
+@@ -560,7 +608,10 @@
+ 	for (i = 0; i < GRX500_GSWIP_RMON_STATS; i++) {
+ 		u32 val = 0;
+ 
+-		ret = grx500_gswip_rmon_read(base, port, indices[i], &val);
++		if (!(indices[i] & GRX500_GSWIP_REDIRECT))
++			ret = grx500_gswip_rmon_read(base, port, indices[i], &val);
++		else if (right && port == 15)
++			ret = grx500_gswip_redirect_read(base, indices[i] & 0x07, &val);
+ 		if (ret) {
+ 			mutex_unlock(&grx500_gswip_bm_lock);
+ 			return ret;
+@@ -929,7 +980,8 @@
+ 		if (!(grx500_gswip_read(base, GRX500_SDMA_PCTRL + 6 * port) & BIT(0)))
+ 			continue;
+ 		val = grx500_gswip_read(base, GRX500_FDMA_PSTAT0(port));
+-		len += sysfs_emit_at(buf, len, "gswip%c_p%d in=%u out=%lu waits=%u ready=%u",
++		len += sysfs_emit_at(buf, len,
++				     "gswip%c_p%d holds_in=%u holds_out=%lu waits=%u ready=%u",
+ 				     side, port,
+ 				     grx500_gswip_read(base, GRX500_SDMA_PSTAT1(port)) & 0x3ff,
+ 				     val & GRX500_FDMA_PSTAT0_PIECES,
+@@ -954,7 +1006,6 @@
+ {
+ 	static const u8 indices[4] = { 0, 1, 4, 5 };
+ 	void __iomem *base;
+-	u32 ctrl;
+ 	int i, ret = 0;
+ 
+ 	if (!grx500_gswip_bus_valid(bus, true) || !cnt)
+@@ -962,23 +1013,8 @@
+ 	base = bus->priv;
+ 
+ 	mutex_lock(&grx500_gswip_bm_lock);
+-	for (i = 0; i < 4; i++) {
+-		ret = read_poll_timeout(grx500_gswip_read, ctrl,
+-					!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
+-					false, base, GRX500_BM_RAM_CTRL);
+-		if (ret)
+-			break;
+-		grx500_gswip_write(base, GRX500_BM_RAM_ADDR, indices[i]);
+-		grx500_gswip_write(base, GRX500_BM_RAM_CTRL,
+-				   GRX500_BM_RAM_BUSY | GRX500_BM_RAM_TBL_REDIR);
+-		ret = read_poll_timeout(grx500_gswip_read, ctrl,
+-					!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
+-					false, base, GRX500_BM_RAM_CTRL);
+-		if (ret)
+-			break;
+-		cnt[i] = (grx500_gswip_read(base, GRX500_BM_RAM_VAL1) << 16) |
+-			 grx500_gswip_read(base, GRX500_BM_RAM_VAL0);
+-	}
++	for (i = 0; !ret && i < 4; i++)
++		ret = grx500_gswip_redirect_read(base, indices[i], &cnt[i]);
+ 	mutex_unlock(&grx500_gswip_bm_lock);
+ 	return ret;
+ }
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -7,7 +7,7 @@
+ 
+ struct mii_bus;
+ 
+-#define GRX500_GSWIP_RMON_STATS		18
++#define GRX500_GSWIP_RMON_STATS		20
+ /* What each of them counts, as "ethtool -S" shows it */
+ extern const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN];
+ 

@@ -3,9 +3,9 @@
 File: `grx500_tenda_i29.dts`. Includes the port's `grx500.dtsi`; the SoC-level blocks
 (DMA, GSWIP, datapath, UMT, reserved memory) are copied from the AX50 dts because they live
 there, not in the dtsi. Source of truth for values: `docs/raw/2026-12-14/i29.dts` (stock 4.9 DT),
-`dmesg_boot_full.txt`, `docs/HARDWARE_MAP.md`.
+`dmesg_boot_full.txt`, `docs/reference/HARDWARE_MAP.md`.
 
-Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
+Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/reference/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
 with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no bindings check.
 
 ## Coverage
@@ -22,7 +22,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
 | `firmware` partition with `denx,uimage` | proposal | low-medium |
 | pcie0/pcie1 resets gpio1 11 / gpio1 29 and swap/shift | stock pcie nodes | high |
 | gswip/datapath/dma/umt/reserved-memory | copied from AX50 | medium (same SoC, board-specific route tables unverified) |
-| DSA ports: wan = port 1/phy1, lan = port 5/phy5 | HARDWARE_MAP.md | medium |
+| DSA ports: `lan0` = port 1/phy1, `lan1` = port 5/phy5 | HARDWARE_MAP.md | high: both at 1 Gb/s on the board |
 | watchdog | `lantiq,grx500wdt`, driver [`soc/grx500_wdt.c`](soc/grx500_wdt.c): off in tests from RAM, on with the boot guard | ASUS Blue Cave GPL sources (same SoC) |
 | SoC temperature | the port's `grx500_hwmon`, opened to the i29 | stock DT: `chiptop` + 0x100 |
 | usb, thermal zone, SSO LED, swreset | not covered | n/a |
@@ -37,19 +37,17 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
      `clk_get_fpi()`, exported by `grx500/clk.c`.
    - **Chip select:** `base-cs = <0>`, so that `reg = <1>` drives output 1, as Tenda's kernel and U-Boot do.
    - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
-   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20; `sysupgrade` through the guard was used twice on 2026-12-22 (HW_FINDINGS §27, §28).
+   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20; `sysupgrade` through the guard installed six images from 2026-12-22 to 24 (HW_FINDINGS §27 to §40).
 2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
    differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
-3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)).
-   Ports 2-4 removed. Unknown whether the grx500 DSA/datapath drivers need all ports or the DQM/EQM route
-   tables adjusted; possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
-   AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
+3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/history/UART_AND_PORTS_2026-12-16.md)).
+   Ports 2-4 removed: both sockets work on the board without them (2026-12-20). A possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
+   AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/reference/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
    vs the dtsi `lantiq/phy11g_ip_BE.bin`).
 4. **PCIe resets.** Pins taken from stock, polarity ACTIVE_LOW as stock `reset-gpios` flag 1. The AX50
-   port uses the same pins so the driver semantic matches; dual-PCI WAVE600 needs both RCs probed in
-   the right order and the `wave600` driver to accept one chip on two RCs (not checked).
+   port uses the same pins so the driver semantic matches. The `wave600` driver takes the chip on its two RCs: both bands work on the board since 2026-12-20.
 5. **Reserved memory.** CBM pools copied from AX50 (18 MiB + 8 MiB, dynamic placement). Stock boot log shows
    CBM at 0x25c00000 / 0x26e00000, inside 128 MiB, consistent. Wi-Fi/MPE reservations not modelled.
    Stock DT says 480 MiB, U-Boot says 224 MiB, kernel cmdline 128 MiB; the real size is 128 MiB (address wrap test, 2026-12-16; [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md)).
@@ -63,7 +61,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
    U-Boot accepts a plain OpenWrt uImage, without Tenda's wrapper: the board starts from one since 2026-12-20. The
    stock cmdline also passes `root=/dev/mtdblock6` which must be dropped/adapted.
 7. Watchdog: see the table above. Stock (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
-   critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
+   critical 125 C: the critical one is in `soc/998`, the passive one in `i29-thermal`), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
 
 ## Boot command line (what U-Boot really passes)
 
@@ -89,11 +87,12 @@ What each part does to a 6.12 kernel:
 
 ## Kernel size
 
-[`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage to 1,878,554 B, for a limit of
-2,097,152 B. Check any kernel against the real boot loader (about 5 minutes, no router):
+[`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage under the limit of
+2,097,152 B: 1,934,791 B for image 14 (2026-12-24). `small_flash` also changes two things outside the kernel: it cuts the SSH server down to RSA keys, and
+builds the programs at a fixed address. `port/apply.sh` gives both back ([below](#programs-at-a-random-address)). Check any kernel against the real boot loader (about 5 minutes, no router):
 `python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
 `calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
-([what it proves](../../docs/KERNEL_START_EMULATION.md)).
+([what it proves](../../docs/reference/KERNEL_START_EMULATION.md)).
 
 ### What was measured (2026-12-15)
 
@@ -107,12 +106,41 @@ What each part does to a 6.12 kernel:
 Largest built-in parts left at that point: `net/` 2.2 MB, `kernel/` 1.7 MB, `drivers/` 1.0 MB, `fs/` 0.8 MB (uncompressed).
 For comparison, the factory kernel: 2,076,624 B, LZMA `lc1 lp2 pb2` with an 8 MiB dictionary, 7,054,367 B unpacked.
 
+### Programs at a random address
+
+G9, written on 2026-12-25 (T181). An attack on a program usually has to know where its code is. OpenWrt starts the programs that the network
+reaches at a random address (PIE), but not when `small_flash` is chosen: up to image 14 they always start at `0x00400000`. And the kernel put
+the libraries in one place out of 256 only, OpenWrt's default.
+
+- `port/apply.sh` gives back OpenWrt's usual choice: SSH, web server, DNS, DHCP, `hostapd`, `procd`, `ubus`, `rpcd`. Our own `i29-mqttd` and
+  `i29prod`, and `usteer`, which also listen to the network, ask for it in their Makefile.
+- `config-i29-trim`: one place out of 32,768, the most that a 32-bit MIPS kernel takes (`CONFIG_ARCH_MMAP_RND_BITS=15`).
+
+| Measured | Before | After |
+|---|---:|---:|
+| Places of the program, 60 starts of the SSH server | 1 | 60 |
+| Places of its libraries, 60 starts | 56 | 60 |
+| Root file system of the image | 4,183,172 B | 4,323,508 B (+140 KB, 3.4 %) |
+| `wpad` (`hostapd`), file | 1,835,445 B | 2,206,636 B |
+| Memory that the SSH server writes for itself | 272 kB | 332 kB |
+| Processor time of one SSH login, both ends | 100 % | 101.4 % |
+| Processor time of one page of 20 kB | 100 % | 100 % |
+
+The kernel changes by one constant. BusyBox stays at a fixed address, as in OpenWrt: every script starts it.
+**Proven** with the i29's own programs, built twice from the same sources: 240 starts on a simulated big-endian MIPS machine, and the whole
+simulated system of the CI. **Not on the i29.** There, with the image that holds it, two commands that change nothing:
+
+```sh
+cat /proc/sys/vm/mmap_rnd_bits                                        # 15; image 14 and older: 8
+for p in $(pidof dropbear uhttpd); do head -n 1 /proc/$p/maps; done   # none at 00400000
+```
+
 ### A faster loop than the CI
 
-The CI needs about an hour. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
+The CI needs about two hours. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
 
 1. Work in a Docker **volume**, not in a Windows folder: the build needs a case-sensitive file system.
-2. Run the workflow steps up to `make defconfig`, then `make tools/install toolchain/install target/linux/compile`.
+2. `python3 tools/build_like_ci.py FOLDER --until "Configure lantiq"`, then, in `FOLDER/port`, `make tools/install toolchain/install target/linux/compile`.
 3. After a change: `make target/linux/clean target/linux/compile`. Do not export `STAGING_DIR`, `ARCH` or `CROSS_COMPILE` around
    OpenWrt's own `make`: it stops without a message.
 4. Measure: `objcopy -O binary` the `vmlinux`, append the DTB, `lzma e -lc1 -lp2 -pb2`, add 64 bytes. It matches the CI within 300 bytes.
@@ -120,7 +148,7 @@ The CI needs about an hour. Locally, after one build of the toolchain (about 30 
 
 ## Boot guard, rescue system and flash layout
 
-[`antibrick/`](antibrick), explained in [`docs/ANTIBRICK_DESIGN.md`](../../docs/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
+[`antibrick/`](antibrick), explained in [`docs/guides/ANTIBRICK_DESIGN.md`](../../docs/guides/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
 layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 MiB kernel limit.
 
 ## Building
@@ -131,6 +159,64 @@ The research CI builds two devices from one kernel: [`research-kernel-xrx500.yml
 port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the packages `i29-bootstate` and `i29-pro`, a sysupgrade
 `platform.sh`, and `files/` of this folder into every image.
 
+The port follows OpenWrt 25.12.6. [`port/openwrt-update.sh`](port/openwrt-update.sh), called by `apply.sh`, brings the packages of the image that
+OpenWrt has corrected since then to 25.12.7, the web server first (a hole that needs no password), and the kernel from 6.12.112 to 6.12.122 (T184).
+Before the next kernel, read K7 in [`port/apply.sh`](port/apply.sh). The build stops on any other version.
+
+### The same bytes twice
+
+Two builds of one commit give the same images (T185). Anybody can build again the image that runs on an i29, and check that it holds nothing
+else. On Linux or in a container, as an ordinary user, with 25 GB free:
+
+```sh
+python3 tools/build_like_ci.py /build/one        # the steps of the CI, read from its workflow; the commit of this checkout
+python3 tools/compare_builds.py /build/one/port/bin/targets/lantiq/xrx500 /build/two/port/bin/targets/lantiq/xrx500
+```
+
+The second command names what differs, down to the file. An image completed by `tools/i29_wifi_fw.py` is another image: compare before that.
+
+| What differed | Now |
+|---|---|
+| The kernel named the user and the computer that built it | `i29@i29` |
+| Each build made a package key, and the image trusted it | Not in the image: only OpenWrt's own key is there |
+| The library that the kernel gives to programs (vDSO) kept a trace of the build folder: a fault of Linux on MIPS | [`soc/988`](soc/988-mips-vdso-no-build-folder-in-build-id.patch) |
+| Our packages, `mtd` and two of LuCI had the hour of the `git clone` | The date of the port's sources at most |
+| `iperf3` kept the length of the compiler's folder name | `libatomic.la` is not installed with the compiler |
+| 200 files kept the rights given by the `umask` of the computer: with `002`, `/etc` could be written by its group. The rescue system then refused every SSH key | `port/apply.sh` and `antibrick/rescue/build-root.sh` set them |
+| The rescue system held the hour and the time zone of its build | The date of the port's sources, in UTC |
+
+**Proven on 2026-12-25**, in containers of one computer. One build from nothing with `build_like_ci.py`; the other in another folder, by another user, with another
+computer name and time zone, some of its packages built again after a correction. The four images, the 73 packages, the kernel, the guard, `i29-install` and the three files of the rescue
+system have the same bytes, the last ones with a `umask` of `002` and of `027`. A build from nothing takes about 50 minutes with 8 processors.
+
+**With the image of the CI** (T190): GitHub publishes the checksums of each green build without a login, and this reads them for the commit that was built here:
+
+```sh
+python3 tools/compare_builds.py --ci COMMIT /build/one/port/bin/targets/lantiq/xrx500
+```
+
+**Proven on 2026-12-25 with commit `118c360`:** the [build of GitHub](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51822329173) and one made from nothing in a container on a PC give the same bytes: the four images, `rescue.img` and
+`rescue-ram.bin`.
+
+**Not compared:** two computers with another compiler of their own; the guard and `i29-install` with those of the CI, which gives no checksum for them. The package index
+(`packages.adb`) still differs, signed by each build with its own key: it is not in an image.
+
+### The folder of a release
+
+What other people need beside an image (T192): the programs in it with their licences and texts, and the whole source, in the same place. One command makes the folder from the artifact of the CI and from the
+same commit built with `build_like_ci.py`. It publishes nothing: that is the maintainer's.
+
+```sh
+python3 tools/make_release.py ARTIFACT /build/one ~/i29-release-to-publish
+```
+
+- **The source is the one of the images:** the main image and the one for a start from RAM must have the same bytes in the build. The archive (about 740 MB) holds this repository, the port as it was built, its feeds, its settings and every archive that the build used: it does not depend on
+  a repository that may disappear (A15). **Proven on 2026-12-25 with `118c360`:** built from the archive alone, without a network, in a container on a PC, the four images and the rescue system
+  are the bytes of the CI, `guard.img` and `i29-install` those of the other build on that PC. OpenWrt takes versions and dates from git, so the archive keeps the one commit of the port and of each feed, without the content of a file.
+- **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**, but for one: the microcode of the
+  sockets, `phy11g_ip_BE.bin`, which must be in each image and is published by [the maintainer's decision](../../docs/PLAN.md#decisions-in-force). `LICENSES.md` says that it is not free. `--draft` goes on, and writes in the folder that it must not be published.
+- **Somebody who receives the folder** follows [the guide](../../docs/guides/FIRST_FLASH_6.12.md).
+
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
   direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.
 - `tenda_i29-guard`: the main image of the boot guard's layout, the one `i29-install` needs. Same sockets, address by DHCP. The CI
@@ -138,11 +224,11 @@ port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package
 
 It produces sysupgrade and initramfs images, with their sizes as annotations. The
 AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
-the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these images is the AX50's (gen6), not the
-i29's (gen6b): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
+the i29 trim). None of them writes the i29 flash. These images have no Wi-Fi firmware (since T127; the
+port's is the AX50's, `apply.sh` takes it out): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
 an archive for a start from RAM. No rebuild. Names and checksums: [`firmware-i29.sha256`](wave600-gen6b/firmware-i29.sha256).
 
-RAM boot test over TFTP, with the serial console: [`docs/UART_RAM_BOOT.md`](../../docs/UART_RAM_BOOT.md). The CI types its commands into the real
+RAM boot test over TFTP, with the serial console: [`docs/guides/UART_RAM_BOOT.md`](../../docs/guides/UART_RAM_BOOT.md). The CI types its commands into the real
 U-Boot, in an emulator, with the image it has just built. In the `tenda_i29` device tree every flash partition is read-only.
 
 ## Pro stack on 6.12
@@ -153,7 +239,7 @@ OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, 
 `i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
 answer with the plugin's. The settings of /pro/ are translated for 25.12 and checked by OpenWrt's own
 programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
-([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
+([`STEERING_6.12.md`](../../docs/reference/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
 
 [`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/history/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
@@ -161,8 +247,10 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 |---|---|
 | `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
-| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz |
-| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` off, `lan0` and `lan1` on CPUs 1-3. By hand on the i29, Internet through LAN1 went from 184-221 to 281-336 Mb/s; the file itself runs there since image `c234dd0`: the setting holds after a start and after network and firewall reloads (HW_FINDINGS §28). `uci set network.@globals[0].packet_steering=0` switches it off |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz. At 120 °C twice in a row on either, the Wi-Fi is switched off, and comes back below 100 °C. At 125 °C on the processor the kernel itself restarts the i29, without this program ([`soc/998`](soc/998-i29-grx500-critical-temperature.patch)) |
+| `usr/sbin/i29-wifi-schedule` | The Wi-Fi schedule of `/pro/`, also after a power cut |
+| `usr/sbin/i29-wifi-reload` | The only way `/pro/`, its guard, the schedule and the button reload the Wi-Fi: one reload at a time, never while the radios are starting |
+| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` on CPU 1, `lan0` and `lan1` on CPUs 2-3. These masks, set by hand on the i29: 430-438 Mb/s from the NAS to LAN1, against 298-378 with the former ones, and faster in both directions without a lost frame (HW_FINDINGS §30.8, §30.9). From this file since image 13: 397-416 Mb/s (§33.3, §33.4). Checks in [`PACKET_STEERING_6.12.md`](../../docs/reference/PACKET_STEERING_6.12.md). `uci set network.@globals[0].packet_steering=0` switches it off |
 
 **Network.** Set in [`port/apply.sh`](port/apply.sh): the guard image has both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1), address by DHCP, no `wan`;
 the RAM test image has `lan1` only. The plugin reads the ports as `lan0` and `lan1`.

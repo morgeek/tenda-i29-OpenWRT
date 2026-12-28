@@ -2,24 +2,27 @@
 """Give a Linux 6.12 image of the CI the i29's own Wi-Fi firmware, taken from the factory image you already have.
 
     python3 tools/i29_wifi_fw.py check  FACTORY                          are the nine files there, and the expected ones?
-    python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi.cpio            for a start from RAM (docs/UART_RAM_BOOT.md)
+    python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi.cpio            for a start from RAM (docs/guides/UART_RAM_BOOT.md)
     python3 tools/i29_wifi_fw.py image  FACTORY SYSUPGRADE.bin OUT.bin   for the main image of the boot guard's layout
 
-Plan B, MaxLinear's driver instead of wave600_wifi, from RAM only (docs/WIFI_PLAN_B.md):
+Plan B, MaxLinear's driver instead of wave600_wifi, from RAM only (docs/history/WIFI_PLAN_B.md):
     python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi-b.cpio --maxlinear WAVE_FW_BIN --modules MODULES
 WAVE_FW_BIN: your clone of github.com/maxlinear/wave_fw_bin at tag wlan_7.2.300@r1044+a+233+a+37-78e07d (cloning it
-accepts MaxLinear's licence); MODULES: the folder wifi-plan-b of the artifact of the Research CI run of the same commit
-as the RAM image. The archive also tells the image to load these modules instead of wave600_wifi.
+accepts MaxLinear's licence); MODULES: the folder made by research/kernel-6.12/iwlwav/build.sh from the same port as the
+RAM image (the CI no longer builds them since 2026-12-21). The archive also tells the image to load these modules instead of wave600_wifi.
 
 FACTORY is the Tenda firmware file (US_i29V1.0in_V1.0.0.8_ORIG.bin), a dump of its root file system, or a folder with
-the files. The CI images carry the AX50's firmware, which the i29's Wi-Fi chip refuses: the i29's files belong to the
-vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
+the files. The CI images have no Wi-Fi firmware (those made before 2026-12-23 carry the AX50's, which the i29's chip
+refuses: it is taken out). The i29's files belong to the vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
 Needs squashfs-tools 4.6 or later (macOS: brew install squashfs; Debian, Ubuntu: apt install squashfs-tools).
+
+'image' also marks its result: the i29 refuses an upgrade to an image without Wi-Fi firmware (sysupgrade and /pro/).
 
 The results hold vendor files: they are refused inside a git repository. Never publish them.
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import struct
@@ -39,8 +42,10 @@ MXL_MODULES = ("compat", "cfg80211", "mac80211", "mtlkroot", "mtlk")
 PLAN_B_MODULES = b"cmac\ncompat\ncfg80211\nmac80211\nmtlkroot\nmtlk dual_pci=1,1,1,1 fastpath=0,0,0,0\n"
 I29_KEPT = re.compile(r"PSD\.bin|ProgModel_gen6b_\w+\.bin")
 BLOCK = 0x10000
-AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # replaced: never asked for by the i29's chip
+MAIN_MAX = 0xfe0000 - 0x410000 - 0x100000                            # antibrick/layout.h: CFG_OFF - MAIN_OFF, less 1 MiB for /overlay
+AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # in images before 2026-12-23. Never asked for by the i29's chip
 FWTOOL = 0x46577830                                                  # "FWx0", OpenWrt's fwtool
+MARK = "i29_wifi_firmware"                                           # read by research/kernel-6.12/antibrick/main/platform.sh
 
 
 def die(text):
@@ -123,7 +128,7 @@ def save(path, data):
 
 
 def make_cpio(files):
-    """newc archive. Linux unpacks it over the system of the RAM image, so PSD.bin replaces the AX50's.
+    """newc archive. Linux unpacks it over the system of the RAM image.
     files: {name in lib/firmware or path with a /: content}."""
     out = bytearray()
     for ino, (name, data) in enumerate(list(files.items()) + [("TRAILER!!!", b"")]):
@@ -188,6 +193,14 @@ def add_metadata(body, block):
     return data + struct.pack(">IIB3xI", FWTOOL, fwtool_crc(data), 1, len(block) + 16)
 
 
+def mark(block):
+    """The JSON block, saying that the i29's files are in the image: without it, platform_check_image() of the i29 refuses the image."""
+    at = block.index(b"{")
+    meta = json.loads(block[at:])
+    meta[MARK] = "V1.0.0.8"
+    return block[:at] + json.dumps(meta).encode()
+
+
 def new_rootfs(old, files):
     """The same SquashFS with the firmware changed: through a pseudo file, so owners, modes and devices stay as they are."""
     block, mkfs_time = struct.unpack("<I", old[12:16])[0], struct.unpack("<I", old[8:12])[0]
@@ -216,7 +229,7 @@ def new_rootfs(old, files):
                 fh.write("lib/firmware/%s F %d 644 0 0 cat '%s'\n" % (name, mkfs_time, part))
         run("mksquashfs", "-", dst, "-pf", pseudo, "-pf", extra, "-comp", "xz", "-b", str(block), "-noappend", "-no-xattrs",
             "-mkfs-time", str(mkfs_time), "-no-progress", "-quiet", stdin=subprocess.DEVNULL)
-        print("root file system: %d files of the AX50 removed, %d of the i29 added" % (len(gone), len(files)))
+        print("root file system: %d files of the i29 added%s" % (len(files), ", %d of the AX50 removed" % len(gone) if gone else ""))
         return read(dst)
 
 
@@ -232,7 +245,9 @@ def make_image(image, files):
     new = new_rootfs(body[root:root + used], files)
     new = new[:struct.unpack("<Q", new[40:48])[0]]
     new += b"\xff" * (-len(new) % BLOCK) + b"\xde\xad\xc0\xde"       # end marker: /overlay starts empty after it
-    return add_metadata(body[:root] + new, block)
+    if root + len(new) > MAIN_MAX:
+        die("the completed image is too large: %d bytes, at most %d, so that /overlay keeps 1 MiB" % (root + len(new), MAIN_MAX))
+    return add_metadata(body[:root] + new, mark(block))
 
 
 def main():
@@ -241,7 +256,7 @@ def main():
     ap.add_argument("factory")
     ap.add_argument("files", nargs="*", metavar="FILE")
     ap.add_argument("--maxlinear", metavar="WAVE_FW_BIN", help="plan B: MaxLinear's firmware folder (initrd only)")
-    ap.add_argument("--modules", metavar="MODULES", help="plan B: the modules built by the Research CI")
+    ap.add_argument("--modules", metavar="MODULES", help="plan B: the modules built with research/kernel-6.12/iwlwav/build.sh")
     ap.add_argument("--list", default=LIST, help=argparse.SUPPRESS)  # tests
     ap.add_argument("--mxl-list", default=MXL_LIST, help=argparse.SUPPRESS)  # tests
     args = ap.parse_args()

@@ -10,7 +10,7 @@ Start the program, THEN power the i29 on. `rehearse` and `write` need a power cu
 
 `rehearse` passed on the i29 on 2026-12-18 (macOS). `write` has only run on the real U-Boot in an emulator (tests/test_tenda_restore.py).
 
-How U-Boot receives a file (docs/UBOOT_RECOVERY_G2.md), and what follows from it:
+How U-Boot receives a file (docs/guides/UBOOT_RECOVERY_G2.md), and what follows from it:
 - It appends the pieces as they come, without a number nor a checksum. A lost or doubled piece gives a damaged system that it
   flashes all the same. But it answers each piece with the number received so far, and copies the first 38 bytes of the frame,
   where this program writes the number of the piece: both must agree, every time.

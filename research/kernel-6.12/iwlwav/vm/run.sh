@@ -7,6 +7,7 @@
 # Output in <folder>/run-<plan>/: console.txt, wave.log (what the simulated chip saw), plan-<plan>.json.
 # The root is the port's built root of the i29 (build_dir/.../target-dir-*), not changed but for: no kernel module of
 # the i29's kernel (malta runs its own), the modules of the driver, dummy firmware files (make_firmware.py), the scenario.
+# CROWD=1: crowd.sh in place of scenario.sh, 65 clients on each band where the driver takes 64 (T170, plan A).
 # I29_OVERLAY=1: also put research/kernel-6.12/files and wifi-scripts on it, for a port built before they were added.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,6 +17,8 @@ port=$(cd "$1" && pwd)
 vm=$(cd "$2" && pwd)
 plan=$3
 case $plan in A|B) ;; *) echo "plan A or B" >&2; exit 2 ;; esac
+scenario=scenario.sh; stations="Invites;2/Maison:motdepasse;5/Maison:motdepasse;Bureau:motdepasse"
+[ -z "${CROWD:-}" ] || { scenario=crowd.sh; stations=nobody; export WAVE_CROWD=65; }
 out=$vm/run-$plan
 root=$out/root
 rm -rf "${out:?}" && mkdir -p "$out"
@@ -51,7 +54,7 @@ else
 	fw=
 fi
 python3 "$here/make_firmware.py" "$root/lib/firmware"
-cp "$here/scenario.sh" "$root/etc/i29-wifi-scenario.sh"
+cp "$here/$scenario" "$root/etc/i29-wifi-scenario.sh"
 printf '#!/bin/sh /etc/rc.common\nSTART=99\nstart() { sh /etc/i29-wifi-scenario.sh > /dev/console 2>&1 & }\n' > "$root/etc/init.d/zz-wifi-scenario"
 chmod 755 "$root/etc/init.d/zz-wifi-scenario"
 ln -s ../init.d/zz-wifi-scenario "$root/etc/rc.d/S99zz-wifi-scenario"
@@ -59,7 +62,7 @@ ln -s ../init.d/zz-wifi-scenario "$root/etc/rc.d/S99zz-wifi-scenario"
 rm -rf "${root:?}"
 
 echo "plan $plan: starting the virtual machine ($(date -u +%H:%M:%S))"
-WAVE_LOG=$out/wave.log WAVE_FW=$fw WAVE_STA="Invites;2/Maison:motdepasse;5/Maison:motdepasse;Bureau:motdepasse" \
+WAVE_LOG=$out/wave.log WAVE_FW=$fw WAVE_STA="$stations" \
 	timeout "${TIMEOUT:-1500}" "$vm/qemu-system-mips" -M malta -cpu 24KEc -m 128 -nographic -vga none -no-reboot \
 	-kernel "$vm/malta-wifi.elf" -initrd "$out/initrd.gz" \
 	-append "console=ttyS0 rdinit=/sbin/init ethaddr=50:2b:73:00:00:f8" \

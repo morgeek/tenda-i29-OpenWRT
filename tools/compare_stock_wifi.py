@@ -5,7 +5,7 @@ Usage (the report is made by research/kernel-6.12/files/usr/sbin/i29-report, run
     python3 -I tools/compare_stock_wifi.py REPORT.txt [--fixtures tests/fixtures/stock-wifi-2026-12-17]
 
 What it does, offline, standard library only, nothing is written:
-  1. Walks the steps of the stock start (docs/STOCK_WIFI_REFERENCE_2026-12-17.md section 1) through the kernel log
+  1. Walks the steps of the stock start (docs/history/STOCK_WIFI_REFERENCE_2026-12-17.md section 1) through the kernel log
      of the report, for plan A (`wave600_wifi`) or plan B (MaxLinear's `mtlk`), seen from the log itself.
      The FIRST STEP NOT REACHED is printed first: that is where to look.
   2. Compares the PCIe links, payload sizes, BARs, MSI and the Wi-Fi interrupt counters with the stock ones.

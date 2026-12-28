@@ -1,0 +1,98 @@
+wifi: wave600: count the bytes received from each client
+
+With DirectConnect a received frame reaches Linux through the switch: grx500_dcdp_rx_netdev() asks the Wi-Fi driver whose it is,
+and wave600_vif_rx_match() counts it for the client. It counted the frame (0009) and not its length, which it was not given, so
+"iw station dump" and everything that reads it kept the few bytes of the association: 269 bytes for 17,861 packets on the i29 on
+2026-12-22, and /pro/, Home Assistant and /metrics had to leave the value out.
+
+The length now goes with the question. It is that of the Ethernet frame, as in the counters of the interface and in the path without
+DirectConnect. A frame that no client matches, for instance with a forged address, is still counted for nobody.
+
+Not counted here: frames that the switch forwards by itself, if hardware bridging is ever switched on (T101). They never reach Linux.
+Retries and failures need the firmware's statistics (0021, draft, T108).
+
+Shown by wave600-gen6b/mock: fails without this patch, passes with it. Applies after 0002 and 0009. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index 24b70f7..6690471 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -1453,7 +1453,7 @@ static irqreturn_t grx500_irq(int irq, void *data)
+  * Intel datapath_api_gswip30.h). The ingress PMAC table takes it from the WLAN
+  * descriptor (GSW_PMAC_IG_CFG_SRC_DMA_DESC, see grx500_gswip_configure_wlan_port).
+  */
+-static struct net_device *grx500_dcdp_rx_netdev(struct grx500_datapath *dp, const u8 *pmac)
++static struct net_device *grx500_dcdp_rx_netdev(struct grx500_datapath *dp, const u8 *pmac, u32 len)
+ {
+ 	const struct ethhdr *eh = (const struct ethhdr *)(pmac + GRX500_PMAC_SIZE);
+ 	u16 subif = ((u16)(pmac[4] & 0x1f) << 8) | pmac[5];
+@@ -1475,7 +1475,7 @@ static struct net_device *grx500_dcdp_rx_netdev(struct grx500_datapath *dp, cons
+ 				continue;
+ 			bound++;
+ 			if (p->netdevs[j].rx_match &&
+-			    p->netdevs[j].rx_match(ndev, eh->h_source, subif))
++			    p->netdevs[j].rx_match(ndev, eh->h_source, subif, len - GRX500_PMAC_SIZE))
+ 				return ndev;
+ 		}
+ 		if (bound > 1)
+@@ -1543,7 +1543,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 			if (sppid == GRX500_DCDP_EP_WLAN0 ||
+ 			    sppid == GRX500_DCDP_EP_WLAN1) {
+ 				wlan = true;
+-				wlan_ndev = grx500_dcdp_rx_netdev(dp, data);
++				wlan_ndev = grx500_dcdp_rx_netdev(dp, data, len);
+ 			}
+ 
+ 			if (wlan_ndev && len > GRX500_PMAC_SIZE) {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 8d6d3d2..129924a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -385,7 +385,7 @@ struct wave600_vif *wave600_ndev_to_vif(struct net_device *ndev);
+ bool wave600_radio_ap_running(const struct wave600_radio *radio);
+ bool wave600_radio_has_vap(const struct wave600_radio *radio);
+ struct wave600_vif *wave600_radio_rx_vif(struct wave600_radio *radio, u8 vap_id);
+-bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif);
++bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len);
+ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id);
+ int wave600_vif_add_fw(struct wave600_vif *vif, bool is_5g, u8 width, u8 primary_idx);
+ void wave600_vif_remove_fw(struct wave600_vif *vif);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 0b5f595..512ecae 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -73,7 +73,7 @@ struct wave600_vif *wave600_radio_rx_vif(struct wave600_radio *radio, u8 vap_id)
+  * With one interface per radio there is nothing to separate: keep matching on the
+  * address only, which is all the AX50 was ever tested with.
+  */
+-bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif)
++bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len)
+ {
+ 	struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
+ 	struct wave600_station *sta;
+@@ -91,6 +91,7 @@ bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif)
+ 	}
+ 	WRITE_ONCE(sta->last_rx, jiffies);
+ 	sta->rx_packets++;
++	sta->rx_bytes += len;
+ 	return true;
+ }
+ 
+diff --git a/target/linux/lantiq/files/include/linux/grx500-dcdp.h b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+index 8c7b3c8..b9c4d4e 100644
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -22,10 +22,11 @@ typedef int (*grx500_dcdp_get_subif_fn)(struct net_device *dev, const u8 *mac,
+ 
+ /*
+  * Does a received frame belong to @dev? @subif is the source sub-interface from
+- * the PMAC header: the WLAN driver's own VAP and station IDs.
++ * the PMAC header: the WLAN driver's own VAP and station IDs. @len is the length
++ * of the Ethernet frame, for the counters of the station.
+  */
+ typedef bool (*grx500_dcdp_rx_match_fn)(struct net_device *dev, const u8 *src,
+-					u16 subif);
++					u16 subif, u32 len);
+ 
+ struct grx500_dcdp_ring {
+ 	void *virt;

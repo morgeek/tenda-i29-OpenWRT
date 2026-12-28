@@ -5,6 +5,7 @@
 #   i29-state ok        this system works: forget the failed attempts
 #   i29-state rescue    start the rescue system at the next reboot
 #   i29-state retry     give the main system one more chance (used by the rescue system)
+#   i29-state version   which guard and which rescue system are in the flash (layout.h)
 # Same file in the main and in the rescue system (package i29-bootstate in the main one). Needs BusyBox only, and mtd
 # where BusyBox has no flash_eraseall.
 DEV=${I29_STATE_DEV:-/dev/$(sed -n 's/^\(mtd[0-9]*\):.*"bootstate"$/\1/p' /proc/mtd 2>/dev/null)}
@@ -16,6 +17,13 @@ erase_state() {
 CLEAN_AT=4000		# of 4096: the guard erases by itself only when it is full
 
 die() { echo "i29-state: $*" >&2; exit 1; }
+version() { # $1 = partition. The numbers are in the name of its image; those installed before 2026-12-25 have none
+	m=$(sed -n "s/^\(mtd[0-9]*\):.*\"$1\"\$/\1/p" "${I29_PROC_MTD:-/proc/mtd}")
+	[ -n "$m" ] || { echo "not in this flash"; return; }
+	v=$(dd if="${I29_DEV:-/dev}/$m" bs=32 skip=1 count=1 2>/dev/null | tr -d '\000' | sed -n 's/.* \([0-9]*\) layout \([0-9]*\)$/version \1, layout \2/p')
+	echo "${v:-version 1, layout 1}"
+}
+[ "$1" != version ] || { echo "boot guard: $(version guard)"; echo "rescue system: $(version rescue)"; exit 0; }
 [ -c "$DEV" ] || [ -f "$DEV" ] || die "no bootstate partition"
 # Only on a router started by the guard: with the factory layout this place is inside the Tenda system.
 grep -q 'i29\.boot=' "${I29_CMDLINE:-/proc/cmdline}" || die "not started by the boot guard: nothing is written"
@@ -53,5 +61,5 @@ case "$1" in
 	ok) [ "$2$3" = 00 ] && [ "$(used)" -gt 0 ] || add O ;;
 	rescue) add R ;;
 	retry) add T ;;
-	*) die "status, ok, rescue or retry" ;;
+	*) die "status, ok, rescue, retry or version" ;;
 esac

@@ -3,7 +3,7 @@
 # The debug RAM test image (K5, S4 of docs/history/FIRST_BOOT_ODDS_6.12.md): the RAM test image of a finished build of the port,
 # with the same programs inside, its kernel rebuilt with config-debug, and the device tree with a ramoops area.
 #
-#   i29-ram-debug.bin          started like i29-ram.bin (docs/UART_RAM_BOOT.md), from RAM only
+#   i29-ram-debug.bin          started like i29-ram.bin (docs/guides/UART_RAM_BOOT.md), from RAM only
 #   i29-ram-debug.System.map   for tools/decode_oops.py and tools/emu_kernel_start.py
 #
 #   sh debug/build.sh <port checkout, built> <output directory>

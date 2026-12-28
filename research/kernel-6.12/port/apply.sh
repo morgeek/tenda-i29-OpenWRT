@@ -16,17 +16,84 @@ lantiq=$port/target/linux/lantiq
 bf=$lantiq/xrx500/base-files
 fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 
-# K7 (docs/history/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one every test of this repository ran on. Linux d1cb143
-# ("irqchip/mips-gic: Prevent indirect access to clusters without CPU cores"), in later kernels, leaves the CPU timer's
-# interrupt masked on a single-cluster chip like the GRX350: the start then hangs in calibrate_delay, with no message
-# (fixed by e7ea0d988 in the FRITZ!Box port). A newer 6.12 needs that fix, or a check that irq-mips-gic.c has no
-# mips_cps_multicluster_cpus() guard in gic_(un)mask_local_irq_all_vpes() and gic_irq_domain_map(); the emulated start
-# (tools/emu_kernel_start.py) then also checks that the timer's interrupt is mapped and unmasked.
-grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
-	fail "the port's kernel is not 6.12.112: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
+# Wi-Fi patches that must never be separated: such an image must not exist
+sh "$k/wave600-gen6b/check_pairs.sh" "$k/wave600-gen6b" "$lantiq/files/drivers/net/wireless/intel/wave600" ||
+	fail "the Wi-Fi driver must not be built like this"
 
-# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
+# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository.
+# The kernel comes from there too
 sh "$k/port/openwrt-update.sh" "$port"
+
+# K7 (docs/history/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one the tests of this repository ran on. Linux d1cb143
+# ("irqchip/mips-gic: Prevent indirect access to clusters without CPU cores"), in kernels after 6.12, leaves the CPU timer's
+# interrupt masked on a single-cluster chip like the GRX350: the start then hangs in calibrate_delay, with no message
+# (fixed by e7ea0d988 in the FRITZ!Box port). irq-mips-gic.c of 6.12.122 is the one of 6.12.112, without that change.
+# Before the next version: compare this file again. The CI refuses such a kernel too, in the emulated start
+# (tools/emu_kernel_start.py), which checks that the timer's interrupt is mapped and unmasked.
+grep -qx 'LINUX_VERSION-6.12 = .122' "$port/target/linux/generic/kernel-6.12" ||
+	fail "the kernel is not 6.12.122: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
+
+# Passwords cannot be tried without end on the web server (T126, uhttpd/README.md);
+# serve pre-compressed .gz assets and send basic HTTP security headers (T241, image 18).
+mkdir -p "$port/package/network/services/uhttpd/patches"
+cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
+cp "$k/uhttpd/101-serve-precompressed-gz-and-headers.patch" "$port/package/network/services/uhttpd/patches/"
+
+# Save ~3.37 MB VmRSS in pure AP mode (T246): only launch wpa_supplicant when wireless has a sta/mesh/adhoc iface (W12).
+wpad_init=$port/package/network/services/hostapd/files/wpad.init
+[ -f "$wpad_init" ] || fail "wpad.init not found"
+grep -qxF '	if [ -x "/usr/sbin/wpa_supplicant" ]; then' "$wpad_init" || fail "wpad.init: wpa_supplicant block changed"
+sed -i 's#^	if \[ -x "/usr/sbin/wpa_supplicant" \]; then$#	if [ -x "/usr/sbin/wpa_supplicant" ] \&\& uci -q show wireless 2>/dev/null | grep -qE "\\.mode='\''(sta|mesh|adhoc)'\''$"; then#' "$wpad_init"
+[ "$(grep -c "wpa_supplicant.*uci -q show wireless" "$wpad_init")" = 1 ] || fail "wpad.init: AP-only wpa_supplicant guard failed"
+# In OpenWrt 25.12 ucode wifi-scripts, mac80211.sh calls supplicant.setup() even when supplicant_data is empty,
+# causing a 30s 'ubus wait_for wpa_supplicant' hang and SUPPLICANT_START_FAILED when wpa_supplicant is skipped (T246).
+mac80211_uc=$port/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
+[ -f "$mac80211_uc" ] || fail "mac80211.sh (ucode) not found"
+grep -qxF "	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))" "$mac80211_uc" || fail "mac80211.sh: supplicant.setup guard changed"
+sed -i "s#^	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))\$#	if (fs.access('/usr/sbin/wpa_supplicant', 'x') \&\& (length(supplicant_data) > 0 || global.ubus.list('wpa_supplicant')))#" "$mac80211_uc"
+[ "$(grep -c "global.ubus.list('wpa_supplicant')" "$mac80211_uc")" = 1 ] || fail "mac80211.sh: AP-only supplicant.setup guard failed"
+
+# A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
+mkdir -p "$port/package/system/uci/patches"
+cp "$k/uci/100-commit-keep-the-file-when-the-write-fails.patch" "$port/package/system/uci/patches/"
+
+# The "small_flash" of the workflow is for the kernel, but it also cuts the SSH server: RSA keys only, no post-quantum key
+# exchange. The i29 has room for what OpenWrt gives to other devices, and the NAS backup asks for an Ed25519 key
+db=$port/package/network/services/dropbear/Config.in
+sed -i 's/default y if !SMALL_FLASH$/default y/' "$db"
+[ "$(grep -A2 'config DROPBEAR_ED25519$' "$db" | tail -n 1 | tr -d '\t ')" = defaulty ] || fail "dropbear: Ed25519 not enabled"
+! grep -q SMALL_FLASH "$db" || fail "dropbear: small_flash still changes $(grep -c SMALL_FLASH "$db") options"
+# And it starts the programs that the network reaches (SSH, web, DNS, hostapd...) at the same address each time. OpenWrt's
+# usual choice instead, a random one (PIE); usteer, i29-mqttd and i29prod ask for it in their own Makefile (G9)
+cb=$port/config/Config-build.in
+sed -i '/^\t*default PKG_ASLR_PIE_NONE if ((SMALL_FLASH/d' "$cb"
+[ "$(grep -A1 'prompt "User space ASLR PIE compilation"$' "$cb" | tail -n 1 | tr -d '\t')" = "default PKG_ASLR_PIE_REGULAR" ] || fail "programs at a random address: not enabled"
+
+# Two builds of one commit give the same bytes (G5, "The same bytes twice" in README.md, tools/compare_builds.py). What differed:
+# - the kernel's banner named the user and the computer that built it
+kc=$port/config/Config-kernel.in
+sed -i '/^config KERNEL_BUILD_\(USER\|DOMAIN\)$/,/^\thelp$/ s/^\tdefault ""$/\tdefault "i29"/' "$kc"
+[ "$(grep -c '^	default "i29"$' "$kc")" = 2 ] || fail "Config-kernel.in: the name of the builder is still in the kernel"
+# - each build made a new package key, and the image trusted it. The packages that an owner adds come from OpenWrt, signed with
+#   OpenWrt's own key, which stays
+bk=$port/package/base-files/Makefile
+sed -i '/^\t$(CP) $(BUILD_KEY_APK_PUB) $(1)\/etc\/apk\/keys\/$/d' "$bk"
+! grep -q BUILD_KEY_APK "$bk" || fail "base-files: the key of the build would still be in the image"
+# - the vDSO inside the kernel kept a trace of the folder of the build
+cp "$k/soc/988-mips-vdso-no-build-folder-in-build-id.patch" "$lantiq/patches-6.12/"
+# - a package whose sources are in a checkout took its date from there: the hour of the "git clone". Now the date of the port at most
+pd=$port/include/package-defaults.mk
+sed -i 's/^\t\tcut -d. -f1 | sort -n | tail -n1 > $(PKG_BUILD_DIR)\/version.date$/\t\tcut -d. -f1 | sort -n | (tail -n1; echo $(SOURCE_DATE_EPOCH)) | sort -n | head -n1 > $(PKG_BUILD_DIR)\/version.date/' "$pd"
+[ "$(grep -c 'echo $(SOURCE_DATE_EPOCH)) | sort -n | head -n1 > $(PKG_BUILD_DIR)/version.date$' "$pd")" = 1 ] || fail "package-defaults.mk: the date of the packages"
+sd=$port/scripts/get_source_date_epoch.sh
+sed -i 's/^try_version || try_git || try_hg || try_mtime /try_version || try_git || try_hg || { SOURCE=${TOPDIR:-.}; try_version; } || try_mtime /' "$sd"
+[ "$(grep -c '{ SOURCE=${TOPDIR:-.}; try_version; } || try_mtime ' "$sd")" = 1 ] || fail "get_source_date_epoch.sh: the date of the packages"
+# - iperf3 kept the length of the folder's name: libtool reads libatomic.la and puts the folder of the compiler in the program,
+#   which OpenWrt then writes over with as many X. Without that file, the library is found all the same
+gf=$port/toolchain/gcc/final/Makefile
+sed -i 's/^\t$(RM) $(TOOLCHAIN_DIR)\/lib\/libiberty.a$/& $(TOOLCHAIN_DIR)\/lib\/libatomic.la/' "$gf"
+[ "$(grep -c 'libatomic.la$' "$gf")" = 1 ] || fail "toolchain/gcc/final: libatomic.la would stay"
+# - and at the end of this script, the rights of the files
 
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
@@ -44,7 +111,7 @@ cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 
-# i29-mqttd, the MQTT 5 link to Home Assistant (docs/MQTT_HOME_ASSISTANT_SPEC.md), in both images. Needs
+# i29-mqttd, the MQTT 5 link to Home Assistant (docs/reference/MQTT_HOME_ASSISTANT_SPEC.md), in both images. Needs
 # libmosquitto-nossl from the "packages" feed.
 mkdir -p "$port/package/i29-mqttd/files" "$port/package/i29-mqttd/src"
 cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqttd/core.h" "$port/package/i29-mqttd/src/"
@@ -54,6 +121,17 @@ cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/packag
 # usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
 mkdir -p "$port/package/usteer"
 cp -R "$k/usteer/." "$port/package/usteer/"
+
+# Network acceleration (T71, T101, docs/reference/HW_BRIDGE_OFFLOAD_6.12.md). After the patches of wave600-gen6b/, which change the same
+# files. All off: flow_offloading_hw stays off, right_fdb is empty and right_auto is off until someone writes to them.
+for p in "$k"/offload/00*.patch; do
+	patch -d "$port" -p1 -F0 -N -s < "$p" || fail "$(basename "$p") does not apply"
+done
+
+# Measurement and lighter packet path (T95, docs/reference/HARDWARE_MAX_6.12.md). After offload/, which changes the same files. All off.
+for p in "$k"/datapath/00*.patch; do
+	patch -d "$port" -p1 -F0 -N -s < "$p" || fail "$(basename "$p") does not apply"
+done
 
 # Watchdog of the SoC: driver, Kconfig entry, and on in the kernel configuration. Temperature sensor of the SoC: the port's
 # driver refuses any board but the AX50. Same chip, same register on the i29 (chiptop 0x16080000 + 0x100, stock device tree).
@@ -69,6 +147,12 @@ sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of
 # start/valid-bit (bit 31)/stop protocol and the same formula otherwise.
 sed -i 's/| BIT(8) | BIT(0), s->base);/| (of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)) | BIT(0), s->base);/' "$hw"
 [ "$(grep -c 'of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)' "$hw")" = 1 ] || fail "grx500_hwmon.c: the sensor channel of the i29 did not apply"
+
+# Restart at 125 C on the processor, by the kernel alone (B6). Changes the driver above.
+cp "$k/soc/998-i29-grx500-critical-temperature.patch" "$lantiq/patches-6.12/"
+
+# The restart after a stuck processor (B6): Linux on MIPS waited for the answer of the stuck one, for ever.
+cp "$k/soc/989-mips-smp-stop-never-waits.patch" "$lantiq/patches-6.12/"
 
 # CPU frequency (800, 600, 150 MHz as the stock kernel), and the GPTC as sched_clock. Options in config-i29-trim.
 mkdir -p "$lantiq/files/drivers/cpufreq"
@@ -119,6 +203,15 @@ up=$bf/lib/upgrade/platform.sh
 mkdir -p "$(dirname "$up")"
 cp "$k/antibrick/main/platform.sh" "$up"
 
+# The Wi-Fi firmware of the AX50 stays out of our images (T127): it is another vendor's, without a licence in the port, and the
+# i29's chip refuses it. tools/i29_wifi_fw.py puts the i29's own files in an image, on the computer of its owner.
+fw=$bf/lib/firmware
+for f in ap_ram_gen6_wrx_600_real_phy host_interface_gen6 host_interface_gen6_dc_mode0 rx_handler_gen6 tx_sender_gen6 \
+	ProgModel_gen6_Ant_Rx ProgModel_gen6_Ant_Tx ProgModel_gen6_Common PSD; do
+	rm "$fw/$f.bin" || fail "lib/firmware/$f.bin: the port's Wi-Fi files have changed"
+done
+[ -z "$(find "$fw" -maxdepth 1 -type f)" ] || fail "more firmware files in the port: $(find "$fw" -maxdepth 1 -type f)"
+
 # Wi-Fi scripts: addresses numbered like Tenda's (otherwise the second SSID of every radio of every i29 is 02:00:00:00:00:00),
 # and the technical first interface of MaxLinear's driver (plan B). research/kernel-6.12/wifi-scripts/i29.uc
 sh "$k/wifi-scripts/apply.sh" "$port/package/network/config/wifi-scripts/files-ucode"
@@ -128,5 +221,11 @@ if [ -d "$k/files" ]; then
 	mkdir -p "$port/files"
 	cp -a "$k/files/." "$port/files/"
 fi
+
+# The image keeps the rights of many of these files: not those that the umask of this computer gave to the checkout (G5)
+mkdir -p "$port/files"
+chmod -R u=rwX,go=rX "$port/package" "$lantiq" "$port/files"
+sed -i 's/^use strict;$/&\numask 022;/' "$port/scripts/feeds"		# nor to the feeds, which are fetched later
+[ "$(grep -c '^umask 022;$' "$port/scripts/feeds")" = 1 ] || fail "scripts/feeds: no umask"
 
 echo "port/apply.sh: tenda_i29 and tenda_i29-guard added to $port"

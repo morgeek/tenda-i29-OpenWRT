@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: YOUR FULL NAME <you@example.org>
+Subject: [PATCH 2/5] wave600: accept clients whose address holds 88:8e
+
+A received frame is taken for EAPOL when the firmware marks it so, or
+when its bytes 12 and 13 are 88:8e, the place of the type in an Ethernet
+frame. In a management frame, bytes 10 to 15 are the sender's address.
+
+Every probe, authentication and association request of a client with
+88:8e as third and fourth bytes of its address therefore went to the
+network stack as EAPOL and never to hostapd: this client could not
+connect. With random addresses, that is one client in 65,536.
+
+Take an unmarked frame for EAPOL only if its destination is the address
+of the interface or the group address of 802.1X.
+---
+ .../net/wireless/intel/wave600/wave600_dma.c  | 20 ++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index d2b91f73ff..d4ff131601 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -471,6 +471,24 @@ int wave600_dma_tx_clean(struct wave600_dma *dma, int budget)
+ 	return ret;
+ }
+ 
++/*
++ * An EAPOL frame that the firmware has not marked as one. Where an Ethernet
++ * frame has its type, a management frame has a part of its sender's address:
++ * the destination has to fit as well.
++ */
++static bool wave600_dma_unmarked_eapol(const u8 *data, u32 len,
++				       const struct net_device *ndev)
++{
++	static const u8 pae_group[ETH_ALEN] __aligned(2) = {
++		0x01, 0x80, 0xc2, 0x00, 0x00, 0x03
++	};
++	const struct ethhdr *eth = (const void *)data;
++
++	return len >= ETH_HLEN && eth->h_proto == htons(ETH_P_PAE) &&
++	       (!ndev || ether_addr_equal(eth->h_dest, ndev->dev_addr) ||
++		ether_addr_equal(eth->h_dest, pae_group));
++}
++
+ /*
+  * Management RX ring (vendor bss_rx_process + _mtlk_mmb_handle_bss_ind +
+  * _mtlk_mmb_put_hd_to_ring, hw_mmb.c:2908-2954, 8337-8366, 10749-10883):
+@@ -567,7 +585,7 @@ static int wave600_dma_mgmt_rx(struct wave600_dma *dma, int budget)
+ 				radio->sta_signal = measured_rssi;
+ 
+ 			is_eapol = (frame_type == W600_FRAME_TYPE_EAPOL && type == 2) ||
+-				   (len >= ETH_HLEN && eth->h_proto == htons(ETH_P_PAE));
++				   wave600_dma_unmarked_eapol(data, len, rx_vap ? rx_vap->ndev : NULL);
+ 
+ 			if (is_eapol && rx_vap && rx_vap->ndev) {
+ 				struct sk_buff *rskb = napi_alloc_skb(&dma->napi, len);

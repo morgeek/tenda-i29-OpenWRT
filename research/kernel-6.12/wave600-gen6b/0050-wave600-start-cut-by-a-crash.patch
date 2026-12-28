@@ -1,0 +1,180 @@
+wifi: wave600: a network whose start is cut by a crash comes up with the restart
+
+hostapd asks for each network once. If the firmware stopped during those requests, about half a second, the
+start failed, and nothing asked again: the network stayed off until the next reload of the Wi-Fi, while the
+others came back (audit A21). The same when the request came between the crash and the restart.
+
+The driver now keeps what hostapd asked for and says yes; the restart, which waits for its turn, brings this
+network up with the others, with its group key. If the firmware does not start, it comes with the first try that works, as the
+others.
+
+Sources: our own code.
+Proof: fake firmware (mock/), a crash at each request of a start, one after the other, then with the real
+hostapd: the network comes with its group key, and a client joins it. Never seen on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index f9980bf..90804d8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -176,9 +176,6 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	int i;
+ 	int ret;
+ 
+-	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery))
+-		return -EBUSY;
+-
+ 	if (settings->ssid_len == 0 || settings->ssid_len > W600_SSID_MAX_LEN)
+ 		return -EINVAL;
+ 
+@@ -233,6 +230,10 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	 *     (SET_TPC_CONFIG on a beaconing radio is said to crash the LM core of the AX50)
+ 	 *  4. SET_BEACON_TEMPLATE -> SET_BEACON_INTERVAL -> SET_BSS
+ 	 */
++	if (wdev->state != W600_STATE_RUNNING) {
++		ret = -EBUSY;
++		goto err;
++	}
+ 	if (first && vif->vap_added) {
+ 		/* VAP added by a scan or a CAC: refresh the radio parameters */
+ 		ret = wave600_send_mib_pre_activate(vif, is_5g, to.width, to.primary_idx);
+@@ -241,6 +242,8 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 		if (ret) {
+ 			dev_err(wdev->dev, "Radio %u start_ap: MIB update failed: %d\n",
+ 				radio->radio_idx, ret);
++			if (wdev->state != W600_STATE_RUNNING)
++				goto err;
+ 			return ret;
+ 		}
+ 	}
+@@ -296,6 +299,18 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	return 0;
+ 
+ err:
++	/*
++	 * The firmware has stopped. Its restart waits for the mutex that is held here, or for its
++	 * next try, and brings this network up with the others. hostapd would not ask again.
++	 */
++	if (wdev->state != W600_STATE_RUNNING && !wave600_keep_beacon(vif, &settings->beacon)) {
++		radio->chandef = settings->chandef;
++		vif->vap_added = false;
++		vif->ap_started = true;
++		dev_info(wdev->dev, "Radio %u start_ap: %s starts with the firmware\n",
++			 radio->radio_idx, ndev->name);
++		return 0;
++	}
+ 	/* A second try on a VAP left half started is an assert of the gen6b firmware (SET_BSS twice: 732/2/9) */
+ 	wave600_vif_remove_fw(vif);
+ 	return ret;
+@@ -1075,12 +1090,13 @@ static int wave600_cfg80211_add_key(struct wiphy *wiphy,
+ 				    &req, sizeof(req),
+ 				    &cfm, sizeof(cfm), 2000,
+ 				    vif->vap_id);
+-	if (ret) {
++	if (ret && (pairwise || wdev->state == W600_STATE_RUNNING)) {
+ 		dev_warn(wdev->dev, "Radio %u SET_KEY IPC failed: %d\n", radio->radio_idx, ret);
+ 		return ret;
+ 	}
+ 
+-	if (cfm.status) {
++	/* A crash has cut a group key short: the restart gives it. hostapd would give up */
++	if (!ret && cfm.status) {
+ 		dev_warn(wdev->dev, "Radio %u SET_KEY rejected by FW: status=%u\n",
+ 			 radio->radio_idx, le16_to_cpu(cfm.status));
+ 		return -EIO;
+@@ -1157,6 +1173,9 @@ static int wave600_cfg80211_set_default_key(struct wiphy *wiphy,
+ 		struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
+ 		int ret = vif->vap_added ? wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY, key_index) : 0;
+ 
++		if (radio->wdev->state != W600_STATE_RUNNING)
++			ret = 0;	/* the restart gives it, with the key */
++
+ 		if (!ret) {
+ 			vif->has_default_group_key = true;
+ 			vif->default_group_key_idx = key_index;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 39c1da8..52f9cd5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1863,19 +1863,18 @@ int wave600_beacon_restore(struct wave600_vif *vif)
+ 	return ret;
+ }
+ 
+-int wave600_send_beacon(struct wave600_vif *vif,
+-			const struct cfg80211_beacon_data *beacon)
++/* The beacon of hostapd, in a buffer that the firmware can read, with the request that gives it */
++static int wave600_beacon_build(struct wave600_vif *vif, const struct cfg80211_beacon_data *beacon,
++				struct wave600_beacon *new)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_beacon_set p;
+-	struct wave600_beacon new;
+ 	dma_addr_t dma;
+ 	u32 part1_len, part2_len, part3_len, part4_len, part5_len;
+ 	size_t total;
+ 	u8 *buf;
+ 	const u8 *ie;
+-	int ret;
+ 
+ 	if (!beacon->head || !beacon->head_len)
+ 		return -EINVAL;
+@@ -2008,16 +2007,40 @@ int wave600_send_beacon(struct wave600_vif *vif,
+ 		radio->radio_idx, total, part1_len, part2_len, part3_len, part4_len, part5_len,
+ 		&dma);
+ 
+-	new = (struct wave600_beacon){ .buf = buf, .dma = dma, .len = total, .req = p };
++	*new = (struct wave600_beacon){ .buf = buf, .dma = dma, .len = total, .req = p };
++	return 0;
++}
++
++/* For wave600_beacon_restore() */
++int wave600_keep_beacon(struct wave600_vif *vif, const struct cfg80211_beacon_data *beacon)
++{
++	struct wave600_beacon new;
++	int ret;
++
++	ret = wave600_beacon_build(vif, beacon, &new);
++	if (ret)
++		return ret;
++	wave600_beacon_free(vif->radio->wdev, &vif->beacon_next);
++	vif->beacon_next = new;
++	return 0;
++}
++
++int wave600_send_beacon(struct wave600_vif *vif, const struct cfg80211_beacon_data *beacon)
++{
++	struct wave600_radio *radio = vif->radio;
++	struct wave600_beacon new;
++	int ret;
++
+ 	/* The first beacon of a network is not a change: nothing of it is on the air */
+-	if (vif->ap_started && wave600_beacon_busy(radio)) {
+-		wave600_beacon_free(wdev, &vif->beacon_next);
+-		vif->beacon_next = new;
+-		return 0;
+-	}
++	if (vif->ap_started && wave600_beacon_busy(radio))
++		return wave600_keep_beacon(vif, beacon);
++
++	ret = wave600_beacon_build(vif, beacon, &new);
++	if (ret)
++		return ret;
+ 	ret = wave600_beacon_push(vif, &new);
+ 	if (ret)
+-		wave600_beacon_free(wdev, &new);
++		wave600_beacon_free(radio->wdev, &new);
+ 	return ret;
+ }
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 0bd7c7c..a9c7286 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -107,6 +107,7 @@ int wave600_send_pre_activate(struct wave600_radio *radio);
+ int wave600_send_set_wmm_params(struct wave600_vif *vif);
+ int wave600_send_beacon(struct wave600_vif *vif,
+ 			const struct cfg80211_beacon_data *beacon);
++int wave600_keep_beacon(struct wave600_vif *vif, const struct cfg80211_beacon_data *beacon);
+ int wave600_beacon_restore(struct wave600_vif *vif);
+ void wave600_beacon_work(struct wiphy *wiphy, struct wiphy_work *work);
+ void wave600_beacon_forget(struct wave600_vif *vif);

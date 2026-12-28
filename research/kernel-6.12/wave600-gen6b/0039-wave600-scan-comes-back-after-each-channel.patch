@@ -1,0 +1,128 @@
+wifi: wave600: a scan comes back to the networks after each channel
+
+A scan goes through all its channels at a stretch: with networks on the air, their clients hear nothing for 1.3 s on 2.4 GHz and for 4.1 s
+on 5 GHz. A call is cut, and a client may leave.
+
+The vendor driver comes back to its channel after each channel of such a scan (scan_support.c, SDF_BG_BREAK, one channel per group), with
+the power limits and a channel message of type NORMAL. mac80211 does the same for its drivers. Do it too, and stay 200 ms before the next
+channel, as mac80211 and as the start script of the i29's first system (the vendor's driver starts with 1 s). The networks are never away
+for more than one channel: 100 ms, or 200 ms where the radio may only listen.
+
+A scan then lasts longer: 4.0 s on 2.4 GHz and 9.6 s on 5 GHz, in the simulated system. A radio without a network scans as before.
+
+What is heard during the stay is on the channel of the networks, no longer on the last one of the scan.
+
+Each channel message writes five lines in the log. That is now twice as many of them for a scan, 250 lines on 5 GHz, in a log of 128 kB
+which also has to show why a radio stopped. During a scan they are written at debug level only.
+
+Needs 0032, whose wave600_chan_close() it calls.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): scan_support.c; net/mac80211/scan.c of Linux 6.12.
+Proof: fake firmware (mock/): a second channel of a scan without a stay is a violation, and the length of each stay is read. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index c8e8a60..154c9f9 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -722,6 +722,9 @@ static void wave600_scan_end(struct wave600_radio *radio, bool aborted)
+ 	cfg80211_scan_done(req, &info);
+ }
+ 
++/* How long the radio stays with its networks between two channels of a scan, as in mac80211 */
++#define WAVE600_SCAN_HOME_MS	200
++
+ static void wave600_scan_work(struct wiphy *wiphy, struct wiphy_work *work)
+ {
+ 	struct wave600_radio *radio = container_of(work, struct wave600_radio, scan_work.work);
+@@ -741,6 +744,18 @@ static void wave600_scan_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 		return;
+ 	}
+ 
++	/*
++	 * With networks on the air, one channel at a time: their clients hear nothing meanwhile.
++	 * The vendor driver comes back after each channel too (scan_support.c, SDF_BG_BREAK).
++	 */
++	if (radio->chan_open && wave600_radio_ap_running(radio)) {
++		radio->scan_freq = 0;
++		wave600_chan_close(radio);
++		wiphy_delayed_work_queue(wiphy, &radio->scan_work,
++					 msecs_to_jiffies(WAVE600_SCAN_HOME_MS));
++		return;
++	}
++
+ 	chan = req->channels[radio->scan_chan_idx++];
+ 	passive = chan->flags & (IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR);
+ 	if (req->duration)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index be0475a..56653e5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -23,6 +23,14 @@ static bool interferer_detect = true;
+ module_param(interferer_detect, bool, 0644);
+ MODULE_PARM_DESC(interferer_detect, "Ask the firmware for continuous-interferer detection, from the next channel setting (default 1)");
+ 
++/* The lines of a channel message. A scan sends up to fifty: all the rest would leave the log */
++#define tune_info(radio, fmt, ...) do {						\
++	if ((radio)->scan_req)							\
++		dev_dbg((radio)->wdev->dev, fmt, ##__VA_ARGS__);		\
++	else									\
++		dev_info((radio)->wdev->dev, fmt, ##__VA_ARGS__);		\
++} while (0)
++
+ /* ------------------------------------------------------------------ */
+ /* UMI message payloads (mhi_umi.h layouts). Multi-byte request       */
+ /* fields are MAC-endian (little-endian), matching the vendor          */
+@@ -606,12 +614,12 @@ int wave600_send_cca_threshold(struct wave600_radio *radio)
+ 		return ret;
+ 	}
+ 
+-	dev_info(wdev->dev,
+-		 "Radio %u CCA_TH (0x0468): %d %d %d %d %d\n",
+-		 radio->radio_idx,
+-		 p.primary_ch_cca, p.secondary_ch_cca,
+-		 p.mid_pkt_primary_cca, p.mid_pkt_secondary_20_cca,
+-		 p.mid_pkt_secondary_40_cca);
++	tune_info(radio,
++		  "Radio %u CCA_TH (0x0468): %d %d %d %d %d\n",
++		  radio->radio_idx,
++		  p.primary_ch_cca, p.secondary_ch_cca,
++		  p.mid_pkt_primary_cca, p.mid_pkt_secondary_20_cca,
++		  p.mid_pkt_secondary_40_cca);
+ 	return 0;
+ }
+ 
+@@ -845,8 +853,8 @@ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave6
+ 	else
+ 		radio->antenna_mask = (radio->radio_idx == 1) ? 0x0A : 0x05;
+ 
+-	dev_info(wdev->dev, "Radio %u SET_CHAN: FW antenna mask 0x%02x -> local 0x%02x\n",
+-		 radio->radio_idx, cfm.antenna_mask, radio->antenna_mask);
++	tune_info(radio, "Radio %u SET_CHAN: FW antenna mask 0x%02x -> local 0x%02x\n",
++		  radio->radio_idx, cfm.antenna_mask, radio->antenna_mask);
+ 
+ 	/* Vendor core_cfg_set_chan_clpb: send the current CCA threshold after SET_CHAN. */
+ 	wave600_send_cca_threshold(radio);
+@@ -1320,8 +1328,8 @@ static int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, boo
+ 					 radio->radio_idx, a, ret);
+ 				return ret;
+ 			}
+-			dev_info(wdev->dev, "Radio %u active antenna %u TPC calibrated v2-24b (%u freq points, stride=%d)\n",
+-				 radio->radio_idx, a, tpc_cnt, WAVE600_TPC_FREQ_SIZE);
++			tune_info(radio, "Radio %u active antenna %u TPC calibrated v2-24b (%u freq points, stride=%d)\n",
++				  radio->radio_idx, a, tpc_cnt, WAVE600_TPC_FREQ_SIZE);
+ 		}
+ 	}
+ 
+@@ -1407,9 +1415,9 @@ static int wave600_send_tpc_config(struct wave600_radio *radio, u8 regd_code, co
+ 		return ret;
+ 	}
+ 
+-	dev_info(wdev->dev, "Radio %u TPC configured v3-regd-%s (code 0x%02x, loop closed): 11b=%u, OFDM 20/40/80/160=[%u %u %u %u] (1/8 dBm)\n",
+-		 radio->radio_idx, wdev->country, regd_code,
+-		 pw[0], pw[1], pw[2], pw[3], pw[4]);
++	tune_info(radio, "Radio %u TPC configured v3-regd-%s (code 0x%02x, loop closed): 11b=%u, OFDM 20/40/80/160=[%u %u %u %u] (1/8 dBm)\n",
++		  radio->radio_idx, wdev->country, regd_code,
++		  pw[0], pw[1], pw[2], pw[3], pw[4]);
+ 	return 0;
+ }
+ 

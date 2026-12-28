@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: YOUR FULL NAME <you@example.org>
+Subject: [PATCH 3/5] wave600: fix NULL pointer in the stuck IRQ diagnostic
+
+wave600_dma_poll() prints the first words of the DirectConnect receive
+ring when an interrupt looks stuck without work. rx_out.virt is NULL
+once the port is unregistered, so a poll that comes late reads address
+0x1c in softirq:
+
+  BUG: kernel NULL pointer dereference, address: 000000000000001c
+
+Print zeros when the ring is missing or shorter than two entries.
+---
+ .../files/drivers/net/wireless/intel/wave600/wave600_dma.c  | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index d4ff131601..74f864f9de 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -928,7 +928,11 @@ static int wave600_dma_poll(struct napi_struct *napi, int budget)
+ 
+ 				if (work == 0 && stuck) {
+ 					if (dma->dc_irq_stuck == 0) {
+-						u32 *descs = (u32 *)wdev->dcdp_port->rx_out.virt;
++						/* The ring is gone once the port is unregistered: print zeros then */
++						static const u32 no_ring[8];
++						const u32 *descs = (wdev->dcdp_port->rx_out.virt &&
++								    wdev->dcdp_port->rx_out.entries >= 2) ?
++								   (const u32 *)wdev->dcdp_port->rx_out.virt : no_ring;
+ 						const struct wave600_chi_ring *txc = &wdev->chi.basic.tx_ring;
+ 						const struct wave600_chi_ring *rxc = &wdev->chi.basic.rx_ring;
+ 

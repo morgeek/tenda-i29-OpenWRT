@@ -1,0 +1,73 @@
+wifi: wave600: the average signal of a client can go down
+
+The average was kept in whole dB, as (7 x average + new) / 8, and a division in C rounds towards zero. With negative numbers, a signal up to 7 dB weaker
+did not change the average at all, and a signal one dB stronger raised it at once. The average therefore stayed near the best value
+ever seen. On the i29 a phone showed -79 and an average of -73, which one more frame at -79 would not have changed.
+
+usteer decides on this average alone, so its thresholds were compared with a value up to 7 dB too high.
+
+It is now kept in sixteenths of a dB, and rounded to the nearest. The weight of a new measure is the same: one eighth.
+
+Sources: our own code.
+Proof: fake firmware (mock/): 40 frames at -60 dBm, then 40 at -65, give an average of -65. The driver before still says -60.
+Not on the i29. The thresholds of the band steering were chosen with the former average: to be looked at again (T163).
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 8ee00a5..2691257 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -47,7 +47,7 @@ struct wave600_station {
+ 	u32 last_fw_tsf;
+ 	u32 last_fw_rx_time;
+ 	s8 signal;
+-	s8 signal_avg;
++	s16 signal_avg16;	/* average, in 1/16 dB */
+ 	bool is_authorized;
+ 	bool is_wme;
+ 	bool is_mfp;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index b11e4c5..225cd3a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -50,14 +50,17 @@ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *
+ 
+ static DEFINE_SPINLOCK(wave600_heard_lock);
+ 
+-/* A new measure of the signal of a client, in dBm */
++/*
++ * A new measure of the signal of a client, in dBm. The average keeps the fractions: in whole dB, rounded towards zero, a signal up to
++ * 7 dB weaker did not change it at all, and one a single dB stronger raised it at once.
++ */
+ void wave600_sta_signal(struct wave600_station *sta, s8 signal)
+ {
+ 	sta->signal = signal;
+-	if (sta->signal_avg == 0 || sta->signal_avg <= -99)
+-		sta->signal_avg = signal;
++	if (sta->signal_avg16)
++		sta->signal_avg16 += DIV_ROUND_CLOSEST(signal * 16 - sta->signal_avg16, 8);
+ 	else
+-		sta->signal_avg = (s8)(((int)sta->signal_avg * 7 + signal) / 8);
++		sta->signal_avg16 = signal * 16;
+ }
+ 
+ /* A management frame arrived: keep the signal of a client that is about to associate */
+@@ -465,7 +468,7 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	/* An open SSID has no handshake: its stations are authorized from the start (T42, NexeliaWRT) */
+ 	sta->is_authorized = !vif->is_secure;
+ 	sta->signal = signal;
+-	sta->signal_avg = signal;
++	sta->signal_avg16 = signal * 16;
+ 	dev_dbg(wdev->dev, "Radio %u STA_ADD %pM confirmed: sid=%u (flags=0x%02x flags_ext=0x%02x HE=%d VHT=%d HT=%d)\n",
+ 		radio->radio_idx, mac, sid, req.flags, req.flags_ext,
+ 		sta->is_he, sta->is_vht, sta->is_ht);
+@@ -657,8 +660,8 @@ int wave600_cfg80211_get_station(struct wiphy *wiphy,
+ 		sinfo->signal = sta->signal;
+ 		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_SIGNAL);
+ 	}
+-	if (sta->signal_avg < 0 && sta->signal_avg >= -100) {
+-		sinfo->signal_avg = sta->signal_avg;
++	if (sta->signal_avg16 < 0) {
++		sinfo->signal_avg = DIV_ROUND_CLOSEST(sta->signal_avg16, 16);
+ 		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_SIGNAL_AVG);
+ 	}
+ 	sinfo->rx_bytes = sta->rx_bytes;

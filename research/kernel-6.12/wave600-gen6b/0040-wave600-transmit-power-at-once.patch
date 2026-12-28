@@ -1,0 +1,114 @@
+wifi: wave600: a new transmit power at once, with clients too
+
+"iw phy ... set txpower", which /pro/ calls when somebody moves the slider, did nothing while a client was connected: the page showed the
+new power, the radio kept the old one until its next channel message. Without a client, it sent an offset below the limits, and the next
+channel message brought lower limits as well: nothing took the offset back.
+
+The firmware takes the power limits with a channel message. 0033 already sends one more, on the same channel, for a new country. Do the same
+for a new power: that is also what the vendor driver does (core_config.c: the same channel is set again if the power has changed). Nothing is
+sent if the limits stay the same. During a scan or a radar wait the message is to come anyway.
+
+The offset stays for the AX50 only, whose firmware is said to crash when it gets limits while it sends beacons.
+
+Needs 0033.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): core_config.c, core_cfg_set_chan_clpb().
+Proof: fake firmware (mock/). Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 154c9f9..416ae7d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1226,15 +1226,17 @@ static int wave600_cfg80211_set_txpower(struct wiphy *wiphy,
+ 		radio->tx_power_dbm = clamp(mbm / 100, 1, max_dbm);
+ 	}
+ 
++	if (wdev_dev->state != W600_STATE_RUNNING || atomic_read(&wdev_dev->in_recovery))
++		return 0;	/* the networks come back with it */
++	if (wdev_dev->gen6b)
++		return wave600_limits_renew(radio);
++
+ 	if (radio->tx_power_dbm != old_dbm &&
+-	    wdev_dev->state == W600_STATE_RUNNING &&
+-	    !atomic_read(&wdev_dev->in_recovery) &&
+ 	    !radio->cac_in_progress &&
+ 	    wave600_radio_ap_running(radio) &&
+ 	    radio->num_stations == 0) {
+ 		/*
+-		 * Live path: SET_POWER_LIMIT (0x045F) with offset in dBm —
+-		 * the vendor way to change TX power on an active radio.
++		 * AX50 only: SET_POWER_LIMIT (0x045F) with offset in dBm.
+ 		 * SET_TPC_CONFIG on a beaconing radio crashes the LM core,
+ 		 * so the full TPC reload with the new clamp is deferred to
+ 		 * the next start_ap.
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 56653e5..c668c7e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1492,29 +1492,40 @@ int wave600_chan_close(struct wave600_radio *radio)
+ 	return radio->chan_open ? wave600_tune_home(radio) : 0;
+ }
+ 
+-/*
+- * cfg80211 has new rules. The firmware takes the power limits and the regulation code with a channel
+- * message only: the networks on the air need one more, on the same channel. A radio that is off and a
+- * scan have one to come. So has the AX50, but later: see SET_TPC_CONFIG above.
+- */
+-void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work)
++/* Has the last channel message of the radio said something else of the country or of the power? */
++static bool wave600_limits_old(struct wave600_radio *radio)
+ {
+-	struct wave600_radio *radio = container_of(work, struct wave600_radio, country_work);
+ 	u8 regd_code = READ_ONCE(radio->wdev->regd_code);
+ 	u16 power[WAVE600_POWER_LIMITS];
+ 
+-	if (!radio->cac_in_progress && (!radio->wdev->gen6b || !wave600_radio_ap_running(radio) || radio->chan_open))
+-		return;
+ 	wave600_power_limits(radio, &radio->ap, regd_code, power);
+-	if (regd_code == radio->fw_regd_code && !memcmp(power, radio->fw_power, sizeof(power)))
+-		return;
++	return regd_code != radio->fw_regd_code || memcmp(power, radio->fw_power, sizeof(power));
++}
++
++/*
++ * The firmware takes the power limits and the regulation code with a channel message only: the
++ * networks on the air need one more, on the same channel. A radio that is off, a scan and a CAC
++ * have one to come. So has the AX50, but later: see SET_TPC_CONFIG above.
++ */
++int wave600_limits_renew(struct wave600_radio *radio)
++{
++	if (!radio->wdev->gen6b || !wave600_radio_ap_running(radio) || radio->chan_open ||
++	    !wave600_limits_old(radio))
++		return 0;
++	return wave600_tune_home(radio);
++}
+ 
+-	if (radio->cac_in_progress) {
++/* cfg80211 has new rules */
++void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work)
++{
++	struct wave600_radio *radio = container_of(work, struct wave600_radio, country_work);
++
++	if (!radio->cac_in_progress) {
++		wave600_limits_renew(radio);
++	} else if (wave600_limits_old(radio)) {
+ 		/* Other patterns to look for, and maybe for longer: the CAC starts again */
+ 		radio->cac_time_ms = max(radio->cac_time_ms, cfg80211_chandef_dfs_cac_time(wiphy, &radio->cac_chandef));
+ 		wave600_cfg80211_restore_dfs(radio);
+-	} else {
+-		wave600_tune_home(radio);
+ 	}
+ }
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index a4b9f01..37872b9 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -86,6 +86,7 @@ int wave600_send_power_limit_offset_radio(struct wave600_radio *radio,
+ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 		 u8 switch_type, u16 switch_time);
+ int wave600_chan_close(struct wave600_radio *radio);
++int wave600_limits_renew(struct wave600_radio *radio);
+ bool wave600_radar_channel(struct wave600_radio *radio, const struct wave600_tuning *to);
+ int wave600_send_set_bss(struct wave600_vif *vif,
+ 			 struct cfg80211_ap_settings *settings,

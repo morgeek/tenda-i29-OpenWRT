@@ -1,0 +1,236 @@
+ubus: limit failed logins per address
+
+"session login" needs no session, so anyone who reaches the server can try passwords, as fast as rpcd checks them: one after
+the other, in one batch, or on many connections at the same time.
+
+An address now gets five tries in a row, then one per minute, until it logs in or stops for 15 minutes. A try counts as failed
+from the moment it is sent, so a batch or parallel requests do not get more of them. While an address has to wait its tries are
+answered with a new error, -32004, and rpcd is not asked: the right password gets the same answer as a wrong one. Other calls
+from there go on working, and so do logins from other addresses.
+
+One host can use any number of IPv6 addresses. Those that have not logged in since the server started therefore also share
+twenty tries per minute. The table holds 256 addresses; when it is full the one with the oldest try makes room, those that
+have logged in last.
+
+The fifth failure in a row of an address is written to the log.
+
+Not covered: a host that holds more than 256 IPv4 addresses, and a login by another account from the same address, which also
+clears the count.
+
+For the i29 (T126), written for uhttpd 93b05e0b (OpenWrt 25.12.7). Licence of uhttpd (ISC). Not proposed to OpenWrt. Tests: README.md.
+---
+ ubus.c   | 133 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ uhttpd.h |   1 +
+ 2 files changed, 134 insertions(+)
+diff --git a/ubus.c b/ubus.c
+index 9448577..ea8db6f 100644
+--- a/ubus.c
++++ b/ubus.c
+@@ -21,6 +21,7 @@
+ #include <libubox/blobmsg_json.h>
+ #include <libubox/avl.h>
+ #include <libubox/avl-cmp.h>
++#include <arpa/inet.h>
+ #include <stdio.h>
+ #include <poll.h>
+ 
+@@ -54,6 +55,16 @@ static struct blob_buf buf;
+  * does not read cannot make the server buffer the output of a whole batch. */
+ #define UH_UBUS_MAX_PENDING_WRITE	(256 * 1024)
+ 
++/* "session login" needs no session: whoever reaches the server can try
++ * passwords. An address gets a few tries in a row, then one per minute, until
++ * it logs in or stops for a while. A single host can use any number of IPv6
++ * addresses: those which never logged in also share a limit. */
++#define UH_UBUS_LOGIN_ADDRS	256
++#define UH_UBUS_LOGIN_BURST	5	/* failed logins before an address has to wait */
++#define UH_UBUS_LOGIN_WAIT	60	/* seconds between two tries from then on */
++#define UH_UBUS_LOGIN_FORGET	900	/* seconds without a try which clear the count */
++#define UH_UBUS_LOGIN_IP6_MAX	20	/* tries per minute of unknown IPv6 addresses */
++
+ enum {
+ 	RPC_JSONRPC,
+ 	RPC_METHOD,
+@@ -88,6 +99,19 @@ struct rpc_data {
+ 	struct blob_attr *params;
+ };
+ 
++struct login_addr {
++	struct in6_addr addr;	/* IPv4 as ::ffff:a.b.c.d */
++	time_t last;		/* time of the last try, 0: free slot */
++	unsigned int failed;	/* failed or unanswered tries since the last login */
++	bool known;		/* has logged in since the server started */
++};
++
++static struct login_addr login_addrs[UH_UBUS_LOGIN_ADDRS];
++
++/* Tries of unknown IPv6 addresses in the current minute */
++static time_t login_ip6_start;
++static unsigned int login_ip6_count;
++
+ struct list_data {
+ 	bool verbose;
+ 	bool add_object;
+@@ -105,6 +129,7 @@ enum rpc_error {
+ 	ERROR_SESSION,
+ 	ERROR_ACCESS,
+ 	ERROR_TIMEOUT,
++	ERROR_LOGIN,
+ 	__ERROR_MAX
+ };
+ 
+@@ -121,6 +146,7 @@ static const struct {
+ 	[ERROR_SESSION] = { -32001, "Session not found" },
+ 	[ERROR_ACCESS] = { -32002, "Access denied" },
+ 	[ERROR_TIMEOUT] = { -32003, "ubus request timed out" },
++	[ERROR_LOGIN] = { -32004, "Too many failed logins, try again later" },
+ };
+ 
+ enum cors_hdr {
+@@ -327,6 +353,104 @@ static bool uh_ubus_allowed(const char *sid, const char *obj, const char *fun)
+ 	return allow;
+ }
+ 
++/* Slot of the client's address. If it has none, *found is false and the slot is
++ * the one to reuse: a free one, or the one with the oldest try, those which
++ * logged in last. */
++static struct login_addr *uh_ubus_login_slot(struct client *cl, struct in6_addr *addr, bool *found)
++{
++	struct login_addr *l, *slot = login_addrs;
++
++	memset(addr, 0, sizeof(*addr));
++	if (cl->peer_addr.family == AF_INET6) {
++		*addr = cl->peer_addr.in6;
++	} else {
++		addr->s6_addr[10] = 0xff;
++		addr->s6_addr[11] = 0xff;
++		memcpy(&addr->s6_addr[12], &cl->peer_addr.in, sizeof(cl->peer_addr.in));
++	}
++
++	*found = true;
++	for (l = login_addrs; l < login_addrs + ARRAY_SIZE(login_addrs); l++) {
++		if (l->last && !memcmp(&l->addr, addr, sizeof(*addr)))
++			return l;
++
++		if (l->known != slot->known ? slot->known : l->last < slot->last)
++			slot = l;
++	}
++
++	*found = false;
++	return slot;
++}
++
++/* May this client try a password now? The try counts as failed until its answer
++ * is there: requests sent in parallel or in a batch do not get more of them. */
++static bool uh_ubus_login_allowed(struct client *cl)
++{
++	struct login_addr *l, fresh = {};
++	struct timespec ts;
++	bool found, ip6;
++	time_t now;
++
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	now = ts.tv_sec + 1;
++
++	l = uh_ubus_login_slot(cl, &fresh.addr, &found);
++	if (found && now - l->last < UH_UBUS_LOGIN_FORGET)
++		fresh.failed = l->failed;
++	fresh.known = found && l->known;
++
++	if (fresh.failed >= UH_UBUS_LOGIN_BURST && now - l->last < UH_UBUS_LOGIN_WAIT)
++		return false;
++
++	ip6 = !fresh.known && !IN6_IS_ADDR_V4MAPPED(&fresh.addr);
++	if (ip6) {
++		if (!login_ip6_start || now - login_ip6_start >= 60) {
++			login_ip6_start = now;
++			login_ip6_count = 0;
++		}
++
++		if (login_ip6_count >= UH_UBUS_LOGIN_IP6_MAX)
++			return false;
++
++		login_ip6_count++;
++	}
++
++	fresh.last = now;
++	fresh.failed++;
++	*l = fresh;
++
++	return true;
++}
++
++static void uh_ubus_login_result(struct client *cl, int ret)
++{
++	char str[INET6_ADDRSTRLEN];
++	struct login_addr *l;
++	struct in6_addr addr;
++	bool found;
++
++	l = uh_ubus_login_slot(cl, &addr, &found);
++	if (!found)
++		return;
++
++	switch (ret) {
++	case UBUS_STATUS_OK:
++		l->failed = 0;
++		l->known = true;
++		break;
++	case UBUS_STATUS_PERMISSION_DENIED:
++		if (l->failed == UH_UBUS_LOGIN_BURST &&
++		    inet_ntop(AF_INET6, &addr, str, sizeof(str)))
++			fprintf(stderr, "%d failed logins from %s: one per minute from now on\n",
++			        l->failed, IN6_IS_ADDR_V4MAPPED(&addr) ? str + strlen("::ffff:") : str);
++		break;
++	default:
++		/* no password was checked */
++		if (l->failed)
++			l->failed--;
++	}
++}
++
+ /* GET requests handling */
+ 
+ static void uh_ubus_list_cb(struct ubus_context *ctx, struct ubus_object_data *obj, void *priv);
+@@ -525,6 +649,9 @@ uh_ubus_request_cb(struct ubus_request *req, int ret)
+ 
+ 	uloop_timeout_cancel(&du->timeout);
+ 
++	if (du->login)
++		uh_ubus_login_result(cl, ret);
++
+ 	/* Legacy format always uses "result" array - even for errors and empty
+ 	 * results. */
+ 	if (du->legacy) {
+@@ -631,6 +758,7 @@ static void uh_ubus_send_request(struct client *cl, const char *sid, struct blob
+ 	struct dispatch_ubus *du = &d->ubus;
+ 	struct blob_attr *cur;
+ 	static struct blob_buf req;
++	uint32_t session;
+ 	int ret, rem;
+ 
+ 	blob_buf_init(&req, 0);
+@@ -646,6 +774,11 @@ static void uh_ubus_send_request(struct client *cl, const char *sid, struct blob
+ 
+ 	blobmsg_add_string(&req, "ubus_rpc_session", sid);
+ 
++	du->login = !strcmp(du->func, "login") &&
++		!ubus_lookup_id(ctx, "session", &session) && session == du->obj;
++	if (du->login && !uh_ubus_login_allowed(cl))
++		return uh_ubus_json_rpc_error(cl, ERROR_LOGIN);
++
+ 	blob_buf_init(&du->buf, 0);
+ 	memset(&du->req, 0, sizeof(du->req));
+ 	ret = ubus_invoke_async(ctx, du->obj, du->func, req.head, &du->req);
+diff --git a/uhttpd.h b/uhttpd.h
+index 074e85c..d216b3e 100644
+--- a/uhttpd.h
++++ b/uhttpd.h
+@@ -259,6 +259,7 @@ struct dispatch_ubus {
+ 	bool array;
+ 	int array_idx;
+ 	bool legacy; /* Got legacy request => use legacy reply */
++	bool login; /* The pending request tries a password */
+ 
+ 	struct ubus_subscriber sub;
+ };

@@ -1,0 +1,44 @@
+wifi: wave600: take frames in pieces when the datapath asks for it
+
+grx500_dcdp_xmit() collects the pieces of a frame itself (skb_copy_bits()), or sends it as it is. The two other ways out need
+the frame in one piece: EAPOL frames through the management ring, and the driver's own ring. Give it to them so
+(skb_linearize(), which does nothing to a frame that is in one piece).
+
+Declare NETIF_F_SG in hw_features only: it is off until "short_path" is 2 or more.
+
+Tested: the fake firmware of wave600-gen6b/mock (QEMU, KASAN), with and without DirectConnect. Its scenario sends no frame in
+pieces: a local copy of it sent data, ARP and EAPOL frames so. All left whole; without these lines the EAPOL ones left empty.
+Compiled for MIPS against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -1142,6 +1142,8 @@ netdev_tx_t wave600_dma_start_xmit(struct sk_buff *skb, struct net_device *ndev)
+ 	    ((struct ethhdr *)skb->data)->h_proto == htons(ETH_P_PAE)) {
+ 		int ret;
+ 
++		if (skb_linearize(skb))
++			goto drop;
+ 		dev_dbg(wdev->dev, "Radio %u TX EAPOL frame len=%u dst=%pM\n",
+ 			radio->radio_idx, skb->len, ((struct ethhdr *)skb->data)->h_dest);
+ 		ret = wave600_dma_mgmt_tx_eapol(vif, skb->data, skb->len);
+@@ -1252,6 +1254,9 @@ netdev_tx_t wave600_dma_start_xmit(struct sk_buff *skb, struct net_device *ndev)
+ 		return NETDEV_TX_OK;
+ 	}
+ 
++	/* Only grx500_dcdp_xmit() takes a frame in pieces (NETIF_F_SG) */
++	if (skb_linearize(skb))
++		goto drop;
+ 	dma_addr = dma_map_single(wdev->dev, skb->data, skb->len,
+ 				  DMA_TO_DEVICE);
+ 	if (dma_mapping_error(wdev->dev, dma_addr))
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -290,6 +290,8 @@ int wave600_vif_create(struct wave600_radio *radio, u8 vap_id, const char *name,
+ 	eth_hw_addr_set(ndev, addr);
+ 	ndev->netdev_ops = &wave600_netdev_ops;
+ 	ndev->needs_free_netdev = true;
++	/* Frames in pieces: possible, off until the datapath asks for it */
++	ndev->hw_features |= NETIF_F_SG;
+ 
+ 	ret = vap_id ? cfg80211_register_netdevice(ndev) : register_netdev(ndev);
+ 	if (ret) {

@@ -13,7 +13,7 @@ enters its upgrade state machine and does NOT boot; with no data it ends in
 then needs a MANUAL POWER CYCLE to boot normally again.
 
 U-Boot only listens on the LAN1 socket (eth0_4, internal L switch); the LAN0/PoE
-socket (eth1) is dead under U-Boot. See docs/UBOOT_RECOVERY_G2.md.
+socket (eth1) is dead under U-Boot. See docs/guides/UBOOT_RECOVERY_G2.md.
 
 Usage (root needed for /dev/bpf*):
   sudo python3 tenda_probe.py en5 58:d9:d5:aa:bb:cc --listen-only --duration 5

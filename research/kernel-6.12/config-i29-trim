@@ -20,7 +20,7 @@ CONFIG_JFFS2_FS=y
 # CONFIG_BPF_SYSCALL is not set
 CONFIG_BPF_JIT=y
 
-# CPU frequency, as the stock kernel: 800, 600, 150 MHz (research/kernel-6.12/soc/grx500-cpufreq.c, docs/FEATURES_6.12_PLAN.md
+# CPU frequency, as the stock kernel: 800, 600, 150 MHz (research/kernel-6.12/soc/grx500-cpufreq.c, docs/reference/FEATURES_6.12_PLAN.md
 # C0). The default governor is userspace: the clock stays where U-Boot left it until /etc/init.d/i29-cpufreq, /pro/ or
 # i29-thermal asks. The GPTC timers do not follow the CPU clock (GRX500_GPTC_TIMER).
 CONFIG_GRX500_GPTC_TIMER=y
@@ -37,6 +37,27 @@ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
 # CONFIG_CPU_FREQ_STAT is not set
 # CONFIG_CPUFREQ_DT is not set
 # CONFIG_BMIPS_CPUFREQ is not set
+
+# A processor stuck in the kernel: for 10 s without its interrupts (seen by its neighbour), or for 20 s without letting
+# another task run. Both end in a panic, hence a restart after 1 s (CONFIG_PANIC_TIMEOUT); the boot guard counts the starts.
+# The SoC's own watchdog does not see it: any other processor can feed it.
+CONFIG_SOFTLOCKUP_DETECTOR=y
+CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC=y
+CONFIG_HARDLOCKUP_DETECTOR=y
+CONFIG_BOOTPARAM_HARDLOCKUP_PANIC=y
+
+# Where the kernel puts the programs and their libraries: one place in 32,768 instead of one in 256, the default of MIPS (G9)
+CONFIG_ARCH_MMAP_RND_BITS=15
+
+# Restart at 125 C, Tenda's critical temperature (soc/998-i29-grx500-critical-temperature.patch). i29-thermal acts before.
+CONFIG_THERMAL=y
+CONFIG_THERMAL_EMERGENCY_POWEROFF_DELAY_MS=0
+CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE=y
+CONFIG_THERMAL_GOV_STEP_WISE=y
+# CONFIG_THERMAL_OF is not set
+# CONFIG_THERMAL_HWMON is not set
+# CONFIG_THERMAL_NETLINK is not set
+# CONFIG_CPU_THERMAL is not set
 
 # PHY of the two sockets (ID d565a409): its own driver, with soc/997. Without it the generic PHY code drives them.
 CONFIG_INTEL_XWAY_PHY=y

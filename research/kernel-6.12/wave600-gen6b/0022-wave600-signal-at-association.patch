@@ -1,0 +1,197 @@
+wifi: wave600: give the firmware the signal of a client that associates
+
+The request that adds a client to the firmware, STA_ADD, ends with the client's signal. The driver left it at 0. Tenda's driver sends
+the signal of the association request, in dBm.
+
+The firmware 6.1.1.72 looks this signal up in a table of thresholds to choose the first transmit rate of the client, one table for
+HT and VHT, one for HE. 0 passes every threshold: such a client started with the fastest rate of its table, wherever it was. One that is
+far away can lose its first frames until the firmware has come down. No other use of this field was found in the firmware.
+
+- The driver keeps the signal of the last authentication and association requests by sender, 16 for each radio.
+- No measure: -128, the slowest first rate, as Intel's driver does.
+- "iw station dump" started a client with the signal of the last frame heard on the radio, which can be a neighbour's. It now starts
+  with its own, or with none.
+
+Not a cure for the slow 2.4 GHz download next to the i29 (D13): the phone was at -40 to -42 dBm there, where the first rate is the same
+for HT and VHT and one step lower for HE. The rates that follow come from the firmware's own measures.
+
+Source: field and value from Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0), _mtlk_core_ap_add_sta_req(); use of the field read in
+the firmware. Nothing was copied from a vendor file.
+Shown by wave600-gen6b/mock: fails without this patch, passes with it, in the four modes. Applies after 0020. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 1599acf..3dc4e9a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -29,6 +29,7 @@ enum wave600_state {
+ };
+ 
+ #define WAVE600_MAX_STATIONS 32		/* per radio, all SSIDs together */
++#define WAVE600_HEARD_MAX 16		/* per radio: clients about to associate whose signal is kept */
+ #define WAVE600_MAX_VIFS 8		/* per radio (vendor hw_radio_limits_db) */
+ #define WAVE600_GEN6B_MASTER_VAP 7	/* the last one is the hidden master VAP (same table); not for an SSID */
+ #define WAVE600_RADIO_VAP 0		/* VAP that carries the radio-wide messages */
+@@ -190,6 +191,12 @@ struct wave600_radio {
+ 	/* Station tracking */
+ 	s8 sta_signal;
+ 	struct wave600_station stations[WAVE600_MAX_STATIONS];
++	/* Signal of the last authentication or association frames, by sender: the firmware wants it with the station */
++	struct {
++		u8 mac[ETH_ALEN] __aligned(2);
++		s8 signal;	/* dBm, 0: not measured */
++	} heard[WAVE600_HEARD_MAX];
++	u8 heard_next;
+ 	u16 num_stations;
+ 
+ 	/* AP parameters preserved across recovery */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index 6aff988..44c8624 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -828,6 +828,7 @@ static int wave600_dma_mgmt_rx(struct wave600_dma *dma, int budget)
+ 						}
+ 					}
+ 
++					wave600_sta_heard(radio, data, len, measured_rssi);
+ 					wave600_dma_mgmt_deliver(radio, freq, sig, data, len);
+ 				}
+ 			}
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 4b0768b..5d28673 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -48,6 +48,51 @@ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *
+ 	return NULL;
+ }
+ 
++static DEFINE_SPINLOCK(wave600_heard_lock);
++
++/* A management frame arrived: keep the signal of a client that is about to associate */
++void wave600_sta_heard(struct wave600_radio *radio, const u8 *frame, u32 len, s8 signal)
++{
++	const struct ieee80211_hdr *hdr = (const void *)frame;
++	bool auth;
++	int i;
++
++	if (len < sizeof(struct ieee80211_hdr_3addr))
++		return;
++	auth = ieee80211_is_auth(hdr->frame_control);
++	if (!auth && !ieee80211_is_assoc_req(hdr->frame_control) && !ieee80211_is_reassoc_req(hdr->frame_control))
++		return;
++	/* An authentication starts again from nothing; an association request without a measure keeps the one before it */
++	if (!auth && !signal)
++		return;
++
++	spin_lock_bh(&wave600_heard_lock);
++	for (i = 0; i < WAVE600_HEARD_MAX; i++)
++		if (ether_addr_equal(radio->heard[i].mac, hdr->addr2))
++			break;
++	if (i == WAVE600_HEARD_MAX) {
++		i = radio->heard_next;
++		radio->heard_next = (i + 1) % WAVE600_HEARD_MAX;
++		ether_addr_copy(radio->heard[i].mac, hdr->addr2);
++	}
++	radio->heard[i].signal = signal;
++	spin_unlock_bh(&wave600_heard_lock);
++}
++
++/* 0: not known */
++static s8 wave600_heard_signal(struct wave600_radio *radio, const u8 *mac)
++{
++	s8 signal = 0;
++	int i;
++
++	spin_lock_bh(&wave600_heard_lock);
++	for (i = 0; i < WAVE600_HEARD_MAX; i++)
++		if (ether_addr_equal(radio->heard[i].mac, mac))
++			signal = radio->heard[i].signal;
++	spin_unlock_bh(&wave600_heard_lock);
++	return signal;
++}
++
+ static struct wave600_station *wave600_add_sta_entry(struct wave600_vif *vif,
+ 						     const u8 *mac, u16 sid)
+ {
+@@ -73,10 +118,6 @@ static struct wave600_station *wave600_add_sta_entry(struct wave600_vif *vif,
+ 			sta->sid = sid;
+ 			sta->connect_time = ktime_get_seconds();
+ 			sta->last_rx = jiffies;
+-			if (radio->sta_signal < 0) {
+-				sta->signal = radio->sta_signal;
+-				sta->signal_avg = radio->sta_signal;
+-			}
+ 			sta->is_authorized = false;
+ 			/* The data path may use the entry from here on */
+ 			smp_store_release(&sta->valid, true);
+@@ -187,6 +228,7 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	const u8 *rates = (radio->radio_idx == 1) ? wave600_rates_5g : wave600_rates_2g;
+ 	u8 rates_len = (radio->radio_idx == 1) ? sizeof(wave600_rates_5g) : sizeof(wave600_rates_2g);
+ 	struct wave600_station *sta;
++	s8 signal;
+ 	u16 sid;
+ 	int ret;
+ 
+@@ -259,6 +301,13 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	req.rates_len = rates_len;
+ 	memcpy(req.rates, rates, rates_len);
+ 
++	/*
++	 * The firmware takes the first transmit rate from this signal, in dBm (vendor _mtlk_core_ap_add_sta_req). 0 would be a
++	 * client that touches the antenna: it starts with the fastest rate of the table, wherever it is.
++	 */
++	signal = wave600_heard_signal(radio, mac);
++	req.rssi = signal ?: W600_STA_RSSI_UNKNOWN;
++
+ 	/*
+ 	 * Flags:
+ 	 * In open AP mode: STA_ADD_FLAGS_IS_8021X_FILTER_OPEN (0x04) | STA_ADD_FLAGS_WME (0x02) = 0x06.
+@@ -354,10 +403,10 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 		req.flags_ext |= W600_STA_FLAG_EXT_HE;
+ 	}
+ 
+-	dev_dbg(wdev->dev, "Radio %u STA_ADD %pM: sid %u aid %u flags 0x%02x flags_ext 0x%02x ht 0x%04x ampdu 0x%02x vht 0x%08x\n",
++	dev_dbg(wdev->dev, "Radio %u STA_ADD %pM: sid %u aid %u flags 0x%02x flags_ext 0x%02x ht 0x%04x ampdu 0x%02x vht 0x%08x signal %d\n",
+ 		radio->radio_idx, mac, le16_to_cpu(req.sid), le16_to_cpu(req.aid),
+ 		req.flags, req.flags_ext, le16_to_cpu(req.ht_cap_info),
+-		req.ampdu_param, le32_to_cpu(req.vht_cap_info));
++		req.ampdu_param, le32_to_cpu(req.vht_cap_info), req.rssi);
+ 
+ 	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+ 				    WAVE600_UM_MAN_STA_ADD_REQ,
+@@ -418,10 +467,8 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	sta->is_mfp = !!(req.flags & W600_STA_FLAG_MFP);
+ 	/* An open SSID has no handshake: its stations are authorized from the start (T42, NexeliaWRT) */
+ 	sta->is_authorized = !vif->is_secure;
+-	if (radio->sta_signal) {
+-		sta->signal = radio->sta_signal;
+-		sta->signal_avg = radio->sta_signal;
+-	}
++	sta->signal = signal;
++	sta->signal_avg = signal;
+ 	dev_dbg(wdev->dev, "Radio %u STA_ADD %pM confirmed: status=%u sid=%u (flags=0x%02x flags_ext=0x%02x HE=%d VHT=%d HT=%d)\n",
+ 		radio->radio_idx, mac, cfm.status, sid, req.flags, req.flags_ext,
+ 		sta->is_he, sta->is_vht, sta->is_ht);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
+index bba5968..ca35402 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
+@@ -20,6 +20,7 @@ struct wave600_vif;
+ int wave600_vif_find_sid(struct wave600_vif *vif, const u8 *mac);
+ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *mac);
+ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *mac);
++void wave600_sta_heard(struct wave600_radio *radio, const u8 *frame, u32 len, s8 signal);
+ void wave600_vif_flush_stations(struct wave600_vif *vif);
+ void wave600_vif_forget_stations(struct wave600_vif *vif);
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 0a74f58..97be1ad 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -45,6 +45,7 @@ struct wave600_vif;
+ 
+ /* STA_ADD capability flags (mhi_umi.h) */
+ #define W600_STA_FLAG_WME			0x02
++#define W600_STA_RSSI_UNKNOWN			(-128)	/* vendor MIN_RSSI: start with the slowest rate */
+ #define W600_STA_FLAG_8021X_OPEN		0x04
+ #define W600_STA_FLAG_MFP			0x08
+ #define W600_STA_FLAG_HT			0x10

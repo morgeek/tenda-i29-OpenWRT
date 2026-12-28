@@ -40,6 +40,7 @@ config interface 'lan6'
 	option device 'br-lan'
 	option proto 'dhcpv6'
 EOF
+[ -s /etc/config/system ] || printf "config system\n\toption hostname 'OpenWrt'\n\toption timezone 'UTC'\n" > /etc/config/system
 cat > /etc/config/dhcp <<'EOF'
 config dnsmasq
 	option leasefile '/tmp/dhcp.leases'
@@ -117,19 +118,34 @@ cp /tmp/w0 /etc/config/wireless
 echo "=== main SSIDs"
 for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mgmt=SAE WPA-PSK WPA-PSK-SHA256|ieee80211w=1" "psk3-aes|wpa_key_mgmt=SAE|ieee80211w=2"; do
 	IFS='|' read -r enc mgmt mfp <<< "$e"
-	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":40,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
-	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=32
+	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":100,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
+	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=64
 	echo '{}' | lua "$PLUGIN" call getStatus > /tmp/st.json 2>/dev/null
 	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
 	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
 done
+
+echo "=== 802.11r (FT) sets unique nasid accepted by hostapd (T208 / T220)"
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":true,"mobility_domain":"29a0"}'; good "setPrimarySsid ft=true"; confirm
+ft_nasid=$(uci -q get wireless.radio1_0.nasid)
+case "$ft_nasid" in i29ft-*) ok "nasid generated: $ft_nasid" ;; *) ko "nasid missing or wrong: '$ft_nasid'" ;; esac
+ap radio1_0 "5 GHz 802.11r FT" "wpa_key_mgmt=WPA-PSK FT-PSK" "mobility_domain=29a0" "nas_identifier=$ft_nasid" "ft_over_ds=0" "ft_psk_generate_local=1"
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":false}'; good "setPrimarySsid ft=false"; confirm
+[ -z "$(uci -q get wireless.radio1_0.nasid)" ] && ok "generated nasid removed on ft=false" || ko "generated nasid left behind: $(uci -q get wireless.radio1_0.nasid)"
+uci set wireless.radio1_0.nasid='custom-ap-nas'; uci commit wireless
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":true,"mobility_domain":"29a0"}'; good "ft=true keeps custom nasid"; confirm
+[ "$(uci -q get wireless.radio1_0.nasid)" = "custom-ap-nas" ] && ok "custom nasid kept on ft=true" || ko "custom nasid overwritten"
+call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":false}'; good "ft=false keeps custom nasid"; confirm
+[ "$(uci -q get wireless.radio1_0.nasid)" = "custom-ap-nas" ] && ok "custom nasid kept on ft=false" || ko "custom nasid removed"
+uci -q delete wireless.radio1_0.nasid; uci commit wireless
 [ "$(uci -q get wireless.radio1.country)" = FR ] && ok "country set as /pro/ shows it" || ko "country: '$(uci -q get wireless.radio1.country)'"
 call setPrimarySsid '{"band":"24g","ssid":"Open","encryption":"none","disabled":false}'; good "setPrimarySsid none"; confirm
 ap radio0_0 "2.4 GHz open" wpa=0; grep -q passphrase /tmp/ap.conf && ko "key left on an open SSID"
 
 echo "=== radio"
-call setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT160","txpower":15,"country":"FR"}'; good "setRadioConfig 5 GHz"; confirm
-[ "$(uci get wireless.radio1.htmode) $(uci get wireless.radio1.channel) $(uci get wireless.radio1.country)" = "HE160 100 FR" ] && ok "HE160, channel 100, FR" || ko "radio1: $(uci show wireless.radio1)"
+call setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT160","txpower":15,"country":"FR"}'; bad "a radar channel is refused until W7" "52 to 140"
+call setRadioConfig '{"band":"5g","channel":"44","htmode":"VHT40","txpower":15,"country":"FR"}'; good "setRadioConfig 5 GHz"; confirm
+[ "$(uci get wireless.radio1.htmode) $(uci get wireless.radio1.channel) $(uci get wireless.radio1.country)" = "HE40 44 FR" ] && ok "HE40, channel 44, FR" || ko "radio1: $(uci show wireless.radio1)"
 ap radio1_0 "5 GHz radio" hw_mode=a
 call setRadioConfig '{"band":"24g","channel":"6","htmode":"auto","txpower":12,"country":"FR"}'; good "setRadioConfig auto width"; confirm
 [ "$(uci get wireless.radio0.htmode)" = HE20 ] && ok "auto = HE20 on 2.4 GHz" || ko "auto: $(uci get wireless.radio0.htmode)"
@@ -161,6 +177,7 @@ echo "=== guest SSID and several keys"
 uci -q get wireless.radio1_1 >/dev/null && ko "guest section already there" || ok "no guest section at first, as on a new system"
 call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true}'; good "configureGuestSsid"; confirm
 ap radio1_1 "guest SSID" wpa_passphrase=guest-key-1 ap_isolate=1
+[ "$(uci -q get wireless.radio1_1.bridge_isolate)" = 1 ] && ok "isolated from the guests of the other band (guests612_it.sh)" || ko "no bridge_isolate"
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"x","mac":"","key":"other-key-1"}'; bad "several keys refused on a WPA3 SSID" "WPA2-PSK"
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; confirm
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Tablette","mac":"","key":"other-key-1"}'; good "manageMultiPsk"; confirm
@@ -168,6 +185,17 @@ call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Amis","mac":"
 ap radio1_0 "several keys" wpa_passphrase=secret-key-1 wpa_psk_file=/var/run/hostapd-wlantest.psk
 [ "$(cat /var/run/hostapd-wlantest.psk)" = "00:00:00:00:00:00 other-key-1
 02:00:00:00:00:09 it's \$HOME \"2\"" ] && ok "both keys reach hostapd, where it can read them" || ko "psk: $(cat /var/run/hostapd-wlantest.psk)"
+# An upgrade from an image up to trial 13 kept the keys but not the list: a key added then removed all the others
+cp /etc/hostapd.psk.radio1_0 /tmp/psk.kept; rm -f /etc/hostapd.psk.radio1_0 /tmp/i29_slow.json
+call getStatus '{}'; echo "$R" > /tmp/psk.json; p='@.multi_psk.radio1_0'
+[ "$(jsonfilter -i /tmp/psk.json -e "$p.enabled") $(jsonfilter -i /tmp/psk.json -e "$p.entries[1].mac")" = "true 02:00:00:00:00:09" ] &&
+	ok "list lost: made again from the keys" || ko "list lost: $(jsonfilter -i /tmp/psk.json -e "$p")"
+case $R in *other-key-1*) ko "a key is shown to the page" ;; *) ok "without showing them to the page" ;; esac
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Neuf","mac":"","key":"third-key-1"}'; good "a key added after that"; confirm
+[ "$(uci show wireless | grep -c '=wifi-station')" = 3 ] && uci show wireless | grep -qF 'other-key-1' && [ "$(uci -q get wireless.i29psk_radio1_0_2.key)" = "it's \$HOME \"2\"" ] &&
+	ok "the two others are still there" || ko "$(uci show wireless | grep i29psk)"
+call manageMultiPsk '{"section":"radio1_0","action":"delete","id":3}'; good "and removed again"; confirm
+cp /tmp/psk.kept /etc/hostapd.psk.radio1_0
 call manageMultiPsk '{"section":"radio1_0","action":"delete","id":1}'; good "one key removed"; confirm
 [ "$(uci show wireless | grep -c =wifi-station)" = 1 ] && ok "one left" || ko "$(uci show wireless | grep station)"
 call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; confirm
@@ -207,14 +235,46 @@ call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode
 call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode ap"; confirm; apply
 ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "access point mode applied" || ko "AP: $(ip -4 addr show br-lan)"
 
+echo "=== router mode opt-in on Linux 6.12 DSA (F12 / T210 / T214)"
+echo 1 > /etc/i29pro_router_mode.enabled
+had_dnsmasq=0; [ -e /usr/sbin/dnsmasq ] && had_dnsmasq=1
+if [ "$had_dnsmasq" = 0 ]; then
+	call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode refused without dnsmasq" "dnsmasq"
+	printf '#!/bin/sh\nexit 0\n' > /usr/sbin/dnsmasq; chmod 755 /usr/sbin/dnsmasq
+fi
+call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1","lan_vlan":10}'; bad "tagged LAN without WAN VLAN refused" "WAN port"
+call setDeviceMode '{"mode":"router","wan_proto":"dhcp","lan_ip":"192.168.10.1","lan_mask":"255.255.255.0","dhcp_start":100,"dhcp_limit":150}'; good "setDeviceMode router (DSA)"
+sleep 2
+[ "$(uci -q get network.@device[0].ports)" = "lan0" ] && [ "$(uci -q get network.wan.device)" = "lan1" ] && [ -z "$(uci -q get network.wan.ifname)" ] && [ "$(uci -q get network.lan.ipaddr)" = "192.168.10.1" ] && [ -z "$(uci -q get dhcp.lan.ignore)" ] && [ "$(uci -q get system.@system[0].workmode)" = "router" ] && ok "router mode writes DSA lan0=LAN, lan1=WAN, DHCP on" || ko "router uci: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device) ifname=$(uci -q get network.wan.ifname) ip=$(uci -q get network.lan.ipaddr) ignore=$(uci -q get dhcp.lan.ignore) mode=$(uci -q get system.@system[0].workmode)"
+apply
+[ -e /sys/class/net/br-lan/brif/lan0 ] && [ ! -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.10.1/24' && ok "netifd applies router topology (lan0 in br-lan, lan1 out)" || ko "router netifd: $(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
+confirm
+call setDeviceMode '{"mode":"router","wan_proto":"static","wan_ip":"10.20.30.2","wan_mask":"255.255.255.0","wan_gw":"10.20.30.1","wan_vlan":35,"lan_vlan":10,"lan_ip":"192.168.10.1","lan_mask":"255.255.255.0"}'; good "setDeviceMode router (tagged VLAN)"
+sleep 2
+[ "$(uci -q get network.@device[0].ports)" = "lan0.10" ] && [ "$(uci -q get network.wan.device)" = "lan1.35" ] && [ "$(uci -q get network.wan.proto)" = "static" ] && ok "tagged VLAN router mode uses lan0.10 / lan1.35" || ko "router vlan: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device)"
+call configGuard '{"action":"rollback"}'; good "rollback unconfirmed tagged router mode"; sleep 2
+[ "$(uci -q get network.@device[0].ports)" = "lan0" ] && [ "$(uci -q get network.wan.device)" = "lan1" ] && ok "rollback restored untagged router mode" || ko "rollback router: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device)"
+rm -f /etc/i29pro_router_mode.enabled
+call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode back to ap"; confirm; sleep 2; apply
+[ "$(uci -q get network.@device[0].ports)" = "lan0 lan1" ] && [ -z "$(uci -q get network.wan)" ] && [ "$(uci -q get dhcp.lan.ignore) $(uci -q get dhcp.lan.ra) $(uci -q get dhcp.lan.dhcpv6)" = "1 disabled disabled" ] && [ "$(uci -q get system.@system[0].workmode)" = "ap" ] && [ -e /sys/class/net/br-lan/brif/lan0 ] && [ -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "back to AP mode: lan0+lan1 bridged, wan removed, DHCP/RA off" || ko "back to AP: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan) dhcp=$(uci -q get dhcp.lan.ignore) brif=$(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
+[ "$had_dnsmasq" = 0 ] && rm -f /usr/sbin/dnsmasq || true
+
 mv /etc/config/dhcp /tmp/dhcp-aside; call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; confirm
 [ "$(sed -n "s/.*option ipaddr '\\(.*\\)'/\\1/p" /etc/config/network)" = 192.168.77.3 ] && ok "address written even without a DHCP configuration" || ko "not committed: $(cat /etc/config/network)"
 mv /tmp/dhcp-aside /etc/config/dhcp
 mkdir -p /tmp/sysinfo; echo tenda,i29-guard > /tmp/sysinfo/board_name
-uci set dhcp.lan.ignore=0; uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
-[ "$(uci get dhcp.lan.ignore)" = 1 ] && ok "DHCP server off from the first boot of the image" || ko "first boot"
-echo tenda,i29 > /tmp/sysinfo/board_name; uci set dhcp.lan.ignore=0; uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
-[ "$(uci get dhcp.lan.ignore)" = 0 ] && ok "left on in the RAM test image" || ko "RAM image"
+ap91() { uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"; uci -q get dhcp.lan.ignore; }
+uci delete dhcp.lan.ignore # as in OpenWrt's own file
+[ "$(ap91)" = 1 ] && ok "DHCP server off from the first boot of the image" || ko "first boot"
+uci set dhcp.lan.ignore=0
+[ "$(ap91)" = 0 ] && ok "still on after an upgrade, when /pro/ had switched it on" || ko "an upgrade switches the DHCP server off"
+echo tenda,i29 > /tmp/sysinfo/board_name; uci delete dhcp.lan.ignore
+[ "$(ap91)" = "" ] && ok "left on in the RAM test image" || ko "RAM image"
+
+echo "=== a VLAN number for the guests while the VLANs are off (A54)"
+cp /etc/config/wireless /tmp/wl-before; cp /etc/config/network /tmp/net-before
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"vlanid":40}'; bad "refused: they would be on the home network" '"reason":"vlan_off"'
+cmp -s /etc/config/wireless /tmp/wl-before && cmp -s /etc/config/network /tmp/net-before && [ ! -e /etc/i29_rollback/armed ] && ok "nothing written" || ko "something was written"
 
 echo "=== VLANs: LAN0 trunk (untagged = 1), LAN1 in 20, guests in 30"
 cp /etc/config/network /tmp/net-before; cp /etc/config/wireless /tmp/wl-before
@@ -229,6 +289,8 @@ if [ -e /sys/class/net/br-lan/bridge/vlan_filtering ]; then
 	[ "$(col lan1)" = "20 PVID Egress Untagged" ] && ok "lan1: $(col lan1)" || ko "lan1: $(col lan1)"
 	ip -4 addr show br-lan.1 2>/dev/null | grep -q '192.168.77.3/24' && ok "the i29 answers on its management VLAN" || ko "br-lan.1: $(ip -4 addr)"
 else echo "  skipped: no VLAN-aware bridge in this kernel (bridge table NOT checked)"; fi
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"vlanid":40}'; good "the guests go to VLAN 40, which is not in the list"
+[ "$(uci get vlan.global.vlanlist) $(uci get wireless.radio1_1.network) $(uci get network.qvn_40.device) $(uci get network.qvi_40.ports)" = "1 20 30 40 qvn_40 br-lan.40 lan0:t" ] && ok "it joins the list, and LAN0 carries it" || ko "$(uci get vlan.global.vlanlist) $(uci show network | grep qv) $(uci show wireless.radio1_1 | grep -E 'network|vlan')"
 echo "=== the Config Guard puts it all back"
 call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
 cmp -s /etc/config/network /tmp/net-before && cmp -s /etc/config/wireless /tmp/wl-before && ok "network and Wi-Fi as before" || ko "not restored"
@@ -243,10 +305,54 @@ mv /etc/i29pro_platform /tmp/; call createBackup '{}'; B2=$(echo "$R" | lua -e '
 call restoreBackup "{\"b64\":\"$B2\"}"; bad "backup of the stock system refused" "other system"
 R=$(echo "{\"b64\":\"$B\"}" | I29_PLATFORM=stock lua "$PLUGIN" call restoreBackup 2>&1); bad "and the other way round" "other system"
 
+echo "=== a backup with a channel or a country that the i29 does not take yet (B8)"
+# bk: restores the backup made of /tmp/bk; w: a setting of its Wi-Fi
+bk() { B=$(tar -C /tmp/bk -czf - etc | lua -e 'io.write((require"nixio".bin.b64encode(io.read("*a")):gsub("%s", "")))'); call restoreBackup "{\"b64\":\"$B\"}"; }
+w() { uci -c /tmp/bk/etc/config -t /tmp/bk.uci -q "$@"; }
+now() { echo "$(uci -q get wireless.$1.channel) $(uci -q get wireless.$1.htmode) $(uci -q get wireless.$1.country)"; }
+uci set wireless.radio0.channel=11; uci set wireless.radio1.channel=44; uci set wireless.radio1.htmode=HE80; uci set wireless.radio0.country=FR; uci set wireless.radio1.country=FR; uci commit wireless
+cp /etc/config/wireless /tmp/wl-now
+fresh() { rm -rf /tmp/bk; mkdir -p /tmp/bk/etc; cp -a /etc/config /etc/i29pro_platform /tmp/bk/etc/; w set wireless.radio1_0.ssid=Restored; w commit wireless; }
+back() { confirm; cp /tmp/wl-now /etc/config/wireless; }
+fresh; bk; good "nothing to replace"; [ "$(now radio0)/$(now radio1)" = "11 HE20 FR/44 HE80 FR" ] && ok "channels and country of the backup" || ko "$(now radio0)/$(now radio1)"
+case $R in *'"from"'*) ko "said replaced: $R" ;; *) ok "and nothing is said to be replaced" ;; esac; back
+n=0
+for c in "100 HE80" "36 HE160" "52 HE20" "auto HE80" "140 HE20" "149 HE80" "6 HE20"; do
+	fresh; w set wireless.radio1.channel="${c% *}"; w set wireless.radio1.htmode="${c#* }"; w commit wireless; bk
+	[ "$(now radio1) $(uci get wireless.radio1_0.ssid)" = "44 HE80 FR Restored" ] && case $R in *'"ok":true'*'"from":"'"${c% *}"'"'*) true ;; *) false ;; esac && n=$((n + 1)) || ko "5 GHz, $c: $(now radio1) $R"; back
+done
+[ $n = 7 ] && ok "7 channels and widths that the radio does not take: the one in use stays, the rest is restored, the page is told"
+fresh; w set wireless.radio0.channel=auto; w set wireless.radio0.country=DE; w set wireless.radio1.country=DE; w commit wireless; bk; good "another country, 2.4 GHz on auto"
+[ "$(now radio0)/$(now radio1)" = "11 HE20 FR/44 HE80 FR" ] && ok "country and channel in use stay" || ko "$(now radio0)/$(now radio1)"; back
+uci set wireless.radio1.channel=100; uci commit wireless; fresh; bk
+[ "$(now radio1)" = "36 HE80 FR" ] && ok "a radar channel in use too: 36" || ko "$(now radio1)"; back
+
+echo "=== the way back of a restore (A37)"
+state() { for f in /etc/config/i29mqtt /etc/i29pro_metrics.token /etc/crontabs/root /etc/hostapd.psk.t /etc/i29pro_webhook.url /etc/i29acme/key /etc/config/network /etc/config/wireless; do [ -e $f ] && ls -l $f | cut -c1-10 && cat $f || echo "no $f"; done; }
+printf 'old\n' > /etc/i29pro_metrics.token; chmod 600 /etc/i29pro_metrics.token; mkdir -p /etc/crontabs; echo '* * * * * old' > /etc/crontabs/root; rm -rf /etc/i29pro_webhook.url /etc/hostapd.psk.t /etc/i29acme
+printf "config mqtt 'main'\n\toption host 'old'\n" > /etc/config/i29mqtt; state > /tmp/before
+other() { fresh; mkdir -p /tmp/bk/etc/crontabs /tmp/bk/etc/i29acme; echo new > /tmp/bk/etc/i29pro_metrics.token; echo '* * * * * new' > /tmp/bk/etc/crontabs/root; echo key > /tmp/bk/etc/i29acme/key
+	echo new > /tmp/bk/etc/hostapd.psk.t; echo https://new.example > /tmp/bk/etc/i29pro_webhook.url; sed -i s/old/new/ /tmp/bk/etc/config/i29mqtt; }
+other; bk; good "restored"; state > /tmp/after; [ "$(grep -c new /tmp/after)$(grep -c '^no ' /tmp/after)" = 50 ] && ok "eight files, three of them new" || ko "$(cat /tmp/after)"
+call configGuard '{"action":"rollback"}'; good "nobody confirms: back"; sleep 2; state > /tmp/after
+cmp -s /tmp/before /tmp/after && ok "every file as before, the new ones gone" || ko "$(tr '\n' '|' < /tmp/after)"
+[ ! -e /etc/i29_rollback ] && ok "nothing left behind" || ko "$(find /etc/i29_rollback*)"
+other; bk; sh -c '. /dev/stdin; start' < "$SRC/luci-app-i29-pro/etc/init.d/i29-rollback"; state > /tmp/after
+cmp -s /tmp/before /tmp/after && ok "the same after a power cut in the 60 s" || ko "power cut: $(tr '\n' '|' < /tmp/after)"
+call setPrimarySsid '{"band":"5g","ssid":"first","encryption":"none","disabled":false}'; good "another change waits for its confirmation"
+other; bk; good "and a restore on top of it"; call configGuard '{"action":"rollback"}'; sleep 2; state > /tmp/after
+cmp -s /tmp/before /tmp/after && ok "back before both" || ko "two changes: $(tr '\n' '|' < /tmp/after)"
+call setPrimarySsid '{"band":"5g","ssid":"first","encryption":"none","disabled":false}'; state > /tmp/first; other; mkdir -p /etc/i29_rollback/files; mount -t tmpfs -o size=4k tmpfs /etc/i29_rollback/files; bk; umount /etc/i29_rollback/files
+state > /tmp/after; case $R in *'"ok":true'*|*'"entries"'*) false ;; *"/overlay full"*) cmp -s /tmp/first /tmp/after ;; *) false ;; esac && ok "no room for the copy: nothing is restored" || ko "no room: $R"
+[ -s /tmp/i29_rollback.exp ] && kill -0 "$(cat /tmp/i29_rollback.pid)" && ok "and the change that waits keeps its way back" || ko "the guard has let go"
+call configGuard '{"action":"rollback"}'; sleep 2; state > /tmp/after; cmp -s /tmp/before /tmp/after && ok "which still works" || ko "back: $(tr '\n' '|' < /tmp/after)"
+other; bk; confirm; state > /tmp/after; grep -q new /tmp/after && [ ! -e /etc/i29_rollback ] && ok "confirmed: the new files stay" || ko "confirmed: $(cat /tmp/after)"
+
 echo "=== band steering: usteer"
 uci -q get usteer.@usteer[0] >/dev/null && ok "usteer comes with the image" || ko "no usteer"
 sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"
 [ "$(uci get usteer.@usteer[0].enabled) $(uci get usteer.@usteer[0].local_mode)" = "0 1" ] && ok "off at first, never on the network" || ko "$(uci show usteer)"
+[ "$(uci get usteer.@usteer[0].band_steering_min_snr) $(uci get usteer.@usteer[0].i29_lrssi_5)" = "-60 -85" ] && ok "with the thresholds tried on the i29" || ko "$(uci show usteer)"
 printf '#!/bin/sh\necho "usteer $*" >> /tmp/initd.log\n' > /etc/init.d/usteer
 cp /etc/config/usteer /tmp/us-before
 call setBandSteering '{"enable":true,"en_btm":true,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "setBandSteering"
@@ -255,11 +361,25 @@ u() { uci -q get "usteer.@usteer[0].$1"; }
 case $R in *'"lrssi_5":-72'*) ok "and shown again by /pro/" ;; *) ko "shown: $R" ;; esac
 call configGuard '{"action":"rollback"}'; sleep 3
 cmp -s /etc/config/usteer /tmp/us-before && grep -q "usteer restart" /tmp/initd.log && ok "the Config Guard puts it back and restarts usteer" || ko "guard: $(tail -3 /tmp/initd.log)"
-call setBandSteering '{"enable":true,"en_btm":false,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "without 802.11v"; confirm
-[ "$(u band_steering_interval) $(u roam_trigger_snr) $(u assoc_steering)" = "0 0 1" ] && ok "only at association then" || ko "$(uci show usteer)"
-case $R in *'"en_btm":false'*'"lrssi_5":-72'*|*'"lrssi_5":-72'*'"en_btm":false'*) ok "5 GHz threshold remembered" ;; *) ko "shown: $R" ;; esac
+cp /etc/config/usteer /tmp/us-before; call setBandSteering '{"enable":true,"en_btm":false,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'
+case $R in *'"ok":false'*802.11v*) cmp -s /etc/config/usteer /tmp/us-before ;; *) false ;; esac && ok "without 802.11v: refused, nothing written" || ko "without 802.11v: $R"
+call setBandSteering '{"enable":true,"en_btm":true,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "on again"; confirm
+upg() { sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"; echo "$(u enabled) $(u band_steering_min_snr) $(u i29_lrssi_5) $(u roam_trigger_snr) $(u band_steering_interval) $(u assoc_steering)"; }
+cp /etc/config/usteer /tmp/us-before; upg > /dev/null
+cmp -s /etc/config/usteer /tmp/us-before && ok "an upgrade leaves it on, with its thresholds" || ko "after an upgrade: $(uci show usteer)"
+uci batch <<U >/dev/null
+set usteer.@usteer[0].band_steering_interval=0
+set usteer.@usteer[0].roam_trigger_snr=0
+set usteer.@usteer[0].assoc_steering=1
+commit usteer
+U
+r=$(upg); [ "$r" = "1 -64 -72 -72 120000 0" ] && ok "on without 802.11v before the upgrade: devices are invited, no longer refused" || ko "refusals after an upgrade: $r"
 call setBandSteering '{"enable":false}'; good "off again"; confirm
 [ "$(u enabled)" = 0 ] && ok "usteer off" || ko "still on"
+uci set usteer.@usteer[0].band_steering_min_snr=-67; uci set usteer.@usteer[0].i29_lrssi_5=-75; r=$(upg)
+case $r in "0 -60 -85 "*) ok "the former proposals, never switched on, become the new ones" ;; *) ko "former proposals: $r" ;; esac
+uci set usteer.@usteer[0].band_steering_min_snr=-70; uci set usteer.@usteer[0].i29_lrssi_5=-75; r=$(upg)
+case $r in "0 -70 -75 "*) ok "a value typed by hand stays" ;; *) ko "typed by hand: $r" ;; esac
 call setHttpsRedirect '{"enabled":true}'; good "setHttpsRedirect"; confirm
 [ "$(uci get uhttpd.main.redirect_https)" = 1 ] && ok "redirect on" || ko "redirect"
 

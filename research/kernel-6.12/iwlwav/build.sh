@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Builds MaxLinear's Wi-Fi driver (plan B, docs/WIFI_PLAN_B.md) against a built Linux 6.12 tree of the port.
+# Builds MaxLinear's Wi-Fi driver (plan B, docs/history/WIFI_PLAN_B.md) against a built Linux 6.12 tree of the port.
 #   sh build.sh <port checkout, built> <output folder>
 # Output: compat.ko cfg80211.ko mac80211.ko mtlkroot.ko mtlk.ko, stripped, and SHA256SUMS. No firmware: MaxLinear's
 # is under its licence and is added on the computer that builds the RAM image (tools/i29_wifi_fw.py --maxlinear).

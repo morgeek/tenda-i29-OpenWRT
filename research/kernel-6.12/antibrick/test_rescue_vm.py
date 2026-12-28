@@ -110,7 +110,11 @@ def main():
         check(rc == 0 and "mips\n0" in out, "login without a password: someone is at the router")
         check("02:00:00:00:00:29" in out and "192.168.2.1/24" in out, "own MAC, and 192.168.2.1 on the first socket")
         check("169.254.29.29/16" in out and "fe80::29/64" in out, "and the two addresses that never clash (N5): 169.254.29.29, fe80::29")
-        rc, out = ssh("for t in i29-state i29-cfgbackup i29-flash flashcp flash_eraseall sha256sum tar wget tftp hexdump vi mount reboot scp; do command -v $t >/dev/null || echo MISSING $t; done")
+        check(re.search(r"inet 192\.168\.2\.5\d/", out), "and an address by DHCP (udhcpc)")
+        built = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rescue", "build.sh"), encoding="utf-8").read()
+        want = re.search(r"dropbear-([\d.]+)\.tar", built)[1]
+        check(("v" + want) in ssh("dropbear -V")[1], "the SSH server is the one that rescue/build.sh names: " + want)
+        rc, out = ssh("for t in i29-state i29-cfgbackup i29-flash flashcp flash_eraseall sha256sum tar grep tail tr sort wget tftp hexdump vi mount reboot scp; do command -v $t >/dev/null || echo MISSING $t; done")
         check(rc == 0 and "MISSING" not in out, "the repair tools are there " + out)
 
         image = struct.pack(">I", 0x27051956) + os.urandom(1_400_000) + b"hsqs" + os.urandom(300_000)
@@ -170,6 +174,13 @@ mount -t jffs2 /dev/mtdblock3 /mnt && echo mounted && touch /mnt/new && echo WRO
         vm.gone()
 
     print("=== three failed boots, /overlay lost")
+    with VM("fails", "I29_WAIT=3000") as vm:
+        vm.ready()
+        for line, answer in (("", "i29-rescue#"), ("passwd", "New password:"), ("from-the-console", "Retype password:"), ("from-the-console", "changed by root")):
+            vm.p.stdin.write(line.encode() + b"\n")
+            vm.p.stdin.flush()
+            vm.wait(answer, 20)
+        check(ssh("id")[0] != 0 and ssh("id -u", "from-the-console") == (0, "0"), "somebody at the console chooses a password with passwd, then logs in by SSH")
     with VM("fails", "I29_WAIT=60") as vm:
         vm.ready()
         check(all(ssh("id", a)[0] != 0 for a in ("none", "key", "sesame")), "nobody can log in: the reset button is needed")

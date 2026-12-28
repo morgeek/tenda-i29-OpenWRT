@@ -40,7 +40,7 @@
   var txLimit = { tx24: 20, tx5: 23, live_24_dbm: 20, live_5_dbm: 23, eu_24_max: 20, eu_5_max: 23 };
   var health = {
     ok: !demoAlert,
-    alerts: demoAlert ? ['steerd stopped'] : [],
+    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot', 'Settings in RAM only (/overlay not mounted)', 'Settings not put back after the installation'] : [],
     checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: !demoAlert, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true }
   };
   var ndrRogueCount = demoAlert ? 1 : 0;
@@ -67,7 +67,7 @@
   function fastSnapshot() {
     stepState();
     return {
-      thermal: { temp_c: 75 + (tick % 3), raw: 925, rf24_temp_c: 82 + (tick % 2), rf5_temp_c: 83, low_c: 105, high_c: 110, guard_running: true },
+      thermal: { temp_c: 75 + (tick % 3), raw: 925, soc_temp_c: 71 + (tick % 2), rf24_temp_c: 81 + (tick % 2), rf5_temp_c: 83, low_c: 105, high_c: 110, guard_running: true },
       ppa: { lan_enabled: true, wan_enabled: true, lan_max: 2048, lan_collisions: 0, wan_max: 2048, wan_collisions: 0, bridge_hw: 14, bridge_sw: 0, route_hw: 2, route_sw: 2, mpe_ipv4: 6, mpe_ipv6: 2, mpe_accel: true, hw_ratio_pct: 89, bridge_hw_pct: 100 },
       ports: [
         { name: 'eth1', role: 'gswr', up: true, speed: 1000, duplex: 'Full', flaps: 2, last_flap: nowSec - 3 * 86400, state_sec: 3 * 86400 },
@@ -210,6 +210,11 @@
     }
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
     if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_enabled: true, ntp_servers: '0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', nas_backup: { enabled: true, key_set: true, key_type: 'ssh-ed25519', key_tail: 'q7Xn0dDemo42', exporter: true, last_pull: Math.floor(Date.now() / 1000) - 3600 }, services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
+    if (obj === 'i29pro' && method === 'getRadioSurvey') return { ok: true, radio0: [{ channel: 1, freq: 2412, in_use: false, busy_pct: 22, noise_dbm: -88 }, { channel: 6, freq: 2437, in_use: true, busy_pct: 12, noise_dbm: -90 }, { channel: 11, freq: 2462, in_use: false, busy_pct: 41, noise_dbm: -84 }], radio1: [{ channel: 36, freq: 5180, in_use: true, busy_pct: 4, noise_dbm: -92 }] };
+    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: devMode.mode || 'ap', sta_supported: false, wpa_supplicant: false };
+    if (obj === 'i29pro' && method === 'setRtsThreshold') return { ok: true, radio: args.radio || 'radio0', rts: String(args.rts || 'off') };
+    if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };
+    if (obj === 'i29pro' && method === 'manageDhcpLease') return { ok: true, action: args.action || 'add' };
     if (obj === 'i29pro' && method === 'scanRf') {
       if (args.band === '24g') {
         return {
@@ -515,18 +520,20 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
-      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false,
-      cpufreq: true, qos: true, button_reboot: true, max_clients: 32
+      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
+      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
     webTimeout: 0,
-    lb: { enabled: false, max_clients: 32, kick_below_rssi: -82 },
+    steer: false,
+    utc: '+0000', tz: 'GMT0',
+    lb: { enabled: false, max_clients: 64, kick_below_rssi: -82 },
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
   };
-  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
@@ -538,6 +545,10 @@
     if (m === 'getExtendedStatus') return { conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
+    if (m === 'setBandSteering') { OW.steer = !!a.enable; window.lastSteer = a; }
+    if (m === 'restoreBackup') return { ok: true, entries: 12, guard_armed: true, replaced: [{ radio: 'radio1', option: 'channel', from: '100', to: '36' }] };
+    if (m === 'setSystemSettings') { OW.tz = a.timezone; OW.utc = a.timezone === 'GMT0' ? '+0000' : '-0330'; return { ok: true }; }
+    if (m === 'getSystemOverview') body = Object.assign({}, body, { timezone: OW.tz });
     if (!body) return body;
     body = JSON.parse(JSON.stringify(body));   // the stock demo keeps its own values
     // What the wave600 driver and the 6.12 kernel do not give: noise, airtime, retries, bytes received from a client
@@ -556,11 +567,12 @@
       var r = body.radios[b]; body.radios[b] = { ifname: r.ifname, channel: r.channel, freq: r.freq, bw_mhz: r.bw_mhz, tx_ant: r.tx_ant, rx_ant: r.rx_ant, dfs_chan: false, dfs_radar_events: [] };
     });
     if (body.ppa) body.ppa = { lan_enabled: false, wan_enabled: false };
+    if (body.system && body.system.cpus) body.system.cpus = 4;
     if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
     if (m === 'getStatus') {
-      body.caps = OW.caps; body.web_timeout_s = OW.webTimeout;
-      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: false });
-      ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(32, body.primary_ssids[b].maxassoc); });
+      body.caps = OW.caps; body.web_timeout_s = OW.webTimeout; body.utc_offset = OW.utc;
+      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: OW.steer, lrssi_2: -60, lrssi_5: -85 });
+      ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(64, body.primary_ssids[b].maxassoc); });
     }
     if (m === 'getHardwareOverview') {
       body.crypto_eip97 = { loaded: false, irq_total: 0 };
@@ -583,6 +595,10 @@
       if (m === 'getExtendedStatus') extra = { conntrack_count: 142, conntrack_max: 2048, conntrack: [{ proto: 'tcp', src: '192.168.1.10', dst: '1.1.1.1', dport: '443', state: 'ESTABLISHED' }], mounts: [{ dev: '/dev/mtdblock7', total_kb: 3072, used_kb: 1944, avail_kb: 1128, use_pct: '63%', mount: '/overlay' }], dhcp_pool: { enabled: true, start: 100, limit: 150, leasetime: '12h' }, wan_mac: '', port_forwards: [] };
       else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
       else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
+      else if (m === 'setSettingsCopy') {
+        health.alerts = health.alerts.filter(function (x) { return x.indexOf('not put back') === -1; });
+        extra = { ok: true, reboot: a.action === 'retry' };
+      }
       var body = extra !== null ? extra : respond(p[1], m, a);
       if (owrt) body = owrtAnswer(m, a, body);
       return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id || 1, result: [0, body] }), {

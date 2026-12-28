@@ -38,6 +38,7 @@ Note: groups 2/3/4/6 and PCI were collected before the scope change; they are ke
   → **Linux can read, and also write, the U-Boot environment without a serial console** (fw_setenv equivalent). There is no /etc/fw_env.config.
   - `upgrade file image_type expand_direction saveenv_copy [reboot]` writes kernel / rootfs / uboot via f_<img>_addr/size from the env.
   - **Not executed. These tools write.**
+- **Corrected since: do not write this environment.** U-Boot ignores it, except `ethaddr` (2026-12-15), and its only live socket is LAN1, not the PoE one (2026-12-16). As written that day:
 - Consequence for the "TFTP test kernel without UART" idea (changing bootcmd to `tftp … ; bootm`): U-Boot's network (TFTP or the Tenda listener) only works through GSWIP-L, so the PoE socket. The Livebox socket (eth1/GSWIP-R) is dead in U-Boot. Changing bootcmd without a data link on the PoE socket would make the router unbootable. Prerequisite: an ordinary data cable on the PoE injector's DATA IN.
 
 ## Security / M7 notes

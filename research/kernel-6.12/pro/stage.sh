@@ -4,7 +4,7 @@
 #   sh stage.sh <this repository> <destination root>
 # Used by port/apply.sh (the image) and tests/integration/pro612_stack_it.sh (the same files on a real OpenWrt 25.12).
 #
-# Left out, because they are for the stock system only: i29-https-guard,
+# Left out, because they are for the stock system only: i29-https-guard (6.12 has files/etc/init.d/i29-https),
 # 99-i29-pro-init and rc.button/reset (stock LED names; OpenWrt has its own), and the LuCI entry (no LuCI in this image).
 set -eu
 src=$1/luci-app-i29-pro
@@ -15,6 +15,7 @@ put 755 usr/libexec/rpcd/i29pro
 put 755 usr/libexec/i29-rdns.sh
 put 755 usr/libexec/i29-cfgexport
 put 644 usr/share/rpcd/acl.d/luci-app-i29-pro.json
+put 644 usr/share/rpcd/acl.d/luci-app-i29-pro-viewer.json
 put 755 etc/init.d/i29-rollback
 put 755 etc/init.d/i29prod
 put 755 www/cgi-bin/metrics
@@ -28,7 +29,7 @@ cp "$1/tools/i29-health-guard.sh" "$dst/usr/sbin/i29-health-guard.sh"
 chmod 755 "$dst/usr/sbin/i29-health-guard.sh"
 if command -v python3 >/dev/null 2>&1 && [ -f "$1/tools/minify_pro.py" ]; then
 	mkdir -p "$dst/www/pro"
-	python3 "$1/tools/minify_pro.py" "$src/www/pro" "$dst/www/pro"
+	python3 "$1/tools/minify_pro.py" --gzip "$src/www/pro" "$dst/www/pro"
 	chmod 644 "$dst"/www/pro/*
 else
 	for f in "$src"/www/pro/*; do put 644 "www/pro/${f##*/}"; done
@@ -68,5 +69,6 @@ mkdir -p "$dst/lib/upgrade/keep.d"
 cat > "$dst/lib/upgrade/keep.d/i29-pro" <<'EOF'
 /etc/i29pro_*
 /etc/i29acme*
+/etc/hostapd.psk.*
 EOF
 chmod 644 "$dst/lib/upgrade/keep.d/i29-pro"

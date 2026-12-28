@@ -50,7 +50,7 @@ class PowerCut(Exception):
 class Board(rec.Board):
     relocated = None
 
-    def __init__(self, flash, button=False, cut=None, tftp=None, listener=None):  # noqa: the parents' __init__ are replaced on purpose
+    def __init__(self, flash, button=False, cut=None, tftp=None, listener=None, bad_reads=0):  # noqa: the parents' __init__ are replaced on purpose
         u = self.u = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 + UC_MODE_BIG_ENDIAN)
         self.ram = (ctypes.c_ubyte * (128 * MIB + 0x10000))()
         base = (ctypes.addressof(self.ram) + 0xffff) & ~0xffff
@@ -60,6 +60,7 @@ class Board(rec.Board):
         self.now, self.log, self.calls, self.tx, self.stubs = 0, [], [], [], {}
         self.flash, self.ops, self.started, self.was_reset, self.error = flash, [], None, False, None
         self.cut, self.tftp, self.listener, self.net, self.leds = cut, tftp, listener, [], []
+        self.bad_reads = bad_reads                                       # so many reads of the boot records fail
         u.hook_add(UC_HOOK_CODE, self._code, begin=RET, end=RET)
         u.hook_add(UC_HOOK_MEM_WRITE, self._gpio, begin=0xb6c00140, end=0xb6c00148)
         u.hook_add(UC_HOOK_MEM_INVALID, lambda *a: (self.log.append("BAD ACCESS %#x" % a[2]), False)[1])
@@ -96,7 +97,7 @@ class Board(rec.Board):
             self.w32(FLASHDEV + off, val)
         self.stub("spi_flash_probe", lambda e, a: FLASHDEV)
         self.stub("spi_flash_free", lambda e, a: 0)
-        self.stub(methods[0], lambda e, a: e.wr(a[3], bytes(e.flash[a[1]:a[1] + a[2]])))
+        self.stub(methods[0], self._read)
         self.stub(methods[1], self._write)
         self.stub(methods[2], self._erase)
         self.stub("boot_selected_os", self._kernel)
@@ -141,6 +142,14 @@ class Board(rec.Board):
         return 0
 
     @staticmethod
+    def _read(e, a):
+        if a[1] == L["STATE_OFF"] and e.bad_reads:
+            e.bad_reads -= 1
+            return 0xfffffffb                                             # -EIO, and nothing in memory
+        e.wr(a[3], bytes(e.flash[a[1]:a[1] + a[2]]))
+        return 0
+
+    @staticmethod
     def _write(e, a):
         return e._flash_op("write", a[1], e.rd(a[3], a[2]))
 
@@ -178,7 +187,8 @@ class Board(rec.Board):
 
 
 def image(tag, size=40000, corrupt=None):
-    return rec.make_uimage(tag.ljust(16, b".") + random.randbytes(size), corrupt)
+    name = b"i29 rescue system %d layout %d" % (L["BOOT_VERSION"], L["LAYOUT_VERSION"]) if tag == b"RESCUE" else b"synthetic"
+    return rec.make_uimage(tag.ljust(16, b".") + random.randbytes(size), corrupt, name)
 
 
 MAIN, RESCUE, NET = image(b"MAIN"), image(b"RESCUE"), image(b"NET-RESCUE")
@@ -233,6 +243,9 @@ def test_normal():
     own = rec.LIVE[b"ethaddr"].decode()
     check("ethaddr=%s " % own in b.bootargs and "root=" not in b.bootargs, "own MAC on the command line, no factory root= or mtdparts=")
     check(b.leds[-1] == ("green", True) and ("red", False) in b.leds, "green LED")
+    says = "version %d, layout %d" % (L["BOOT_VERSION"], L["LAYOUT_VERSION"])
+    check(any("guard: " + says in str(x) for x in b.log) and GUARD[32:64].rstrip(b"\0") == b"i29 boot guard %d layout %d" % (L["BOOT_VERSION"], L["LAYOUT_VERSION"]),
+          "the guard says which one it is, on the console and in its header: " + says)
     check(low_intact(f, ref) and b.ops == [("write", L["STATE_OFF"], 16)], "16 bytes written, nothing below 4 MiB")
     for _ in range(5):
         f = make_flash(state=f[L["STATE_OFF"]:L["STATE_OFF"] + 16 * len(state_of(f))] + records("O"))
@@ -291,6 +304,20 @@ def test_power_cuts():
     check(is_rescue(boot(f)), "state sector full of garbage: rescue, not a dead router")
 
 
+def test_failed_read():
+    print("=== the boot records cannot be read (A48)")
+    f = make_flash(state=records("AOAA"))
+    ref = bytes(f)
+    b = boot(f, bad_reads=99)
+    check(is_main(b) and not b.ops and f == ref, "main starts, and the records are neither erased nor written: %s" % b.ops)
+    seen = (is_main(boot(f)), state_of(f), is_rescue(boot(f), "fails"))
+    check(seen == (True, "AOAAA", True), "read again at the next start: the two failed starts still count, the third leads to the rescue: %s" % (seen,))
+    f = make_flash(state=records("AOAA"))
+    check(is_main(boot(f, bad_reads=1)) and state_of(f) == "AOAAA", "one failed read: read again at once, and the start is counted: %s" % state_of(f))
+    check(is_rescue(boot(make_flash(state=records("AOR")), bad_reads=1), "asked"), "nor is a request for the rescue system missed")
+    check(is_rescue(boot(make_flash(), bad_reads=99, button=True), "button"), "the reset button does not need them")
+
+
 def test_last_resort():
     print("=== main and rescue both damaged")
     f = make_flash(main=b"", rescue=b"")
@@ -322,7 +349,7 @@ def test_memory():
 
 if __name__ == "__main__":
     random.seed(1)
-    for t in (test_normal, test_broken_main, test_requests, test_power_cuts, test_last_resort, test_memory):
+    for t in (test_normal, test_broken_main, test_requests, test_power_cuts, test_failed_read, test_last_resort, test_memory):
         t()
     print("\n%s" % ("ALL OK" if not rec.failures else "%d FAILURE(S)" % len(rec.failures)))
     sys.exit(1 if rec.failures else 0)

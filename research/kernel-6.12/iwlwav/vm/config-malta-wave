@@ -9,6 +9,8 @@ CONFIG_CFG80211=m
 CONFIG_PROC_FS=y
 CONFIG_SYSFS=y
 CONFIG_FW_LOADER=y
+# the temperature of the Wi-Fi chip; without it the driver leaves out its statistics too
+CONFIG_HWMON=y
 CONFIG_RFKILL=y
 CONFIG_CRC32=y
 CONFIG_CRYPTO_AES=y

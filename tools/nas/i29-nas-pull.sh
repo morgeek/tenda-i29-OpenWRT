@@ -1,13 +1,13 @@
 #!/bin/sh
 # i29-nas-pull.sh: the NAS (Synology DSM, or any Linux) fetches the i29's settings and
-# keeps them encrypted. Procedure, set-up and restore: docs/NAS_BACKUP.md.
+# keeps them encrypted. Procedure, set-up and restore: docs/guides/NAS_BACKUP.md.
 #
 #   i29-nas-pull.sh [-c CONF]            fetch, check, encrypt, rotate (DSM Task Scheduler)
 #   i29-nas-pull.sh [-c CONF] check      test the connection and the settings, write nothing
 #   i29-nas-pull.sh decrypt FILE.p7m KEY.pem > settings.tar.gz     (on the PC/Mac, not the NAS)
 #
 # The router side is one SSH key restricted to /usr/libexec/i29-cfgexport (turned on in
-# /pro/ > System > Backup): this key cannot open a shell on the router.
+# /pro/ > Admin & Security > Backup & Hardware): this key cannot open a shell on the router.
 # The archive is encrypted with `openssl smime` for a certificate whose private key is NOT on
 # the NAS: the NAS keeps copies it cannot read. The clear archive only exists in RAM
 # (/dev/shm when present) for the few seconds of the checks.
@@ -72,11 +72,27 @@ fi
 
 mkdir -p "$DEST" || die 4 "cannot create $DEST"
 LOCK=$DEST/.i29-nas-pull.lock
-mkdir "$LOCK" 2>/dev/null || die 1 "another run holds $LOCK (remove it if no run is going on)"
+# A run that was killed (power cut on the NAS) leaves its lock: take it over when its process is gone, or, if the
+# lock holds no process number, after an hour. A fetch lasts seconds.
+stale_lock() {
+	pid=$(cat "$LOCK/pid" 2>/dev/null)
+	case $pid in
+	''|*[!0-9]*) [ -n "$(find "$LOCK" -prune -mmin +60 2>/dev/null)" ] ;;
+	*) [ -d /proc/self ] && ! grep -q i29-nas-pull "/proc/$pid/cmdline" 2>/dev/null ;;
+	esac
+}
+if ! mkdir "$LOCK" 2>/dev/null; then
+	stale_lock || die 1 "another run holds $LOCK (remove it if no run is going on)"
+	say "lock of a run that died, taken over"
+	rm -rf "$LOCK"
+	mkdir "$LOCK" 2>/dev/null || die 1 "another run holds $LOCK"
+fi
+echo $$ > "$LOCK/pid" 2>/dev/null
 
 if [ -d /dev/shm ] && [ -w /dev/shm ]; then TMPBASE=/dev/shm; else TMPBASE=${TMPDIR:-/tmp}; fi
-WORK=$(mktemp -d "$TMPBASE/i29-nas.XXXXXX") || { rmdir "$LOCK"; die 4 "no temporary directory"; }
-trap 'rm -rf "$WORK"; rmdir "$LOCK" 2>/dev/null' EXIT INT TERM HUP
+WORK=$(mktemp -d "$TMPBASE/i29-nas.XXXXXX") || { rm -rf "$LOCK"; die 4 "no temporary directory"; }
+trap 'rm -rf "$WORK" "$LOCK"' EXIT
+trap 'exit 2' INT TERM HUP
 
 # 1. Fetch (the router ignores the command for this key; "export" is only for the logs).
 ssh_router export > "$WORK/cfg.tgz" 2> "$WORK/err" || die 2 "fetch failed: $(head -c 300 "$WORK/err")"

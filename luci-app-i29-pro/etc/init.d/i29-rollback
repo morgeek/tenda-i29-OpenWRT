@@ -9,6 +9,13 @@ boot() {
 
 start() {
 	if [ -f /etc/i29_rollback/armed ]; then
+		# The files of a restored backup that nobody confirmed (O.keep_files in rpcd i29pro)
+		[ ! -f /etc/i29_rollback/list ] || while read -r s f; do
+			case $s in
+			+) cp -p "/etc/i29_rollback/files/$f" "/$f" ;;
+			-) rm -f "/$f" ;;
+			esac
+		done < /etc/i29_rollback/list
 		cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true
 		[ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true
 		[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true

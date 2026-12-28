@@ -1,0 +1,629 @@
+net: dsa: grx500: let the right switch follow the software bridge
+
+right_fdb shows whether GSWIP-R forwards without the CPU the frames of an address written by hand. That is for the bench:
+devices come, go and move.
+
+Add the file "right_auto". "lan1" lets frames go to the devices behind lan1 without the CPU, "lan0 lan1" to both sockets.
+"off" is the way of before, and the default; the choice is lost at a restart. The driver writes each address that the
+bridge learns on a wired port (SWITCHDEV_FDB_ADD_TO_DEVICE), and removes it when the bridge forgets it or sees it
+elsewhere. Addresses on the Wi-Fi are never written.
+
+The vendor's system gives each bridge its own FID, and locks an address to its port. Nobody has tried these switch rules
+with this driver, so do without them, by emptying the table:
+
+- for 5 s after each 75 s, so that the bridge sees all frames, keeps the busy devices and finds those that have moved;
+- as long as a wired port or a Wi-Fi interface is up outside the bridge: all networks share FID 0, and a guest would
+  reach the written addresses;
+- as long as the bridge may stop or change a frame: nftables, tc, VLAN filtering, isolated or locked ports, spanning tree,
+  a rate limit on the port;
+- before an interface goes up or down, joins or leaves the bridge, and when a cable is pulled.
+
+Reading the file gives the state and what is in the way, without any address. right_fdb is refused meanwhile.
+
+Tested: research/kernel-6.12/offload/test/follow.sh (QEMU, KASAN, lockdep: this whole file in front of the real bridge of
+6.12.112, with real ip, bridge and tc commands; only the table of the switch is simulated). Compiled for MIPS against
+6.12.112. Not on the i29: right_fdb must first show there that the switch forwards.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+@@ -11,6 +11,7 @@
+ #include <linux/if_bridge.h>
+ #include <linux/mdio.h>
+ #include <linux/module.h>
++#include <linux/netfilter_bridge.h>
+ #include <linux/of.h>
+ #include <linux/of_mdio.h>
+ #include <linux/phy.h>
+@@ -20,6 +21,8 @@
+ #include <linux/sysfs.h>
+ #include <linux/workqueue.h>
+ #include <net/dsa.h>
++#include <net/sch_generic.h>
++#include <net/switchdev.h>
+ 
+ #define GRX500_DSA_NUM_PORTS		6
+ #define GRX500_DSA_MAX_MTU		1528
+@@ -32,6 +35,9 @@
+ #define GRX500_DSA_MAC_VALID		BIT(1)
+ #define GRX500_DSA_RFDB_MAX		8
+ #define GRX500_DSA_RFDB_SECS		600
++#define GRX500_DSA_AUTO_MAX		128	/* further addresses go through the CPU */
++#define GRX500_DSA_AUTO_PERIOD		(75 * HZ)	/* a quarter of the bridge's usual 300 s */
++#define GRX500_DSA_AUTO_LISTEN		(5 * HZ)
+ 
+ struct grx500_dsa_port_cfg {
+ 	u8 switch_id;
+@@ -70,10 +76,17 @@ struct grx500_dsa_vlan {
+ 
+ /* One hand-written address of the GSWIP-R MAC table; port 0 means free */
+ struct grx500_dsa_rfdb {
+-	u8 addr[ETH_ALEN];
++	u8 addr[ETH_ALEN] __aligned(2);
+ 	u8 port;
+ };
+ 
++/* An address that the bridge has learned on a wired port. Free if both ports are 0 */
++struct grx500_dsa_auto {
++	u8 addr[ETH_ALEN] __aligned(2);
++	u8 port;	/* where the bridge has it, 0: no longer */
++	u8 written;	/* where GSWIP-R sends it, 0: to the CPU */
++};
++
+ struct grx500_dsa {
+ 	struct dsa_switch ds;
+ 	struct device *dev;
+@@ -84,6 +97,17 @@ struct grx500_dsa {
+ 	struct mutex rfdb_lock; /* rfdb and its entries in the switch */
+ 	struct grx500_dsa_rfdb rfdb[GRX500_DSA_RFDB_MAX];
+ 	struct delayed_work rfdb_expire;
++
++	struct notifier_block auto_fdb_nb;
++	struct notifier_block auto_dev_nb;
++	struct delayed_work auto_work;
++	spinlock_t auto_lock; /* auto_list and auto_lost */
++	struct grx500_dsa_auto auto_list[GRX500_DSA_AUTO_MAX];
++	bool auto_lost; /* the bridge has forgotten an address of the table */
++	u16 auto_ports; /* DSA ports that may be a destination, 0: off. rtnl */
++	bool auto_on; /* the table follows the bridge. rfdb_lock */
++	unsigned long auto_next; /* when auto_on changes. rfdb_lock */
++	char auto_why[64]; /* why it does not follow. rfdb_lock */
+ };
+ 
+ /*
+@@ -93,7 +117,8 @@ struct grx500_dsa {
+  * given port without the CPU, as the vendor's bridge acceleration does.
+  *
+  * All ports share FID 0 here, so an entry is also hit by the frames of every
+- * Wi-Fi network: this is a bench tool, written by hand, never by the system.
++ * Wi-Fi network. right_fdb is a bench tool, written by hand, never by the
++ * system; right_auto below writes only while the bridge would let them through.
+  */
+ static int grx500_dsa_rfdb_write(struct grx500_dsa *priv, const u8 *addr,
+ 				 u8 port, bool add)
+@@ -165,6 +190,8 @@ static int grx500_dsa_rfdb_port(struct grx500_dsa *priv, const char *name,
+ 
+ 	ASSERT_RTNL();
+ 
++	if (priv->auto_ports)
++		return -EBUSY;
+ 	dsa_switch_for_each_user_port(dp, &priv->ds) {
+ 		if (!strcmp(dp->user->name, name)) {
+ 			port = dp->index;
+@@ -259,8 +286,472 @@ static ssize_t right_fdb_store(struct device *dev,
+ }
+ static DEVICE_ATTR_RW(right_fdb);
+ 
++/*
++ * Following the software bridge (right_auto). The addresses that the bridge
++ * learns on the wired ports go into the same table, and leave it when the
++ * bridge forgets them.
++ *
++ * The bridge no longer sees the frames that GSWIP-R forwards by itself: it
++ * would forget devices that are busy, and not notice one that has moved. So
++ * the table is emptied for some seconds, again and again. All frames then go
++ * through the CPU, and the bridge brings its addresses up to date.
++ *
++ * GSWIP-R only looks at the destination, whoever sends the frame. The table is
++ * therefore empty, too, whenever it could let through what the bridge would
++ * stop: see grx500_dsa_auto_source() and grx500_dsa_auto_allowed().
++ */
++
++/* The number of @dev as a port of ours, or 0 */
++static int grx500_dsa_auto_port(struct grx500_dsa *priv,
++				const struct net_device *dev)
++{
++	struct dsa_port *dp;
++
++	dsa_switch_for_each_user_port(dp, &priv->ds) {
++		if (dev && dp->user == dev)
++			return dp->index;
++	}
++	return 0;
++}
++
++static bool grx500_dsa_is_wifi(const struct net_device *dev)
++{
++#if IS_ENABLED(CONFIG_CFG80211) || IS_ENABLED(CONFIG_CFG80211_HEADERS)
++	return dev->ieee80211_ptr;
++#else
++	return false;
++#endif
++}
++
++/*
++ * Why GSWIP-R may not forward the frames of @dev as it likes, or NULL. All that
++ * can send into it, the wired ports and the Wi-Fi, has to be in one bridge.
++ */
++static const char *grx500_dsa_auto_source(struct grx500_dsa *priv,
++					  struct net_device *dev,
++					  struct net_device **br)
++{
++	int port = grx500_dsa_auto_port(priv, dev);
++	struct net_device *master, *upper;
++	struct list_head *iter;
++	struct Qdisc *q;
++
++	if (!(dev->flags & IFF_UP) || (!port && !grx500_dsa_is_wifi(dev)))
++		return NULL;
++
++	master = netdev_master_upper_dev_get(dev);
++	if (!master || !netif_is_bridge_master(master))
++		return "is in no bridge";
++	if (*br && *br != master)
++		return "is in another bridge";
++	*br = master;
++	/* A VLAN of its own, for example: GSWIP-R does not look at the tag */
++	netdev_for_each_upper_dev_rcu(dev, upper, iter) {
++		if (upper != master)
++			return "carries another interface";
++	}
++	if (netif_carrier_ok(dev) &&
++	    br_port_get_stp_state(dev) != BR_STATE_FORWARDING)
++		return "does not forward yet";
++	if (br_port_flag_is_set(dev, BR_PORT_LOCKED))
++		return "is locked";
++#ifdef CONFIG_NETFILTER_INGRESS
++	if (rcu_access_pointer(dev->nf_hooks_ingress))
++		return "has nftables rules";
++#endif
++#ifdef CONFIG_NET_XGRESS
++	if (rcu_access_pointer(dev->tcx_ingress))
++		return "has tc rules";
++#endif
++
++	/* What only matters for a destination */
++	if (!(priv->auto_ports & BIT(port)))
++		return NULL;
++	if (br_port_flag_is_set(dev, BR_ISOLATED))
++		return "is isolated";
++#ifdef CONFIG_NETFILTER_EGRESS
++	if (rcu_access_pointer(dev->nf_hooks_egress))
++		return "has nftables rules";
++#endif
++#ifdef CONFIG_NET_XGRESS
++	if (rcu_access_pointer(dev->tcx_egress))
++		return "has tc rules";
++#endif
++	/* DSA ports have no queue of their own, unless somebody limits a rate */
++	q = rcu_dereference(dev->qdisc);
++	if (q && !(q->flags & TCQ_F_BUILTIN) && strcmp(q->ops->id, "noqueue"))
++		return "has a rate limit";
++	return NULL;
++}
++
++/* May GSWIP-R forward by itself now? Else @why says what is in the way */
++static bool grx500_dsa_auto_allowed(struct grx500_dsa *priv,
++				    struct net_device **bridge,
++				    char *why, size_t size)
++{
++	struct net_device *br = NULL, *dev;
++	const char *no = NULL;
++
++	ASSERT_RTNL();
++
++	rcu_read_lock();
++	for_each_netdev(&init_net, dev) {
++		no = grx500_dsa_auto_source(priv, dev, &br);
++		if (no)
++			break;
++	}
++	rcu_read_unlock();
++	*bridge = br;
++
++	if (!br && !no) {
++		strscpy(why, "no port is up", size);
++		return false;
++	}
++	if (!no) {
++		dev = br;
++		if (br_vlan_enabled(br))
++			no = "filters VLANs";
++		/* The table must be emptied well before the bridge forgets */
++		else if (br_get_ageing_time(br) < 8 * USER_HZ)
++			no = "forgets addresses too soon";
++#ifdef CONFIG_NETFILTER_FAMILY_BRIDGE
++		else if (rcu_access_pointer(init_net.nf.hooks_bridge[NF_BR_PRE_ROUTING]) ||
++			 rcu_access_pointer(init_net.nf.hooks_bridge[NF_BR_FORWARD]) ||
++			 rcu_access_pointer(init_net.nf.hooks_bridge[NF_BR_POST_ROUTING]))
++			no = "has nftables rules";
++#endif
++	}
++	if (no)
++		scnprintf(why, size, "%s %s", dev->name, no);
++	return !no;
++}
++
++/* Before new addresses are written: where does the bridge have them now? */
++static void grx500_dsa_auto_check(struct grx500_dsa *priv,
++				  struct net_device *br)
++{
++	u8 addr[ETH_ALEN] __aligned(2), port, now;
++	int i;
++
++	for (i = 0; i < GRX500_DSA_AUTO_MAX; i++) {
++		struct grx500_dsa_auto *e = &priv->auto_list[i];
++
++		spin_lock_bh(&priv->auto_lock);
++		port = e->port == e->written ? 0 : e->port;
++		ether_addr_copy(addr, e->addr);
++		spin_unlock_bh(&priv->auto_lock);
++		if (!port)
++			continue;
++
++		now = grx500_dsa_auto_port(priv, br_fdb_find_port(br, addr, 0));
++		spin_lock_bh(&priv->auto_lock);
++		if (e->port == port && ether_addr_equal(e->addr, addr))
++			e->port = now;
++		spin_unlock_bh(&priv->auto_lock);
++	}
++}
++
++/* Makes the table of GSWIP-R hold the list, or nothing if auto_on is false */
++static int grx500_dsa_auto_sync(struct grx500_dsa *priv)
++{
++	u8 addr[ETH_ALEN] __aligned(2), old, new;
++	int i, err, ret = 0;
++
++	lockdep_assert_held(&priv->rfdb_lock);
++
++	for (i = 0; i < GRX500_DSA_AUTO_MAX; i++) {
++		struct grx500_dsa_auto *e = &priv->auto_list[i];
++
++		spin_lock_bh(&priv->auto_lock);
++		old = e->written;
++		new = priv->auto_on && (priv->auto_ports & BIT(e->port)) ?
++		      e->port : 0;
++		ether_addr_copy(addr, e->addr);
++		/* No other address may take this place while it is written */
++		if (new)
++			e->written = new;
++		spin_unlock_bh(&priv->auto_lock);
++		if (old == new)
++			continue;
++
++		err = grx500_dsa_rfdb_write(priv, addr, new ?: old, new);
++		if (err) {
++			ret = err;
++			continue;
++		}
++		if (!new) {
++			spin_lock_bh(&priv->auto_lock);
++			e->written = 0;
++			spin_unlock_bh(&priv->auto_lock);
++		}
++	}
++	return ret;
++}
++
++/* Everything through the CPU, for some seconds at least */
++static int grx500_dsa_auto_hold(struct grx500_dsa *priv)
++{
++	int ret;
++
++	mutex_lock(&priv->rfdb_lock);
++	priv->auto_on = false;
++	priv->auto_next = jiffies + GRX500_DSA_AUTO_LISTEN;
++	ret = grx500_dsa_auto_sync(priv);
++	mutex_unlock(&priv->rfdb_lock);
++	return ret;
++}
++
++/* Once a second while right_auto is on, and when the bridge forgets an address */
++static void grx500_dsa_auto_work(struct work_struct *work)
++{
++	struct grx500_dsa *priv = container_of(to_delayed_work(work),
++					       struct grx500_dsa, auto_work);
++	char why[sizeof(priv->auto_why)] = "";
++	struct net_device *br = NULL;
++	bool ok, again;
++
++	rtnl_lock();
++	ok = priv->auto_ports &&
++	     grx500_dsa_auto_allowed(priv, &br, why, sizeof(why));
++	mutex_lock(&priv->rfdb_lock);
++	/* The device may be there, and only the bridge does not see it: listen */
++	spin_lock_bh(&priv->auto_lock);
++	if (priv->auto_lost)
++		ok = false;
++	priv->auto_lost = false;
++	spin_unlock_bh(&priv->auto_lock);
++
++	if (!ok) {
++		priv->auto_on = false;
++		priv->auto_next = jiffies + GRX500_DSA_AUTO_LISTEN;
++	} else if (time_after_eq(jiffies, priv->auto_next)) {
++		priv->auto_on = !priv->auto_on;
++		priv->auto_next = jiffies + GRX500_DSA_AUTO_LISTEN;
++		if (priv->auto_on)
++			priv->auto_next = jiffies +
++				min_t(unsigned long, GRX500_DSA_AUTO_PERIOD,
++				      clock_t_to_jiffies(br_get_ageing_time(br)) / 4);
++	}
++	if (priv->auto_on)
++		grx500_dsa_auto_check(priv, br);
++	again = priv->auto_ports;
++	if (grx500_dsa_auto_sync(priv)) {
++		strscpy(why, "the switch does not answer", sizeof(why));
++		if (strcmp(why, priv->auto_why))
++			dev_err(priv->dev, "right_auto: %s\n", why);
++		priv->auto_on = false;
++		priv->auto_next = jiffies + GRX500_DSA_AUTO_LISTEN;
++		again = true;
++	}
++	strscpy(priv->auto_why, why, sizeof(priv->auto_why));
++	mutex_unlock(&priv->rfdb_lock);
++	rtnl_unlock();
++
++	if (again)
++		schedule_delayed_work(&priv->auto_work, HZ);
++}
++
++/* The bridge has learned an address, or forgotten it. Atomic */
++static int grx500_dsa_auto_fdb_event(struct notifier_block *nb,
++				     unsigned long event, void *ptr)
++{
++	struct grx500_dsa *priv = container_of(nb, struct grx500_dsa,
++					       auto_fdb_nb);
++	const struct switchdev_notifier_fdb_info *info = ptr;
++	struct grx500_dsa_auto *e, *slot = NULL;
++	bool lost = false;
++	int i, port;
++
++	if (!READ_ONCE(priv->auto_ports) ||
++	    (event != SWITCHDEV_FDB_ADD_TO_DEVICE &&
++	     event != SWITCHDEV_FDB_DEL_TO_DEVICE))
++		return NOTIFY_DONE;
++	port = grx500_dsa_auto_port(priv, info->info.dev);
++	if (!port || info->is_local || info->vid)
++		return NOTIFY_DONE;
++
++	spin_lock_bh(&priv->auto_lock);
++	for (i = 0; i < GRX500_DSA_AUTO_MAX; i++) {
++		e = &priv->auto_list[i];
++		if (!e->port && !e->written) {
++			if (!slot && event == SWITCHDEV_FDB_ADD_TO_DEVICE)
++				slot = e;
++		} else if (ether_addr_equal(e->addr, info->addr)) {
++			slot = e;
++			break;
++		}
++	}
++	if (slot && event == SWITCHDEV_FDB_ADD_TO_DEVICE) {
++		ether_addr_copy(slot->addr, info->addr);
++		slot->port = port;
++	} else if (slot && slot->port == port) {
++		slot->port = 0;
++		lost = slot->written;
++		priv->auto_lost |= lost;
++	}
++	spin_unlock_bh(&priv->auto_lock);
++	/* A new address can wait for the next second, this cannot */
++	if (lost)
++		mod_delayed_work(system_wq, &priv->auto_work, 0);
++	return NOTIFY_DONE;
++}
++
++/* Who can reach whom is about to change: first empty the table */
++static int grx500_dsa_auto_dev_event(struct notifier_block *nb,
++				     unsigned long event, void *ptr)
++{
++	struct grx500_dsa *priv = container_of(nb, struct grx500_dsa,
++					       auto_dev_nb);
++	struct net_device *dev = netdev_notifier_info_to_dev(ptr);
++
++	switch (event) {
++	case NETDEV_PRE_UP:
++	case NETDEV_UP:
++	case NETDEV_GOING_DOWN:
++	case NETDEV_CHANGE:
++	case NETDEV_PRECHANGEUPPER:
++	case NETDEV_CHANGEUPPER:
++		/* If the switch does not answer, the work tries again */
++		if (priv->auto_ports &&
++		    (grx500_dsa_is_wifi(dev) || grx500_dsa_auto_port(priv, dev)))
++			grx500_dsa_auto_hold(priv);
++	}
++	return NOTIFY_DONE;
++}
++
++static ssize_t right_auto_show(struct device *dev,
++			       struct device_attribute *attr, char *buf)
++{
++	struct grx500_dsa *priv = dev_get_drvdata(dev);
++	int i, known = 0, written = 0, len = 0;
++	const char *state = "listening";
++	struct dsa_port *dp;
++
++	rtnl_lock();
++	mutex_lock(&priv->rfdb_lock);
++	spin_lock_bh(&priv->auto_lock);
++	for (i = 0; i < GRX500_DSA_AUTO_MAX; i++) {
++		known += !!priv->auto_list[i].port;
++		written += !!priv->auto_list[i].written;
++	}
++	spin_unlock_bh(&priv->auto_lock);
++	if (!priv->auto_ports)
++		state = "off";
++	else if (priv->auto_on)
++		state = "on";
++	else if (priv->auto_why[0])
++		state = "waiting";
++	len += sysfs_emit_at(buf, len, "state=%s known=%d written=%d to=",
++			     state, known, written);
++	dsa_switch_for_each_user_port(dp, &priv->ds) {
++		if (priv->auto_ports & BIT(dp->index))
++			len += sysfs_emit_at(buf, len, "%s,", dp->user->name);
++	}
++	len += sysfs_emit_at(buf, len, "\n");
++	if (priv->auto_why[0])
++		len += sysfs_emit_at(buf, len, "%s\n", priv->auto_why);
++	mutex_unlock(&priv->rfdb_lock);
++	rtnl_unlock();
++	return len;
++}
++
++/* The ports named in @text, as bits. 0 for "off", negative for an error */
++static int grx500_dsa_auto_parse(struct grx500_dsa *priv, char *text)
++{
++	struct dsa_port *dp;
++	int ports = 0, port;
++	char *name;
++
++	if (sysfs_streq(text, "off"))
++		return 0;
++	while ((name = strsep(&text, "\n "))) {
++		if (!*name)
++			continue;
++		port = 0;
++		dsa_switch_for_each_user_port(dp, &priv->ds) {
++			if (!strcmp(dp->user->name, name))
++				port = dp->index;
++		}
++		if (!port)
++			return -ENODEV;
++		ports |= BIT(port);
++	}
++	return ports ?: -EINVAL;
++}
++
++/*
++ * "<interface> [<interface>]": frames may go to these ports without the CPU.
++ * "off": all through the CPU, as always before.
++ */
++static ssize_t right_auto_store(struct device *dev,
++				struct device_attribute *attr,
++				const char *buf, size_t count)
++{
++	struct grx500_dsa *priv = dev_get_drvdata(dev);
++	struct switchdev_notifier_fdb_info flush = {};
++	char text[4 * IFNAMSIZ];
++	struct dsa_port *dp;
++	int i, ret, ports;
++
++	if (strscpy(text, buf, sizeof(text)) < 0)
++		return -EINVAL;
++
++	rtnl_lock();
++	ports = grx500_dsa_auto_parse(priv, text);
++	/* The two files do not share the table */
++	ret = ports < 0 ? ports : grx500_dsa_rfdb_flush(priv, 0);
++	if (ret)
++		goto out;
++
++	WRITE_ONCE(priv->auto_ports, ports);
++	spin_lock_bh(&priv->auto_lock);
++	for (i = 0; i < GRX500_DSA_AUTO_MAX; i++)
++		priv->auto_list[i].port = 0;
++	spin_unlock_bh(&priv->auto_lock);
++	grx500_dsa_auto_hold(priv);
++	/* The bridge only tells what is new. Make it learn the devices again */
++	if (ports) {
++		dsa_switch_for_each_user_port(dp, &priv->ds)
++			call_switchdev_notifiers(SWITCHDEV_FDB_FLUSH_TO_BRIDGE,
++						 dp->user, &flush.info, NULL);
++	}
++	mod_delayed_work(system_wq, &priv->auto_work, 0);
++out:
++	rtnl_unlock();
++	return ret ? ret : count;
++}
++static DEVICE_ATTR_RW(right_auto);
++
++static int grx500_dsa_auto_start(struct grx500_dsa *priv)
++{
++	int ret;
++
++	priv->auto_fdb_nb.notifier_call = grx500_dsa_auto_fdb_event;
++	priv->auto_dev_nb.notifier_call = grx500_dsa_auto_dev_event;
++	ret = register_switchdev_notifier(&priv->auto_fdb_nb);
++	if (ret)
++		return ret;
++	ret = register_netdevice_notifier(&priv->auto_dev_nb);
++	if (ret)
++		unregister_switchdev_notifier(&priv->auto_fdb_nb);
++	return ret;
++}
++
++static void grx500_dsa_auto_stop(struct grx500_dsa *priv)
++{
++	unregister_netdevice_notifier(&priv->auto_dev_nb);
++	unregister_switchdev_notifier(&priv->auto_fdb_nb);
++	rtnl_lock();
++	priv->auto_ports = 0;
++	rtnl_unlock();
++	cancel_delayed_work_sync(&priv->auto_work);
++	if (grx500_dsa_auto_hold(priv))
++		dev_err(priv->dev, "right_auto: addresses left in the switch\n");
++}
++
+ static struct attribute *grx500_dsa_attrs[] = {
+ 	&dev_attr_right_fdb.attr,
++	&dev_attr_right_auto.attr,
+ 	NULL
+ };
+ ATTRIBUTE_GROUPS(grx500_dsa);
+@@ -422,6 +913,7 @@ static void grx500_dsa_phylink_mac_link_down(struct dsa_switch *ds, int port,
+ 				  cfg->switch_id, cfg->switch_port,
+ 				  SPEED_UNKNOWN, DUPLEX_UNKNOWN, 0);
+ 	grx500_dsa_rfdb_flush(priv, port);
++	grx500_dsa_auto_hold(priv);
+ }
+ 
+ static int grx500_dsa_port_max_mtu(struct dsa_switch *ds, int port)
+@@ -841,6 +1333,8 @@ static int grx500_dsa_probe(struct platform_device *pdev)
+ 	priv->dev = &pdev->dev;
+ 	mutex_init(&priv->rfdb_lock);
+ 	INIT_DELAYED_WORK(&priv->rfdb_expire, grx500_dsa_rfdb_expire);
++	spin_lock_init(&priv->auto_lock);
++	INIT_DELAYED_WORK(&priv->auto_work, grx500_dsa_auto_work);
+ 	ret = grx500_dsa_find_buses(pdev, priv);
+ 	if (ret)
+ 		return ret;
+@@ -856,6 +1350,11 @@ static int grx500_dsa_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return dev_err_probe(&pdev->dev, ret,
+ 				     "Failed to register GRX500 DSA switch\n");
++	ret = grx500_dsa_auto_start(priv);
++	if (ret) {
++		dsa_unregister_switch(&priv->ds);
++		return ret;
++	}
+ 
+ 	dev_info(&pdev->dev, "GRX500 GSWIP 3.0 DSA switch registered\n");
+ 	return 0;
+@@ -866,6 +1365,7 @@ static void grx500_dsa_remove(struct platform_device *pdev)
+ 	struct grx500_dsa *priv = platform_get_drvdata(pdev);
+ 
+ 	if (priv) {
++		grx500_dsa_auto_stop(priv);
+ 		cancel_delayed_work_sync(&priv->rfdb_expire);
+ 		grx500_dsa_rfdb_flush(priv, 0);
+ 		dsa_unregister_switch(&priv->ds);
+@@ -877,6 +1377,7 @@ static void grx500_dsa_shutdown(struct platform_device *pdev)
+ 	struct grx500_dsa *priv = platform_get_drvdata(pdev);
+ 
+ 	if (priv) {
++		grx500_dsa_auto_stop(priv);
+ 		cancel_delayed_work_sync(&priv->rfdb_expire);
+ 		grx500_dsa_rfdb_flush(priv, 0);
+ 		dsa_switch_shutdown(&priv->ds);

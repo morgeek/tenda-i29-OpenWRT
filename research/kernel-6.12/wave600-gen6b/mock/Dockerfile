@@ -14,7 +14,7 @@ COPY --from=hostapd /hostap/hostapd/hostapd /hostap/hostapd/hostapd_cli /usr/sbi
 FROM ubuntu:24.04
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
 	build-essential flex bison bc libelf-dev libssl-dev python3 cpio curl xz-utils ca-certificates qemu-system-x86 patch
-ARG LINUX=6.12.112
+ARG LINUX=6.12.122
 RUN curl -fsSL "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$LINUX.tar.xz" | tar -xJ && mv "linux-$LINUX" /linux
 COPY kernel.config /linux/mock.config
 WORKDIR /linux

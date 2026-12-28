@@ -10,7 +10,17 @@
  *
  * Everything needed to start and to repair the router is below 4 MiB, a limit at which the W25Q128 can also
  * write-protect itself.
+ *
+ * What is below 4 MiB stays for years under newer main systems, so it says what it is, in the names of its two images
+ * ("i29 boot guard 2 layout 1", "i29 rescue system 2 layout 1"; read by i29-state version). Without numbers: version 1, layout 1,
+ * installed before 2026-12-25 (A47).
+ *   BOOT_VERSION    guard and rescue system together: one more at each release that changes one of them
+ *   LAYOUT_VERSION  this map, the boot records, the slots of the settings: one more when an older guard, rescue system or main
+ *                   system would misread them. The same number in DEVICE_COMPAT_VERSION and in i29-flash (test_layout.py)
  */
+#define BOOT_VERSION	2
+#define LAYOUT_VERSION	1
+
 #define GUARD_OFF	0x100000
 #define GUARD_SIZE	0x010000
 #define RESCUE_OFF	0x110000

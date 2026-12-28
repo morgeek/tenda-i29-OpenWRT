@@ -1,0 +1,168 @@
+#!/bin/sh
+# Guests of one band do not reach those of the other: /pro/ writes the guest networks, OpenWrt 25.12's netifd puts them in br-lan,
+# and small network namespaces send real frames through the bridge. In a throwaway container (needs the network for apk):
+#   docker run --rm --privileged -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/guests612_it.sh
+# No radio: each Wi-Fi network is a pair of virtual cables, made by a wireless driver of this test. Not seen here: hostapd's own
+# isolation inside one network (settings612_it.sh), and the Wi-Fi chip.
+SRC=${I29_REPO_ROOT:-/src}
+fail=0
+ok() { echo "  ok   $*"; }
+ko() { echo "  FAIL $*"; fail=1; }
+mkdir -p /var/lock /var/run/ubus /var/state /tmp/log /lib/netifd/wireless
+n=0; until { apk update && apk add wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full nftables; } >/tmp/apk.log 2>&1; do n=$((n + 1)); [ $n -lt 4 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }; sleep 10; done
+rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
+export I29_PLATFORM=owrt
+# In a container this loop of netifd's scripts never sees the end of the file that lists the drivers
+sed -i -e 's/while (!f.error()) {/for (let l = f.read("line"); length(l); l = f.read("line")) {/' -e 's/let data = trim(f.read("line"));/let data = trim(l);/' /lib/netifd/utils.uc
+cat > /lib/netifd/wireless/fake.sh <<'S'
+#!/bin/sh
+. /lib/netifd/netifd-wireless.sh
+init_wireless_driver "$@"
+drv_fake_init_device_config() { :; }
+drv_fake_init_iface_config() { :; }
+drv_fake_cleanup() { :; }
+drv_fake_init_vlan_config() { :; }
+drv_fake_init_station_config() { :; }
+add_net() {
+	json_select config; json_get_vars ssid; json_select ..
+	ip link del "$ssid" 2>/dev/null	# new at each start, as with a real driver
+	ip link add "$ssid" type veth peer name "c-$ssid"; ip link set "$ssid" up
+	wireless_add_vif "$1" "$ssid"
+}
+drv_fake_setup() { for_each_interface ap add_net; wireless_set_up; }
+drv_fake_teardown() { :; }
+add_driver fake
+S
+chmod +x /lib/netifd/wireless/fake.sh
+printf "config interface loopback\n\toption device lo\n\toption proto static\n\toption ipaddr 127.0.0.1/8\n\nconfig device\n\toption name br-lan\n\toption type bridge\n\tlist ports lan0\n\nconfig interface lan\n\toption device br-lan\n\toption proto static\n\toption ipaddr 192.0.2.254/24\n" > /etc/config/network
+: > /etc/config/wireless
+for b in 0 1; do
+	printf "config wifi-device radio%s\n\toption type fake\n\nconfig wifi-iface radio%s_0\n\toption device radio%s\n\toption mode ap\n\toption network lan\n\toption ssid home%s\n\n" $b $b $b $b >> /etc/config/wireless
+done
+ip link add lan0 type veth peer name c-lan0; ip link set lan0 up
+printf '#!/bin/sh\nexit 0\n' > /sbin/wifi
+
+echo "=== /pro/ makes a guest network on each band"
+guest() { # BAND SSID ISOLATE
+	R=$(echo "{\"band\":\"$1\",\"enabled\":true,\"ssid\":\"$2\",\"key\":\"guest-key-1\",\"isolate\":$3}" | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+	case $R in *'"ok":true'*) ok "guest network on $1, isolation $3" ;; *) ko "$1: $R" ;; esac
+	echo '{"action":"confirm"}' | lua /usr/libexec/rpcd/i29pro call configGuard >/dev/null 2>&1
+}
+guest 24g guest0 true; guest 5g guest1 true
+for s in radio0_1 radio1_1; do uci -q get wireless.$s.network >/dev/null || uci set wireless.$s.network=lan; done; uci commit wireless
+
+ubusd & sleep 1; netifd >/tmp/netifd.log 2>&1 & sleep 1
+apply() {
+	ubus call network reload; sleep 1; ubus call network.wireless down; sleep 1; ubus call network.wireless up; i=0
+	while [ $i -lt 15 ] && ! { [ -e /sys/class/net/guest0/brport ] && [ -e /sys/class/net/guest1/brport ] && [ -e /sys/class/net/home0/brport ]; }; do sleep 1; i=$((i + 1)); done
+	[ -e /sys/class/net/guest1/brport ] || { ko "netifd did not add the networks: $(tail -n 5 /tmp/netifd.log)"; exit 1; }
+	n=1
+	for p in lan0 home0 guest0 guest1; do	# the machine at the other end of each one
+		if [ -e "/sys/class/net/c-$p" ]; then
+			ip link set "c-$p" netns $p; ip -n $p addr add 192.0.2.$n/24 dev "c-$p"; ip -n $p link set "c-$p" up
+		fi
+		n=$((n + 1))
+	done
+	sleep 2
+}
+for p in lan0 home0 guest0 guest1; do ip netns add $p; done
+apply
+can() { ip netns exec "$1" ping -c 1 -W 1 "192.0.2.$2" >/dev/null 2>&1; }
+yes() { can "$1" "$2" && ok "$3" || ko "NOT: $3"; }
+no() { can "$1" "$2" && ko "NOT: $3" || ok "$3"; }
+
+echo "=== frames through the bridge"
+yes guest0 1 "a guest on 2.4 GHz reaches the cable"
+yes guest1 1 "a guest on 5 GHz reaches the cable"
+yes guest1 254 "and the i29"
+no guest0 4 "a guest on 2.4 GHz does not reach one on 5 GHz"
+no guest1 3 "nor the other way round"
+yes home0 1 "the home network still reaches the cable"
+
+echo "=== isolation off in /pro/"
+guest 24g guest0 false; guest 5g guest1 false; apply
+yes guest0 4 "guests see each other again, from one band to the other"
+
+echo "=== a guest network from before this option, after an upgrade"
+uci set wireless.radio0_1.isolate=1; uci set wireless.radio1_1.isolate=1
+uci -q delete wireless.radio0_1.bridge_isolate; uci set wireless.radio1_1.bridge_isolate=0; uci commit wireless
+sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/96-i29-guest-isolation"
+[ "$(uci -q get wireless.radio0_1.bridge_isolate)" = 1 ] && ok "the option is added" || ko "not added"
+[ "$(uci -q get wireless.radio1_1.bridge_isolate)" = 0 ] && ok "a choice already written stays" || ko "choice lost"
+uci -q get wireless.radio0_0.bridge_isolate >/dev/null && ko "home network changed" || ok "the home network is left alone"
+
+echo "=== guest LAN isolation in nftables (F2 / T207 / T211 / T213)"
+if nft add table bridge i29_probe >/dev/null 2>&1; then
+	nft delete table bridge i29_probe >/dev/null 2>&1
+	guest_lan() { # BAND SSID BLOCK_LAN ALLOW
+		R=$(echo "{\"band\":\"$1\",\"enabled\":true,\"ssid\":\"$2\",\"key\":\"guest-key-1\",\"isolate\":false,\"block_lan\":$3,\"allow_hosts\":\"$4\"}" | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+		case $R in *'"ok":true'*) ok "guest $1 block_lan=$3" ;; *) ko "guest $1 block_lan=$3: $R" ;; esac
+		echo '{"action":"confirm"}' | lua /usr/libexec/rpcd/i29pro call configGuard >/dev/null 2>&1
+	}
+	# Give every namespace an RFC1918 IPv4, an IPv6 ULA, and a public IPv4 pair on lan0/guest0
+	ip -4 addr add 192.168.10.254/24 dev br-lan
+	ip -6 addr add fd00:29::254/64 dev br-lan nodad
+	n=1
+	for p in lan0 home0 guest0 guest1; do
+		ip -n "$p" addr add "192.168.10.${n}0/24" dev "c-$p"
+		ip -n "$p" -6 addr add "fd00:29::${n}0/64" dev "c-$p" nodad
+		n=$((n + 1))
+	done
+	ip -n lan0 addr add 203.0.113.1/24 dev c-lan0
+	ip -n guest0 addr add 203.0.113.2/24 dev c-guest0
+	can4() { ip netns exec "$1" ping -c 1 -W 1 "$2" >/dev/null 2>&1; }
+	can6() { ip netns exec "$1" ping -6 -c 1 -W 1 "$2" >/dev/null 2>&1; }
+	yes4() { can4 "$1" "$2" && ok "$3" || ko "NOT: $3"; }
+	no4()  { can4 "$1" "$2" && ko "NOT: $3" || ok "$3"; }
+	yes6() { can6 "$1" "$2" && ok "$3" || ko "NOT: $3"; }
+	no6()  { can6 "$1" "$2" && ko "NOT: $3" || ok "$3"; }
+
+	guest_lan 24g guest0 true 192.168.10.10
+	guest_lan 5g  guest1 true 192.168.10.10
+	nft list table bridge i29_guest_iso | grep -q 'guest0' && nft list table bridge i29_guest_iso | grep -q 'guest1' && ok "nft table uses live guest interfaces (guest0, guest1)" || ko "nft set: $(nft list table bridge i29_guest_iso 2>&1)"
+	nft list chain bridge i29_guest_iso input | grep -q 'dport 53 accept' && nft list chain bridge i29_guest_iso input | grep -q 'ether type ip6' && ok "input chain allows DNS and drops IPv6" || ko "input chain: $(nft list chain bridge i29_guest_iso input 2>&1)"
+
+	yes4 guest0 192.168.10.10 "guest 2.4 GHz reaches allowlisted HA/MQTT host (IPv4)"
+	yes4 guest1 192.168.10.10 "guest 5 GHz reaches allowlisted HA/MQTT host (IPv4)"
+	yes4 lan0   192.168.10.30 "allowlisted HA/MQTT host reaches guest (IPv4)"
+	yes4 guest0 203.0.113.1   "guest reaches non-RFC1918 Internet address (IPv4)"
+	no4  guest0 192.168.10.20 "guest 2.4 GHz blocked from other LAN host (IPv4)"
+	no4  guest1 192.168.10.20 "guest 5 GHz blocked from other LAN host (IPv4)"
+	no4  guest0 192.168.10.40 "guest 2.4 GHz blocked from guest 5 GHz (RFC1918)"
+	no4  guest0 192.168.10.254 "guest blocked from i29 admin IP (input)"
+	no6  guest0 fd00:29::10   "guest 2.4 GHz blocked from HA/MQTT host (IPv6)"
+	no6  guest0 fd00:29::20   "guest 2.4 GHz blocked from other LAN host (IPv6)"
+	no6  guest1 fd00:29::254  "guest 5 GHz blocked from i29 admin IP (IPv6)"
+	yes4 home0  192.168.10.10 "home network reaches HA/MQTT host (IPv4)"
+	yes6 home0  fd00:29::10   "home network reaches HA/MQTT host (IPv6)"
+
+	# Simulate reboot / firewall reload wiping in-memory nftables, then reapply as 30-i29-reapply / health-guard do
+	nft delete table bridge i29_guest_iso
+	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	nft list table bridge i29_guest_iso | grep -q 'guest0' && ok "--reapply restores i29_guest_iso after wipe" || ko "--reapply did not restore table"
+	yes4 guest0 192.168.10.10 "after --reapply: guest still reaches allowlisted host"
+	no4  guest0 192.168.10.20 "after --reapply: guest still blocked from LAN (IPv4)"
+	no6  guest0 fd00:29::20   "after --reapply: guest still blocked from LAN (IPv6)"
+
+	# Disable isolation: table removed and LAN reachable again
+	guest_lan 24g guest0 false ''
+	guest_lan 5g  guest1 false ''
+	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
+	yes4 guest0 192.168.10.20 "after disabling: guest reaches LAN again"
+
+	# IoT local-only mode: allows RFC1918/LAN, blocks public Internet destinations
+	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":false,"local_only":true}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+	case $R in *'"ok":true'*) ok "guest 24g local_only=true" ;; *) ko "guest 24g local_only=true: $R" ;; esac
+	nft list table bridge i29_guest_iso | grep -q 'local_if' && ok "nft table defines local_if set" || ko "missing local_if set"
+	nft list chain bridge i29_guest_iso forward | grep -q 'ip daddr !=' && ok "forward chain drops non-RFC1918 IPv4" || ko "missing IPv4 public drop"
+	nft delete table bridge i29_guest_iso
+	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	nft list table bridge i29_guest_iso | grep -q 'local_if' && ok "--reapply restores local_if after wipe" || ko "--reapply did not restore local_if"
+	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":false,"local_only":false}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
+	case $R in *'"ok":true'*) ok "guest 24g local_only=false" ;; *) ko "guest 24g local_only=false: $R" ;; esac
+	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling local_only" || ok "table removed when local_only disabled"
+else
+	ko "nftables bridge table not supported by this kernel"
+fi
+
+[ "$fail" = 0 ] && echo "guest networks PASSED" || { echo "guest networks FAILED"; exit 1; }

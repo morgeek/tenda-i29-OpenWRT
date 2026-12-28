@@ -1,0 +1,340 @@
+net: grx500: optional detour through memory for frames the switch sends to lan0
+
+Frames that the right switch sends by itself to its port 15 (lan0 on the i29) wait in the small buffer of the switch, and
+bursts are dropped. Send them once through memory: EQM8, DMA1RX channel 5, TMU queue 28 with 1024 buffers, then port 15
+with the "bypass" mark, and hold the DMA back when the queue of the port is full.
+
+This is half of commit 83b330090ee982a4d105f757ee3fcd303f137753 by Mateusz Przybylski (mordesku) in
+https://github.com/mordesku/openwrt-tp-link-ax50 (GPL-2.0), who measured both halves together on a TP-Link Archer AX50:
+Wi-Fi to WAN from 192 to 786-840 Mb/s. Its other half, on the Wi-Fi chip's counters, is not here. Differences: the larger queue
+threshold applies only with the detour, and the counters are in a file of their own, wan_detour.
+
+Off unless the device tree has "lantiq,gswr-wan-eqm-route = <8 1 5 0 2>". The frames the CPU sends to lan0 use the
+same queue 28, so turning it on changes the normal path of lan0.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers), compiled for MIPS
+against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -356,6 +356,8 @@ struct grx500_datapath {
+ 	int irq[GRX500_CBM_IRQS];
+ 	struct grx500_eqm_route lan_eqm[GRX500_LAN_EQM_ROUTES];
+ 	struct grx500_eqm_route gswr_eqm;
++	struct grx500_eqm_route gswr_wan_eqm;
++	bool has_gswr_wan_eqm;
+ 	struct grx500_dqm_route lan_dqm[GRX500_LAN_DQM_ROUTES];
+ 	struct grx500_dqm_route wan_dqm;
+ 	u32 cpu_dqm_port;
+@@ -464,7 +466,43 @@ static int __maybe_unused grx500_cbm_prepare_switches(struct grx500_datapath *dp
+ 	ret = grx500_gswip_prepare_pmac(dp->gswip[0], false);
+ 	if (ret)
+ 		return ret;
+-	return grx500_gswip_prepare_pmac(dp->gswip[1], true);
++	ret = grx500_gswip_prepare_pmac(dp->gswip[1], true);
++	if (ret)
++		return ret;
++	if (dp->has_gswr_wan_eqm) {
++		u8 tc;
++
++		/* Mirror vendor tmu_hal_qos_init_cfg() GSWIP-R port 15
++		 * redirection: first-pass PAE egress (bypass=0) redirects to
++		 * PMAC port 0 -> DMA1RX ch 5 -> EQM8 -> CBM DDR pool -> TMU
++		 * q28 -> DQM19 -> DMA1TX ch 15, whose PMAC redirect bit sets
++		 * bypass=1 and egresses out physical WAN port 15 via q31.
++		 */
++		for (tc = 0; tc < 16; tc++) {
++			ret = grx500_gswip_set_queue_port(dp->gswip[1], true,
++							  GRX500_WAN_ENDPOINT,
++							  tc, 31,
++							  GRX500_WAN_ENDPOINT,
++							  true);
++			if (ret)
++				return ret;
++			ret = grx500_gswip_set_queue_port(dp->gswip[1], true,
++							  GRX500_WAN_ENDPOINT,
++							  tc, 30, 0, false);
++			if (ret)
++				return ret;
++		}
++		/* Mirror vendor ltq_tmu_hal.c GSW_PMAC_BM_CFG_SET for DMA1TX
++		 * ch 15: backpressure DMA1TX ch 15 / DQM19 / TMU q28 when
++		 * GSWIP-R queue 31 (physical WAN egress) fills up.
++		 */
++		ret = grx500_gswip_set_pmac_bm(dp->gswip[1], true,
++					       dp->wan_dqm.dma_channel,
++					       0, BIT(31));
++		if (ret)
++			return ret;
++	}
++	return 0;
+ }
+ 
+ static void grx500_cbm_release_dma(struct grx500_datapath *dp)
+@@ -1016,10 +1054,20 @@ static int grx500_tmu_setup_flat_path(struct grx500_datapath *dp,
+ 	const u32 scheduler_input[] = {
+ 		BIT(31) | queue, 255, 0, 0,
+ 	};
+-	const u32 threshold[] = {
++	static const u32 default_threshold[] = {
+ 		BIT(31) | 0x00011320, 0x00120012,
+ 		0x00240024, 0x0fff0fff, 0x00000004,
+ 	};
++	/* Frames coming back through EQM8 have no colour and hit QTTH0, in units of 8
++	 * buffers. The default of 32 buffers drops bursts; 1024 stay well below the
++	 * 2304 of the port (EPTT). Only with the detour: without it nothing changes.
++	 */
++	static const u32 wan_threshold[] = {
++		BIT(31) | 0x00011320, 0x00400040,
++		0x00800080, 0x0fff0fff, 0x00800080,
++	};
++	const u32 *threshold = dp->has_gswr_wan_eqm && queue == dp->wan_dqm.tmu_queue ?
++			       wan_threshold : default_threshold;
+ 	int ret;
+ 
+ 	ret = grx500_tmu_table_write_words(dp, GRX500_TMU_SBOTR,
+@@ -1061,7 +1109,7 @@ static int grx500_tmu_setup_flat_path(struct grx500_datapath *dp,
+ 					   GRX500_TMU_QMTC_QTW,
+ 					   GRX500_TMU_QMTC_QTV,
+ 					   queue, threshold,
+-					   ARRAY_SIZE(threshold));
++					   ARRAY_SIZE(default_threshold));
+ 	if (ret)
+ 		return ret;
+ 
+@@ -1428,6 +1476,11 @@ static int grx500_cbm_prepare_port_descriptors(struct grx500_datapath *dp)
+ 	ret = grx500_cbm_prepare_eqm_descriptors(dp, &dp->gswr_eqm);
+ 	if (ret)
+ 		return ret;
++	if (dp->has_gswr_wan_eqm) {
++		ret = grx500_cbm_prepare_eqm_descriptors(dp, &dp->gswr_wan_eqm);
++		if (ret)
++			return ret;
++	}
+ 	for (p = 0; p < GRX500_PORTS; p++) {
+ 		bool is_wan;
+ 		const struct grx500_dqm_route *dqm = grx500_tx_route(dp, p, &is_wan);
+@@ -1458,6 +1511,13 @@ static int grx500_cbm_start_port_dma(struct grx500_datapath *dp)
+ 			base + (dp->gswr_eqm.port - 5) * 0x1000);
+ 	if (ret)
+ 		return ret;
++	if (dp->has_gswr_wan_eqm) {
++		ret = grx500_cbm_request_dma_channel(dp, DMA1RX,
++				dp->gswr_wan_eqm.dma_channel,
++				base + (dp->gswr_wan_eqm.port - 5) * 0x1000);
++		if (ret)
++			return ret;
++	}
+ 	ret = grx500_cbm_request_dma_channel(dp, DMA2RX, dp->lan_eqm[0].dma_channel,
+ 			base + (dp->lan_eqm[0].port - 5) * 0x1000);
+ 	if (ret)
+@@ -2699,6 +2759,23 @@ static int grx500_read_lan_routes(struct platform_device *pdev,
+ 	    dp->gswr_eqm.descriptors != 2)
+ 		return dev_err_probe(&pdev->dev, -EINVAL,
+ 				     "GSWIP-R CBM enqueue route is invalid\n");
++	if (of_property_present(np, "lantiq,gswr-wan-eqm-route")) {
++		if (of_property_count_u32_elems(np, "lantiq,gswr-wan-eqm-route") != 5)
++			return dev_err_probe(&pdev->dev, -EINVAL,
++					     "GSWIP-R WAN CBM enqueue route has wrong tuple count\n");
++		ret = of_property_read_u32_array(np, "lantiq,gswr-wan-eqm-route",
++						 (u32 *)&dp->gswr_wan_eqm, 5);
++		if (ret)
++			return ret;
++		if (dp->gswr_wan_eqm.port != 8 ||
++		    dp->gswr_wan_eqm.dma_controller != 1 ||
++		    dp->gswr_wan_eqm.dma_channel != 5 ||
++		    dp->gswr_wan_eqm.jumbo != 0 ||
++		    dp->gswr_wan_eqm.descriptors != 2)
++			return dev_err_probe(&pdev->dev, -EINVAL,
++					     "GSWIP-R WAN CBM enqueue route is invalid\n");
++		dp->has_gswr_wan_eqm = true;
++	}
+ 	ret = of_property_read_u32_array(np, "lantiq,wan-dqm-route",
+ 					 (u32 *)&dp->wan_dqm, 5);
+ 	if (ret)
+@@ -3086,6 +3163,28 @@ static ssize_t cpu_cost_store(struct device *dev, struct device_attribute *attr,
+ }
+ static DEVICE_ATTR_RW(cpu_cost);
+ 
++static ssize_t wan_detour_show(struct device *dev,
++			       struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	u32 redir[4] = {};
++	int ret;
++
++	if (!dp->has_gswr_wan_eqm || !dp->started)
++		return sysfs_emit(buf, "on=0\n");
++	ret = grx500_gswip_get_rmon_redirect(dp->gswip[1], redir);
++	if (ret)
++		return ret;
++	return sysfs_emit(buf,
++			  "on=1 eqm8=%u q28_enq=%u q28_deq=%u redir_rx=%u redir_rx_drop=%u redir_tx=%u redir_tx_drop=%u\n",
++			  __raw_readl(dp->base[GRX500_EQM] + GRX500_EQM_DMA_CFG +
++				      (dp->gswr_wan_eqm.port - 5) * 0x1000 + 12),
++			  __raw_readl(dp->base[GRX500_QEQCNT] + 28 * sizeof(u32)),
++			  __raw_readl(dp->base[GRX500_QDQCNT] + 28 * sizeof(u32)),
++			  redir[0], redir[1], redir[2], redir[3]);
++}
++static DEVICE_ATTR_RO(wan_detour);
++
+ static ssize_t rx_csum_show(struct device *dev,
+ 			    struct device_attribute *attr, char *buf)
+ {
+@@ -3123,6 +3222,7 @@ static DEVICE_ATTR_RW(rx_csum);
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
+ 	&dev_attr_rx_csum.attr,
++	&dev_attr_wan_detour.attr,
+ 	NULL
+ };
+ 
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -27,6 +27,7 @@
+ #define GRX500_PMAC_TBL_CTRL		0xd46
+ #define GRX500_PMAC_TBL_BUSY		BIT(15)
+ #define GRX500_PMAC_TBL_WRITE		BIT(5)
++#define GRX500_PMAC_BPMAP		0
+ #define GRX500_PMAC_IGCFG		1
+ #define GRX500_PMAC_EGCFG		2
+ #define GRX500_PMAC_CTRL2		0xd05
+@@ -91,6 +92,9 @@
+ #define GRX500_BM_RAM_ADDR		0x044
+ #define GRX500_BM_RAM_CTRL		0x045
+ #define GRX500_BM_RAM_BUSY		BIT(15)
++#define GRX500_BM_RAM_WRITE		BIT(5)
++#define GRX500_BM_RAM_TBL_QMAP		0x0e
++#define GRX500_BM_RAM_TBL_REDIR		0x18
+ #define GRX500_BM_QUEUE_GCTRL		0x04a
+ 
+ static DEFINE_MUTEX(grx500_gswip_bm_lock);
+@@ -729,5 +733,106 @@ int grx500_gswip_configure_wlan_port(struct mii_bus *bus, u8 port_id,
+ }
+ EXPORT_SYMBOL_GPL(grx500_gswip_configure_wlan_port);
+ 
++int grx500_gswip_set_queue_port(struct mii_bus *bus, bool right, u8 port,
++				u8 tc, u8 queue, u8 redirect_port,
++				bool redirect_bypass)
++{
++	struct grx500_gswip_pce_entry entry = {
++		.table = GRX500_PCE_TBL_QUEUE_MAP,
++		.index = ((port & 0xf) << 4) | (tc & 0xf) |
++			 (redirect_bypass ? BIT(8) : 0),
++		.val = { queue & 0x1f },
++	};
++	void __iomem *base;
++	u32 eport, ctrl;
++	int ret;
++
++	if (!grx500_gswip_bus_valid(bus, right) ||
++	    port > (right ? 15 : 5) || tc > 15 || queue > 31 ||
++	    redirect_port > (right ? 15 : 5))
++		return -EINVAL;
++	base = bus->priv;
++
++	ret = grx500_gswip_pce_write(bus, right, &entry);
++	if (ret)
++		return ret;
++
++	eport = ((u32)(port & 0xf) << 8) |
++		(redirect_port & 0x7) |
++		(((redirect_port >> 3) & 0x1) << 4);
++
++	mutex_lock(&grx500_gswip_bm_lock);
++	ret = read_poll_timeout(grx500_gswip_read, ctrl,
++				!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
++				false, base, GRX500_BM_RAM_CTRL);
++	if (ret)
++		goto out;
++	grx500_gswip_write(base, GRX500_BM_RAM_VAL0, eport);
++	grx500_gswip_write(base, GRX500_BM_RAM_ADDR, queue & 0x1f);
++	grx500_gswip_write(base, GRX500_BM_RAM_CTRL,
++			   GRX500_BM_RAM_BUSY | GRX500_BM_RAM_WRITE |
++			   GRX500_BM_RAM_TBL_QMAP);
++	ret = read_poll_timeout(grx500_gswip_read, ctrl,
++				!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
++				false, base, GRX500_BM_RAM_CTRL);
++out:
++	mutex_unlock(&grx500_gswip_bm_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(grx500_gswip_set_queue_port);
++
++int grx500_gswip_set_pmac_bm(struct mii_bus *bus, bool right, u8 tx_dma_ch,
++			     u16 rx_port_mask, u32 tx_q_mask)
++{
++	u16 value[5] = {
++		rx_port_mask,
++		tx_q_mask & 0xffff,
++		(tx_q_mask >> 16) & 0xffff,
++		0,
++		0,
++	};
++
++	if (!grx500_gswip_bus_valid(bus, right) || tx_dma_ch > 15)
++		return -EINVAL;
++
++	return grx500_gswip_pmac_table_write(bus->priv, tx_dma_ch,
++					     GRX500_PMAC_BPMAP, value);
++}
++EXPORT_SYMBOL_GPL(grx500_gswip_set_pmac_bm);
++
++int grx500_gswip_get_rmon_redirect(struct mii_bus *bus, u32 cnt[4])
++{
++	static const u8 indices[4] = { 0, 1, 4, 5 };
++	void __iomem *base;
++	u32 ctrl;
++	int i, ret = 0;
++
++	if (!grx500_gswip_bus_valid(bus, true) || !cnt)
++		return -EINVAL;
++	base = bus->priv;
++
++	mutex_lock(&grx500_gswip_bm_lock);
++	for (i = 0; i < 4; i++) {
++		ret = read_poll_timeout(grx500_gswip_read, ctrl,
++					!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
++					false, base, GRX500_BM_RAM_CTRL);
++		if (ret)
++			break;
++		grx500_gswip_write(base, GRX500_BM_RAM_ADDR, indices[i]);
++		grx500_gswip_write(base, GRX500_BM_RAM_CTRL,
++				   GRX500_BM_RAM_BUSY | GRX500_BM_RAM_TBL_REDIR);
++		ret = read_poll_timeout(grx500_gswip_read, ctrl,
++					!(ctrl & GRX500_BM_RAM_BUSY), 1, 1000,
++					false, base, GRX500_BM_RAM_CTRL);
++		if (ret)
++			break;
++		cnt[i] = (grx500_gswip_read(base, GRX500_BM_RAM_VAL1) << 16) |
++			 grx500_gswip_read(base, GRX500_BM_RAM_VAL0);
++	}
++	mutex_unlock(&grx500_gswip_bm_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(grx500_gswip_get_rmon_redirect);
++
+ MODULE_LICENSE("GPL");
+ MODULE_DESCRIPTION("GRX500 GSWIP 3.0 switch fabric helpers");
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -11,6 +11,7 @@ struct mii_bus;
+ #define GRX500_PCE_TBL_ACTIVE_VLAN	0x01
+ #define GRX500_PCE_TBL_VLAN_MAPPING	0x02
+ #define GRX500_PCE_TBL_MAC_BRIDGE	0x0b
++#define GRX500_PCE_TBL_QUEUE_MAP	0x11
+ 
+ struct grx500_gswip_pce_entry {
+ 	u16 index;
+@@ -48,5 +49,11 @@ int grx500_gswip_set_port_learning(struct mii_bus *bus, bool right, u8 port,
+ int grx500_gswip_flush_fdb(struct mii_bus *bus, bool right);
+ int grx500_gswip_configure_wlan_port(struct mii_bus *bus, u8 port_id,
+ 				     u8 dma_cid);
++int grx500_gswip_set_queue_port(struct mii_bus *bus, bool right, u8 port,
++				u8 tc, u8 queue, u8 redirect_port,
++				bool redirect_bypass);
++int grx500_gswip_set_pmac_bm(struct mii_bus *bus, bool right, u8 tx_dma_ch,
++			     u16 rx_port_mask, u32 tx_q_mask);
++int grx500_gswip_get_rmon_redirect(struct mii_bus *bus, u32 cnt[4]);
+ 
+ #endif

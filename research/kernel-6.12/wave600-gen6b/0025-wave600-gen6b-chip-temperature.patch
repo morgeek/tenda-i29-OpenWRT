@@ -1,0 +1,87 @@
+wifi: wave600: temperature of the chip on the i29 (gen6b)
+
+The hwmon sensors ask for HDK_USER_DEMAND, which the i29's firmware does not have: they answered "Not supported", and nothing
+protected the radios from heat. This firmware has PVT_READ, one sensor for the whole chip: the one of Tenda's gPVT, which its
+limitTemperature.sh watches (one antenna above 110 C). temp1_input now gives it; the five others are hidden on this chip. i29-thermal
+already reads temp1_input, with the same limits. Nothing changes for the AX50.
+
+From _wave_core_read_pvt_sensor() and UMI_PVT of Intel's iwlwav driver (ugw_8.4.2, GPL-2.0), rewritten for this driver.
+Read in the i29's firmware 6.1.1.72: one task (HdkCdbManagerTask.c) serves these requests one after the other, whatever the radios
+do. It stops the firmware only if the sensor itself does not answer (asserts 598/1/26 and 627/1/26, core 2).
+
+Proof: fake firmware, both chip types: value with the radios off and on, eight programs reading during a restart of the network, an
+error during a firmware recovery, then the value again. Not on the i29.
+Applies after 0001-0013, 0019 and 0020, with or without the others.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
+index 3bb45089542b540099843fa028087f9997e28996..507e4cec9993f30a1c9117e0f2ecced890522bdf 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
+@@ -1252,6 +1252,25 @@ static ssize_t cal_dump_show(struct device *dev,
+ }
+ static DEVICE_ATTR_RO(cal_dump);
+ 
++/*
++ * gen6b (i29): one sensor for the whole chip, the one of Tenda's gPVT and of its thermal protection (vendor core_config.c,
++ * _wave_core_read_pvt_sensor()). PHY_STATUS becomes PVT_READ on its way to this firmware (wave600_gen6b_ids.h).
++ */
++static int wave600_gen6b_chip_temp(struct wave600_dev *wdev, s32 *temperature)
++{
++	struct { __le32 voltage, temperature; } __packed pvt = { 0 };	/* UMI_PVT */
++	int ret;
++
++	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery))
++		return -ENODATA;
++	ret = wave600_ipc_cmd_radio(wdev, 0, WAVE600_UM_MAN_PHY_STATUS_REQ, WAVE600_MC_MAN_PHY_STATUS_CFM,
++				    &pvt, sizeof(pvt), &pvt, sizeof(pvt), 2000, WAVE600_RADIO_VAP);
++	if (ret)
++		return ret;
++	*temperature = (s32)le32_to_cpu(pvt.temperature);
++	return pvt.temperature ? 0 : -ENODATA;
++}
++
+ /* Gen6 UMI_HDK_USER_DEMAND, vendor mhi_umi.h/core.c. Read only:
+  * calibrateMask remains zero; never run on an idle radio or during DFS CAC.
+  */
+@@ -1266,6 +1285,12 @@ static int wave600_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
+ 
+ 	if (type != hwmon_temp || attr != hwmon_temp_input)
+ 		return -EOPNOTSUPP;
++	if (wdev->gen6b) {
++		ret = wave600_gen6b_chip_temp(wdev, &temperature);
++		if (ret)
++			return ret;
++		goto out;
++	}
+ 	if (!radio->radio_enabled || !radio->vifs[0].ndev ||
+ 	    (!wave600_radio_ap_running(radio) && !netif_carrier_ok(radio->vifs[0].ndev)) ||
+ 	    radio->cac_in_progress)
+@@ -1278,6 +1303,7 @@ static int wave600_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
+ 	temperature = (s32)le32_to_cpu(cfm.temperature[channel % 3]);
+ 	if (!cfm.temperature[0] && !cfm.temperature[1] && !cfm.temperature[2])
+ 		return -ENODATA;
++out:
+ 	if (temperature < -40 || temperature > 150)
+ 		return -ERANGE;
+ 	*val = temperature * 1000L;
+@@ -1291,14 +1317,18 @@ static int wave600_hwmon_label(struct device *dev, enum hwmon_sensor_types type,
+ 		"radio0_ant0", "radio0_ant1", "radio0_ant2",
+ 		"radio1_ant0", "radio1_ant1", "radio1_ant2"
+ 	};
+-	*str = labels[channel];
++	struct wave600_dev *wdev = dev_get_drvdata(dev);
++
++	*str = wdev->gen6b ? "chip" : labels[channel];
+ 	return 0;
+ }
+ 
+ static umode_t wave600_hwmon_visible(const void *data, enum hwmon_sensor_types type,
+ 				     u32 attr, int channel)
+ {
+-	return 0444;
++	const struct wave600_dev *wdev = data;
++
++	return wdev->gen6b && channel ? 0 : 0444;
+ }
+ 
+ static const struct hwmon_ops wave600_hwmon_ops = {

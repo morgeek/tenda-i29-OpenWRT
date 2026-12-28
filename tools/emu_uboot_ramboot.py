@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The serial console session of docs/UART_RAM_BOOT.md, typed into the real i29 boot loader in an emulator.
+"""The serial console session of docs/guides/UART_RAM_BOOT.md, typed into the real i29 boot loader in an emulator.
 
     pip install unicorn==2.0.1.post1 setuptools
     python3 tools/emu_uboot_ramboot.py [INITRAMFS.uImage] [--rescue rescue-ram.bin] [--ram-only] [dumps/2026-12-14]
@@ -38,7 +38,7 @@ from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_PC, U
 
 eu, check = rec.eu, rec.check
 rec.relocate_every_board()
-DOC = os.path.join(os.path.dirname(HERE), "docs", "UART_RAM_BOOT.md")
+DOC = os.path.join(os.path.dirname(HERE), "docs", "guides", "UART_RAM_BOOT.md")
 PC_MAC, PC_IP, I29_IP = bytes.fromhex("020000000002"), bytes([192, 168, 2, 2]), bytes([192, 168, 2, 1])
 NETDEV = 0xACD80000
 RAM_END = 0x05A00000

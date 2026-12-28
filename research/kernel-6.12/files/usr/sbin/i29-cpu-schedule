@@ -1,0 +1,186 @@
+#!/bin/sh
+# i29-cpu-schedule: optional scheduled Eco cpufreq profile with throughput guard (T242, image 18).
+# Runs from cron (typically every minute with --once) and exits immediately without /etc/i29pro_cpu.schedule
+# or when enabled!=1. Never touches scaling_max_freq (owned exclusively by i29-thermal).
+#
+# Config format (/etc/i29pro_cpu.schedule):
+#   enabled=1
+#   eco_start=23             # local hour 0..23
+#   eco_end=7                # local hour 0..23 (overnight windows supported)
+#   eco_profile=eco          # eco (conservative 150-800 MHz) or balanced (conservative 600-800 MHz)
+#   normal_profile=balanced  # balanced (conservative 600-800 MHz) or performance (800 MHz)
+#   busy_mbps=20             # hold normal_profile when LAN throughput >= busy_mbps
+#   idle_checks=2            # consecutive quiet checks required before dropping back to eco_profile
+#
+# Test/debug overrides: I29_SYSROOT, I29_SCHED, I29_PROFILE, I29_STATE, I29_TIME_KNOWN, I29_HOUR, I29_NOW_S.
+case "$#:${1:-}" in
+	1:--once) ;;
+	1:-h|1:--help) echo "usage: i29-cpu-schedule --once"; exit 0 ;;
+	*) echo "i29-cpu-schedule: usage: i29-cpu-schedule --once" >&2; exit 2 ;;
+esac
+
+SYS=${I29_SYSROOT:-}
+SCHED=${I29_SCHED:-/etc/i29pro_cpu.schedule}
+PROFILE=${I29_PROFILE:-/etc/i29pro_cpu.profile}
+STATE=${I29_STATE:-/tmp/i29-cpu-schedule.state}
+KNOWN=${I29_TIME_KNOWN:-/tmp/i29_time_known}
+CF="$SYS/sys/devices/system/cpu/cpu0/cpufreq"
+
+[ -r "$SCHED" ] || exit 0
+[ -w "$CF/scaling_governor" ] && [ -w "$CF/scaling_min_freq" ] || exit 0
+
+enabled=0
+eco_start=""
+eco_end=""
+eco_profile=eco
+normal_profile=balanced
+busy_mbps=20
+idle_checks=2
+
+while IFS='=' read -r k v; do
+	k=$(printf '%s' "$k" | tr -d ' \t\r')
+	v=$(printf '%s' "$v" | sed 's/[[:space:]]*#.*$//' | tr -d ' \t\r')
+	case "$k" in
+		''|'#'*) continue ;;
+		enabled) enabled=$v ;;
+		eco_start) eco_start=$v ;;
+		eco_end) eco_end=$v ;;
+		eco_profile) eco_profile=$v ;;
+		normal_profile) normal_profile=$v ;;
+		busy_mbps) busy_mbps=$v ;;
+		idle_checks) idle_checks=$v ;;
+	esac
+done < "$SCHED"
+
+[ "$enabled" = "1" ] || exit 0
+
+is_uint() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
+valid_profile() { case "$1" in eco|balanced|performance) return 0 ;; *) return 1 ;; esac; }
+
+is_uint "$eco_start" && is_uint "$eco_end" && [ "$eco_start" -le 23 ] && [ "$eco_end" -le 23 ] || {
+	logger -t i29-cpu-schedule "invalid eco_start/eco_end in $SCHED" 2>/dev/null
+	exit 1
+}
+valid_profile "$eco_profile" && valid_profile "$normal_profile" || {
+	logger -t i29-cpu-schedule "invalid profile in $SCHED" 2>/dev/null
+	exit 1
+}
+is_uint "$busy_mbps" && is_uint "$idle_checks" && [ "$idle_checks" -ge 1 ] || {
+	logger -t i29-cpu-schedule "invalid busy_mbps/idle_checks in $SCHED" 2>/dev/null
+	exit 1
+}
+
+profile_params() {
+	case "$1" in
+		performance) echo "performance 800000" ;;
+		balanced) echo "conservative 600000" ;;
+		eco) echo "conservative 150000" ;;
+	esac
+}
+
+apply_profile() {
+	target=$1
+	reason=$2
+	set -- $(profile_params "$target")
+	gov=$1
+	min=$2
+	cur_max=$(cat "$CF/scaling_max_freq" 2>/dev/null)
+	if is_uint "$cur_max" && [ "$cur_max" -gt 0 ] && [ "$min" -gt "$cur_max" ]; then
+		min=$cur_max
+	fi
+	cur_gov=$(cat "$CF/scaling_governor" 2>/dev/null)
+	cur_min=$(cat "$CF/scaling_min_freq" 2>/dev/null)
+	if [ "$cur_gov" = "$gov" ] && [ "$cur_min" = "$min" ]; then
+		return 0
+	fi
+	printf '%s\n' "$gov" > "$CF/scaling_governor" 2>/dev/null || return 1
+	printf '%s\n' "$min" > "$CF/scaling_min_freq" 2>/dev/null || return 1
+	logger -t i29-cpu-schedule "CPU -> $target ($gov, min $((min / 1000)) MHz; $reason)" 2>/dev/null
+	return 0
+}
+
+read_lan_bytes() {
+	total=0
+	for dev in lan0 lan1; do
+		for cnt in rx_bytes tx_bytes; do
+			f="$SYS/sys/class/net/$dev/statistics/$cnt"
+			[ -r "$f" ] || continue
+			b=$(cat "$f" 2>/dev/null)
+			is_uint "$b" && total=$((total + b))
+		done
+	done
+	echo "$total"
+}
+
+in_eco_window() {
+	[ -e "$KNOWN" ] || return 1
+	[ "$eco_start" != "$eco_end" ] || return 1
+	if [ -n "${I29_HOUR:-}" ]; then
+		h=$I29_HOUR
+	else
+		h=$(date +%H)
+	fi
+	h=${h#0}; [ -n "$h" ] || h=0
+	is_uint "$h" && [ "$h" -le 23 ] || return 1
+	if [ "$eco_start" -lt "$eco_end" ]; then
+		[ "$h" -ge "$eco_start" ] && [ "$h" -lt "$eco_end" ]
+	else
+		[ "$h" -ge "$eco_start" ] || [ "$h" -lt "$eco_end" ]
+	fi
+}
+
+now=${I29_NOW_S:-$(date +%s)}
+cur_bytes=$(read_lan_bytes)
+prev_ts=0
+prev_bytes=0
+quiet=0
+prev_mode=""
+
+if [ -r "$STATE" ]; then
+	read -r prev_ts prev_bytes quiet prev_mode < "$STATE"
+	is_uint "$prev_ts" || prev_ts=0
+	is_uint "$prev_bytes" || prev_bytes=0
+	is_uint "$quiet" || quiet=0
+fi
+
+# Compute average Mbps across both LAN ports since previous sample
+mbps=0
+if [ "$prev_ts" -gt 0 ] && [ "$now" -gt "$prev_ts" ] && [ "$cur_bytes" -ge "$prev_bytes" ]; then
+	dt=$((now - prev_ts))
+	db=$((cur_bytes - prev_bytes))
+	mbps=$((db * 8 / dt / 1000000))
+fi
+
+# Fallback normal profile from /etc/i29pro_cpu.profile when schedule does not override
+fallback="$normal_profile"
+if [ -s "$PROFILE" ]; then
+	p=$(head -n 1 "$PROFILE" | tr -d ' \t\r\n')
+	valid_profile "$p" && fallback="$p"
+fi
+
+if ! in_eco_window; then
+	quiet=0
+	target="$fallback"
+	reason="outside eco window"
+	mode="normal"
+elif [ "$busy_mbps" -gt 0 ] && [ "$mbps" -ge "$busy_mbps" ]; then
+	quiet=0
+	target="$fallback"
+	reason="throughput ${mbps} Mb/s >= ${busy_mbps} Mb/s"
+	mode="busy"
+else
+	quiet=$((quiet + 1))
+	if [ "$quiet" -ge "$idle_checks" ] || [ "$prev_mode" = "eco" ]; then
+		target="$eco_profile"
+		reason="eco window, ${mbps} Mb/s"
+		mode="eco"
+	else
+		target="$fallback"
+		reason="hysteresis ${quiet}/${idle_checks}"
+		mode="wait"
+	fi
+fi
+
+apply_profile "$target" "$reason"
+printf '%s %s %s %s\n' "$now" "$cur_bytes" "$quiet" "$mode" > "$STATE"
+echo "$target $mode ${mbps}Mbps"

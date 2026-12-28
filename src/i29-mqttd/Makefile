@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# i29-mqttd: MQTT 5 link to Home Assistant (docs/MQTT_HOME_ASSISTANT_SPEC.md). The OpenWrt package builds it with
+# i29-mqttd: MQTT 5 link to Home Assistant (docs/reference/MQTT_HOME_ASSISTANT_SPEC.md). The OpenWrt package builds it with
 # research/kernel-6.12/mqttd/Makefile; this one is for the host (tests) and for a cross compiler given as CC.
 CC ?= gcc
 STRIP ?= strip

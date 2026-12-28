@@ -1,6 +1,6 @@
 #!/bin/bash
 # Identification and configuration registers of the i29's chip, read on the running stock-kernel system (4.9 with the
-# Pro stack), for the emulator of the 6.12 kernel's first steps (tools/emu_kernel_start.py, docs/KERNEL_START_EMULATION.md):
+# Pro stack), for the emulator of the 6.12 kernel's first steps (tools/emu_kernel_start.py, docs/reference/KERNEL_START_EMULATION.md):
 # it assumes some of these values; with this report it uses the real ones and says where they differ.
 # Needs no serial console. Only reads: `/usr/sbin/mem -d` (display mode, never -w), as clock_probe.sh and the read of
 # 2026-12-16. These registers describe the chip and what U-Boot set up; none of them changes or clears when read

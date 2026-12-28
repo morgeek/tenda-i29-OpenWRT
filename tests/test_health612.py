@@ -2,16 +2,21 @@
 """The health checks of tools/i29-health-guard.sh on the Linux 6.12 image (/etc/i29pro_platform = owrt), and that the
 stock system's path is unchanged. The real script runs with sh in a sandbox: /etc, /tmp, /sys, /proc and /var moved
 into a temporary folder, fake services, fake ps/pidof/wget/logger."""
+import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUTTON = os.path.join(ROOT, "research", "kernel-6.12", "files", "etc", "rc.button", "reset")
+RESET = os.path.join(ROOT, "research", "kernel-6.12", "files", "usr", "sbin", "i29-factory-reset")
 GUARD = os.path.join(ROOT, "tools", "i29-health-guard.sh")
+WATCH = os.path.join(ROOT, "research", "kernel-6.12", "files", "usr", "sbin", "i29-net-watch")
 
 
 def write(path, text, mode=0o644):
@@ -99,6 +104,62 @@ class Health612(Sandbox):
         self.assertIn("rpcd start", started)
         self.assertIn("Core service rpcd was restarted", hook)
 
+    def test_wifi_switched_off_by_the_heat_is_said_at_once(self):
+        state = os.path.join(self.d, "tmp/i29-thermal.state")
+        write(state, "off\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        with open(os.path.join(self.d, "tmp/i29_wifi.alert"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "Wi-Fi: switched off, too hot")
+        self.assertIn("Wi-Fi: switched off, too hot", hook)
+        self.assertEqual(self.run_guard()[2], hook, "said once, not at each run")
+        write(state, "normal\n")
+        self.run_guard()
+        self.assertFalse(os.path.exists(os.path.join(self.d, "tmp/i29_wifi.alert")), "cleared when the Wi-Fi is back")
+
+    def test_settings_in_ram_only(self):
+        mounts, uptime = (os.path.join(self.d, "proc", n) for n in ("mounts", "uptime"))
+        ram = "tmpfs /tmp/root tmpfs rw 0 0\noverlayfs:/tmp/root / overlay rw 0 0\n"
+        write(mounts, ram)
+        write(uptime, "120.51 300.00\n")
+        self.assertEqual(self.run_guard()[0], "0", "a new system prepares its storage in the first minutes")
+        write(uptime, "400.51 900.00\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("Settings in RAM only", hook)
+        self.assertEqual(self.run_guard()[:3:2], ("1", hook), "the LED goes on, the message is sent once")
+        self.platform(None)
+        self.assertNotEqual(self.run_guard()[0], "1", "stock: not judged")
+        self.platform("owrt")
+        write(mounts, "/dev/mtdblock9 /overlay jffs2 rw 0 0\noverlayfs:/overlay / overlay rw 0 0\n")
+        self.assertEqual(self.run_guard()[0], "0")
+
+    def test_network_that_stopped(self):
+        """What i29-net-watch leaves: told while it lasts, and once after the restart"""
+        stuck, kept, told = (os.path.join(self.d, n) for n in ("tmp/i29-net-watch.stuck", "etc/i29_net_stall.txt", "etc/i29_net_stall.told"))
+        write(stuck, "Network: nothing leaves by lan0\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("Network: nothing leaves by lan0", hook)
+        os.remove(stuck)
+        os.remove(os.path.join(self.d, "webhook"))
+        os.remove(os.path.join(self.d, "tmp/i29_wh.ts"))
+        write(kept, "Nothing left by lan0 for two minutes\n")
+        self.assertEqual(self.run_guard()[::2], ("0", ""), "the reading alone: it did not restart the i29")
+        write(kept, "Nothing left by lan0 for two minutes\nRestarted by i29-net-watch on 2026-12-24 at 00:05\n")
+        alert, _, hook, log = self.run_guard()
+        self.assertEqual(alert, "0")
+        self.assertIn("the i29 restarted by itself on 2026-12-24 at 00:05", hook)
+        self.assertTrue(os.path.exists(told) and not os.path.exists(kept), log)
+        self.assertEqual(self.run_guard()[2], hook, "told once")
+        # Another alert has just left: this one is said all the same, it will not come back
+        write(kept, "Nothing left by lan0 for two minutes\nRestarted by i29-net-watch on 2026-12-25 at 01:10\n")
+        os.remove(os.path.join(self.d, "tmp/i29_wh.ts"))
+        self.running.discard("rpcd")
+        hook = self.run_guard()[2]
+        self.assertIn("Core service rpcd was restarted", hook)
+        self.assertIn("the i29 restarted by itself on 2026-12-25 at 01:10", hook)
+
     def test_stock_daemons_are_not_looked_for(self):
         self.running -= {"msgd", "steerd"}
         alert, started, hook, _ = self.run_guard()
@@ -140,6 +201,28 @@ class Health612(Sandbox):
         self.assertIn("uhttpd start", started)
         self.assertEqual(hook.count("\n"), 1, "two problems, one message: the rate limit of the stock guard")
 
+    def test_unknown_devices_last_500(self):
+        write(os.path.join(self.d, "etc/i29pro_known_macs"), "02:00:00:00:00:01\n")
+        seen = os.path.join(self.d, "tmp/i29_ids_seen.txt")
+        write(seen, "".join("02:00:00:01:%02x:%02x\n" % divmod(i, 256) for i in range(500)))
+        self.exe("iw", 'case "$*" in dev) printf "phy#1\\n\\tInterface phy1-ap0\\n" ;; *"station dump") '
+                       'printf "Station 02:00:00:00:00:01 (on phy1-ap0)\\nStation 02:00:00:00:00:77 (on phy1-ap0)\\n" ;; esac')
+        self.run_guard()
+        log = self.run_guard()[3]
+        with open(seen, encoding="utf-8") as f:
+            lines = f.read().split()
+        self.assertEqual((len(lines), lines[0], lines[-1]), (500, "02:00:00:01:00:01", "02:00:00:00:00:77"))
+        self.assertEqual(log.count("Unknown Wi-Fi client"), 1, log)
+
+    def test_firmware_sent_and_never_installed(self):
+        for age, name, stays in ((60, "i29_fw_upload.bin", True), (1900, "i29_fw_upload.bin", False), (1900, "i29_fw_upload.bin.part", False),
+                                 (1900, "i29_fw_apply.bin", True)):
+            p = os.path.join(self.d, "tmp", name)
+            write(p, "x")
+            os.utime(p, (time.time() - age,) * 2)
+            self.run_guard()
+            self.assertEqual(os.path.exists(p), stays, (age, name))
+
     def test_stock_system_unchanged(self):
         self.platform(None)
         self.running -= {"msgd"}
@@ -151,6 +234,250 @@ class Health612(Sandbox):
         os.remove(os.path.join(self.d, "started"))
         alert, _, _, _ = self.run_guard()
         self.assertEqual(alert, "0", "no hwmon check on the stock system")
+
+
+class NetWatch(unittest.TestCase):
+    """i29-net-watch on the files of a false i29. Queue 28 goes to lan0, 20 to lan1, 36 to the Wi-Fi"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = self.tmp.name
+        self.drv = "sys/bus/platform/drivers/grx500-datapath/16700000.x/"
+        for name, body in {"logger": 'echo "$*" >> "$I29_SYSROOT/log"', "reboot": 'echo "reboot $*" >> "$I29_SYSROOT/reboots"', "sync": "true",
+                           "sleep": 'echo "$1" >> "$I29_SYSROOT/slept"',
+                           "ip": 'case "$1" in route) [ -e "$I29_SYSROOT/no_gateway" ] || echo "default via 192.168.1.1 dev br-lan" ;; '
+                                 'neigh) echo "$3 dev br-lan $(cat "$I29_SYSROOT/neighbour" 2>/dev/null || echo FAILED)" ;; esac',
+                           "ping": '[ "$5" = 192.168.1.1 ] && [ -e "$I29_SYSROOT/answers" ]',
+                           "logread": 'echo "hostapd: phy1-ap0: AP-STA-CONNECTED 58:d9:d5:00:00:17"; echo "ssid=Home sweet home"',
+                           "ethtool": 'if [ "$1" = -a ]; then printf "Pause parameters for $2:\\nAutonegotiate:\\ton\\nRX:\\t\\toff\\nTX:\\t\\toff\\n'
+                                      'RX negotiated:\\ton\\nTX negotiated:\\ton\\n\\n"; '
+                                      'else printf "NIC statistics:\\n     gswip_rx_pause: 12\\n     gswip_tx_pause: 0\\n"; fi'}.items():
+            write(os.path.join(self.d, "bin", name), "#!/bin/sh\n" + body + "\n", 0o755)
+        self.put("proc/uptime", "49740.12 90000.00\n")
+        self.put("proc/interrupts", "           CPU0\n 47:   8 grx500\n")
+        self.put("proc/net/softnet_stat", "00000001 00000000\n")
+        self.put("proc/driver/DMA1TX/chan_register", "----------DMA1TX chan 7---------------\nDMA_CCTRL=  00010f01\nDMA_CDBA=   242f8000\n"
+                 "DMA_CDPTNR= 242f89f0\n----------DMA1TX chan 15---------------\nDMA_CCTRL=  00010f01\n")
+        self.put(self.drv + "short_path", "level=3 lent=0 loans=5 refused=0 resent=5\n")
+        for i in ("lan0", "lan1"):
+            self.cable(i, 1)
+        os.makedirs(os.path.join(self.d, "etc"))
+        os.makedirs(os.path.join(self.d, "tmp"))
+        self.queues()
+
+    def put(self, name, text):
+        write(os.path.join(self.d, name), text)
+
+    def text(self, name):
+        p = os.path.join(self.d, name)
+        if not os.path.exists(p):
+            return ""
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+
+    def cable(self, name, carrier):
+        self.put("sys/class/net/%s/carrier" % name, "%d\n" % carrier)
+
+    def queues(self, **waiting):
+        """q28=(waiting, out)"""
+        rows = {"q35": ("ep0", 0, 9), "q20": ("ep5", 0, 9), "q28": ("ep15", 0, 9), "q36": ("ep8", 0, 9)}
+        rows.update({q: (rows[q][0],) + v for q, v in waiting.items()})
+        self.put(self.drv + "queues", "".join("queue=%s to=%s limit=32 waiting=%d in=7 out=%d dropped=0,0,0,0 port_dropped=0,0,0,0\n" %
+                                              (q[1:], to, n, out) for q, (to, n, out) in rows.items()) + "all waiting=0 dropped=0,0,0,0\n")
+
+    def watch(self, *args):
+        env = dict(os.environ, I29_SYSROOT=self.d, PATH=os.path.join(self.d, "bin") + ":/usr/bin:/bin")
+        r = subprocess.run(["sh", WATCH] + list(args), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
+
+    def minutes(self, n):
+        for _ in range(n):
+            self.assertEqual(self.watch("--check"), "")
+
+    def files(self):
+        return sorted(os.path.relpath(os.path.join(p, f), self.d) for p, _, fs in os.walk(self.d) for f in fs if f != "slept")
+
+    def test_reading_changes_nothing(self):
+        before = self.files()
+        out = self.watch()
+        self.assertEqual(self.files(), before)
+        for want in ("== first: ", "== 10 s later: ", "DMA1TX 7 CCTRL=00010f01 CDBA=242f8000 CDPTNR=242f89f0", "DMA1TX 15 CCTRL=00010f01",
+                     "queue=28 to=ep15", "level=3 lent=0", "-- lan0 carrier=1", "\nAutonegotiate:on RX:off TX:off RXnegotiated:on TXnegotiated:on gswip_rx_pause:12 \n",
+                     "47:   8 grx500", "== end"):
+            self.assertIn(want, out)
+        self.assertEqual(out.count("queue=28 "), 2)
+        self.assertNotIn("gswip_tx_pause", out, "only what is not zero")
+        self.assertNotRegex(out, "00:00:17|Home sweet")
+
+    def test_queue_stuck_on_purpose(self):
+        self.queues(q28=(37, 100), q20=(43, 200))
+        self.minutes(2)
+        self.assertEqual((self.text("reboots"), self.text("etc/i29_net_stall.txt")), ("", ""), "two readings are not enough")
+        self.minutes(1)
+        self.assertEqual(self.text("reboots").split("\n")[0], "reboot ")
+        kept = self.text("etc/i29_net_stall.txt")
+        self.assertRegex(kept, "^Nothing left by lan1 and lan0 for two minutes\n== first: ")
+        self.assertRegex(kept, r"\nRestarted by i29-net-watch on 20\d\d-\d\d-\d\d at \d\d:\d\d\n$")
+        self.assertIn("nothing has left by", self.text("log"))
+
+    def test_frames_that_leave_are_no_stop(self):
+        for i in range(6):
+            self.queues(q28=(37, 100 + i), q20=(1, 5 + i))
+            self.minutes(1)
+        self.assertEqual((self.text("reboots"), self.text("log")), ("", ""))
+
+    def test_empty_queue_in_between(self):
+        for waiting in (3, 3, 0, 3, 3, 0):
+            self.queues(q28=(waiting, 100))
+            self.minutes(1)
+        self.assertEqual((self.text("reboots"), self.text("log")), ("", ""))
+
+    def test_other_reasons_to_wait(self):
+        self.cable("lan1", 0)
+        self.queues(q20=(43, 200), q36=(9, 50), q35=(9, 9))
+        self.minutes(6)
+        self.assertEqual((self.text("reboots"), self.text("log")), ("", ""), "a cable that is out, a Wi-Fi that is off")
+
+    def test_the_gateway_answers(self):
+        self.put("answers", "")
+        self.queues(q20=(43, 200))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "", "one port alone is no reason to restart")
+        self.assertEqual(self.text("tmp/i29-net-watch.stuck"), "Network: nothing leaves by lan1\n")
+        self.assertEqual(self.text("slept"), "10\n", "one reading, not one each minute")
+        self.queues()
+        self.minutes(1)
+        self.assertEqual(self.text("tmp/i29-net-watch.stuck"), "")
+        self.assertIn("frames leave again", self.text("log"))
+
+    def test_a_gateway_that_never_answers_a_ping(self):
+        self.put("neighbour", "lladdr 58:d9:d5:00:00:01 REACHABLE\n")
+        self.queues(q20=(43, 200))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "", "it tells its address: the i29 is still of use")
+        self.put("neighbour", "lladdr 58:d9:d5:00:00:01 STALE\n")
+        self.minutes(1)
+        self.assertNotEqual(self.text("reboots"), "", "an old address proves nothing")
+
+    def test_without_a_gateway(self):
+        self.put("no_gateway", "")
+        self.queues(q20=(43, 200))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "", "lan0 still works")
+        self.queues(q20=(43, 200), q28=(37, 100))
+        self.minutes(3)
+        self.assertNotEqual(self.text("reboots"), "", "nothing leaves by any cable")
+
+    def test_the_reading_is_for_root_only(self):
+        self.queues(q28=(37, 100))
+        self.minutes(3)
+        self.assertEqual(os.stat(os.path.join(self.d, "etc/i29_net_stall.txt")).st_mode & 0o077, 0)
+
+    def test_never_in_a_loop(self):
+        self.put("proc/uptime", "3540.00 1.00\n")
+        self.queues(q28=(37, 100))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "")
+        self.put("proc/uptime", "3600.00 1.00\n")
+        self.minutes(1)
+        self.assertNotEqual(self.text("reboots"), "")
+
+    def test_no_driver(self):
+        shutil.rmtree(os.path.join(self.d, "sys/bus"))
+        self.minutes(3)
+        self.assertEqual(self.text("log"), "")
+
+
+class Webhook(Sandbox):
+    """An alert that could not leave is not lost, and one that a server may have is not sent again. What uclient-fetch
+    prints and returns in each case was read on OpenWrt 25.12 (tests/integration/webhook612_it.sh uses the real one)."""
+
+    def text(self, rel):
+        p = os.path.join(self.d, rel)
+        if not os.path.exists(p):
+            return ""
+        with open(p, encoding="utf-8") as f:
+            return f.read().strip()
+
+    def fetch(self, says="", code=0):
+        self.exe("wget", f'echo "$*" >> "{self.d}/webhook"; [ -z "{says}" ] || echo "{says}" >&2; exit {code}')
+
+    def no_connection(self):
+        self.fetch("Failed to send request: Operation not permitted", 4)
+
+    def test_waits_for_the_connection(self):
+        self.no_connection()
+        self.running -= {"rpcd", "uhttpd"}
+        _, _, hook, log = self.run_guard()
+        self.assertEqual(len(hook.splitlines()), 1, "one try in a run, whatever the number of alerts")
+        self.assertRegex(self.text("tmp/i29_wh.wait"), r"^\d\d:\d\d Core service rpcd was restarted\n\d\d:\d\d Core service uhttpd was restarted$")
+        self.assertEqual(self.text("tmp/i29_wh.ts"), "", "the half hour starts when a message leaves")
+        self.assertIn("the alert waits", log)
+        waits = self.text("tmp/i29_wh.wait")
+        self.run_guard()
+        self.assertEqual(self.text("tmp/i29_wh.wait"), waits, "still no connection: the same alerts are not added again")
+        self.running |= {"rpcd", "uhttpd"}
+        os.remove(os.path.join(self.d, "webhook"))
+        self.fetch()
+        _, _, hook, log = self.run_guard()
+        self.assertEqual(len(hook.splitlines()), 1)
+        self.assertIn("Late: " + waits.replace("\n", "; ") + '"', hook)
+        self.assertEqual(self.text("tmp/i29_wh.wait"), "")
+        self.assertIn("have left", log)
+        self.assertNotIn("example.invalid", log, "the address is a secret")
+        _, _, hook, _ = self.run_guard()
+        self.assertEqual(len(hook.splitlines()), 1, "once")
+
+    def test_five_wait_at_most(self):
+        self.no_connection()
+        for celsius in range(116, 124):
+            self.sensor("hwmon1", "grx500", celsius)
+            self.run_guard()
+        lines = self.text("tmp/i29_wh.wait").splitlines()
+        self.assertEqual([line[6:] for line in lines], ["High processor temperature: %dC" % c for c in range(116, 121)])
+
+    def test_connection_watch_tells_it_afterwards(self):
+        self.no_connection()
+        self.exe("ping", "exit 1")
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\n")
+        write(os.path.join(self.d, "tmp/i29_uplink.fails"), "1\n")
+        write(os.path.join(self.d, "running"), "")
+        subprocess.run(["sh", os.path.join(self.d, "guard.sh"), "--led"], check=True, timeout=30, capture_output=True)
+        self.assertIn("Uplink: no answer from 192.0.2.1", self.text("tmp/i29_wh.wait"))
+        self.fetch()
+        self.exe("ping", "exit 0")
+        _, _, hook, _ = self.run_guard()
+        self.assertRegex(hook.splitlines()[-1], r"Late: \d\d:\d\d Uplink: no answer from 192\.0\.2\.1")
+
+    def test_a_server_that_may_have_it_is_not_asked_again(self):
+        for says, code in (("", 4), ("", 8)):    # took the connection and stayed silent; answered 202, 404...
+            self.fetch(says, code)
+            for name in ("tmp/i29_wh.ts", "webhook"):
+                if self.text(name):
+                    os.remove(os.path.join(self.d, name))
+            self.running.discard("rpcd")
+            _, _, _, log = self.run_guard()
+            self.assertIn("did not answer 200 or 204 (wget: %d)" % code, log)
+            _, _, hook, _ = self.run_guard()
+            self.assertEqual((len(hook.splitlines()), self.text("tmp/i29_wh.wait")), (1, ""), code)
+
+    def test_certificate_refused_while_the_clock_is_wrong(self):
+        self.fetch("SSL verify error: certificate is not yet valid", 5)
+        self.running.discard("rpcd")
+        self.run_guard()
+        self.assertIn("Core service rpcd", self.text("tmp/i29_wh.wait"))
+
+    def test_webhook_removed_meanwhile(self):
+        self.no_connection()
+        self.running.discard("rpcd")
+        self.run_guard()
+        self.running.add("rpcd")
+        write(os.path.join(self.d, "etc/i29pro_webhook.url"), "")
+        os.remove(os.path.join(self.d, "webhook"))
+        _, _, hook, _ = self.run_guard()
+        self.assertEqual((hook, self.text("tmp/i29_wh.wait")), ("", ""))
 
 
 
@@ -193,6 +520,56 @@ class ProSettings612(Sandbox):
         self.assertEqual(self.text("tmp/i29_uplink.alert"), "")
         self.assertTrue(self.text("tmp/i29_uplink.state").startswith("up "))
 
+    def test_uplink_wifi_restart_cooldown_and_cap(self):
+        state = os.path.join(self.d, "tmp/i29_uplink.state")
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"),
+              "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\naction=wifi_restart\nfails_before_action=2\n")
+        self.exe("ping", 'exit 1')
+        self.exe("wifi", f'echo "$*" >> "{self.d}/wifi_cmds"; exit 0')
+        self.led()
+        self.assertEqual(self.text("wifi_cmds"), "", "1 fail is below threshold 2")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 1, "wifi reload runs on 2nd fail")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 1, "cooldown blocks immediate repeat")
+        write(os.path.join(self.d, "tmp/i29_uplink.last_action"), "1000\n")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 2, "2nd reload allowed after cooldown")
+        write(os.path.join(self.d, "tmp/i29_uplink.last_action"), "1000\n")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 2, "capped at 2 reloads per outage")
+        self.exe("ping", 'exit 0')
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(self.text("tmp/i29_uplink.actions"), "", "counter resets when uplink recovers")
+
+    def test_uplink_reboot_antiloop(self):
+        state = os.path.join(self.d, "tmp/i29_uplink.state")
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"),
+              "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\naction=reboot\nfails_before_action=2\n")
+        self.exe("ping", 'exit 1')
+        self.exe("reboot", f'echo rebooted >> "{self.d}/reboots"; exit 0')
+        write(os.path.join(self.d, "proc/uptime"), "120.0 100.0\n")
+        write(os.path.join(self.d, "tmp/i29_uplink.fails"), "1\n")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(self.text("reboots"), "", "no reboot before 600 s uptime")
+        write(os.path.join(self.d, "proc/uptime"), "900.0 800.0\n")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(len(self.text("reboots").splitlines()), 1, "one reboot allowed after 600 s uptime")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(len(self.text("reboots").splitlines()), 1, "never reboot-loops")
+        self.exe("ping", 'exit 0')
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(self.text("etc/i29_uplink_reboots"), "", "reboot guard clears when uplink recovers")
+
     def weak(self, dbm):
         self.exe("iw", 'case "$*" in dev) printf "phy#1\\n\\tInterface phy1-ap0\\n" ;; *"station dump") '
                        'printf "Station 02:00:00:00:00:01 (on phy1-ap0)\\n\\tsignal:  \\t%s dBm\\n" "' + str(dbm) + '" ;; esac')
@@ -215,6 +592,47 @@ class ProSettings612(Sandbox):
         self.assertIn("call hostapd.phy1-ap0 del_client", self.text("ubus"))
         self.assertIn("02:00:00:00:00:01", self.text("ubus"))
 
+    def test_weak_client_that_comes_back_as_weak(self):
+        """It has nothing better: before T197 it lost the network every minute."""
+        sent = lambda: len(self.text("ubus").splitlines())
+
+        def at(uptime, dbm, checks=1):
+            write(os.path.join(self.d, "proc/uptime"), f"{uptime}.00 1.00\n")
+            self.weak(dbm)
+            for _ in range(checks):
+                self.led()
+        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
+        at(1000, -88, 2)
+        self.assertEqual(sent(), 1)
+        at(1100, -88, 5)
+        self.assertEqual(sent(), 1, "back and still weak: it stays")
+        at(9000, -88, 3)
+        self.assertEqual(sent(), 1, "an hour changes nothing while it stays weak")
+        at(9100, -80)
+        at(9200, -88)
+        self.assertEqual(sent(), 1, "weak once")
+        at(9260, -88)
+        self.assertEqual(sent(), 2, "heard well since, more than an hour ago: sent away again")
+        at(9300, -80)
+        at(9400, -88, 5)
+        self.assertEqual(sent(), 2, "in and out of the threshold: once an hour at most")
+        at(9260 + 3600, -88)
+        self.assertEqual(sent(), 3)
+        at(9260 + 3600 + 86399, -88, 2)
+        self.assertEqual(sent(), 3)
+        at(9260 + 3600 + 86400, -88)
+        self.assertEqual(sent(), 4, "always weak: once a day")
+
+    def test_weak_client_that_hostapd_does_not_know(self):
+        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
+        write(os.path.join(self.d, "proc/uptime"), "1000.00 1.00\n")
+        self.weak(-88)
+        self.exe("ubus", f'echo "$*" >> "{self.d}/ubus"; exit 4')
+        for _ in range(3):
+            self.led()
+        self.assertEqual(len(self.text("ubus").splitlines()), 2, "a refused request does not count: asked again")
+        self.assertNotIn("Weak client", self.text("log"))
+
     def test_stock_does_neither(self):
         self.platform(None)
         self.weak(-88)
@@ -225,20 +643,21 @@ class ProSettings612(Sandbox):
         self.led()
         self.assertEqual((self.text("ubus"), self.text("pings")), ("", ""))
 
-    def button(self, seen, mode=None, action="released"):
+    def button(self, seen, mode=None, action="released", board=None):
         d = self.d
         src = open(BUTTON, encoding="utf-8").read()
         src = re.sub(r"(?<![\w.}])/(etc|tmp|proc|dev|lib)/", rf"{d}/\1/", src)
         write(os.path.join(d, "button"), src)
         write(os.path.join(d, "lib/functions.sh"), "")
         write(os.path.join(d, "etc/diag.sh"), "set_state() { :; }\n")
-        write(os.path.join(d, "proc/mounts"), "overlayfs:/overlay / overlay rw 0 0\n/dev/ubi0_1 /overlay ubifs rw 0 0\n")
+        write(os.path.join(d, "proc/mounts"), "overlayfs:/overlay / overlay rw 0 0\n" + ("" if board else "/dev/mtdblock9 /overlay jffs2 rw 0 0\n"))
+        write(os.path.join(d, "tmp/sysinfo/board_name"), (board or "tenda,i29-guard") + "\n")
         write(os.path.join(d, "dev/console"), "")
         for led in ("green_led", "red_led"):
             for f in ("trigger", "brightness"):
                 if not os.path.exists(os.path.join(d, "sys/class/leds", led, f)):
                     write(os.path.join(d, "sys/class/leds", led, f), "none [default-on]\n" if f == "trigger" else "1\n")
-        for c in ("reboot", "factoryreset", "wifi"):
+        for c in ("reboot", "i29-factory-reset", "wifi", "i29-wifi-reload"):
             self.exe(c, f'echo "{c} $*" >> "{d}/calls"')
         self.exe("uci", f'echo "$*" >> "{d}/uci"; case "$*" in *get*radio0_1.disabled) echo 1 ;; *get*radio0_1) echo wifi-iface ;; *get*) exit 1 ;; esac')
         if mode is not None:
@@ -246,21 +665,54 @@ class ProSettings612(Sandbox):
         # procd runs the file as a command; sourced here, since "return" ends it
         subprocess.run(["sh", "-c", f'. "{d}/button"; '], timeout=20, check=True, env={
             "PATH": f"{d}/bin:/usr/bin:/bin", "ACTION": action, "SEEN": str(seen), "I29_SYSROOT": d})
-        time.sleep(0.3)    # factoryreset and wifi run in the background
+        time.sleep(0.3)    # i29-factory-reset and wifi run in the background
         return self.text("calls")
 
     def test_button_short_press(self):
         self.assertEqual(self.button(1), "", "LEDs by default, no restart")
         self.assertEqual(self.text("sys/class/leds/green_led/trigger"), "none")
         self.assertEqual(self.button(1, "none"), "")
-        self.assertEqual(self.button(1, "guest_wifi"), "wifi reload")
+        self.assertEqual(self.button(1, "guest_wifi"), "i29-wifi-reload", "one reload at a time")
         self.assertIn("set wireless.radio0_1.disabled=0", self.text("uci"))
         self.assertNotIn("radio1_1.disabled=", self.text("uci").replace("get wireless.radio1_1.disabled", ""))
         self.assertIn("reboot", self.button(1, "reboot"))
 
     def test_button_long_press(self):
         self.assertEqual(self.button(4, "reboot"), "", "3 to 5 s: nothing")
-        self.assertIn("factoryreset -y", self.button(6, "none"))
+        self.assertEqual(self.button(6, "none").strip(), "i29-factory-reset yes")
+
+    def test_button_long_press_without_overlay(self):
+        self.assertEqual(self.button(6, "none", board="tenda,i29"), "", "RAM test image: nothing")
+        self.assertEqual(self.button(6, "none", board="tenda,i29-guard").strip(), "i29-factory-reset yes",
+                         "installed, but on settings in RAM: the way out")
+
+    def factory_reset(self, *args, failing=(), copy=True):
+        d = self.d
+        src = re.sub(r"(?<![\w.}])/(tmp|dev)/(?!null)", rf"{d}/\1/", open(RESET, encoding="utf-8").read())
+        write(os.path.join(d, "factory-reset"), src)
+        for c in ("factoryreset", "mount", "mtd", "reboot") + (("i29-cfgbackup",) if copy else ()):
+            self.exe(c, f'echo "{c} $*" >> "{d}/calls"' + ("; exit 1" if c in failing else ""))
+        r = subprocess.run(["sh", os.path.join(d, "factory-reset"), *args], timeout=20, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           env={"PATH": f"{d}/bin:/usr/bin:/bin"}, encoding="utf-8")
+        return r.returncode, r.stdout, self.text("calls").replace(d, "").splitlines()
+
+    def test_factory_reset(self):
+        rc, out, calls = self.factory_reset()
+        self.assertEqual((rc, calls), (1, []), "not without yes")
+        rc, out, calls = self.factory_reset("yes")
+        self.assertEqual(calls, ["i29-cfgbackup forget", "factoryreset -y", "mount -o remount,ro /overlay", "mtd -q write /tmp/i29-blank rootfs_data", "reboot"],
+                         "the copy goes first, the mark last")
+        with open(os.path.join(self.d, "tmp/i29-blank"), "rb") as fh:
+            self.assertEqual(fh.read(), b"\xde\xad\xc0\xde", "OpenWrt's end of file system mark")
+
+    def test_factory_reset_goes_on(self):
+        rc, out, calls = self.factory_reset("yes", failing=("i29-cfgbackup", "factoryreset", "mount", "mtd"))
+        self.assertIn("STILL THERE", out)
+        self.assertEqual((len(calls), calls[-1]), (5, "reboot"), "whatever fails, the rest is done")
+
+    def test_factory_reset_without_copy(self):
+        rc, out, calls = self.factory_reset("yes", copy=False)
+        self.assertEqual((out, calls[0]), ("", "factoryreset -y"), "an image without a copy of the settings")
 
 
 class StockWifiBands(Sandbox):
@@ -307,12 +759,126 @@ class StockWifiBands(Sandbox):
         alert, _, _, _ = self.run_guard()
         self.assertEqual((alert, self.wifi_alert()), ("0", ""))
 
-    def test_not_on_612(self):
-        self.platform("owrt")
-        self.iface("wlan2", "down")
-        self.run_guard()
-        alert, _, _, _ = self.run_guard()
-        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
+
+# "jsonfilter -e EXPR" and "-e NAME=EXPR" for the expressions of the guard, as the one of the image answers them (read on it,
+# 2026-12-22). tests/integration/i29prod612_it.sh runs the guard with the real one.
+JSONFILTER = r"""
+import json, re, sys
+def find(data, path):
+    found = [data]
+    for key, inner, want in re.findall(r'\.(\w+)|\[@([.\w]+)="([^"]*)"\]', path[1:]):
+        if key:
+            found = [n[key] for n in found if isinstance(n, dict) and key in n]
+        else:
+            found = [e for n in found if isinstance(n, list) for e in n if find(e, "@" + inner) == [want]]
+    return found
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit(126)
+missing = 0
+for arg in sys.argv[2::2]:
+    name, path = re.fullmatch(r'(?:(\w+)=)?(@.*)', arg).groups()
+    found = find(data, path)
+    missing |= not found
+    if name and found:
+        print("export %s=%s; " % (name, r"\ ".join(str(int(v)) if isinstance(v, bool) else "'%s'" % v for v in found)), end="")
+    elif not name:
+        for v in found:
+            print(json.dumps(v) if not isinstance(v, str) else v)
+sys.exit(missing)
+"""
+
+
+class Wifi612(Sandbox):
+    """Linux 6.12: netifd, hostapd and the interfaces say which networks are on the air. A missing one is warned about, never
+    restarted."""
+
+    def setUp(self):
+        super().setUp()
+        self.running.add("hostapd")
+        with open(os.path.join(ROOT, "tests/fixtures/port612/owrt/cmd/ubus_call_network.wireless_status"), encoding="utf-8") as f:
+            self.status = json.load(f)
+        for radio in self.status.values():
+            radio.update(autostart=True, disabled=False)
+        self.hostapd = {}
+        for ifn in ("phy0-ap0", "phy0-ap1", "phy1-ap0"):
+            self.iface(ifn, "up")
+            self.hostapd[ifn] = "ENABLED"
+        write(os.path.join(self.d, "jsonfilter.py"), JSONFILTER)
+        self.exe("jsonfilter", f'exec "{sys.executable}" "{self.d}/jsonfilter.py" "$@"')
+        self.exe("ubus", f'cat "{self.d}/bus/$4.$5"')    # ubus -t N call OBJECT METHOD
+
+    def twice(self, runs=2):
+        """Two runs in a row: the alert, the message, what was restarted."""
+        bus = os.path.join(self.d, "bus")
+        shutil.rmtree(bus, ignore_errors=True)
+        if self.status is not None:
+            write(os.path.join(bus, "network.wireless.status"), json.dumps(self.status))
+        for ifn, state in self.hostapd.items():
+            write(os.path.join(bus, "hostapd.%s.get_status" % ifn), json.dumps({"driver": "nl80211", "status": state}))
+        for name in ("tmp/i29_wh.ts", "webhook"):    # one message per half hour is another test's subject
+            if os.path.exists(os.path.join(self.d, name)):
+                os.remove(os.path.join(self.d, name))
+        for _ in range(runs):
+            alert, started, hook, self.log = self.run_guard()
+        message = ""
+        if os.path.exists(os.path.join(self.d, "tmp/i29_wifi.alert")):
+            with open(os.path.join(self.d, "tmp/i29_wifi.alert"), encoding="utf-8") as f:
+                message = f.read().strip()
+        self.assertEqual(started, "", "detect and warn only: nothing is restarted")
+        self.assertEqual(alert, "1" if message else "0")
+        if message:
+            self.assertIn(message, hook)
+        return message
+
+    def test_all_on_the_air(self):
+        self.assertEqual(self.twice(), "")
+
+    def test_band_that_netifd_gave_up(self):
+        self.status["radio1"].update(up=False, retry_setup_failed=True)
+        self.status["radio1"]["interfaces"][0].pop("ifname")
+        self.assertEqual(self.twice(1), "", "one run: the driver may be starting its firmware again")
+        self.assertEqual(self.twice(1), "Wi-Fi: 5 GHz down")
+
+    def test_network_that_the_driver_lost(self):
+        # cfg80211_stop_iface() of a failed recovery: hostapd still says ENABLED, only the interface knows
+        self.iface("phy0-ap1", "down")
+        self.assertEqual(self.twice(), "Wi-Fi: 2.4 GHz without phy0-ap1")
+        self.iface("phy0-ap0", "down")
+        self.assertEqual(self.twice(), "Wi-Fi: 2.4 GHz down")
+        self.iface("phy0-ap0", "up")
+        self.iface("phy0-ap1", "up")
+        self.assertEqual(self.twice(1), "")
+        self.assertIn("Wi-Fi back", self.log)
+
+    def test_hostapd_stopped(self):
+        self.running.discard("hostapd")
+        self.hostapd = {}
+        self.assertEqual(self.twice(), "Wi-Fi: hostapd stopped, 2.4 GHz down, 5 GHz down")
+
+    def test_hostapd_does_not_transmit(self):
+        self.hostapd["phy1-ap0"] = "DISABLED"
+        self.assertEqual(self.twice(), "Wi-Fi: 5 GHz down")
+
+    def test_listening_for_radar_gets_more_time(self):
+        self.hostapd["phy1-ap0"] = "DFS"
+        self.iface("phy1-ap0", "down")
+        self.assertEqual(self.twice(3), "", "up to 10 min on some channels")
+        self.assertEqual(self.twice(1), "Wi-Fi: 5 GHz down", "but not for ever")
+
+    def test_switched_off_is_not_an_alert(self):
+        self.status["radio0"].update(up=False, disabled=True)
+        self.status["radio1"].update(up=False, autostart=False)    # "wifi down radio1"
+        self.hostapd = {}
+        self.assertEqual(self.twice(), "")
+        # every network of a band switched off one by one, as the Wi-Fi schedule does: netifd leaves them out
+        self.status["radio1"].update(autostart=True, interfaces=[])
+        self.assertEqual(self.twice(), "")
+
+    def test_netifd_does_not_answer(self):
+        self.status = None
+        self.assertEqual(self.twice(), "", "not judged")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,196 @@
+wifi: wave600: a recovery that fails is tried again
+
+One start of the firmware that failed was enough to lose both bands for good. The recovery left the driver in the state "fault",
+where 0018 refuses every request: none could time out any more, and so nobody asked for another recovery. The Wi-Fi came back only
+when somebody wrote to recovery_trigger or restarted the router. And when a network could not be set again, the recovery only wrote
+it in the log: it "completed successfully", the interface looked up, and nothing went through it.
+
+Now:
+
+- a recovery that fails is tried again after 5 s, then after twice as long each time, up to 5 min, without an end. A new crash, or a
+  write to recovery_trigger, does not wait for that time;
+- a network that does not come back makes the whole recovery start again, three times at most. Then the others go on. This one is
+  taken out of the firmware, where it would have stayed half started: the next network then tuned a radio that was already sending
+  beacons, which stops the firmware. It is declared off (cfg80211_stop_iface): the interface and hostapd both show it, and it can be
+  started again;
+- the list of the clients to send away is kept from one try to the next. It leaves the stack (448 bytes) for the device's structure;
+- once the driver is being removed, no recovery can start any more. The requests of the removal can time out too, and the recovery
+  they asked for then ran on freed memory.
+
+Proof: fake firmware (mock/scenario.py, "a recovery that fails" and "module removal at bad moments"). Not on the i29, where no restart
+of the firmware is known to have failed. Applies after 0018.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -226,7 +226,12 @@
+ 
+ 	/* Device state and recovery */
+ 	enum wave600_state state;
+-	struct work_struct recovery_work;
++	struct delayed_work recovery_work;
++	unsigned int recovery_failures;		/* tries in a row that failed */
++	/* Clients to send away once the firmware is back. Kept from one try to the next */
++	u8 recovery_sta_mac[2][WAVE600_MAX_STATIONS][ETH_ALEN];
++	u8 recovery_sta_vap[2][WAVE600_MAX_STATIONS];
++	int recovery_sta_cnt[2];
+ 	atomic_t in_recovery;
+ 	struct task_struct *recovery_task;	/* the only one the firmware may hear during a recovery */
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -53,18 +53,24 @@
+ #include "wave600_cfg80211.h"
+ #include "wave600_recovery.h"
+ 
++/* A recovery that fails is tried again: after 5 s, then twice as long each time, up to 5 min */
++#define WAVE600_RECOVERY_PAUSE_MS	5000
++#define WAVE600_RECOVERY_PAUSE_MAX_MS	300000
++/* Tries to bring every network back. After them, go on with those that work */
++#define WAVE600_RECOVERY_FULL_TRIES	3
++
+ static void wave600_recovery_work_fn(struct work_struct *work);
+ 
+ void wave600_recovery_init(struct wave600_dev *wdev)
+ {
+-	INIT_WORK(&wdev->recovery_work, wave600_recovery_work_fn);
++	INIT_DELAYED_WORK(&wdev->recovery_work, wave600_recovery_work_fn);
+ 	atomic_set(&wdev->in_recovery, 0);
+ 	wdev->state = W600_STATE_RUNNING;
+ }
+ 
+ void wave600_recovery_cleanup(struct wave600_dev *wdev)
+ {
+-	cancel_work_sync(&wdev->recovery_work);
++	disable_delayed_work_sync(&wdev->recovery_work);	/* also for the time-outs of the requests that come after */
+ 	atomic_set(&wdev->in_recovery, 0);
+ }
+ 
+@@ -82,7 +88,7 @@
+ 	dev_warn(wdev->dev, "triggering hardware fault recovery (reason: %s)\n",
+ 		 reason ? reason : "unspecified");
+ 	wdev->state = W600_STATE_FAULT;
+-	schedule_work(&wdev->recovery_work);
++	mod_delayed_work(system_wq, &wdev->recovery_work, 0);	/* at once, even if the next try is only due later */
+ }
+ 
+ static ssize_t recovery_trigger_show(struct device *dev,
+@@ -152,13 +158,12 @@
+ 
+ static void wave600_recovery_work_fn(struct work_struct *work)
+ {
+-	struct wave600_dev *wdev = container_of(work, struct wave600_dev, recovery_work);
++	struct wave600_dev *wdev = container_of(to_delayed_work(work), struct wave600_dev, recovery_work);
+ 	struct wiphy *locked[2] = { };
+-	u8 prev_sta_macs[2][WAVE600_MAX_STATIONS][ETH_ALEN];
+-	u8 prev_sta_vap[2][WAVE600_MAX_STATIONS];
+-	int prev_sta_cnt[2] = { 0, 0 };
++	struct wave600_vif *lost[2 * WAVE600_MAX_VIFS];
++	unsigned int pause;
+ 	unsigned long flags;
+-	int ret, i;
++	int ret, i, n_lost = 0;
+ 
+ 	if (atomic_cmpxchg(&wdev->in_recovery, 0, 1) != 0) {
+ 		dev_warn(wdev->dev, "recovery worker already active, skipping duplicate run\n");
+@@ -219,11 +224,12 @@
+ 		for (s = 0; s < WAVE600_MAX_VIFS; s++)
+ 			r->vifs[s].vap_added = false;
+ 		for (s = 0; s < WAVE600_MAX_STATIONS; s++) {
+-			if (r->stations[s].valid) {
+-				memcpy(prev_sta_macs[i][prev_sta_cnt[i]],
+-				       r->stations[s].mac, ETH_ALEN);
+-				prev_sta_vap[i][prev_sta_cnt[i]] = r->stations[s].vif->vap_id;
+-				prev_sta_cnt[i]++;
++			/* After a try that failed the table is empty, and the list of before still holds */
++			if (r->stations[s].valid && wdev->recovery_sta_cnt[i] < WAVE600_MAX_STATIONS) {
++				int n = wdev->recovery_sta_cnt[i]++;
++
++				memcpy(wdev->recovery_sta_mac[i][n], r->stations[s].mac, ETH_ALEN);
++				wdev->recovery_sta_vap[i][n] = r->stations[s].vif->vap_id;
+ 			}
+ 		}
+ 		memset(r->stations, 0, sizeof(r->stations));
+@@ -345,11 +351,17 @@
+ 			if (!r->vifs[v].ap_started)
+ 				continue;
+ 			ret = wave600_cfg80211_restore_ap(&r->vifs[v], first);
+-			if (ret)
++			if (ret) {
+ 				dev_err(wdev->dev, "recovery: restore AP %s failed: %d\n",
+ 					r->vifs[v].ndev->name, ret);
+-			else
++				if (wdev->recovery_failures + 1 < WAVE600_RECOVERY_FULL_TRIES)
++					goto err_out;
++				/* As for a start that fails: a VAP left half started would have the radio tuned under it */
++				wave600_vif_remove_fw(&r->vifs[v]);
++				lost[n_lost++] = &r->vifs[v];
++			} else {
+ 				first = false;
++			}
+ 		}
+ 	}
+ 
+@@ -395,13 +407,13 @@
+ 			if (!vif->ap_started || !vif->ndev)
+ 				continue;
+ 
+-			for (s = 0; s < prev_sta_cnt[i]; s++) {
+-				if (prev_sta_vap[i][s] != v)
++			for (s = 0; s < wdev->recovery_sta_cnt[i]; s++) {
++				if (wdev->recovery_sta_vap[i][s] != v)
+ 					continue;
+ 				memset(deauth, 0, sizeof(deauth));
+ 				deauth[0] = 0xc0; /* IEEE80211_FTYPE_MGMT | IEEE80211_STYPE_DEAUTH */
+ 				memcpy(deauth + 4, vif->ndev->dev_addr, ETH_ALEN);  /* DA = AP BSSID */
+-				memcpy(deauth + 10, prev_sta_macs[i][s], ETH_ALEN); /* SA = STA MAC */
++				memcpy(deauth + 10, wdev->recovery_sta_mac[i][s], ETH_ALEN); /* SA = STA MAC */
+ 				memcpy(deauth + 16, vif->ndev->dev_addr, ETH_ALEN); /* BSSID */
+ 				deauth[24] = 2; /* WLAN_REASON_PREV_AUTH_NOT_VALID */
+ 				cfg80211_rx_mgmt(vif->wdev_net, freq, -50, deauth, sizeof(deauth), 0);
+@@ -418,14 +430,30 @@
+ 		}
+ 	}
+ 
++	/* A network that did not come back is off: say so, instead of an interface that looks up and sends nothing */
++	for (i = 0; i < n_lost; i++)
++		cfg80211_stop_iface(lost[i]->radio->wiphy, lost[i]->wdev_net, GFP_KERNEL);
++
++	memset(wdev->recovery_sta_cnt, 0, sizeof(wdev->recovery_sta_cnt));
++	wdev->recovery_failures = 0;
+ 	schedule_delayed_work(&wdev->telemetry_work, msecs_to_jiffies(1000));
+ 	wave600_recovery_unlock(locked);
+ 
+-	dev_info(wdev->dev, "=== WAV654 HARDWARE FAULT RECOVERY COMPLETED SUCCESSFULLY ===\n");
++	if (n_lost)
++		dev_err(wdev->dev, "=== WAV654 HARDWARE FAULT RECOVERY COMPLETED, %d NETWORK(S) LOST ===\n", n_lost);
++	else
++		dev_info(wdev->dev, "=== WAV654 HARDWARE FAULT RECOVERY COMPLETED SUCCESSFULLY ===\n");
+ 	return;
+ 
+ err_out:
+-	dev_err(wdev->dev, "=== WAV654 HARDWARE RECOVERY FAILED (%d) ===\n", ret);
++	/*
++	 * Try again later. Nobody else would ask for it: in this state every request is refused, so none can time out
++	 * and start a recovery.
++	 */
++	pause = min(WAVE600_RECOVERY_PAUSE_MS << min(wdev->recovery_failures, 6U), WAVE600_RECOVERY_PAUSE_MAX_MS);
++	wdev->recovery_failures++;
++	dev_err(wdev->dev, "=== WAV654 HARDWARE RECOVERY FAILED (%d), next try in %u s ===\n", ret, pause / 1000);
+ 	wave600_recovery_end(wdev, W600_STATE_FAULT);
+ 	wave600_recovery_unlock(locked);
++	queue_delayed_work(system_wq, &wdev->recovery_work, msecs_to_jiffies(pause));	/* unless asked for by hand meanwhile */
+ }
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -262,7 +262,7 @@
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	int ret;
+ 
+-	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery)) {
++	if ((wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery)) && wdev->recovery_task != current) {
+ 		/* The firmware is gone, with every VAP and station */
+ 		wave600_vif_forget_stations(vif);
+ 		vif->vap_added = false;

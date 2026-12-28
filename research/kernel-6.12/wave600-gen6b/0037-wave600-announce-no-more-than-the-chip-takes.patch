@@ -1,0 +1,117 @@
+wifi: wave600: announce no more than the chip takes
+
+A client may send whatever the beacons say that the access point takes. The driver says more than Intel's own driver for this chip (gen6b
+with two streams, release ugw_8.4.2), and than the driver of the i29's own system, whose tables are the same:
+
+- the reception of STBC, in HT, VHT and HE. Intel's hw_get_rx_stbc_support() answers no for the whole family.
+- HE: the reception of 1x HE-LTF with a guard interval of 0.8 us. Intel announces it for no chip.
+- HE: the extended range on 106 tones, and the sending of STBC. Intel announces them for a later chip only.
+- HE: All Ack. Intel announces it for no chip. The block that reads the answers of the clients reports what it did not expect, and the
+  firmware leaves these reports off: an answer that it does not understand would only show as frames sent again.
+- HE: BSR and BQR. The firmware counts these two and throws them away. What a client has to send, it takes from the queue size in the
+  QoS field.
+
+Take them away, on both bands. STBC and the extended range matter most: a client that is far away may use them for what it sends, and if the
+chip cannot read them, those frames are lost. That it has happened is not known. Nothing that works is lost.
+
+Needs 0036, which took the several TIDs per frame out of the same tables.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): mac80211.c, hw_mmb.c; firmware 6.1.1.72 of the i29 (read, nothing copied);
+include/linux/ieee80211.h of Linux 6.12.
+Proof: fake firmware (mock/) and simulated chip (iwlwav/vm), which compare the beacons of hostapd with Intel's tables: each of these, put back,
+fails. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 11dcd2b..96611ac 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1336,6 +1336,10 @@ static const struct cfg80211_ops wave600_cfg80211_ops = {
+ /* Wiphy registration & 802.11ax (HE) Capabilities                    */
+ /* ------------------------------------------------------------------ */
+ 
++/*
++ * Clients may send whatever is announced here. So no more than what the vendor announces for this
++ * chip: it does not take STBC, and its firmware does nothing with BSR and BQR.
++ */
+ static const struct ieee80211_sband_iftype_data wave600_iftype_data_2g[] = {
+ 	{
+ 		.types_mask = BIT(NL80211_IFTYPE_AP) | BIT(NL80211_IFTYPE_STATION),
+@@ -1345,22 +1349,15 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_2g[] = {
+ 				.mac_cap_info = {
+ 					[0] = IEEE80211_HE_MAC_CAP0_HTC_HE,
+ 					/* No MULTI_TID_AGG: a frame with two TIDs stops the firmware, 170/18/4 */
+-					[2] = IEEE80211_HE_MAC_CAP2_ALL_ACK |
+-					      IEEE80211_HE_MAC_CAP2_BSR |
+-					      IEEE80211_HE_MAC_CAP2_ACK_EN,
++					[2] = IEEE80211_HE_MAC_CAP2_ACK_EN,
+ 					[3] = IEEE80211_HE_MAC_CAP3_OMI_CONTROL |
+ 					      IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_EXT_2,
+-					[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU |
+-					      IEEE80211_HE_MAC_CAP4_BQR,
++					[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU,
+ 					[5] = IEEE80211_HE_MAC_CAP5_OM_CTRL_UL_MU_DATA_DIS_RX,
+ 				},
+ 				.phy_cap_info = {
+ 					[0] = IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G,
+-					[1] = IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD |
+-					      IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US,
+-					[2] = IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ |
+-					      IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ,
+-					[6] = IEEE80211_HE_PHY_CAP6_PARTIAL_BW_EXT_RANGE,
++					[1] = IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD,
+ 				},
+ 			},
+ 			.he_mcs_nss_supp = {
+@@ -1384,23 +1381,16 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_5g[] = {
+ 				.mac_cap_info = {
+ 					[0] = IEEE80211_HE_MAC_CAP0_HTC_HE,
+ 					/* No MULTI_TID_AGG: a frame with two TIDs stops the firmware, 170/18/4 */
+-					[2] = IEEE80211_HE_MAC_CAP2_ALL_ACK |
+-					      IEEE80211_HE_MAC_CAP2_BSR |
+-					      IEEE80211_HE_MAC_CAP2_ACK_EN,
++					[2] = IEEE80211_HE_MAC_CAP2_ACK_EN,
+ 					[3] = IEEE80211_HE_MAC_CAP3_OMI_CONTROL |
+ 					      IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_EXT_2,
+-					[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU |
+-					      IEEE80211_HE_MAC_CAP4_BQR,
++					[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU,
+ 					[5] = IEEE80211_HE_MAC_CAP5_OM_CTRL_UL_MU_DATA_DIS_RX,
+ 				},
+ 				.phy_cap_info = {
+ 					[0] = IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G |
+ 					      IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G,
+-					[1] = IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD |
+-					      IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US,
+-					[2] = IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ |
+-					      IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ,
+-					[6] = IEEE80211_HE_PHY_CAP6_PARTIAL_BW_EXT_RANGE,
++					[1] = IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD,
+ 				},
+ 			},
+ 			.he_mcs_nss_supp = {
+@@ -1655,7 +1645,7 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 
+ 		band->ht_cap.ht_supported = true;
+ 		band->ht_cap.cap = IEEE80211_HT_CAP_SGI_20 | IEEE80211_HT_CAP_SGI_40 |
+-				   IEEE80211_HT_CAP_SUP_WIDTH_20_40 | BIT(8) |
++				   IEEE80211_HT_CAP_SUP_WIDTH_20_40 |
+ 				   IEEE80211_HT_CAP_LDPC_CODING |
+ 				   IEEE80211_HT_CAP_MAX_AMSDU;
+ 		band->ht_cap.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K;
+@@ -1708,7 +1698,7 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 
+ 		band->ht_cap.ht_supported = true;
+ 		band->ht_cap.cap = IEEE80211_HT_CAP_SGI_20 | IEEE80211_HT_CAP_SGI_40 |
+-				   IEEE80211_HT_CAP_SUP_WIDTH_20_40 | BIT(8) |
++				   IEEE80211_HT_CAP_SUP_WIDTH_20_40 |
+ 				   IEEE80211_HT_CAP_LDPC_CODING |
+ 				   IEEE80211_HT_CAP_MAX_AMSDU;
+ 		band->ht_cap.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K;
+@@ -1721,7 +1711,6 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 		band->vht_cap.cap = IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 				    IEEE80211_VHT_CAP_SHORT_GI_160 |
+ 				    IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_160MHZ |
+-				    IEEE80211_VHT_CAP_RXSTBC_1 |
+ 				    IEEE80211_VHT_CAP_RXLDPC |
+ 				    IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454 |
+ 				    IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK;

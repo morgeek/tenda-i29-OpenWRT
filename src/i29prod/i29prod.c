@@ -65,10 +65,12 @@
 #define FILE_BUF_SZ           32768
 #define PROM_TMP_PATH         "/tmp/i29prod.prom.tmp"
 #define PROM_PATH             "/tmp/i29prod.prom"
-/* Written by i29-health-guard.sh while a Wi-Fi band is down (stock system): one line, the alert text */
+/* Written by i29-health-guard.sh while a Wi-Fi band is down: one line, the alert text */
 #define WIFI_ALERT_PATH       "/tmp/i29_wifi.alert"
 /* Written by i29-health-guard.sh --led while the targets of the uplink watchdog do not answer (Linux 6.12) */
 #define UPLINK_ALERT_PATH     "/tmp/i29_uplink.alert"
+/* Written by i29-cfgbackup while the settings could not be put back after an installation (Linux 6.12) */
+#define RESTORE_ALERT_PATH    "/tmp/i29_restore.alert"
 
 struct radio_info {
 	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
@@ -417,6 +419,16 @@ struct i29_state {
 	int n_prev_stas;
 	bool stas_primed;
 	uint8_t gw_state_prev; /* 0=unknown, 1=down, 2=up */
+
+	/* Native C thermal guard & cfgbackup watch (T245, image 18) */
+	bool th_native;
+	char th_state[12];
+	int th_hot_cnt;
+	int th_blind_cnt;
+	bool th_radio_capped;
+	bool th_cpu_throttled;
+	time_t cfg_last_save;
+	pid_t bg_child_pid;
 };
 
 static struct i29_state g;
@@ -802,6 +814,8 @@ static void collect_procs(void)
 		}
 	}
 	closedir(d);
+	if (g.th_native)
+		sv.thermal = true;
 	g.services = sv;
 }
 
@@ -1463,13 +1477,19 @@ static void owrt_collect_temp(void)
 				g.soc_temp_c = c;
 			g.has_soc_temp = true;
 		} else if (strstr(name, "wave600")) {
+			bool matched = false;
+
 			if (phy24 >= 0 && owrt_same_device(de->d_name, phy24)) {
 				g.rf24_temp_c = c;
 				g.has_rf24_temp = true;
-			} else if (phy5 >= 0 && owrt_same_device(de->d_name, phy5)) {
+				matched = true;
+			}
+			if (phy5 >= 0 && owrt_same_device(de->d_name, phy5)) {
 				g.rf5_temp_c = c;
 				g.has_rf5_temp = true;
-			} else if (n_loose < 2) {
+				matched = true;
+			}
+			if (!matched && n_loose < 2) {
 				loose[n_loose++] = c;
 			}
 		}
@@ -1535,6 +1555,33 @@ static bool owrt_is_router(void)
 	return dev[0] != '\0';
 }
 
+/* /overlay not mounted: the settings are in RAM, the next start loses them. Normal in the first minutes of a new system. */
+static bool owrt_settings_kept(void)
+{
+	char path[192], line[256];
+	bool kept = false;
+	long up = 0;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/proc/mounts", g_sysroot);
+	f = fopen(path, "r");
+	if (!f)
+		return true;
+	while (!kept && fgets(line, sizeof(line), f))
+		kept = strstr(line, " /overlay ") != NULL;
+	fclose(f);
+	if (kept)
+		return true;
+	snprintf(path, sizeof(path), "%s/proc/uptime", g_sysroot);
+	f = fopen(path, "r");
+	if (f) {
+		if (fscanf(f, "%ld", &up) != 1)
+			up = 0;
+		fclose(f);
+	}
+	return up < 300;
+}
+
 static void owrt_eval_health(void)
 {
 	bool router = owrt_is_router();
@@ -1567,6 +1614,8 @@ static void owrt_eval_health(void)
 			if (!c[i].ok)
 				str_copy(g.alerts[n++], 64, c[i].msg);
 	}
+	if (g.owrt && !owrt_settings_kept() && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Settings in RAM only (/overlay not mounted)");
 	{
 		char ub[64];
 
@@ -3987,12 +4036,28 @@ static void collect_slow(void)
 	g.slow_ticks++;
 }
 
+/* One more alert, kept in a file by i29-health-guard.sh or i29-cfgbackup while it lasts */
+static void alert_from_file(const char *path)
+{
+	char text[64];
+
+	if (g.n_alerts >= MAX_ALERTS || read_file_buf(path, text, sizeof(text)) <= 0)
+		return;
+	text[strcspn(text, "\r\n")] = '\0';
+	if (!text[0])
+		return;
+	str_copy(g.alerts[g.n_alerts++], 64, text);
+	g.health_ok = false;
+}
+
 static void eval_health(void)
 {
 	int n = 0;
 
 	if (g.owrt) {
 		owrt_eval_health();
+		alert_from_file(WIFI_ALERT_PATH);
+		alert_from_file(RESTORE_ALERT_PATH);
 		return;
 	}
 
@@ -4026,18 +4091,10 @@ static void eval_health(void)
 		str_copy(g.alerts[n++], 64, "Tenda ucloud running");
 	if (!g.chk_cron_clean && n < MAX_ALERTS)
 		str_copy(g.alerts[n++], 64, "Legacy ucloud cron entry present");
-	{
-		char wb[64];
-
-		if (read_file_buf(WIFI_ALERT_PATH, wb, sizeof(wb)) > 0) {
-			wb[strcspn(wb, "\r\n")] = '\0';
-			if (wb[0] && n < MAX_ALERTS)
-				str_copy(g.alerts[n++], 64, wb);
-		}
-	}
 
 	g.n_alerts = n;
 	g.health_ok = (n == 0);
+	alert_from_file(WIFI_ALERT_PATH);
 }
 
 static void push_ring_history(time_t wall_now, time_t mono_now)
@@ -4545,11 +4602,217 @@ static void on_fast_timer(struct uloop_timeout *t)
 	uloop_timeout_set(t, g.cur_fast_ms);
 }
 
+/* ---------- Native C Thermal Guard & Cfgbackup Watch (T245, image 18) ---------- */
+#define TH_HIGH_C	110
+#define TH_LOW_C	105
+#define TH_SOC_HIGH_C	115
+#define TH_SOC_LOW_C	110
+#define TH_OFF_C	120
+#define TH_BACK_C	100
+#define TH_BLIND_CHECKS	60
+#define TH_CPU_LOW_KHZ	150000
+#define TH_CPU_HIGH_KHZ	800000
+#define TH_STATE_PATH	"/tmp/i29-thermal.state"
+#define TH_NATIVE_FLAG	"/tmp/i29-thermal.native"
+#define CFG_BIN_PATH	"/usr/sbin/i29-cfgbackup"
+#define CFG_FIRST_SEC	300
+#define CFG_PERIOD_SEC	600
+
+/*
+ * Pure state machine matching /usr/sbin/i29-thermal (thresholds agreed in B6).
+ * Returns next state ("normal", "capped", or "off"). *want_cpu_khz is 0 when
+ * unchanged, 150000 when throttling, 800000 when restoring.
+ */
+static const char *thermal_guard_decide(const char *cur_state,
+					bool has_radio, int radio_c,
+					bool has_soc, int soc_c,
+					int *hot_cnt, int *blind_cnt,
+					bool *radio_capped,
+					bool *cpu_throttled,
+					int *want_cpu_khz,
+					bool *need_radio_action)
+{
+	bool is_off = (strcmp(cur_state, "off") == 0);
+	bool is_cap = (strcmp(cur_state, "capped") == 0);
+	int r = has_radio ? radio_c : 0;
+	int s = has_soc ? soc_c : 0;
+
+	*want_cpu_khz = 0;
+	*need_radio_action = false;
+
+	if (has_soc) {
+		if (soc_c >= TH_SOC_HIGH_C) {
+			*cpu_throttled = true;
+			*want_cpu_khz = TH_CPU_LOW_KHZ;
+		} else if (soc_c < TH_SOC_LOW_C && *cpu_throttled) {
+			*cpu_throttled = false;
+			*want_cpu_khz = TH_CPU_HIGH_KHZ;
+		}
+	}
+
+	if (is_off) {
+		if (has_radio)
+			*blind_cnt = 0;
+		else
+			(*blind_cnt)++;
+		if (r < TH_BACK_C && s < TH_BACK_C &&
+		    (has_radio || *blind_cnt >= TH_BLIND_CHECKS)) {
+			*hot_cnt = 0;
+			*blind_cnt = 0;
+			*radio_capped = false;
+			*need_radio_action = true;
+			return "normal";
+		}
+		return "off";
+	}
+
+	if (has_radio || has_soc) {
+		if (r >= TH_OFF_C || s >= TH_OFF_C) {
+			(*hot_cnt)++;
+			if (*hot_cnt >= 2) {
+				*blind_cnt = 0;
+				*need_radio_action = true;
+				return "off";
+			}
+		} else {
+			*hot_cnt = 0;
+		}
+	}
+
+	if (!is_cap && ((has_radio && radio_c >= TH_HIGH_C) ||
+			(has_soc && soc_c >= TH_SOC_HIGH_C))) {
+		*radio_capped = (has_radio && radio_c >= TH_HIGH_C);
+		*need_radio_action = true;
+		return "capped";
+	}
+	if (is_cap && (has_radio || !*radio_capped) &&
+	    r < TH_LOW_C && s < TH_SOC_LOW_C) {
+		*radio_capped = false;
+		*need_radio_action = true;
+		return "normal";
+	}
+	return is_cap ? "capped" : "normal";
+}
+
+#ifndef I29PROD_UNIT_TEST
+static void bg_reap(void)
+{
+	if (g.bg_child_pid > 0 && waitpid(g.bg_child_pid, NULL, WNOHANG) > 0)
+		g.bg_child_pid = 0;
+}
+
+static bool bg_spawn(const char *path, char *const argv[])
+{
+	pid_t pid;
+
+	bg_reap();
+	if (g.bg_child_pid > 0 || access(path, X_OK) != 0)
+		return false;
+	pid = fork();
+	if (pid < 0)
+		return false;
+	if (pid == 0) {
+		int fd = open("/dev/null", O_RDWR);
+
+		if (fd >= 0) {
+			dup2(fd, STDIN_FILENO);
+			dup2(fd, STDOUT_FILENO);
+			dup2(fd, STDERR_FILENO);
+			if (fd > 2)
+				close(fd);
+		}
+		execv(path, argv);
+		_exit(127);
+	}
+	g.bg_child_pid = pid;
+	return true;
+}
+
+static void th_write_state(const char *state)
+{
+	FILE *f = fopen(TH_STATE_PATH, "w");
+
+	if (!f)
+		return;
+	fprintf(f, "%s\n", state);
+	fclose(f);
+}
+
+static void th_set_cpu_max(int khz)
+{
+	char path[160], buf[32];
+	int cur = 0;
+	FILE *f;
+
+	snprintf(path, sizeof(path),
+		 "%s/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq",
+		 g_sysroot);
+	if (read_file_buf(path, buf, sizeof(buf)) > 0)
+		cur = atoi(buf);
+	if (cur == khz || cur <= 0)
+		return;
+	f = fopen(path, "w");
+	if (!f)
+		return;
+	fprintf(f, "%d\n", khz);
+	fclose(f);
+}
+
+static void thermal_guard_tick(void)
+{
+	bool has_radio = (g.has_rf24_temp || g.has_rf5_temp);
+	int radio_c = (g.has_rf24_temp && (!g.has_rf5_temp || g.rf24_temp_c >= g.rf5_temp_c))
+			? g.rf24_temp_c : g.rf5_temp_c;
+	int want_khz = 0;
+	bool need_radio = false;
+	const char *next;
+
+	if (!g.th_native)
+		return;
+	next = thermal_guard_decide(g.th_state[0] ? g.th_state : "normal",
+				    has_radio, radio_c,
+				    g.has_soc_temp, g.soc_temp_c,
+				    &g.th_hot_cnt, &g.th_blind_cnt,
+				    &g.th_radio_capped, &g.th_cpu_throttled,
+				    &want_khz, &need_radio);
+	if (want_khz > 0)
+		th_set_cpu_max(want_khz);
+	if (strcmp(g.th_state, next) != 0) {
+		str_copy(g.th_state, sizeof(g.th_state), next);
+		th_write_state(next);
+	}
+	if (need_radio || strcmp(next, "normal") != 0) {
+		char *const argv[] = { (char *)"/usr/sbin/i29-thermal", (char *)"--once", NULL };
+
+		bg_spawn("/usr/sbin/i29-thermal", argv);
+	}
+}
+
+static void cfgbackup_watch_tick(time_t mono_now)
+{
+	time_t wait_s = (g.cfg_last_save == 0) ? CFG_FIRST_SEC : CFG_PERIOD_SEC;
+	time_t base = (g.cfg_last_save == 0) ? g.start_time : g.cfg_last_save;
+
+	if (!g.owrt || access(CFG_BIN_PATH, X_OK) != 0)
+		return;
+	if ((mono_now - base) < wait_s)
+		return;
+	char *const argv[] = { (char *)CFG_BIN_PATH, (char *)"save", NULL };
+
+	if (bg_spawn(CFG_BIN_PATH, argv))
+		g.cfg_last_save = mono_now;
+}
+#endif
+
 static void on_med_timer(struct uloop_timeout *t)
 {
 	bool idle;
 
 	collect_medium();
+#ifndef I29PROD_UNIT_TEST
+	bg_reap();
+	thermal_guard_tick();
+#endif
 	eval_health();
 	write_prom_file();
 	idle = !is_active_mode(mono_sec());
@@ -4562,6 +4825,10 @@ static void on_slow_timer(struct uloop_timeout *t)
 	eval_health();
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
 	sniffers_maintain();
+#endif
+#ifndef I29PROD_UNIT_TEST
+	bg_reap();
+	cfgbackup_watch_tick(mono_sec());
 #endif
 	uloop_timeout_set(t, SLOW_TICK_MS);
 }
@@ -5072,9 +5339,14 @@ static void on_sigterm(int sig)
 }
 
 #ifndef I29PROD_UNIT_TEST
-int main(void)
+int main(int argc, char **argv)
 {
 	const char *sock;
+
+	if (argc == 2 &&
+	    (strcmp(argv[1], "--has-thermal-guard") == 0 ||
+	     strcmp(argv[1], "--has-cfgbackup-watch") == 0))
+		return 0;
 
 	setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin", 1);
 	signal(SIGPIPE, SIG_IGN);
@@ -5094,6 +5366,18 @@ int main(void)
 	str_copy(g.load_str, sizeof(g.load_str), "0 0 0");
 	g.cron_clean = true;
 	detect_hw_caps();
+	if (g.owrt) {
+		FILE *nf;
+
+		g.th_native = true;
+		str_copy(g.th_state, sizeof(g.th_state), "normal");
+		th_write_state("normal");
+		nf = fopen(TH_NATIVE_FLAG, "w");
+		if (nf) {
+			fputs("1\n", nf);
+			fclose(nf);
+		}
+	}
 	nl80211_init();
 
 	/* Initial full collection BEFORE entering uloop / registering ubus */
@@ -5152,6 +5436,8 @@ int main(void)
 			g.gswip_fd[i] = -1;
 		}
 	}
+	if (g.th_native)
+		unlink(TH_NATIVE_FLAG);
 	ubus_free(g_ctx);
 	blob_buf_free(&b);
 	uloop_done();

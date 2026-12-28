@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Updates of a virtual i29, from Tenda's firmware and from the modified firmware v4.2.0, up to Linux 6.12.
 
-    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612
+    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612 round612 restore612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
@@ -10,19 +10,28 @@
     new612    full.img in a flash, without any system before it (CI: no file of Tenda needed)
     ram612    the system of the image for tests from RAM (ram-squashfs.bin: its sysupgrade twin; malta-ram.elf: BOARD=tenda,i29)
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
+    round612  old612.bin (the image on the i29) with an owner's settings -> new612.bin -> back to old612.bin, each time with the
+              sysupgrade of the image that runs. In the flash of the step before. No Wi-Fi firmware in these images: the
+              refusal of the new one is checked, then a plain upgrade once the i29 has the files: it keeps them
+    restore612  the settings put back by the first start of a system installed again: with a power cut, a second installation, and a
+              copy that cannot be unpacked; a start confirmed with /overlay full, then without SSH. In the flash of new612 (12 min)
 
-DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
+DIR holds: unlock.bin (by tools/tenda_unlock.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
 full.img (make_image.py), malta-tenda.elf, malta-main.elf (BOARD=tenda,i29-guard), rescue-root.cpio. It receives the flash after each step: STEP.flash. By hand only: it
 needs the owner's factory file. See i29_vm.py for what is real in this machine. The Wi-Fi, the switch and the 4.9.206 kernel are not.
 """
 import argparse
 import hashlib
+import io
 import os
 import random
 import re
 import shutil
 import struct
+import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,7 +39,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import i29_vm as v  # noqa: E402
 
-PASSWORD = os.environ.get("UNLOCK_PW", "Rehearsal-Pass-42")        # the one given to build_final.py
+PASSWORD = os.environ.get("UNLOCK_PW", "Rehearsal-Pass-42")        # the one given to tools/tenda_unlock.py
 NETWORK = b"""config interface 'loopback'
 	option ifname 'lo'
 	option proto 'static'
@@ -138,15 +147,15 @@ def base(d):
         m.stop()
 
 
-def to612(d, name, start, run, m):
+def to612(d, name, start, run, m, there="full.img"):
     """i29-install check, then write, then the flash."""
     with open(os.path.join(d, "full.img"), "rb") as fh:
         image = fh.read()
     digest = hashlib.sha256(image).hexdigest()
     before = open(m.disk, "rb").read()
-    rc, out = run("/tmp/i29-install check /tmp/full.img " + digest)
+    rc, out = run("/tmp/i29-install check /tmp/%s %s" % (there, digest))
     check(rc == 0 and "Check passed. Nothing was written." in out, "i29-install check", out)
-    rc, out = run("/tmp/i29-install write /tmp/full.img %s ERASE" % digest)
+    rc, out = run("/tmp/i29-install write /tmp/%s %s ERASE" % (there, digest))
     print("        " + "\n        ".join(x for x in (out or "").splitlines() if re.match(r"\d/\d|Stopp|Inst|check|i29-|Noth", x)))
     check("Installed. The router restarts." in (out or "") or m.gone(200), "i29-install write", out)
     check(m.gone(200), "the router restarts by itself", m.text())
@@ -158,15 +167,27 @@ def to612(d, name, start, run, m):
 def tenda612(d):
     print("=== from Tenda's firmware, unlocked only, to Linux 6.12 (telnet)")
     m = machine(d, unlocked(d, "tenda612.flash"))
-    m.start(add=FIRST, extra=v.tar({"full.img": open(os.path.join(d, "full.img"), "rb").read(), "i29-install": (open(os.path.join(d, "i29-install"), "rb").read(), 0o755)}))
-    try:
-        t = v.Telnet("root", PASSWORD)
-        need(t.ok, "telnet login")
-        rc, out = t.run("cd /tmp && tar -xf /dev/sdb && ls -l /tmp/full.img")
-        check(rc == 0, "files copied", out)
-        to612(d, "tenda612", None, lambda c: t.run(c, 400), m)
-    finally:
-        m.stop()
+    # The two files as the guide says: the commands are read from it, and typed. This computer is 192.168.2.2 for the machine
+    with open(os.path.join(REPO, "docs", "guides", "FIRST_FLASH_6.12.md"), encoding="utf-8") as fh:
+        lines = re.search(r"<!-- vm:copy -->\n```sh\n(.*?)```", fh.read(), re.S)[1].strip().split("\n")
+    with tempfile.TemporaryDirectory() as t:
+        shutil.copy(os.path.join(d, "full.img"), os.path.join(t, "i29-full.img"))
+        shutil.copy(os.path.join(d, "i29-install"), t)
+        web = subprocess.Popen([sys.executable, "-m", "http.server", "8000", "--bind", "127.0.0.1", "--directory", t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        m.start(add=FIRST)
+        try:
+            t = v.Telnet("root", PASSWORD)
+            need(t.ok, "telnet login")
+            out = ""
+            for line in lines:
+                rc, out = t.run(line, 200)
+                check(rc == 0 or (line.startswith("ip addr add") and "exists" in out), "typed from the guide: " + line, out)
+            free = re.search(r"Mem:((?:\s+\d+)+)", out)
+            print("        " + (free[0] if free else out))
+            to612(d, "tenda612", None, lambda c: t.run(c, 400), m, "i29-full.img")
+        finally:
+            m.stop()
+            web.kill()
 
 
 def pro612(d):
@@ -226,6 +247,30 @@ def get(path, host_ok=200):
     return None, 0, b""
 
 
+def login(password):
+    """"session login" of /pro/ over HTTPS: 0, the ubus status (6: refused), or the error of the web server (-32004: too many)."""
+    import json
+    import ssl
+    import urllib.request
+    c = ssl.create_default_context()
+    c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+    body = {"jsonrpc": "2.0", "id": 1, "method": "call", "params": ["0" * 32, "session", "login", {"username": "root", "password": password}]}
+    q = urllib.request.Request("https://127.0.0.1:%d/ubus" % v.HTTPS, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(q, context=c, timeout=60) as f:
+        r = json.loads(f.read())
+    return r["error"]["code"] if "error" in r else r["result"][0]
+
+
+def redirected():
+    """What the web server answers to a request over HTTP: (status, address it sends to)."""
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", v.HTTP, timeout=60)
+    c.request("GET", "/pro/")
+    r = c.getresponse()
+    c.close()
+    return r.status, r.getheader("Location") or ""
+
+
 def main612(d):
     print("=== the Linux 6.12 system that was installed")
     disk = os.path.join(d, "main612.flash")
@@ -242,15 +287,26 @@ def main612(d):
         rc, out = m.ssh("cat /tmp/sysinfo/board_name; . /etc/openwrt_release; echo $DISTRIB_RELEASE; grep ' /overlay ' /proc/mounts; df -k /overlay | tail -n 1; uci get network.lan.proto; uci show network | grep -c lan1")
         print("        " + out.replace("\n", "\n        "))
         check("tenda,i29-guard" in out and "jffs2" in out and "\ndhcp" in out, "right board, /overlay on the flash, access point with an address by DHCP", out)
+        rc, out = m.ssh("ls /lib/firmware /lib/firmware/lantiq")
+        check("phy11g_ip_BE.bin" in out and not re.search("gen6|PSD", out), "no Wi-Fi firmware in the image: the AX50's is out, the i29's comes from its owner", out)
         rc, out = m.ssh("ip addr show dev br-lan")
         check("169.254.29.29/16" in out and "fe80::29/64" in out and "192.168.2.1/" not in out,
               "the addresses the Mac always finds (N5, hotplug) beside the DHCP one, and not 192.168.2.1 on a home network", out)
+        rc, out = m.ssh("find /etc/init.d /etc/rc.button /sbin /usr/sbin /usr/libexec /www/cgi-bin -type f ! -perm -0100")
+        check(rc == 0 and not out, "every start script and program of the image may be run", out)     # lost once by a commit made on Windows
         time.sleep(30)
         rc, out = m.ssh("ps w | grep -E 'uhttpd|rpcd|i29prod|usteerd|dropbear|netifd|dnsmasq' | grep -v grep; ls /etc/uci-defaults; logread | grep -iE 'fail|error|denied' | tail -n 15")
         print("        " + out.replace("\n", "\n        "))
         check(all(x in out for x in ("uhttpd", "rpcd", "i29prod")), "web server, rpcd and i29prod run", out)
         how, code, page = get("/pro/")
         check(code == 200 and b"<title>" in page, "/pro/ is served (%s, %s)" % (how, code), page[:300])
+        r = redirected()
+        check(how == "https" and r[0] == 307 and r[1].startswith("https://"), "a request over HTTP is sent to HTTPS", (how, r))
+        # Without a password every SSH login passes; from here on the next start needs the key (Ed25519)
+        rc, out = m.ssh("mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf 'Rehearsal-1\\nRehearsal-1\\n' | passwd root" % m.pub.strip())
+        check(rc == 0, "a password for root, and a key for SSH", out)
+        r = [login("wrong") for _ in range(5)] + [login("Rehearsal-1")]
+        check(r == [6] * 5 + [-32004], "five wrong passwords, then even the right one has to wait", r)
         rc, out = m.ssh("for x in getHealth getSystemOverview getStatus getFastStatus getNetworkOverview getFirewallOverview getHardwareOverview getRadioAdvanced getConfigDiff getLogs; do "
                         "ubus call i29pro $x >/tmp/o 2>&1; echo \"$x $? $(wc -c < /tmp/o)\"; done; ubus call i29prod getStats | grep version")
         print("        " + out.replace("\n", "\n        "))
@@ -258,6 +314,8 @@ def main612(d):
         rc, out = m.ssh("nft list ruleset | head -n 60 | grep -cE 'chain|rule'; cat /sys/class/mtd/mtd*/name | tr '\\n' ' '")
         rc, out = m.ssh("i29-state status; sleep 125; i29-state status")
         check("main system, 0 attempt" in out.splitlines()[-1] if out else False, "two minutes later, i29-confirm tells the guard that this system works", out)
+        r = login("Rehearsal-1")
+        check(r == 0, "and the right password opens /pro/ again", r)
         # Two simulated radios: the image's own Wi-Fi scripts and hostapd, not the i29's driver. Both at 2.4 GHz: this kernel has cfg80211
         # inside and looks for the radio rules before the root file system is there, so it allows no access point at 5 GHz.
         rc, out = m.ssh("cat /etc/config/wireless; i=0; for s in $(uci show wireless | sed -n 's/^wireless.\\([^.]*\\)=wifi-iface/\\1/p'); do uci set wireless.$s.ssid=i29-test$i; uci set wireless.$s.encryption=sae-mixed; "
@@ -273,7 +331,10 @@ def main612(d):
             fh.write(out)
         rc, out = m.ssh("uci set system.@system[0].hostname='i29-rehearsal'; uci commit system; echo secret-mark > /etc/config/i29mark; i29-cfgbackup save; i29-cfgbackup status")
         check("copy 1" in out or "copy 2" in out, "settings changed, and their copy written outside /overlay: %s" % out.splitlines()[-1], out)
-        rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; sync; reboot")
+        # i29-https has looked at the certificate minutes ago, with the image's own TLS client
+        rc, out = m.ssh("ls /etc/uhttpd.*; uclient-fetch -q -T 10 --no-check-certificate -O /dev/null https://127.0.0.1/; echo fetch $?")
+        check(".bad" not in out and "/etc/uhttpd.crt" in out and re.search("fetch [08]$", out), "a certificate that works is left alone at the start", out)
+        rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; echo damaged > /etc/uhttpd.key; sync; reboot")
         check(m.gone(90), "restart")
     finally:
         m.stop()
@@ -281,9 +342,213 @@ def main612(d):
     try:
         rc, out = m.ssh("uci get system.@system[0].hostname; cat /etc/config/i29mark; i29-cfgbackup status; i29-state status")
         check("i29-rehearsal" in out and "secret-mark" in out and "copy " in out, "the settings are still there", out)
-        check(get("/pro/")[1] == 200, "/pro/ too")
+        # With a damaged key uhttpd does not start at all. i29-https gives it two minutes, then sets the key aside
+        rc, out = m.ssh("i=0; while [ ! -e /etc/uhttpd.key.bad ] && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; sleep 15; ls /etc/uhttpd.*; logread -e i29-https")
+        how, code, page = get("/pro/")
+        check("/etc/uhttpd.key.bad" in out and (how, code) == ("https", 200), "a damaged HTTPS key is set aside, and /pro/ is served again (%s, %s)" % (how, code), out)
+        # Two files that JFFS2 writes as they are, so that they can be looked for in the flash
+        mine = [b"secret-mark", m.pub.split()[1].encode()]
+        m.ssh("sync")
+        with open(disk, "rb") as fh:
+            flash = fh.read()
+        need(all(x in flash for x in mine), "before the factory reset, the settings can be read in the flash")
+        m.ssh("(ACTION=released BUTTON=reset SEEN=6 /etc/rc.button/reset) >/dev/null 2>&1 </dev/null")
+        check(m.gone(120), "the reset button held for 6 s: restart")
+    finally:
+        m.stop()
+    start("after the factory reset")
+    try:
+        rc, out = m.ssh("uci get system.@system[0].hostname; ls /etc/config /etc/dropbear; i29-cfgbackup status; i29-state status; grep ^root: /etc/shadow; grep ' /overlay ' /proc/mounts")
+        check(all(x not in out for x in ("i29-rehearsal", "i29mark", "authorized_keys")) and all(x in out for x in ("root:::", "no copy of the settings", "main system, ", "jffs2")),
+              "a first start: default name, no password, no key, no copy, /overlay on the flash", out)
+        how, code, page = get("/pro/")
+        check((how, code) == ("https", 200), "/pro/ is served (%s, %s)" % (how, code))
         m.ssh("sync; poweroff")
         m.gone(60)
+    finally:
+        m.stop()
+    with open(disk, "rb") as fh:
+        flash = fh.read()
+    check(not any(x in flash for x in mine) and flash[0xfe0000:] == b"\xff" * 0x20000, "nothing of the old settings is left in the flash, nor in their copy")
+
+
+def round612(d):
+    """The way of a trial on the i29, and the way back: what the owner has set must be there after each one."""
+    print("=== from the image on the i29 to the new one, and back")
+    disk, password, wifi = os.path.join(d, "round612.flash"), "Rehearsal-2", io.BytesIO()
+    with open(os.path.join(REPO, "research", "kernel-6.12", "wave600-gen6b", "firmware-i29.sha256"), encoding="utf-8") as fh:
+        names = ["lib/firmware/" + line.split()[1] for line in fh if re.match(r"[0-9a-f]{64}  ", line)]
+    need(len(names) == 9, "nine names of Wi-Fi files")
+    with tarfile.open(fileobj=wifi, mode="w") as tar:               # the real names, random contents: 1.5 MB
+        for n in names:
+            info = tarfile.TarInfo(n)
+            info.size = 166000
+            tar.addfile(info, io.BytesIO(os.urandom(info.size)))
+    wifi, refusal = wifi.getvalue(), "no Wi-Fi firmware in this image"
+    images = {}
+    for name in ("old612", "new612"):
+        with open(os.path.join(d, name + ".bin"), "rb") as fh:
+            images[name] = fh.read()
+    with open(os.path.join(d, "pro612.flash"), "rb") as fh:
+        flash = bytearray(fh.read())
+    flash[0x410000:] = images["old612"].ljust(len(flash) - 0x410000, b"\xff")
+    with open(disk, "wb") as fh:
+        fh.write(flash)
+    # sysupgrade writes "firmware": the partitions inside it change with the image, so the kernel command line has only their sum
+    parts = layout612(flash).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
+    m = v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), more=" i29.boot=main", net="192.168.1")
+
+    def start(what):
+        with open(disk, "rb") as fh:
+            m.parts = layout612(fh.read()).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
+        m.start(cpu=os.environ.get("CPU612", "74Kf"))
+        need(m.wait_ssh(400), what + ": it starts, and SSH answers with the owner's key", m.text())
+
+    def kept(what, files):
+        rc, out = m.ssh("uci get system.@system[0].hostname; uci get wireless.radio0.txpower; cat /etc/i29-choice; md5sum -c /etc/i29-round.md5; i29-cfgbackup status; ls /overlay/upper/lib/firmware 2>&1; df -k /overlay | tail -n 1")
+        print("        " + out.replace("\n", "\n        "))
+        check(out.startswith("i29-round\n17\nkeep-me\n") and "uhttpd.crt: OK" in out and "uhttpd.key: OK" in out, what + ": name, Wi-Fi power, own file and certificate kept", out)
+        check(len(re.findall(r"^/lib/firmware/\S+: OK", out, re.M)) == (9 if files else 0), what + ": the owner's Wi-Fi files are %s" % ("kept" if files else "gone, as the procedure says: a plain sysupgrade does not keep them"), out)
+        end = time.time() + 120
+        while time.time() < end and get("/pro/")[1] != 200:
+            time.sleep(5)
+        check(get("/pro/")[1] == 200 and login(password) == 0, what + ": /pro/ opens with the owner's password")
+        rc, out = m.ssh("i=0; while ! i29-state status | grep -q ' 0 attempt' && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; i29-state status")
+        check("main system, 0 attempt" in out, what + ": this start is confirmed to the guard", out)
+
+    def upgrade(name, what, options):
+        m.ssh("cat > /tmp/i.bin", data=images[name], seconds=300)
+        rc, out = m.ssh("sysupgrade -T %s /tmp/i.bin; echo rc=$?" % options, seconds=300)
+        need("rc=0" in out, what + ": the running system accepts the image with %s" % options, out)
+        m.ssh("(sleep 1; sysupgrade %s /tmp/i.bin) >/dev/null 2>&1 </dev/null &" % options)
+        need(m.gone(400), what + ": written, then a restart", m.text())
+        m.stop()
+        with open(disk, "rb") as fh:
+            fh.seek(0x410000)
+            need(fh.read(3 << 20) == images[name][:3 << 20], what + ": the image is in the flash")
+
+    try:
+        start("the image on the i29")
+        rc, out = m.ssh("mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf '%s\\n%s\\n' | passwd root; "
+                        "uci set system.@system[0].hostname=i29-round; uci set wireless.radio0.txpower=17; uci commit; echo keep-me > /etc/i29-choice; "
+                        "i=0; while [ ! -s /etc/uhttpd.crt ] && [ $i -lt 60 ]; do sleep 2; i=$((i + 1)); done; sleep 5" % (m.pub.strip(), password, password))
+        rc, out = m.ssh("tar -xf - -C /; md5sum $(ls /lib/firmware/*gen6b*.bin /lib/firmware/PSD.bin) /etc/uhttpd.crt /etc/uhttpd.key > /etc/i29-round.md5; "
+                        "printf '/etc/i29-choice\\n/etc/i29-round.md5\\n' >> /etc/sysupgrade.conf; sync; cat /etc/i29-round.md5", data=wifi)
+        check(out.count("/lib/firmware/") == 9 and "uhttpd.key" in out, "an owner's settings: password, key, name, Wi-Fi power, own file, 1.5 MB of Wi-Fi files", out)
+        rc, out = m.ssh("grep -c i29_keep_wifi /lib/upgrade/platform.sh")
+        new_kept = not out.startswith("0")                           # by the image that runs: from T140 on
+        upgrade("new612", "to the new image", "-v")
+        start("the new image")
+        kept("the new image", new_kept)
+        m.ssh("rm -f /lib/firmware/PSD.bin")
+        rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images["old612"], seconds=300)
+        need("rc=1" in out and refusal in out, "the way back without all the Wi-Fi files: refused, the i29 would have no Wi-Fi", out)
+        m.ssh("tar -xf - -C /; sync", data=wifi)
+        upgrade("old612", "the way back", "-v")
+        start("the image of before")
+        kept("the image of before", True)
+    finally:
+        m.stop()
+
+
+def restore612(d):
+    """What i29-cfgbackup and i29-confirm promise, on the real system: /overlay is JFFS2 in the flash, and the power is cut for real."""
+    print("=== settings put back after an installation, and a start that works without SSH or with /overlay full")
+    disk, password = os.path.join(d, "restore612.flash"), "Rehearsal-3"
+    shutil.copy(os.path.join(d, "pro612.flash"), disk)
+    flash = lambda: open(disk, "rb").read()                        # noqa: E731
+    parts = layout612(flash()).replace("768k(u),256k(calibration),64k(g),3008k(r)", "1m(u),64k(guard),3008k(rescue)")
+    data, cfg, state = 0xfe0000 - 1024 * int(re.search(r"(\d+)k\(rootfs_data\)", parts).group(1)), 0xfe0000, 0x400000
+    m = v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), more=" i29.boot=main", net="192.168.1")
+
+    def write(at, what):
+        with open(disk, "r+b") as fh:
+            fh.seek(at)
+            fh.write(what)
+
+    def start(what, blank):
+        if blank:
+            write(data, b"\xff" * (cfg - data))                    # as i29-flash leaves it: a new main system, nothing in /overlay
+        write(state, b"A" * 16 + b"\xff" * 0xfff0)                 # as the guard does: this start is an attempt
+        m.start(cpu=os.environ.get("CPU612", "74Kf"))
+        need(m.wait_ssh(400), what + ": SSH answers", m.text())
+
+    def wait(what, seconds):
+        end = time.time() + seconds
+        while not what() and time.time() < end:
+            time.sleep(3)
+        return what()
+
+    def confirmed():
+        return flash()[state + 16:state + 32] == b"O" * 16
+
+    def slots():
+        """number -> (slot, asked, done) as they are in the flash"""
+        f = flash()
+        s = [f[cfg + n * 0x10000:][:256] for n in (0, 1)]
+        return {int(x.split()[1]): (n, x[128:129] == b"R", x[192:193] == b"D") for n, x in enumerate(s) if x.startswith(b"I29CFG1")}
+    try:
+        start("a new system", True)
+        need(not confirmed(), "this start is not confirmed yet")
+        rc, out = m.ssh("dd if=/dev/urandom of=/etc/i29-big bs=64k 2>&1 | head -n 1; df -k /overlay | tail -n 1; echo x > /etc/i29-more; cat /etc/i29-more", seconds=300)
+        need("No space left" in out and ("100%" in out or "99%" in out), "/overlay is full", out)
+        check(wait(confirmed, 200), "/overlay full: the start is confirmed all the same", m.ssh("logread -e i29-confirm; df -k /overlay")[1])
+        rc, out = m.ssh("logread -e i29-confirm")
+        check("overlay is full: delete files" in out, "and the log says what to do", out)
+        rc, out = m.ssh("rm /etc/i29-big /etc/i29-more; mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf '%s\\n%s\\n' | passwd root; "
+                        "uci set system.@system[0].hostname=i29-restore; uci commit; i29-cfgbackup save; i29-cfgbackup request; i29-cfgbackup status; i29-state version" % (m.pub.strip(), password, password))
+        print("        " + out.replace("\n", "\n        "))
+        check("restore asked" in out and slots()[max(slots())][1:] == (True, False), "with files deleted, settings can be written again; their copy is made, and asked for", out)
+        check("boot guard: version 2, layout 1\nrescue system: version 2, layout 1" in out, "i29-state version reads both numbers in the flash", out)
+        m.ssh("sync")
+        m.stop()
+
+        start("installed again, power cut in the first minute", True)
+        rc, out = m.ssh("uci get system.@system[0].hostname; i29-cfgbackup status")
+        m.stop()
+        check(out.startswith("i29-restore\n") and slots()[max(slots())][1:] == (True, False), "the settings are back, and the request stays until they are safe", (out, slots()))
+
+        start("installed once more, SSH stopped", True)
+        rc, out = m.ssh("uci get system.@system[0].hostname; cat /etc/.i29-restored; i29-cfgbackup status; grep -c . /etc/dropbear/authorized_keys")
+        number = max(slots())
+        check(out.startswith("i29-restore\n%d\n" % number) and "restore asked" not in out, "the settings are back a second time", out)
+        # i29-confirm must be waiting already: started later, it would look after SSH has come back
+        rc, out = m.ssh("i=0; until ps w | grep -q '[s]leep 120' || [ $i -ge 60 ]; do sleep 1; i=$((i + 1)); done; echo $i")
+        need(out != "60" and not confirmed(), "i29-confirm waits, and SSH stops before the start is confirmed", out)
+        # Switched off, not only stopped: i29-health-guard.sh starts a service that is only stopped again, every five minutes
+        m.ssh("(sleep 1; /etc/init.d/dropbear disable; /etc/init.d/dropbear stop; killall dropbear; sleep 150; /etc/init.d/dropbear enable; /etc/init.d/dropbear start) >/dev/null 2>&1 </dev/null &")
+        time.sleep(5)
+        try:
+            up = m.ssh("echo up", seconds=30)
+        except subprocess.TimeoutExpired:
+            up = None
+        need(up != (0, "up"), "SSH does not answer any more", up)
+        check(wait(confirmed, 240), "without SSH, /pro/ is enough: the start is confirmed", m.text())
+        check(get("/pro/")[1] == 200 and login(password) == 0, "/pro/ opens with the owner's password")
+        need(m.wait_ssh(200), "SSH comes back by itself", m.text())
+        rc, out = m.ssh("logread | grep -E 'dropbear.*(Terminated by signal|Not backgrounding)|i29-confirm'; i29-state status")
+        check(re.search(r"Terminated by signal\n[^\n]*i29-confirm: boot confirmed\n[^\n]*Not backgrounding", out) and "main system, 0 attempt" in out, "by the log too, it was confirmed between the end of SSH and its return", out)
+        check(wait(lambda: slots()[number][2], 400), "at the first save, the request is marked as done", slots())
+        m.stop()
+
+        # An archive that this system cannot unpack: it wants a folder where /etc/TZ is a link to /tmp/TZ, a file or nothing.
+        # Not a file of the image that one deletes afterwards: on this /overlay, a folder cannot take its place (I/O error)
+        bad = io.BytesIO()
+        with tarfile.open(fileobj=bad, mode="w:gz", format=tarfile.USTAR_FORMAT) as t:
+            for name in ("etc/config/i29mark", "etc/TZ/x"):
+                info = tarfile.TarInfo(name)
+                info.size = 5
+                t.addfile(info, io.BytesIO(b"mark\n"))
+        bad, number = bad.getvalue(), max(slots()) + 1
+        head = b"I29CFG1 %d %d %s 1766620800" % (number, len(bad), hashlib.sha256(bad).hexdigest().encode())
+        write(cfg + 0x10000 * (1 - slots()[number - 1][0]), (head.ljust(127) + b"\n" + b"R" * 16).ljust(256, b"\xff") + bad.ljust(0xff00, b"\xff"))
+        start("a copy that cannot be put back", True)
+        rc, out = m.ssh("i=0; while [ ! -s /tmp/i29_restore.alert ] && [ $i -lt 30 ]; do sleep 2; i=$((i + 1)); done; sleep 10; i29-cfgbackup status; ubus call i29pro getHealth; ubus call i29prod getFast")
+        check("could not be put back in 3 tries" in out and out.count("Settings not put back after the installation") >= 2, "three tries, then /pro/ and i29prod say it", out)
+        rc, out = m.ssh("i29-cfgbackup save; i29-cfgbackup retry; ubus call i29pro setSettingsCopy '{\"action\":\"retry\"}'; ls /tmp/i29_restore.alert")
+        check("could not be unpacked" in out and '"ok": false' in out and "/tmp/i29_restore.alert" in out and slots()[number][1:] == (True, False), "a retry that fails says why; a save does not write over the copy", out)
+        rc, out = m.ssh("rm -f /tmp/TZ; mkdir /tmp/TZ; ubus call i29pro setSettingsCopy '{\"action\":\"retry\"}'; cat /etc/config/i29mark /tmp/TZ/x; ls /tmp/i29_restore.alert; ubus call i29pro getHealth")
+        check("mark\nmark\n" in out and "Settings not put back" not in out and slots()[number][2], "the cause removed, a retry puts the settings back, and the message goes", out)
     finally:
         m.stop()
 
@@ -293,11 +558,14 @@ def ram612(d):
     print("=== the system of the RAM test image")
     with open(os.path.join(d, "ram-squashfs.bin"), "rb") as fh:
         image = fh.read()
-    flash = bytearray(b"\xff" * 0x410000 + image).ljust(16 << 20, b"\xff")
+    flash = bytearray(random.Random(6).randbytes(0x100000) + b"\xff" * 0x310000 + image).ljust(16 << 20, b"\xff")
+    flash[0xc0000:0xc0002] = b"\x1f\x8b"                               # how the calibration of an i29 starts
     disk = os.path.join(d, "ram612.flash")
     with open(disk, "wb") as fh:
         fh.write(flash)
-    m = v.I29(disk, os.path.join(d, "malta-ram.elf"), os.path.join(d, "rescue-root.cpio"), parts=layout612(flash), nic="lan1", key=os.path.join(d, "key"), net="192.168.1")
+    # the names that a factory flash has, and none of those of our installation
+    parts = layout612(flash).replace("768k(u)", "512k(uboot),128k(ubootconfigA),128k(ubootconfigB)").replace("64k(g),3008k(r),64k(bootstate)", "3136k(r)").replace("(cfgbackup)", "(c)")
+    m = v.I29(disk, os.path.join(d, "malta-ram.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), net="192.168.1")
     m.start(cpu=os.environ.get("CPU612", "74Kf"))
     try:
         need(m.wait_ssh(400), "SSH at 192.168.1.1 on LAN1, for a PC on a direct cable", m.text())
@@ -314,13 +582,21 @@ def ram612(d):
               "the addresses the Mac always finds (N5, hotplug): 169.254.29.29, 192.168.2.1, fe80::29 on br-lan", out)
         rc, out = m.ssh("i29-report")
         check("===== end of the report" in out, "i29-report", out)
+        # The backup that comes before a first installation (tools/i29_backup.py), as it is typed, without a key: nobody has one there
+        with tempfile.TemporaryDirectory() as t:
+            tool = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "i29_backup.py")
+            r = subprocess.run([sys.executable, tool, os.path.join(t, "b"), "--host", "127.0.0.1", "--port", str(v.SSH), "--uboot", hashlib.sha256(flash[:0x80000]).hexdigest()], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600, check=False)
+            copy = os.path.join(t, "b", "i29-flash.bin")
+            with open(disk, "rb") as fh:
+                same = os.path.exists(copy) and open(copy, "rb").read() == fh.read()
+            check(r.returncode == 0 and "READY: " in r.stdout and same, "tools/i29_backup.py saves the whole flash, the same bytes", r.stdout)
     finally:
         m.stop()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612"])
+    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612", "round612", "restore612"])
     ap.add_argument("--dir", required=True)
     a = ap.parse_args()
     for step in a.step:

@@ -33,7 +33,7 @@ def uimage(data, name):
 
 with tempfile.TemporaryDirectory() as tmp:
     art, sub, out = os.path.join(tmp, "artifact"), os.path.join(tmp, "artifact", "_temp", "images"), os.path.join(tmp, "out")
-    files = {"openwrt-x-tenda_i29-guard-squashfs-sysupgrade.bin": b"main", "rescue/rescue.img": uimage(b"r", b"i29 rescue system"), "rescue/rescue-ram.bin": b"ram",
+    files = {"openwrt-x-tenda_i29-guard-squashfs-sysupgrade.bin": b"main", "openwrt-x-tenda_i29-initramfs-kernel.bin": b"start", "openwrt-x-tenda_i29-guard-initramfs-kernel.bin": b"not this one", "rescue/rescue.img": uimage(b"r", b"i29 rescue system"), "rescue/rescue-ram.bin": b"ram",
              "install/guard.img": uimage(b"g", b"i29 boot guard"), "install/i29-install": b"tool"}
     for name, data in files.items():
         path = os.path.join(sub, *name.split("/"))

@@ -30,28 +30,35 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # candidate (maintainer requirement).
 on:
   workflow_dispatch:
+    inputs:
+      no_cache:
+        description: "Disable dl/ and ccache (clean reproducible release build)"
+        type: boolean
+        required: false
+        default: false
   push:
-    branches: [main, fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    branches: [main, dev]
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
   pull_request:
-    branches: [main, fix/audit-p0]
-    # Note: luci-app-i29-pro/** stays on push: [fix/audit-p0] only so UI/CSS/CGI PRs
+    branches: [main, dev]
+    # Note: luci-app-i29-pro/** stays on push: [dev] only so UI/CSS/CGI PRs
     # do not trigger a ~1h45m kernel build before merge (stage.sh picks it up after merge).
     paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**']
 
 permissions:
   contents: read
+  actions: read      # the image on the i29, from the run that built it (gate of the upgrade and return)
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
 
-# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
-# do not touch each other.
+# A newer push to a pull request makes its run still in progress obsolete: it is cancelled. On main and dev every run ends,
+# except one that has not started yet.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   kernel:
@@ -124,6 +131,18 @@ jobs:
           tail -36 target/linux/lantiq/image/xrx500.mk
           git status --short
 
+      - name: Cache OpenWrt dl/ and ccache (skipped when no_cache=true)
+        if: ${{ inputs.no_cache != true }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            port/dl
+            port/.ccache
+          key: openwrt-xrx500-${{ env.PORT_SHA }}-${{ hashFiles('i29/research/kernel-6.12/config-i29-trim') }}-${{ github.run_id }}
+          restore-keys: |
+            openwrt-xrx500-${{ env.PORT_SHA }}-${{ hashFiles('i29/research/kernel-6.12/config-i29-trim') }}-
+            openwrt-xrx500-${{ env.PORT_SHA }}-
+
       - name: Configure lantiq/xrx500 (Device/tenda_i29 and Device/tenda_i29-guard, one kernel)
         working-directory: port
         run: |
@@ -146,6 +165,10 @@ jobs:
           CONFIG_PACKAGE_kmod-grx500-switch=y
           CONFIG_PACKAGE_kmod-nft-offload=y
           EOF
+          if [ "${{ inputs.no_cache }}" != "true" ]; then
+            echo "CONFIG_CCACHE=y" >> .config
+            mkdir -p .ccache
+          fi
           make defconfig
           for d in tenda_i29 tenda_i29-guard; do
             grep -q "^CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_$d=y" .config || { echo "::error::$d device not selected"; exit 1; }
@@ -159,9 +182,12 @@ jobs:
 
       - name: Build tools, toolchain, kernel, packages and images
         working-directory: port
+        env:
+          CCACHE_MAXSIZE: 2G
         run: |
           make -j"$(nproc)" download || make -j1 V=s download
           make -j"$(nproc)" || make -j1 V=s
+          [ -x staging_dir/host/bin/ccache ] && staging_dir/host/bin/ccache -s || true
 
       - name: Gate - Wi-Fi 6 and PAE hardware offload must be present
         working-directory: port
@@ -208,6 +234,7 @@ jobs:
         run: |
           L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
           python3 i29/research/kernel-6.12/soc/test_grx500_spi.py "$L"
+          python3 i29/research/kernel-6.12/datapath/test/test_gswip.py port/target/linux/lantiq/files
           python3 i29/research/kernel-6.12/soc/check_extable.py "$L/vmlinux" "$(ls -d "$PWD"/port/staging_dir/toolchain-*/bin)/mips-openwrt-linux-musl-"   # docs/history/PORT_COMPARISON_6.18.md
           grep -q ' grx500_ssc_isr$' "$L/System.map" || { echo "::error::the kernel does not contain the i29's flash driver"; exit 1; }
 
@@ -324,8 +351,11 @@ jobs:
             echo "::warning title=i29 main image, guard layout::not built"
           fi
           mkdir -p "$RUNNER_TEMP/images"
-          cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
-          (cd "$RUNNER_TEMP/images" && sha256sum * > SHA256SUMS 2>/dev/null || true)
+          for f in tenda_i29-squashfs-sysupgrade.bin tenda_i29-guard-squashfs-sysupgrade.bin; do
+            ls "$OUT"/*"$f" >/dev/null 2>&1 || { echo "::error::no image *$f"; exit 1; }
+          done
+          cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/"
+          (cd "$RUNNER_TEMP/images" && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
 
       - name: Gate - the kernel fits 2 MiB and the real i29 U-Boot loads it from flash
         run: |
@@ -345,8 +375,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
           curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 || \
             curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://sources.openwrt.org/busybox-1.37.0.tar.bz2
-          curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.93.tar.bz2 || \
-            curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://dropbear.nl/mirror/releases/dropbear-2026.93.tar.bz2
           cd "$GITHUB_WORKSPACE"
           df -h / | tail -1
           sh i29/research/kernel-6.12/antibrick/rescue/build.sh port "$RUNNER_TEMP/src" "$RUNNER_TEMP/rescue"
@@ -367,6 +395,36 @@ jobs:
           set -o pipefail
           timeout 1800 python3 -u i29/research/kernel-6.12/antibrick/test_rescue_vm.py "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/malta/malta.elf" | tee "$RUNNER_TEMP/rescue.txt"
           { echo; echo "## Rescue system on a virtual machine"; echo; echo '```'; cat "$RUNNER_TEMP/rescue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate - a processor too hot or stuck restarts the i29 (two virtual machines, critical temperature and lockup options)
+        run: |
+          timeout 3000 python3 -u i29/research/kernel-6.12/soc/test_protection_vm.py port "$RUNNER_TEMP/protection" > "$RUNNER_TEMP/protection.log" 2>&1 && ok=1 || ok=0
+          tail -30 "$RUNNER_TEMP/protection.log"
+          rm -rf "$RUNNER_TEMP/protection"/linux-*
+          [ "$ok" = 1 ] || { tail -n 25 "$RUNNER_TEMP/protection"/*.txt; echo "::error::protection of the processor"; exit 1; }
+
+      - name: Gate - a settings file survives a full storage (uci, on a small tmpfs)
+        run: |
+          sudo python3 -u i29/research/kernel-6.12/uci/test_full_storage.py \
+            "$(ls -d port/build_dir/target-*/uci-2* | head -1)" "$(ls -d port/build_dir/target-*/libubox-* | tail -1)"
+
+      # Debian 13: check.sh needs QEMU 10. The programs of the port's compiler run there too
+      - name: Gate - the driver of the network loses, damages or overtakes no frame, and passwords cannot be tried without end (T196, B2)
+        run: |
+          docker build -t bench - <<'EOF'
+          FROM debian:trixie
+          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system-mips gcc libc6-dev libglib2.0-dev pkg-config cpio \
+            python3 make xz-utils cmake iproute2 curl ca-certificates
+          RUN v=$(qemu-system-mips --version | sed -n 's/.*version \([0-9.]*\).*/\1/p') && curl -fsS --retry 5 --retry-all-errors --create-dirs \
+            -o /qemu/qemu-plugin.h "https://gitlab.com/qemu-project/qemu/-/raw/v$v/include/qemu/qemu-plugin.h"
+          EOF
+          K=i29/research/kernel-6.12
+          docker run --rm --network none --cap-add NET_ADMIN --sysctl net.ipv6.conf.all.disable_ipv6=0 -v "$PWD:$PWD:ro" -w "$PWD" bench \
+            sh "$K/uhttpd/test_login_limit.sh" port 4 8
+          sh "$K/datapath/profile/kernel.sh" port "$RUNNER_TEMP/profile"
+          docker run --rm --network none -e QEMU=/qemu -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP/profile:$RUNNER_TEMP/profile" -w "$PWD" bench \
+            sh "$K/datapath/profile/check.sh" port "$RUNNER_TEMP/profile/linux-malta" -Os "$RUNNER_TEMP/profile/check"
+          sudo rm -rf "$RUNNER_TEMP/profile"
 
       - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
         run: |
@@ -445,13 +503,35 @@ jobs:
           cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/malta/malta-ram.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
           python3 "$K/install/make_image.py" "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/rescue/rescue.img" "$GU" "$RUNNER_TEMP/vm612/full.img"
           set -o pipefail
-          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
+          timeout 3600 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 restore612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
           { echo; echo "## Main image on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/vm612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # What the installation needs besides the images, built here because a Mac has no MIPS compiler
           sh "$K/install/build.sh" "$RUNNER_TEMP/guard"
           mkdir -p "$RUNNER_TEMP/images/install"
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
+
+      - name: Gate - from the image on the i29 to this one, and back, with an owner's settings (virtual machine)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The image on the i29: the one of the newest tag trial-N-date. Its artifact lives 30 days: after that, this gate fails.
+          R="repos/$GITHUB_REPOSITORY"
+          TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1)
+          SHA=$(gh api "$R/commits/$TAG" --jq .sha)
+          RUN=$(gh api "$R/actions/runs?head_sha=$SHA&status=success&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/research-kernel-xrx500.yml")][0].id // empty')
+          if [ -z "$RUN" ] || ! gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n xrx500-6.12-i29-trim-research -D "$RUNNER_TEMP/trial"; then
+            echo "::error title=i29 upgrade and return::no image left for $TAG ($SHA): not tested. Run this workflow again on the tag"
+            exit 1
+          fi
+          OLD=$(find "$RUNNER_TEMP/trial" -name '*tenda_i29-guard-squashfs-sysupgrade.bin' | head -n 1)
+          [ -n "$OLD" ] || { echo "::error::no main image in the artifact of $TAG"; exit 1; }
+          cp "$OLD" "$RUNNER_TEMP/vm612/old612.bin"
+          cp "$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin | head -n 1)" "$RUNNER_TEMP/vm612/new612.bin"
+          rm -rf "$RUNNER_TEMP/trial"
+          set -o pipefail
+          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/round612.txt"
+          { echo; echo "## From the image of $TAG to this one, and back, on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/round612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)
         run: |
@@ -518,8 +598,23 @@ jobs:
             awk '{printf "| `%s` | %.1f |\n", $2, $1 / 1024}' "$RUNNER_TEMP/pkgsizes"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload kernel configs and package list (research artifact)
-        if: always()
+      - name: The checksums of the images, readable without a login (T185, to compare with a build made elsewhere)
+        run: |
+          cd "$RUNNER_TEMP/images"
+          sums=$(cat SHA256SUMS rescue/SHA256SUMS)
+          [ "$(printf '%s\n' "$sums" | grep -c -E '^[0-9a-f]{64}  ')" -ge 4 ] || { echo "::error::the checksums of the images are missing"; exit 1; }
+          echo "::notice title=SHA-256 of the images::$(printf '%s\n' "$sums" | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Upload what was seen, without the images (a gate has failed)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xrx500-6.12-i29-trim-FAILED
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload the images, kernel configs and package list (every gate has passed)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xrx500-6.12-i29-trim-research
@@ -528,5 +623,5 @@ jobs:
             ${{ runner.temp }}/images/
             port/bin/targets/lantiq/xrx500/*.manifest
             port/bin/targets/lantiq/xrx500/sha256sums
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 30

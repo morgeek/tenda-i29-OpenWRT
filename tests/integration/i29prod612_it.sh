@@ -73,4 +73,18 @@ is "events" /tmp/d.json '@.live_events[*].kind' "link_up link_down"
 grep -vE '^(iw) ' /tmp/iw.log | head -3 | grep . && ko "unexpected command" || ok "only iw was run among the fakes"
 kill -0 "$(pidof i29prod)" 2>/dev/null && ok "still running" || ko "died: $(cat /tmp/i29prod.log)"
 
+echo "=== a Wi-Fi network off the air: the health guard sees it, i29prod tells it"
+cp "$SRC/tools/i29-health-guard.sh" /usr/sbin/; echo owrt > /etc/i29pro_platform
+mkdir -p /tmp/fake; printf '#!/bin/sh\nsleep 600\n' > /tmp/fake/hostapd; chmod 755 /tmp/fake/hostapd; /tmp/fake/hostapd &
+for i in phy0-ap0 phy0-ap1 phy1-ap0; do
+	printf '#!/bin/sh\ncase "$1" in list) echo "{\\"get_status\\":{}}" ;; call) echo "{\\"driver\\":\\"nl80211\\",\\"status\\":\\"ENABLED\\"}" ;; esac\n' > /usr/libexec/rpcd/hostapd.$i
+done
+chmod 755 /usr/libexec/rpcd/hostapd.*; killall rpcd; sleep 1; rpcd & sleep 2
+guard() { sh /usr/sbin/i29-health-guard.sh >/dev/null 2>&1; }
+guard; guard; [ ! -e /tmp/i29_wifi.alert ] && ok "every network on the air: no alert" || ko "alert: $(cat /tmp/i29_wifi.alert)"
+ip link set xphy0ap1 down; guard; [ ! -e /tmp/i29_wifi.alert ] && ok "one run is not enough" || ko "too early: $(cat /tmp/i29_wifi.alert)"
+guard; [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" = "Wi-Fi: 2.4 GHz without phy0-ap1" ] && ok "$(cat /tmp/i29_wifi.alert)" || ko "alert: '$(cat /tmp/i29_wifi.alert 2>/dev/null)'"
+sleep 12; ubus call i29prod getFast | grep -q "2.4 GHz without phy0-ap1" && ok "among the health alerts of i29prod" || ko "health: $(ubus call i29prod getFast | jsonfilter -e '@.health')"
+ip link set xphy0ap1 up; sleep 1; guard; [ ! -e /tmp/i29_wifi.alert ] && ok "gone when the network is back" || ko "alert stays: $(cat /tmp/i29_wifi.alert)"
+
 [ "$fail" = 0 ] && echo "i29prod on OpenWrt 25.12 PASSED" || { echo "i29prod on OpenWrt 25.12 FAILED"; exit 1; }

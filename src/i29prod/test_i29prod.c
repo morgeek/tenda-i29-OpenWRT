@@ -130,6 +130,7 @@ static void test_scheduler_prom_and_health(void)
 	g.services.ucloud = false;
 	g.cron_clean = true;
 	unlink("/tmp/i29_wifi.alert");
+	unlink("/tmp/i29_restore.alert");
 	eval_health();
 	assert(g.health_ok && g.n_alerts == 0);
 
@@ -142,7 +143,25 @@ static void test_scheduler_prom_and_health(void)
 		fclose(wf);
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
+		g.owrt = true;	/* the same on Linux 6.12 */
+		g_sysroot = "/none";	/* not the /proc/mounts of the PC */
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
 		unlink("/tmp/i29_wifi.alert");
+		eval_health();
+		assert(g.health_ok && g.n_alerts == 0);
+		/* Settings that could not be put back (i29-cfgbackup) are one too */
+		wf = fopen("/tmp/i29_restore.alert", "w");
+		assert(wf);
+		fputs("Settings not put back after the installation\n", wf);
+		fclose(wf);
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Settings not put back after the installation"));
+		unlink("/tmp/i29_restore.alert");
+		eval_health();
+		assert(g.health_ok && g.n_alerts == 0);
+		g_sysroot = "";
+		g.owrt = false;
 		eval_health();
 		assert(g.health_ok);
 	}
@@ -967,11 +986,33 @@ static void test_owrt_platform(void)
 	g.ppa.lan_enabled = g.ppa.wan_enabled = false;
 	eval_health();
 	assert(g.health_ok && g.chk_ppa_lan && g.chk_steerd);
+	/* /overlay not mounted: the settings are in RAM. Not said in the first minutes of a new system */
+	sh("printf 'overlayfs:/tmp/root / overlay rw 0 0\\n' > %s/proc/mounts; echo '120.00 1.00' > %s/proc/uptime", dir, dir);
+	eval_health();
+	assert(g.health_ok);
+	sh("echo '400.00 1.00' > %s/proc/uptime", dir);
+	eval_health();
+	assert(!g.health_ok && g.n_alerts == 1 && strcmp(g.alerts[0], "Settings in RAM only (/overlay not mounted)") == 0);
+	sh("printf '/dev/mtdblock9 /overlay jffs2 rw 0 0\\n' >> %s/proc/mounts", dir);
+	eval_health();
+	assert(g.health_ok);
 	g.services.thermal = false;
 	sh("printf \"\\nconfig interface 'wan'\\n\\toption device 'lan0'\\n\" >> %s/etc/config/network; printf \"config usteer\\n\\toption enabled '1'\\n\" > %s/etc/config/usteer", dir, dir);
 	eval_health();
 	assert(!g.health_ok && g.n_alerts == 3 && !g.chk_thermal_guard && !g.chk_ppa_lan && !g.chk_steerd);
 	assert(strcmp(g.alerts[0], "i29-thermal stopped") == 0);
+
+	/* Shared dual-band chip: one wave600 hwmon serving both phy0 and phy1 sets both bands */
+	sh("rm -rf %s/sys/class/hwmon/* %s/sys/class/ieee80211/phy0/device %s/sys/class/ieee80211/phy1/device; "
+	   "mkdir -p %s/sys/devices/shared_rf %s/sys/class/hwmon/hwmon0; "
+	   "echo wave600 > %s/sys/class/hwmon/hwmon0/name; "
+	   "echo 61000 > %s/sys/class/hwmon/hwmon0/temp1_input; "
+	   "ln -s ../../../devices/shared_rf %s/sys/class/hwmon/hwmon0/device; "
+	   "ln -s ../../../devices/shared_rf %s/sys/class/ieee80211/phy0/device; "
+	   "ln -s ../../../devices/shared_rf %s/sys/class/ieee80211/phy1/device",
+	   dir, dir, dir, dir, dir, dir, dir, dir, dir, dir);
+	owrt_collect_temp();
+	assert(g.has_rf24_temp && g.rf24_temp_c == 61 && g.has_rf5_temp && g.rf5_temp_c == 61 && g.temp_c == 61);
 
 	/* No sensor: unknown, not 0 degrees */
 	sh("rm -rf %s/sys/class/hwmon/*", dir);
@@ -991,6 +1032,61 @@ static void test_owrt_platform(void)
 	g_sysroot = "";
 	g.owrt = false;
 	sh("rm -rf %s", dir);
+}
+
+static void test_native_thermal_guard(void)
+{
+	int hot = 0, blind = 0, cpu_khz = 0;
+	bool rcap = false, cthr = false, act = false;
+	const char *st;
+
+	/* Normal operating temperature: zero action (never clobbers manual scaling_max_freq) */
+	st = thermal_guard_decide("normal", true, 72, true, 68, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && cpu_khz == 0 && !cthr && !act && !rcap && hot == 0);
+
+	/* Radio reaches 110 C -> capped */
+	st = thermal_guard_decide("normal", true, 110, true, 90, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && rcap && act && cpu_khz == 0 && !cthr);
+
+	/* Hysteresis: 106 C stays capped */
+	st = thermal_guard_decide("capped", true, 106, true, 90, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && !act);
+
+	/* Radio sensor vanishes while capped for radio: stays capped */
+	st = thermal_guard_decide("capped", false, 0, true, 80, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && !act);
+
+	/* Radio cools below 105 C -> normal */
+	st = thermal_guard_decide("capped", true, 104, true, 90, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && !rcap && act && cpu_khz == 0);
+
+	/* SoC >= 115 C throttles CPU to 150 MHz and caps */
+	st = thermal_guard_decide("normal", true, 80, true, 115, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && !rcap && cthr && cpu_khz == 150000 && act);
+
+	/* SoC hysteresis at 112 C keeps CPU unchanged (0) and still throttled */
+	st = thermal_guard_decide("capped", true, 80, true, 112, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && cthr && cpu_khz == 0);
+
+	/* SoC cools below 110 C -> restores 800 MHz ONCE and clears cthr */
+	st = thermal_guard_decide("capped", true, 80, true, 109, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && !cthr && cpu_khz == 800000 && act);
+	st = thermal_guard_decide("normal", true, 80, true, 80, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && !cthr && cpu_khz == 0 && !act);
+
+	/* Emergency off requires TWO consecutive readings >= 120 C */
+	st = thermal_guard_decide("capped", true, 121, true, 100, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "capped") == 0 && hot == 1 && !act);
+	st = thermal_guard_decide("capped", true, 121, true, 100, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "off") == 0 && act);
+
+	/* Recovery from off without radio sensor waits 60 checks */
+	for (int i = 0; i < 59; i++) {
+		st = thermal_guard_decide("off", false, 0, true, 70, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+		assert(strcmp(st, "off") == 0 && !act);
+	}
+	st = thermal_guard_decide("off", false, 0, true, 70, &hot, &blind, &rcap, &cthr, &cpu_khz, &act);
+	assert(strcmp(st, "normal") == 0 && act && blind == 0);
 }
 
 int main(void)
@@ -1026,6 +1122,7 @@ int main(void)
 	test_arp_l2_match_and_rate_limit();
 	test_rtt_saturation();
 	test_owrt_platform();
-	printf("i29prod unit tests PASSED (27/27 suites, ASan/UBSan clean).\n");
+	test_native_thermal_guard();
+	printf("i29prod unit tests PASSED (28/28 suites, ASan/UBSan clean).\n");
 	return 0;
 }

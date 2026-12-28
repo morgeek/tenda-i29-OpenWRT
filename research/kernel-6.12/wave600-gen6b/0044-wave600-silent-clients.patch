@@ -1,0 +1,125 @@
+wifi: wave600: ask the chip whether a silent client is still there
+
+hostapd looks after five minutes at a client that has sent nothing. It then wants to know whether the client is still there, and sends it an
+empty data frame, which Linux refuses for a driver like this one. Three seconds later it sends the client away, which has to come back.
+The driver counted as activity only the frames that the firmware hands over. A sleeping client shows itself with empty frames, and these
+stop in the chip.
+
+The chip keeps one bit for each client: has it sent anything since the last question? Ask for it (POLL_CLIENT) when somebody reads a
+client that has been silent for ten seconds, and at most every ten seconds. An active client costs nothing more. As in Intel's driver, which
+asks at each reading, "yes" counts as heard now: a client that is gone is sent away one round later.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): poll_client_req() in core_config.c, mhi_umi.h; reading of the firmware 6.1.1.72.
+Proof: fake firmware (mock/) with the real hostapd: a client that only sends empty frames stays, one that is gone is sent away.
+Whole system on the simulated chip (iwlwav/vm), with a limit of 30 s: such a client was sent away after 31 s, now it stays.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 054095d..16c1a93 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -43,6 +43,7 @@ struct wave600_station {
+ 	bool valid;
+ 	u32 connect_time;
+ 	unsigned long last_rx;
++	unsigned long last_poll;	/* wave600_poll_client() */
+ 	u32 last_fw_tsf;
+ 	u32 last_fw_rx_time;
+ 	s8 signal;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index b639035..2c697b0 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -44,6 +44,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x4e] = 0x35, /* MC_MAN_SET_TPC_ANT_PARAMS / UM_MAN_SET_TPC_ANT_PARAMS */
+ 	[0x4f] = 0x36, /* MC_MAN_SET_TPC_CONFIG / UM_MAN_SET_TPC_CONFIG */
+ 	[0x50] = 0x37, /* MC_MAN_HDK_CONFIG / UM_MAN_HDK_CONFIG */
++	[0x51] = 0x38, /* MC_MAN_POLL_CLIENT / UM_MAN_POLL_CLIENT */
+ 	[0x52] = 0x39, /* MC_MAN_MBSS_PRE_ACTIVATE / UM_MAN_MBSS_PRE_ACTIVATE */
+ 	[0x53] = 0x3a, /* MC_MAN_CALIBRATE / UM_MAN_CALIBRATE */
+ 	[0x57] = 0x3e, /* MC_MAN_PLATFORM_DATA_FIELDS / UM_MAN_PLATFORM_DATA_FIELDS */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index f309ec0..ad97448 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -101,6 +101,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_MC_MAN_SET_ANTENNAS_CFM      WAVE600_UMI_MSG_MAN_CFM(0x18) /* 0x1418 */
+ #define WAVE600_UM_MAN_ADD_VAP_REQ           WAVE600_UMI_MSG_MAN_REQ(0x1F) /* 0x041F */
+ #define WAVE600_MC_MAN_ADD_VAP_CFM           WAVE600_UMI_MSG_MAN_CFM(0x1F) /* 0x141F */
++#define WAVE600_UM_MAN_POLL_CLIENT_REQ       WAVE600_UMI_MSG_MAN_REQ(0x51) /* 0x0451 */
++#define WAVE600_MC_MAN_POLL_CLIENT_CFM       WAVE600_UMI_MSG_MAN_CFM(0x51) /* 0x1451 */
+ #define WAVE600_UM_MAN_MBSS_PRE_ACTIVATE_REQ WAVE600_UMI_MSG_MAN_REQ(0x52) /* 0x0452 */
+ #define WAVE600_MC_MAN_MBSS_PRE_ACTIVATE_CFM WAVE600_UMI_MSG_MAN_CFM(0x52) /* 0x1452 */
+ #define WAVE600_UM_MAN_SET_TPC_CONFIG_REQ   WAVE600_UMI_MSG_MAN_REQ(0x4F) /* 0x044F */
+@@ -269,6 +271,13 @@ struct wave600_umi_he_mu_operation_config {
+ 	u8 reserved[2];
+ } __packed;
+ 
++/* UMI_POLL_CLIENT (vendor mhi_umi.h) */
++struct wave600_umi_poll_client {
++	__le16 station_index;
++	u8 is_active;
++	u8 status;
++} __packed;
++
+ /* UMI_FAST_DROP_CONFIG_REQ (vendor mhi_umi.h) */
+ struct wave600_umi_fast_drop_config {
+ 	u8 get_set_operation;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index a3b24db..4c66dc4 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -104,6 +104,7 @@ static struct wave600_station *wave600_add_sta_entry(struct wave600_vif *vif,
+ 		sta->sid = sid;
+ 		sta->connect_time = ktime_get_seconds();
+ 		sta->last_rx = jiffies;
++		sta->last_poll = jiffies;
+ 		sta->last_fw_tsf = 0;
+ 		sta->last_fw_rx_time = 0;
+ 		return sta;
+@@ -118,6 +119,7 @@ static struct wave600_station *wave600_add_sta_entry(struct wave600_vif *vif,
+ 			sta->sid = sid;
+ 			sta->connect_time = ktime_get_seconds();
+ 			sta->last_rx = jiffies;
++			sta->last_poll = jiffies;
+ 			sta->is_authorized = false;
+ 			/* The data path may use the entry from here on */
+ 			smp_store_release(&sta->valid, true);
+@@ -593,6 +595,30 @@ int wave600_cfg80211_del_station(struct wiphy *wiphy,
+ 	return 0;
+ }
+ 
++/*
++ * Is a client that has sent nothing for a while still there? A sleeping one shows itself with
++ * empty frames, which the firmware does not hand over. The chip keeps one bit for each client:
++ * has it sent anything since the last question? The vendor driver asks at each reading
++ * (poll_client_req()); here once in a while, and only about the silent ones.
++ */
++#define WAVE600_POLL_CLIENT_AFTER	(10 * HZ)
++
++static void wave600_poll_client(struct wave600_vif *vif, struct wave600_station *sta)
++{
++	struct wave600_umi_poll_client p = { .station_index = cpu_to_le16(sta->sid) }, cfm = { };
++	struct wave600_radio *radio = vif->radio;
++
++	if (!radio->wdev->gen6b || time_before(jiffies, sta->last_rx + WAVE600_POLL_CLIENT_AFTER) ||
++	    time_before(jiffies, sta->last_poll + WAVE600_POLL_CLIENT_AFTER))
++		return;
++	sta->last_poll = jiffies;
++	if (!wave600_ipc_cmd_radio(radio->wdev, radio->radio_idx,
++				   WAVE600_UM_MAN_POLL_CLIENT_REQ, WAVE600_MC_MAN_POLL_CLIENT_CFM,
++				   &p, sizeof(p), &cfm, sizeof(cfm), 5000, vif->vap_id) &&
++	    cfm.status == W600_UMI_OK && cfm.is_active)
++		WRITE_ONCE(sta->last_rx, jiffies);
++}
++
+ int wave600_cfg80211_get_station(struct wiphy *wiphy,
+ 				 struct net_device *ndev,
+ 				 const u8 *mac,
+@@ -607,6 +633,7 @@ int wave600_cfg80211_get_station(struct wiphy *wiphy,
+ 	sta = wave600_vif_find_sta(vif, mac);
+ 	if (!sta)
+ 		return -ENOENT;
++	wave600_poll_client(vif, sta);
+ 
+ 	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_INACTIVE_TIME) |
+ 			 BIT_ULL(NL80211_STA_INFO_CONNECTED_TIME) |

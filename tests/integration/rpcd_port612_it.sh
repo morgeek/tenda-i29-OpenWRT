@@ -371,7 +371,7 @@ check("startIperf3", load("startIperf3").ok == false, "iperf3 absent: says so")
 os.exit(bad == 0 and 0 or 1)
 LUA
 
-# ---- 2b. every control of /pro/ has an effect, or says no (docs/PRO_UI_AUDIT_6.12.md) ------------
+# ---- 2b. every control of /pro/ has an effect, or says no (docs/reference/PRO_UI_AUDIT_6.12.md) ------------
 echo "=== 2b. OpenWrt 25.12: a control acts or refuses, and shows what the system says"
 CPU=$SYS/sys/devices/system/cpu/cpu0/cpufreq
 R=""; L=""
@@ -415,7 +415,7 @@ t setLanPortSpeed '{"iface":"eth1","mode":"100f"}'; want "LAN socket: stock name
 t getExtendedStatus '{}'; want "LAN sockets shown" '"lan_ports":[{'
 
 t setLoadBalance '{"enabled":true,"max_clients":20,"kick_below_rssi":-85}'; ran "client limit: written for hostapd" "wireless.radio1_0.maxassoc=20"
-t setLoadBalance '{"enabled":true,"max_clients":64,"kick_below_rssi":-85}'; want "client limit: the driver's 32 is the top" '1-32'
+t setLoadBalance '{"enabled":true,"max_clients":65,"kick_below_rssi":-85}'; want "client limit: the driver's 64 is the top" '1-64'
 for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
 	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
 done
@@ -431,7 +431,11 @@ notran "tuning: no RTS threshold, the driver refuses it and the band stays down"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
 t setRadioConfig '{"band":"5g","channel":"auto","htmode":"VHT80","country":"FR"}'; want "radio: no automatic channel, the driver has no survey and the band stays down" '"ok":false'; notran "radio: refused before any write" "wireless.radio1.channel=auto"
 t setRadioConfig '{"band":"5g","channel":"132","htmode":"VHT80","country":"FR"}'; want "radio: 80 MHz refused on channel 132" '"ok":false'
-t setRadioConfig '{"band":"5g","channel":"52","htmode":"VHT80","country":"FR"}'; want "radio: the radar check is announced" '"radar_check_sec":60'; [ "$(( $(cut -d' ' -f1 /tmp/i29_rollback.exp) - $(date +%s) ))" -gt 100 ] && echo "  ok   radio: the guard outlasts the radar check" || { echo "  FAIL radio: guard shorter than the radar check"; fail=1; }
+for a in '"channel":"52","htmode":"VHT80","country":"FR"' '"channel":"36","htmode":"VHT160","country":"FR"'; do
+	t setRadioConfig "{\"band\":\"5g\",$a}"; want "radio: radar channels and 160 MHz refused until W7 ($a)" '"refused":"radar"'; notran "radio: nothing written then" "uci set"
+done
+answer "uci -q get wireless.radio1.country" <<< FR
+t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"US"}'; want "radio: another country refused until W7" '"refused":"country"'; notran "country: nothing written then" "uci set"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Guests","key":"guest-key-1","vlanid":0}'; ran "guest: VLAN 0 removes the old VLAN" "uci -q delete wireless.radio0_1.vlanid"
@@ -451,7 +455,7 @@ answer 'ubus call network.interface dump' <<'EOF'
 EOF
 t getNetworkOverview '{}'; want "network: address given by DHCP" '"ipaddr":"192.168.1.7"'; want "network: mask" '"netmask":"255.255.255.0"'; want "network: gateway" '"gateway":"192.168.1.1"'; want "network: device" '"device":"br-lan"'
 t getStatus '{}'; want "what the image can do is told to /pro/" '"router_mode":false'; want "and the channel switch it cannot" '"csa_5":false'
-rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='64'" >> "$OW/uci_show_wireless"
+rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='127'" >> "$OW/uci_show_wireless"
 answer 'uci show network' <<'EOF'
 network.lan=interface
 network.lan.proto='static'
@@ -460,7 +464,7 @@ network.lan.dns='192.168.1.1' '9.9.9.9'
 EOF
 t getStatus '{}'; want "a DNS list is shown without its quotes" '"lan_dns":"192.168.1.1 9.9.9.9"'
 echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d.stations[1]
-	os.exit(d.primary_ssids["24g"].maxassoc==32 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
+	os.exit(d.primary_ssids["24g"].maxassoc==64 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
 		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
 	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
 printf '#!/bin/sh\necho "ping: bad address" >&2; exit 1\n' > /usr/sbin/ping; chmod 755 /usr/sbin/ping

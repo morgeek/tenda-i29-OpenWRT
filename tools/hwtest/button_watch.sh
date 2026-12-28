@@ -1,6 +1,6 @@
 #!/bin/bash
 # Reset button test: record the button's GPIO while the owner presses it (verdict 3 of
-# docs/ANTIBRICK_READONLY_2026-12-16.md). Read-only: the GPIO1 input register 0x16c00104 through the
+# docs/history/ANTIBRICK_READONLY_2026-12-16.md). Read-only: the GPIO1 input register 0x16c00104 through the
 # stock `/usr/sbin/mem -d` (display mode, never -w), debugfs, LED sysfs, logread. The recorder runs on
 # the router from /tmp (RAM), about 5 readings a second.
 #

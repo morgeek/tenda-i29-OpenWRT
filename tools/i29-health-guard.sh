@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lightweight i29 Pro health guard (runs every 5 min via cron, zero flash writes).
-# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min).
+# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min). One that cannot leave waits.
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ALERT=0
@@ -103,6 +103,13 @@ led_refresh() {
 	[ -w "$LED/trigger" ] || return 0
 	led_locating && return 0
 	_cnt="/tmp/i29_led_net.fails"
+	# Persistent Stealth Off chosen in /pro/: keep both LEDs dark across reboots and alerts
+	if [ "$(cat /etc/i29pro_led.mode 2>/dev/null)" = "off" ]; then
+		rm -f "$_cnt" /tmp/i29_led_blue
+		led_set "$LED" none
+		led_set "$LED2" none
+		return 0
+	fi
 	_sick=0
 	[ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ] && _sick=1
 	if led_is_off; then
@@ -155,47 +162,82 @@ led_locate() {
 	led_refresh
 }
 
-send_alert() {
-	WH_FILE="/etc/i29pro_webhook.url"
-	TS_FILE="/tmp/i29_wh.ts"
-	[ -s "$WH_FILE" ] || return 0
-	WH_URL=$(head -n 1 "$WH_FILE" | tr -d '\r\n ')
+TS_FILE="/tmp/i29_wh.ts"	# when the last alert left
+WH_WAIT="/tmp/i29_wh.wait"	# alerts that could not leave: "22:41 text", one per line
+
+webhook_url() {
+	WH_URL=$(head -n 1 /etc/i29pro_webhook.url 2>/dev/null | tr -d '\r\n ')
 	case "$WH_URL" in
-		http://*|https://*) ;;
-		*) return 0 ;;
+		http://*|https://*) return 0 ;;
 	esac
-	NOW=$(date +%s 2>/dev/null || echo 0)
-	if [ -f "$TS_FILE" ]; then
-		PREV=$(cat "$TS_FILE" 2>/dev/null || echo 0)
+	return 1
+}
+
+# Gives $1 to the webhook and notes the time. Fails only when the text certainly did not leave: no connection (uclient-fetch
+# says "Failed to send request", also with -q), or a certificate refused (5), as long as the clock is not set. A server that
+# stays silent or answers something else than 200 or 204 (Teams: 202) may have it: sent again, it would come every 5 minutes.
+post_alert() {
+	case "$WH_URL" in
+		*ntfy.sh/*|*/ntfy/*)
+			_we=$(wget -qO /dev/null --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$1" "$WH_URL" 2>&1) ;;
+		*)
+			_we=$(wget -qO /dev/null --timeout=5 --header='Content-Type: application/json' --post-data="{\"content\":\"[i29-pro] $1\",\"text\":\"[i29-pro] $1\"}" "$WH_URL" 2>&1) ;;
+	esac
+	_wc=$?
+	case "$_wc:$_we" in
+		5:*|*"Failed to send request"*) return 1 ;;
+	esac
+	[ "$_wc" = 0 ] || logger -t i29-health "Webhook: the server did not answer 200 or 204 (wget: $_wc)"
+	date +%s > "$TS_FILE"
+}
+
+send_alert() {
+	webhook_url || return 0
+	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
+	if [ ! -s "$WH_WAIT" ]; then
+		PREV=$(cat "$TS_FILE" 2>/dev/null)
 		case "$PREV" in
 			''|*[!0-9]*) PREV=0 ;;
 		esac
-		if [ $((NOW - PREV)) -lt 1800 ] 2>/dev/null; then
-			return 0
-		fi
+		[ $(($(date +%s) - PREV)) -lt 1800 ] && return 0
+		post_alert "$MSG" && return 0
+		WH_TRIED=1
+		logger -t i29-health "Webhook: no connection, the alert waits and is tried again every 5 minutes"
 	fi
-	printf '%s\n' "$NOW" > "$TS_FILE"
-	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
-	if command -v wget >/dev/null 2>&1; then
-		case "$WH_URL" in
-			*ntfy.sh/*|*/ntfy/*)
-				wget -qO- --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$MSG" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-			*)
-				PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
-				wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-		esac
-	fi
+	# The first five, each text once
+	grep -qF " $MSG" "$WH_WAIT" 2>/dev/null || [ "$(cat "$WH_WAIT" 2>/dev/null | wc -l)" -ge 5 ] ||
+		echo "$(date +%H:%M) $MSG" >> "$WH_WAIT"
+}
+
+# For what is said only once: the half hour of silence after another alert would lose it
+send_once() {
+	rm -f "$TS_FILE"
+	send_alert "$1"
+}
+
+# At the end of every full run: the alerts that waited leave together, as one message
+send_waiting() {
+	[ -s "$WH_WAIT" ] && [ -z "${WH_TRIED:-}" ] || return 0
+	webhook_url || { rm -f "$WH_WAIT"; return 0; }	# removed in /pro/ meanwhile
+	post_alert "Late: $(awk 'NR > 1 { printf "; " } { printf "%s", $0 }' "$WH_WAIT")" || return 0
+	rm -f "$WH_WAIT"
+	logger -t i29-health "Webhook: the alerts that waited have left"
 }
 
 # Uplink watchdog of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one
-# or two targets every interval_s. It warns only (log, webhook, health alert, Home Assistant): the Wi-Fi stays up.
-# Two checks in a row without an answer from any target make it "down".
+# or two targets every interval_s. Default action=alert warns only (log, webhook, health alert, Home Assistant).
+# Optional action=wifi_restart (max 2 per outage, 30 min cooldown) or action=reboot (max 1 per outage, uptime >= 10 min)
+# restores connectivity without looping (F8 / T205).
 uplink_check() {
 	_uc=/etc/i29pro_uplink.conf
 	grep -qs '^enabled=1' "$_uc" || return 0
 	_iv=$(sed -n 's/^interval_s=\([0-9]*\)$/\1/p' "$_uc"); [ -n "$_iv" ] || _iv=60
+	_act=$(sed -n 's/^action=\([a-z_]*\)$/\1/p' "$_uc")
+	case "$_act" in wifi_restart|reboot) ;; *) _act=alert ;; esac
+	_fa=$(sed -n 's/^fails_before_action=\([0-9]*\)$/\1/p' "$_uc")
+	case "$_fa" in ''|*[!0-9]*) _fa=3 ;; esac
+	[ "$_fa" -ge 2 ] || _fa=2
+	[ "$_fa" -le 10 ] || _fa=10
 	_now=$(date +%s)
 	_last=$(cut -d' ' -f2 /tmp/i29_uplink.state 2>/dev/null); case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
 	# 10 s of slack: cron does not start at the same second every minute
@@ -205,7 +247,7 @@ uplink_check() {
 	for _ip in $_ips; do
 		if ping -c 2 -W 2 "$_ip" >/dev/null 2>&1; then
 			[ -s /tmp/i29_uplink.alert ] && logger -t i29-health "Uplink back: $_ip answers"
-			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert
+			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert /tmp/i29_uplink.actions /tmp/i29_uplink.last_action /etc/i29_uplink_reboots
 			echo "up $_now" > /tmp/i29_uplink.state
 			return 0
 		fi
@@ -219,33 +261,71 @@ uplink_check() {
 		logger -t i29-health "WARNING: $_um"
 		send_alert "$_um"
 	fi
+	[ "$_uf" -ge "$_fa" ] || return 0
+	case "$_act" in
+		wifi_restart)
+			_ac=$(cat /tmp/i29_uplink.actions 2>/dev/null); case "$_ac" in ''|*[!0-9]*) _ac=0 ;; esac
+			_la=$(cat /tmp/i29_uplink.last_action 2>/dev/null); case "$_la" in ''|*[!0-9]*) _la=0 ;; esac
+			if [ "$_ac" -lt 2 ] && { [ "$_la" -eq 0 ] || [ $((_now - _la)) -ge 1800 ] || [ "$_now" -lt "$_la" ]; }; then
+				echo $((_ac + 1)) > /tmp/i29_uplink.actions
+				echo "$_now" > /tmp/i29_uplink.last_action
+				logger -t i29-health "WARNING: Uplink action wifi_restart ($((_ac + 1))/2)"
+				wifi reload >/dev/null 2>&1 || true
+			fi
+			;;
+		reboot)
+			_up=$(cut -d. -f1 /proc/uptime 2>/dev/null); case "$_up" in ''|*[!0-9]*) _up=0 ;; esac
+			_rb=$(cat /etc/i29_uplink_reboots 2>/dev/null); case "$_rb" in ''|*[!0-9]*) _rb=0 ;; esac
+			if [ "$_up" -ge 600 ] && [ "$_rb" -lt 1 ]; then
+				echo 1 > /etc/i29_uplink_reboots
+				logger -t i29-health "WARNING: Uplink action reboot (1/1)"
+				reboot >/dev/null 2>&1 || true
+			fi
+			;;
+	esac
 }
 
 # Weak clients (6.12, "Disconnect below" of /pro/, /etc/i29pro_loadbal.conf): a client under the threshold at two
 # checks in a row, one minute apart, is disconnected through hostapd. It may come back, on a better band if it can.
+# One that comes back as weak has nothing better: it stays, and is sent away again only once it has been heard well
+# since, an hour later at the earliest, or after a day (T197: it lost the network every minute).
 weak_clients() {
 	_lc=/etc/i29pro_loadbal.conf
 	grep -qs '^enabled=1' "$_lc" || return 0
 	_min=$(sed -n 's/^kick_below_rssi=\(-[0-9]*\)$/\1/p' "$_lc")
 	[ -n "$_min" ] || return 0
-	: > /tmp/i29_weak.new
+	_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
 	for _wif in $(iw dev 2>/dev/null | awk '$1 == "Interface" { print $2 }'); do
-		iw dev "$_wif" station dump 2>/dev/null | awk -v i="$_wif" -v m="$_min" '
+		iw dev "$_wif" station dump 2>/dev/null | awk -v i="$_wif" '
 			$1 == "Station" { mac = $2 }
-			$1 == "signal:" && ($2 + 0) < (m + 0) && mac ~ /^[0-9a-f:]+$/ { print i, mac, $2 }'
-	done > /tmp/i29_weak.new
-	while read -r _wi _wm _ws; do
-		grep -qF "$_wi $_wm " /tmp/i29_weak.txt 2>/dev/null || continue
-		ubus call "hostapd.$_wi" del_client "{\"addr\":\"$_wm\",\"reason\":5,\"deauth\":true,\"ban_time\":0}" >/dev/null 2>&1 &&
-			logger -t i29-health "Weak client disconnected: $_wm ($_ws dBm, limit $_min dBm)"
-	done < /tmp/i29_weak.new
-	mv /tmp/i29_weak.new /tmp/i29_weak.txt
+			$1 == "signal:" && mac ~ /^[0-9a-f:]+$/ { print i, mac, $2 }'
+	done > /tmp/i29_weak.all
+	: >> /tmp/i29_weak.txt; : >> /tmp/i29_weak.sent
+	# i29_weak.txt: weak at the last check. i29_weak.sent: address, uptime when sent away, heard well since (0 or 1).
+	awk -v m="$_min" -v now="${_up:-0}" '
+		step == 1 { if (now - $2 < 86400) { sent[$1] = $2; well[$1] = $3 + 0 }; next }
+		step == 2 { last[$1 " " $2] = 1; next }
+		$3 + 0 >= m + 0 { well[$2] = 1; next }
+		{ print "weak", $0
+		  if ((($1 " " $2) in last) && (!($2 in sent) || (well[$2] && now - sent[$2] >= 3600))) print "go", $0 }
+		END { for (a in sent) print "sent", a, sent[a], well[a] + 0 }
+	' step=1 /tmp/i29_weak.sent step=2 /tmp/i29_weak.txt step=3 /tmp/i29_weak.all > /tmp/i29_weak.new
+	sed -n 's/^weak //p' /tmp/i29_weak.new > /tmp/i29_weak.txt
+	sed -n 's/^sent //p' /tmp/i29_weak.new > /tmp/i29_weak.sent
+	sed -n 's/^go //p' /tmp/i29_weak.new | while read -r _wi _wm _ws; do
+		ubus call "hostapd.$_wi" del_client "{\"addr\":\"$_wm\",\"reason\":5,\"deauth\":true,\"ban_time\":0}" >/dev/null 2>&1 || continue
+		logger -t i29-health "Weak client disconnected: $_wm ($_ws dBm, limit $_min dBm)"
+		sed -i "/^$_wm /d" /tmp/i29_weak.sent; echo "$_wm ${_up:-0} 0" >> /tmp/i29_weak.sent
+	done
 }
 
 case "${1:-}" in
 	--led)
 		led_refresh
-		if [ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ]; then uplink_check; weak_clients; fi
+		if [ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ]; then
+			uplink_check; weak_clients
+			[ ! -x /usr/sbin/i29-net-watch ] || /usr/sbin/i29-net-watch --check
+		fi
 		exit 0 ;;
 	--locate) led_locate; exit 0 ;;
 esac
@@ -367,9 +447,11 @@ if [ -x /sbin/limitTemperature.sh ]; then
 	fi
 fi
 
-# 3-bis. 6.12: its thermal guard, i29-thermal (procd service), in place of limitTemperature.sh
+# 3-bis. 6.12: its thermal guard, i29-thermal (procd service) or native in i29prod (Image 18+)
 if [ "$OWRT" = "1" ] && [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-thermal >/dev/null 2>&1; then
-	if ! ps w | grep -v grep | grep -q "i29-thermal"; then
+	if [ -x /usr/sbin/i29prod ] && /usr/sbin/i29prod --has-thermal-guard >/dev/null 2>&1 && pidof i29prod >/dev/null 2>&1; then
+		:
+	elif ! ps w | grep -v grep | grep -q "i29-thermal"; then
 		logger -t i29-health "i29-thermal not running; starting"
 		/etc/init.d/i29-thermal start >/dev/null 2>&1 || true
 		send_alert "Thermal guard i29-thermal was restarted"
@@ -409,13 +491,16 @@ if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
 	esac
 fi
 
-# 4-ter. Stock: each enabled Wi-Fi band keeps its hostapd and its radio interface up. Detect and warn only, never
-# restart anything: Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
-# second restarter could fight them. Warned after two runs in a row (about 10 min), so that a restart by Tenda is not
-# reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add it to the health alerts, so
-# Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+# 4-ter. Each enabled Wi-Fi band keeps its hostapd and its networks up. Detect and warn only, never restart anything: on
+# the stock system Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
+# second restarter could fight them; on 6.12 the driver starts its firmware again. Warned after two runs in a row (about
+# 10 min), so that a restart is not reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add
+# it to the health alerts, so Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+WIFI_MSG=""
+WIFI_JUDGED=0
+WIFI_RUNS=2
 if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wlan2 ]; }; then
-	WIFI_MSG=""
+	WIFI_JUDGED=1
 	WIFI_WANT=0
 	for _b in "2.4:radio0:wlan0" "5:radio1:wlan2"; do
 		_ghz=${_b%%:*}; _r=${_b#*:}; _rad=${_r%%:*}; _if=${_r#*:}
@@ -430,10 +515,49 @@ if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wla
 		grep -qs hostapd "/proc/$_pid/cmdline" && WIFI_HAVE=$((WIFI_HAVE + 1))
 	done
 	[ "$WIFI_HAVE" -lt "$WIFI_WANT" ] && WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }hostapd $WIFI_HAVE/$WIFI_WANT"
+fi
+# 6.12: netifd knows which networks should be there, hostapd and the interface say whether each one is on the air. Not
+# judged: a band or a network switched off in the settings, a band stopped by hand ("wifi down"), and everything when netifd
+# does not answer. A band that listens for radar before it may transmit gets four runs: that takes up to 10 min.
+if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
+	WIFI_ST=$(ubus -t 10 call network.wireless status 2>/dev/null)
+	for _rad in radio0 radio1; do
+		_up=""; _auto=""; _off=""; _band=""; _nets=""; _bad=""; _good=0
+		eval "$(printf '%s' "$WIFI_ST" | jsonfilter -e "_up=@.$_rad.up" -e "_auto=@.$_rad.autostart" -e "_off=@.$_rad.disabled" \
+			-e "_band=@.$_rad.config.band" -e "_nets=@.$_rad.interfaces[@.config.mode=\"ap\"].section" 2>/dev/null)"
+		[ -n "$_up" ] || continue
+		WIFI_JUDGED=1
+		[ "$_auto" != "0" ] && [ "$_off" != "1" ] && [ -n "$_nets" ] || continue
+		case "$_band" in 2g) _ghz="2.4 GHz" ;; 5g) _ghz="5 GHz" ;; *) _ghz=$_rad ;; esac
+		for _net in $_nets; do
+			_if=$(printf '%s' "$WIFI_ST" | jsonfilter -e "@.$_rad.interfaces[@.section=\"$_net\"].ifname" 2>/dev/null)
+			_say=$(ubus -t 5 call "hostapd.$_if" get_status 2>/dev/null | jsonfilter -e '@.status' 2>/dev/null)
+			[ "$_say" = "DFS" ] && WIFI_RUNS=4
+			if [ "$_up" = "1" ] && [ "$_say" = "ENABLED" ] && [ "$(cat "/sys/class/net/$_if/operstate" 2>/dev/null)" = "up" ]; then
+				_good=$((_good + 1))
+			else
+				_bad="${_bad:+$_bad }${_if:-$_net}"
+			fi
+		done
+		[ -z "$_bad" ] && continue
+		if [ "$_good" = "0" ]; then _bad="$_ghz down"; else _bad="$_ghz without $_bad"; fi
+		WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }$_bad"
+	done
+	[ -z "$WIFI_MSG" ] || pidof hostapd >/dev/null 2>&1 || WIFI_MSG="hostapd stopped, $WIFI_MSG"
+fi
+# 6.12: i29-thermal switched the Wi-Fi off, too hot. Said at once, with the reason.
+if [ "$OWRT" = "1" ] && [ "$(cat /tmp/i29-thermal.state 2>/dev/null)" = "off" ]; then
+	WIFI_MSG="switched off, too hot"
+	WIFI_JUDGED=1
+	WIFI_RUNS=1
+elif [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" = "Wi-Fi: switched off, too hot" ]; then
+	WIFI_JUDGED=1		# over, also when netifd says nothing
+fi
+if [ "$WIFI_JUDGED" = "1" ]; then
 	_fails=$(cat /tmp/i29_wifi.fails 2>/dev/null); case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
 	if [ -n "$WIFI_MSG" ]; then
 		_fails=$((_fails + 1)); echo "$_fails" > /tmp/i29_wifi.fails
-		if [ "$_fails" -ge 2 ]; then
+		if [ "$_fails" -ge "$WIFI_RUNS" ]; then
 			WIFI_MSG=$(printf 'Wi-Fi: %s' "$WIFI_MSG" | cut -c1-60)
 			if [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" != "$WIFI_MSG" ]; then
 				logger -t i29-health "WARNING: $WIFI_MSG"
@@ -444,7 +568,7 @@ if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wla
 		fi
 	else
 		if [ -s /tmp/i29_wifi.alert ]; then
-			logger -t i29-health "Wi-Fi back: both bands up after: $(cat /tmp/i29_wifi.alert)"
+			logger -t i29-health "Wi-Fi back: every enabled band is up after: $(cat /tmp/i29_wifi.alert)"
 		fi
 		rm -f /tmp/i29_wifi.fails /tmp/i29_wifi.alert
 	fi
@@ -489,6 +613,31 @@ if [ "$OWRT" = "1" ] && grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^
 	ALERT=1
 fi
 
+# 6-ter. 6.12: /overlay could not be mounted. The i29 runs on settings kept in RAM, and loses them at each restart (U11). Said
+# once; not in the first minutes of a new system, while its storage is being prepared.
+_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/mounts && [ "${_up:-0}" -ge 300 ]; then
+	if [ ! -e /tmp/i29_ram_only.said ]; then
+		: > /tmp/i29_ram_only.said
+		logger -t i29-health "WARNING: /overlay is not mounted, the settings are lost at the next restart. Restart once; if it comes back: i29-factory-reset yes"
+		send_once "Settings in RAM only (/overlay not mounted)"
+	fi
+	ALERT=1
+fi
+
+# 6-quater. 6.12: the packet hardware carries nothing any more (i29-net-watch, every minute). It may have restarted the i29:
+# said once, afterwards, when a message can leave again
+if [ "$OWRT" = "1" ] && [ -s /tmp/i29-net-watch.stuck ]; then
+	send_alert "$(head -n 1 /tmp/i29-net-watch.stuck)"
+	ALERT=1
+fi
+_back=$(sed -n 's/^Restarted by i29-net-watch on //p' /etc/i29_net_stall.txt 2>/dev/null)
+if [ "$OWRT" = "1" ] && [ -n "$_back" ]; then
+	logger -t i29-health "WARNING: the network had stopped, i29-net-watch restarted the i29 on $_back. Reading: /etc/i29_net_stall.told"
+	send_once "The network had stopped, the i29 restarted by itself on $_back"
+	mv /etc/i29_net_stall.txt /etc/i29_net_stall.told
+fi
+
 # 7. Keep the result of this run for the LED check made every minute (led_refresh)
 echo "$ALERT" > /tmp/i29_health.alert
 
@@ -504,6 +653,8 @@ if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/ro
 	case "$CUR_YEAR" in
 		''|*[!0-9]*) CUR_YEAR=1970 ;;
 	esac
+	# 6.12 starts at the date of its newest file: the year says nothing, wait for the network time (hotplug.d/ntp)
+	[ "$OWRT" != "1" ] || [ -e /tmp/i29_time_known ] || CUR_YEAR=1970
 	if [ "$CUR_YEAR" -ge 2024 ] 2>/dev/null; then
 		HOURS=$(awk '/# BEGIN i29-led-sched/{f=1;next}/# END i29-led-sched/{f=0}f && /^[0-9]+[ \t]+[0-9]+/{print $2}' /etc/crontabs/root 2>/dev/null)
 		OFF_H=$(printf '%s\n' "$HOURS" | sed -n '1p')
@@ -546,12 +697,20 @@ if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
 			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then
 				printf '%s\n' "$_mac" >> "$IDS_SEEN"
+				# The last 500: phones change their address, and this file is in RAM
+				[ "$(wc -l < "$IDS_SEEN")" -le 500 ] || { tail -n 500 "$IDS_SEEN" > "$IDS_SEEN.new" && mv "$IDS_SEEN.new" "$IDS_SEEN"; }
 				logger -t i29-ids "Unknown Wi-Fi client connected: $_mac"
 				send_alert "Unknown Wi-Fi device connected: $_mac"
 			fi
 		fi
 	done
 fi
+
+# 10b. A firmware sent to /pro/ and never installed holds up to 12 MB of RAM: removed after half an hour
+for _fw in /tmp/i29_fw_upload.bin /tmp/i29_fw_upload.bin.part; do
+	[ -f "$_fw" ] || continue
+	[ $(( $(date +%s) - $(date -r "$_fw" +%s 2>/dev/null || date +%s) )) -lt 1800 ] || rm -f "$_fw"
+done
 
 # 11. Restore L2 ebtables pause rules if /etc/i29pro_paused_macs is populated and chain missing
 PAUSE_FILE="/etc/i29pro_paused_macs"
@@ -574,7 +733,7 @@ fi
 
 # 11-bis. 6.12: rules and limits that live only in memory (paused clients, storm limit, rate limit, 802.11k neighbours)
 if [ "$OWRT" = "1" ] && [ -x /usr/libexec/rpcd/i29pro ] &&
-   { [ -s "$PAUSE_FILE" ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ]; }; then
+   { [ -s "$PAUSE_FILE" ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ] || [ -s /etc/i29pro_guest_iso.conf ]; }; then
 	/usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 fi
 
@@ -600,4 +759,5 @@ if pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1 && command -
 	printf '%s\n' "$CUR_SUM" > "$NDR_CNT_FILE"
 fi
 
+send_waiting
 exit 0

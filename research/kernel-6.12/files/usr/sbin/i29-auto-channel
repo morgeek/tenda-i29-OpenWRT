@@ -1,0 +1,208 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# i29-auto-channel (F4, opt-in): selects the least-busy non-DFS channel at night
+# using cfg80211 dump_survey data (`iw dev <if> survey dump`, populated by F11/0059).
+#
+# Config: /etc/i29pro_autochannel.conf (disabled by default; missing file = no-op)
+#   enable=0
+#   start_hour=2
+#   end_hour=5
+#   min_gain_pct=15
+#   max_clients=0
+#   chans_2g="1 6 11"
+#   chans_5g="36 40 44 48"
+#   if_2g="phy0-ap0"
+#   if_5g="phy1-ap0"
+#
+# Flags:
+#   --once      run one evaluation pass
+#   --dry-run   print decisions without modifying UCI or reloading Wi-Fi
+#   -h|--help   show usage
+set -u
+
+CONF=${I29_AC_CONF:-/etc/i29pro_autochannel.conf}
+TIME_KNOWN=${I29_AC_TIME_KNOWN:-/tmp/i29_time_known}
+DRY_RUN=0
+
+for arg in "$@"; do
+	case "$arg" in
+		--once) ;;
+		--dry-run) DRY_RUN=1 ;;
+		-h|--help) echo "usage: i29-auto-channel [--once] [--dry-run]"; exit 0 ;;
+		*) echo "i29-auto-channel: unknown option: $arg" >&2; exit 2 ;;
+	esac
+done
+
+[ -r "$CONF" ] || { echo "disabled (no $CONF)"; exit 0; }
+
+enable=0
+start_hour=2
+end_hour=5
+min_gain_pct=15
+max_clients=0
+chans_2g="1 6 11"
+chans_5g="36 40 44 48"
+if_2g="phy0-ap0"
+if_5g="phy1-ap0"
+
+# shellcheck disable=SC1090
+. "$CONF" 2>/dev/null || { echo "bad config: $CONF" >&2; exit 1; }
+
+[ "$enable" = "1" ] || { echo "disabled"; exit 0; }
+[ -e "$TIME_KNOWN" ] || { echo "skip: clock not synced ($TIME_KNOWN missing)"; exit 0; }
+
+hour=${I29_AC_HOUR:-$(date +%H | sed 's/^0//')}
+[ -n "$hour" ] || hour=0
+in_window() {
+	if [ "$start_hour" -le "$end_hour" ]; then
+		[ "$hour" -ge "$start_hour" ] && [ "$hour" -lt "$end_hour" ]
+	else
+		[ "$hour" -ge "$start_hour" ] || [ "$hour" -lt "$end_hour" ]
+	fi
+}
+in_window || { echo "skip: hour $hour outside window ${start_hour}-${end_hour}"; exit 0; }
+
+freq_to_chan() {
+	f=$1
+	if [ "$f" -ge 2412 ] && [ "$f" -le 2472 ]; then
+		echo $(((f - 2407) / 5))
+	elif [ "$f" -eq 2484 ]; then
+		echo 14
+	elif [ "$f" -ge 5180 ] && [ "$f" -le 5825 ]; then
+		echo $(((f - 5000) / 5))
+	else
+		echo 0
+	fi
+}
+
+# Parse `iw dev <if> survey dump` into "<chan> <busy_pct> <noise_dbm> <in_use>"
+parse_survey() {
+	awk '
+	function emit() {
+		if (freq > 0 && active > 0) {
+			pct = int((busy * 100) / active)
+			if (pct > 100) pct = 100
+			printf "%d %d %d %d\n", freq, pct, noise, inuse
+		}
+	}
+	/^Survey data/ { emit(); freq = 0; active = 0; busy = 0; noise = -100; inuse = 0; next }
+	/frequency:/ {
+		for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { freq = $i + 0; break }
+		if ($0 ~ /\[in use\]/) inuse = 1
+		next
+	}
+	/noise:/ {
+		for (i = 1; i <= NF; i++) if ($i ~ /^-[0-9]+$/) { noise = $i + 0; break }
+		next
+	}
+	/channel active time:/ {
+		for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { active = $i + 0; break }
+		next
+	}
+	/channel busy time:/ {
+		for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { busy = $i + 0; break }
+		next
+	}
+	END { emit() }
+	'
+}
+
+allowed_chan() {
+	c=$1
+	list=$2
+	for a in $list; do
+		[ "$c" = "$a" ] && return 0
+	done
+	return 1
+}
+
+same_80mhz_block() {
+	c1=$1
+	c2=$2
+	b1=$(( (c1 - 36) / 16 ))
+	b2=$(( (c2 - 36) / 16 ))
+	[ "$c1" -ge 36 ] && [ "$c2" -ge 36 ] && [ "$b1" -eq "$b2" ]
+}
+
+client_count() {
+	iw dev "$1" station dump 2>/dev/null | grep -c '^Station ' || true
+}
+
+changed=0
+eval_radio() {
+	radio=$1
+	iface=$2
+	allowed=$3
+	htmode=$(uci -q get "wireless.$radio.htmode" 2>/dev/null || echo "")
+
+	cnt=$(client_count "$iface")
+	if [ "$cnt" -gt "$max_clients" ]; then
+		echo "$radio: skip ($cnt clients > max_clients=$max_clients)"
+		return 0
+	fi
+
+	survey=$(iw dev "$iface" survey dump 2>/dev/null | parse_survey)
+	[ -n "$survey" ] || { echo "$radio: skip (empty survey on $iface)"; return 0; }
+
+	cur_ch=""
+	cur_pct=""
+	best_ch=""
+	best_pct=999
+	best_noise=999
+
+	while read -r freq pct noise inuse; do
+		ch=$(freq_to_chan "$freq")
+		[ "$ch" -gt 0 ] || continue
+		if [ "$inuse" = "1" ]; then
+			cur_ch=$ch
+			cur_pct=$pct
+		fi
+		allowed_chan "$ch" "$allowed" || continue
+		if [ "$pct" -lt "$best_pct" ] || { [ "$pct" -eq "$best_pct" ] && [ "$noise" -lt "$best_noise" ]; }; then
+			best_ch=$ch
+			best_pct=$pct
+			best_noise=$noise
+		fi
+	done <<EOF
+$survey
+EOF
+
+	[ -n "$best_ch" ] || { echo "$radio: skip (no allowed candidate in survey)"; return 0; }
+	if [ -z "$cur_ch" ]; then
+		echo "$radio: skip (current channel not in survey)"
+		return 0
+	fi
+	if [ "$best_ch" = "$cur_ch" ]; then
+		echo "$radio: keep ch=$cur_ch (busy=${cur_pct}%)"
+		return 0
+	fi
+	case "$htmode" in
+		*80|*160)
+			if [ "$radio" = "radio1" ] && same_80mhz_block "$cur_ch" "$best_ch"; then
+				echo "$radio: keep ch=$cur_ch (same $htmode block as ch=$best_ch)"
+				return 0
+			fi ;;
+	esac
+	gain=$((cur_pct - best_pct))
+	if [ "$gain" -lt "$min_gain_pct" ]; then
+		echo "$radio: keep ch=$cur_ch (busy=${cur_pct}%, best=$best_ch busy=${best_pct}%, gain=${gain}% < ${min_gain_pct}%)"
+		return 0
+	fi
+
+	echo "$radio: switch $cur_ch -> $best_ch (busy ${cur_pct}% -> ${best_pct}%, gain=${gain}%)"
+	if [ "$DRY_RUN" = "1" ]; then
+		return 0
+	fi
+	uci set "wireless.$radio.channel=$best_ch" && uci commit wireless && changed=1
+	command -v logger >/dev/null 2>&1 && logger -t i29-auto-channel "$radio: channel $cur_ch -> $best_ch (busy ${cur_pct}% -> ${best_pct}%)"
+}
+
+eval_radio radio0 "$if_2g" "$chans_2g"
+eval_radio radio1 "$if_5g" "$chans_5g"
+
+if [ "$changed" = "1" ] && [ "$DRY_RUN" = "0" ]; then
+	if command -v i29-wifi-reload >/dev/null 2>&1; then
+		i29-wifi-reload
+	fi
+fi
+exit 0

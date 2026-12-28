@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# OpenWrt package of i29-mqttd, the MQTT 5 link from the i29 to Home Assistant (docs/MQTT_HOME_ASSISTANT_SPEC.md),
+# OpenWrt package of i29-mqttd, the MQTT 5 link from the i29 to Home Assistant (docs/reference/MQTT_HOME_ASSISTANT_SPEC.md),
 # for the Linux 6.12 image only. Copied to package/i29-mqttd/ by port/apply.sh, with the C sources of src/i29-mqttd/
 # in src/. libmosquitto-nossl comes from the "packages" feed (research-kernel-xrx500.yml installs it).
 include $(TOPDIR)/rules.mk
@@ -10,6 +10,8 @@ PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 # The i29 has no MIPS16 instructions
 PKG_BUILD_FLAGS:=no-mips16
+# It listens to the network: at a random address (port/apply.sh)
+PKG_ASLR_PIE_REGULAR:=1
 
 include $(INCLUDE_DIR)/package.mk
 

@@ -6,7 +6,8 @@
     python3 verdict.py --table <dir>                       # Markdown table of the <name>.json files of <dir>
 
 A run passes when the scenario reached its end, the simulated client joined the 4 networks, the simulated chip saw no
-wrong message (BAD), the kernel printed no warning, and two access points started.
+wrong message (BAD), the kernel printed no warning, and two access points started. With the crowd (crowd.sh), 64 clients
+must be there on each band in place of the 4 networks, each time that they were to come back, and one refused.
 """
 import glob
 import json
@@ -17,6 +18,7 @@ import sys
 KERNEL_FAULTS = re.compile(r"WARNING:|BUG:|Oops|Call Trace|Kernel panic|UBSAN|list_(add|del) corruption|"
                            r"Unable to handle|unreferenced object|DMA-API:|INFO: task .* blocked|soft lockup|hung_task")
 NETWORKS = 4
+CROWD = 64
 MEASURES = (("montee_s", "`wifi up` to two access points started", "s", 1),
             ("modules_B", "modules in memory", "MB", 1e6),
             ("mem_avant_kB", "memory available before `wifi up`", "MB", 1e3),
@@ -30,7 +32,18 @@ def verdict(console, wave, name=""):
     faults = []
     if "=== FINI" not in console:
         faults.append("the scenario did not reach its end")
-    if not joined or int(joined[-1]) < NETWORKS:
+    crowd = re.findall(r"crowd: radio (\d): (\d+) of (\d+) in .*, (\d+) refused", wave)
+    if "foule" in m:
+        for key in [k for k in m if k.startswith("foule") and k != "foule_partis"]:
+            if m[key] != CROWD:
+                faults.append("%s: %d clients on a band, not %d" % (key, m[key], CROWD))
+        if m.get("foule_partis", CROWD) >= CROWD:
+            faults.append("nobody was sent away")
+        for radio in "01":
+            seen = [(int(here), int(refused)) for r, here, _, refused in crowd if r == radio]
+            if not seen or any(s != (CROWD, 1) for s in seen):
+                faults.append("radio %s: the simulated chip counted (there, refused): %s" % (radio, seen))
+    elif not joined or int(joined[-1]) < NETWORKS:
         faults.append("the simulated client joined %s network(s) of %d" % (joined[-1] if joined else "no", NETWORKS))
     bad = [line for line in wave.splitlines() if "BAD" in line]
     if bad:

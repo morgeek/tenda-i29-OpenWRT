@@ -1,6 +1,6 @@
 # Low-Level Feasibility Study — Tenda i29 V1.0 (`GRX350` + `WAV600` + `EIP-97`)
 
-> **History (2026-12-21):** Low-level feasibility study of 2026-12-15 on the stock 4.9 system; UART, RAM boot and the 6.12 installation have since happened. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Low-level feasibility study of 2026-12-15 on the stock 4.9 system; UART, RAM boot and the 6.12 installation have since happened. Current state: [STATUS.md](../STATUS.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 
 Engineering assessment based on **live hardware probes** against **Tenda i29 Hardware V1.0** (`Intel/Lantiq GRX350 xrx500`, `MIPS interAptiv V2.0` 2C/4T `mips_mips32` no-MIPS16, Linux `4.9.206`, `128 MiB` RAM).
 
@@ -29,7 +29,7 @@ Engineering assessment based on **live hardware probes** against **Tenda i29 Har
 | **GSWIP ports, RMON & Storm Control** | `/usr/bin/switch_cli` invocations cached per slow tick (`30 s`) / RPC | Direct `ioctl()` against `/dev/switch_api/0` & `/dev/switch_api/1` (`GSW_PORT_LINK_CFG_GET`, `GSW_RMON_PORT_GET`) | Eliminates `switch_cli` forks; enables `< 1 ms` live port counters | **Medium-High:** Struct layouts depend on exact Tenda GPL `switch_api` headers (`sizeof` mismatch would fail or misread registers; requires ABI size verification against `/usr/bin/switch_cli` disassembly via `tools/mdis.py`) |
 | **PPA Hardware Sessions** | Direct `/proc/ppa/...` read + `ppacmd` | Direct `/proc/ppa/...` + optional `/dev/ifx_ppa` ioctls | Marginal (already zero-fork in fast loop) | Not needed for telemetry; `/proc/ppa` parsing is safer |
 
-> **Status: both delivered** — `nl80211` polling in `i29prod` 2.0.0, direct `/dev/switch_api` ioctls since (see [`DELIVERED.md`](../DELIVERED.md)). The study below is kept for its rationale.
+> **Status: both delivered** — `nl80211` polling in `i29prod` 2.0.0, direct `/dev/switch_api` ioctls since (see [`DELIVERED.md`](DELIVERED.md)). The study below is kept for its rationale.
 
 **Recommendation for `i29prod` v2.0:**
 1. Replace `iw dev ... station dump` in the `2.5 s` fast loop with direct **`nl80211` via `libnl-tiny.so`** (compiled against OpenWrt 19.07.1 `libnl-tiny` source in CI, zero vendor headers needed). Keep `iwinfo` / `switch_cli` in the `30 s` slow path where fork cost is `< 0.1 %` CPU.
@@ -87,7 +87,7 @@ Consolidated engineering assessment across the three modernization tracks as of 
 1. **WAV600 `gen6b` (`8.4.2`) protocol port (`~2.5–4 weeks` estimated):** Not a simple firmware rename. The i29 `mtlk.ko` / firmware uses the `8.4.2` UMI numbering (without `SET_MIB`/`ACTIVATE`), requiring bring-up sequence adaptation; the upstream community `wave600_wifi` driver currently supports **1 SSID per radio**.
 2. **`mtd5` (`2 MiB`) kernel size ceiling: solved off-device (2026-12-15).** The `6.12` `uImage` is now `1,878,554 B` (`218,598 B` free), and the real U-Boot unpacks it from flash in the emulator. See [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md).
 3. **i29 DTS & PAE offload parity:** GSWIP-L/GSWIP-R port mapping (PoE port, GPHY mux) differs from the reference Archer AX50, and `flow_offloading_hw` throughput vs stock `ppa_api.ko` is unmeasured.
-4. **UART-less safety:** The planned TFTP RAM boot is impossible without a UART console (`M7_RAM_BOOT_TEST.md`); an external SPI clip backup is recommended before any persistent flash/env modification. *Update 2026-12-21: the serial console works since 2026-12-20, the RAM boot ran, and 6.12 is installed behind the boot guard, whose rescue system and `i29-flash` were proven; no SPI clip yet. Blockers 1 and 3 are partly answered (Wi-Fi plan A live; LAN0/LAN1 1 Gb/s), with open items in [`HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS_2026-12-20.md) §22.*
+4. **UART-less safety:** The planned TFTP RAM boot is impossible without a UART console (`M7_RAM_BOOT_TEST.md`); an external SPI clip backup is recommended before any persistent flash/env modification. *Update 2026-12-21: the serial console works since 2026-12-20, the RAM boot ran, and 6.12 is installed behind the boot guard, whose rescue system and `i29-flash` were proven; no SPI clip yet. Blockers 1 and 3 are partly answered (Wi-Fi plan A live; LAN0/LAN1 1 Gb/s), with open items in [`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md) §22.*
 
 ### Practical Recommendation
 

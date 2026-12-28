@@ -1,0 +1,255 @@
+wifi: wave600: the signal of a client follows its data, not only its management frames
+
+The driver knew the signal of a client from its management frames and from its key handshake only. Data frames reach the host
+without it, so a phone that walked away during a download kept the signal of its arrival, perhaps for hours. usteer, /pro/ and the
+health of a device decide on that value.
+
+The chip notes the level on each antenna at every frame of a client, and the statistics of the firmware (0029) hold that record. At each reading
+the driver now takes the strongest antenna, as Intel's driver does. It leaves the client as it is when:
+- the record is the same as at the last reading: the client has said nothing since, and a management frame may be newer;
+- it is the first reading: the record is that of a station number, which another client may have had before;
+- no antenna has measured anything (0 or -128).
+
+Nothing more is asked of the firmware by default. The signal follows when somebody reads fw_stats, or by itself with stats_period=N (seconds), which
+stays 0 until the statistics have been read on the i29. Intel's driver asks five times a second.
+
+Eight more bytes for each client on the i29; the structure of the driver stays in its 64 KiB (64,160 bytes).
+
+Sources: the layout of the record (stationPhyRxStatusDb_t) and the choice of the strongest antenna: Intel's driver (iwlwav, GPL-2.0). The code
+is ours.
+Proof: fake firmware (mock/), "the signal of a client that sends data only", and one client of each band among 128. The driver before fails, and so do
+five drivers broken on purpose. Not on the i29: E43, then E79.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 0aa25b1..8ee00a5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -71,6 +71,7 @@ struct wave600_station {
+ 	u32 last_fw_retries;
+ 	u32 last_fw_failed;
+ 	u32 fw_count_sid;	/* station ID of the last_fw_* values, plus one */
++	u32 fw_rx;		/* checksum of what the chip had noted of its last frame, 0: never read. See g6b_stats_signals() */
+ 
+ 	/* Dynamic rate tracking */
+ 	u32 tx_bitrate;		/* in 100 kbps units (e.g. 12010 = 1201.0 Mbps) */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index 8eb71eb..a13e78e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -847,13 +847,8 @@ static int wave600_dma_mgmt_rx(struct wave600_dma *dma, int budget)
+ 							sta->rx_packets++;
+ 							sta->rx_bytes += len;
+ 							sta->last_rx = jiffies;
+-							if (measured_rssi != 0) {
+-								sta->signal = measured_rssi;
+-								if (sta->signal_avg == 0 || sta->signal_avg <= -99)
+-									sta->signal_avg = measured_rssi;
+-								else
+-									sta->signal_avg = (s8)(((int)sta->signal_avg * 7 + measured_rssi) / 8);
+-							}
++							if (measured_rssi != 0)
++								wave600_sta_signal(sta, measured_rssi);
+ 						}
+ 					}
+ 				}
+@@ -885,13 +880,8 @@ static int wave600_dma_mgmt_rx(struct wave600_dma *dma, int budget)
+ 					if (len >= 24 && !is_multicast_ether_addr(data + 10)) {
+ 						struct wave600_station *sta = wave600_find_sta(radio, data + 10);
+ 						if (sta) {
+-							if (measured_rssi != 0) {
+-								sta->signal = measured_rssi;
+-								if (sta->signal_avg == 0 || sta->signal_avg <= -99)
+-									sta->signal_avg = measured_rssi;
+-								else
+-									sta->signal_avg = (s8)(((int)sta->signal_avg * 7 + measured_rssi) / 8);
+-							}
++							if (measured_rssi != 0)
++								wave600_sta_signal(sta, measured_rssi);
+ 							if (metrics_off + 80 <= WAVE600_DMA_MGMT_BUF_SIZE) {
+ 								u32 *s0 = (u32 *)phys_to_virt(payload_addr + metrics_off + 48);
+ 								u32 w0 = le32_to_cpu(*s0);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+index a575d92..7789d81 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+@@ -14,16 +14,18 @@
+  * on the air.
+  */
+ #include <linux/dma-mapping.h>
++#include <linux/jhash.h>
+ #include <linux/moduleparam.h>
+ #include <linux/mutex.h>
+ #include <linux/sysfs.h>
+ #include <linux/unaligned.h>
+ #include "wave600.h"
+ #include "wave600_ipc.h"
++#include "wave600_sta.h"
+ 
+ static unsigned int stats_period;
+ module_param(stats_period, uint, 0644);
+-MODULE_PARM_DESC(stats_period, "gen6b: seconds between two readings of the firmware statistics for the station information, 0 = only when fw_stats is read (default 0)");
++MODULE_PARM_DESC(stats_period, "gen6b: seconds between two readings of the firmware statistics for the station information, 0 = only when fw_stats or fw_drops is read (default 0). Each reading also refreshes the signal of the clients");
+ 
+ /* UMI_GET_STATISTICS of 8.4.2 */
+ struct g6b_get_statistics {
+@@ -57,7 +59,7 @@ struct g6b_get_statistics {
+ #define G6B_DEV_PHY(r)		(99016 + (r) * 28)	/* devicePhyRxStatusDb_t, noise floor of 4 antennas first */
+ #define  DEV_LOAD		16
+ #define  DEV_UTILIZATION	17
+-#define G6B_STA_PHY(sid)	(99072 + (sid) * 60)	/* stationPhyRxStatusDb_t, rssi[4] first */
++#define G6B_STA_PHY(sid)	(99072 + (sid) * 60)	/* stationPhyRxStatusDb_t: rssi[4], then rate, irad, time of the last frame */
+ #define G6B_CH_USE(r)		(114432 + (r) * 48)	/* chUtilization_t: six u64 */
+ #define G6B_CH_NUM(r)		(114530 + (r))
+ 
+@@ -143,6 +145,54 @@ static bool g6b_stats_recent(struct wave600_dev *wdev)
+ 	       time_before(jiffies, stats->last_fetch + msecs_to_jiffies(G6B_STATS_MAX_AGE_MS));
+ }
+ 
++/* Strongest of the four antennas, in dBm; 0 or -128: no antenna there. 0 when there is none at all. */
++static s8 g6b_strongest(const u8 *antennas)
++{
++	s8 most = 0;
++	int a;
++
++	for (a = 0; a < 4; a++) {
++		s8 n = (s8)antennas[a];
++
++		if (n < 0 && n != -128 && (!most || n > most))
++			most = n;
++	}
++	return most;
++}
++
++/*
++ * The signal of each client in the last frame that the chip has heard from it. The driver itself only knows that of the management
++ * frames and of the key handshake, which may be hours old.
++ *
++ * The first four words of the record are the chip's, written at each frame, with the time of arrival. The same as at the last
++ * reading: the client has said nothing since, and a management frame may have given a newer signal. The first reading is not used:
++ * the record is that of a number, which another client may have had before.
++ */
++static void g6b_stats_signals(struct wave600_dev *wdev)
++{
++	int r, i;
++
++	rcu_read_lock();	/* no entry goes to another client meanwhile */
++	for (r = 0; r < 2; r++) {
++		for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
++			struct wave600_station *sta = &wdev->radios[r].stations[i];
++			const u8 *phy;
++			u32 heard;
++			s8 signal;
++
++			if (!READ_ONCE(sta->valid) || sta->sid >= WAVE600_GEN6_MAX_SID)
++				continue;
++			phy = (const u8 *)wdev->stats.db + G6B_STA_PHY(sta->sid);
++			heard = jhash(phy, 16, 0) ?: 1;
++			signal = g6b_strongest(phy);
++			if (sta->fw_rx && heard != sta->fw_rx && signal && signal >= -100)
++				wave600_sta_signal(sta, signal);
++			sta->fw_rx = heard;
++		}
++	}
++	rcu_read_unlock();
++}
++
+ /* Fresh statistics. On success the buffer belongs to the caller until wave600_gen6b_stats_put(). */
+ static int g6b_stats_get(struct wave600_dev *wdev)
+ {
+@@ -176,6 +226,7 @@ static int g6b_stats_get(struct wave600_dev *wdev)
+ 	}
+ 	dma_rmb();
+ 	stats->last_fetch = jiffies ?: 1;
++	g6b_stats_signals(wdev);
+ 	return 0;
+ err:
+ 	mutex_unlock(&g6b_stats_lock);
+@@ -218,21 +269,6 @@ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_statio
+ 	sta->last_fw_failed = failed;
+ }
+ 
+-/* Strongest of the four antennas, in dBm; 0 or -128: no antenna there. 0 when there is none at all. */
+-static s8 g6b_noise(const u8 *dev)
+-{
+-	s8 noise = 0;
+-	int a;
+-
+-	for (a = 0; a < 4; a++) {
+-		s8 n = (s8)dev[a];
+-
+-		if (n < 0 && n != -128 && (!noise || n > noise))
+-			noise = n;
+-	}
+-	return noise;
+-}
+-
+ /*
+  * sysfs fw_stats: one line per radio, one per station. The counters are the firmware's, never
+  * reset: compare two readings.
+@@ -254,7 +290,7 @@ ssize_t wave600_gen6b_stats_show(struct wave600_dev *wdev, char *buf)
+ 		const u8 *dev = db + G6B_DEV_PHY(r), *use = db + G6B_CH_USE(r);
+ 
+ 		n += sysfs_emit_at(buf, n, "radio%d %u %u %u %u %d", r, wdev->radios[r].ap.chan, db[G6B_CH_NUM(r)],
+-				   dev[DEV_LOAD], dev[DEV_UTILIZATION], g6b_noise(dev));
++				   dev[DEV_LOAD], dev[DEV_UTILIZATION], g6b_strongest(dev));
+ 		for (i = 0; i < 6; i++)
+ 			n += sysfs_emit_at(buf, n, " %llu", get_unaligned_le64(use + i * 8));
+ 		n += sysfs_emit_at(buf, n, "\n");
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index f882641..b11e4c5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -50,6 +50,16 @@ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *
+ 
+ static DEFINE_SPINLOCK(wave600_heard_lock);
+ 
++/* A new measure of the signal of a client, in dBm */
++void wave600_sta_signal(struct wave600_station *sta, s8 signal)
++{
++	sta->signal = signal;
++	if (sta->signal_avg == 0 || sta->signal_avg <= -99)
++		sta->signal_avg = signal;
++	else
++		sta->signal_avg = (s8)(((int)sta->signal_avg * 7 + signal) / 8);
++}
++
+ /* A management frame arrived: keep the signal of a client that is about to associate */
+ void wave600_sta_heard(struct wave600_radio *radio, const u8 *frame, u32 len, s8 signal)
+ {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
+index ca35402..4a8ab69 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
+@@ -20,6 +20,7 @@ struct wave600_vif;
+ int wave600_vif_find_sid(struct wave600_vif *vif, const u8 *mac);
+ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *mac);
+ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *mac);
++void wave600_sta_signal(struct wave600_station *sta, s8 signal);
+ void wave600_sta_heard(struct wave600_radio *radio, const u8 *frame, u32 len, s8 signal);
+ void wave600_vif_flush_stations(struct wave600_vif *vif);
+ void wave600_vif_forget_stations(struct wave600_vif *vif);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
+index e4a579a..9c8cdda 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
+@@ -35,6 +35,7 @@
+ #include <linux/hwmon.h>
+ #include "wave600.h"
+ #include "wave600_ipc.h"
++#include "wave600_sta.h"
+ 
+ /* vendor mhi_statistics_manager_enums.h StatisticType_e (subset) */
+ #define WAVE600_STAT_TYPE_HOSTIF_COUNTERS	0
+@@ -698,11 +699,7 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
+ 						max_r = sig;
+ 				}
+ 				if (max_r > -100 && max_r < 0) {
+-					sta->signal = max_r;
+-					if (sta->signal_avg == 0 || sta->signal_avg <= -99)
+-						sta->signal_avg = max_r;
+-					else
+-						sta->signal_avg = (s8)(((int)sta->signal_avg * 7 + max_r) / 8);
++					wave600_sta_signal(sta, max_r);
+ 					radio->sta_signal = max_r;
+ 				}
+ 

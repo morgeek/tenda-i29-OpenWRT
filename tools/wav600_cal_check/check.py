@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +44,19 @@ STUBS = ["mtlkinc.h", "mtlkerr.h", "channels.h", "mtlkaux.h", "eeprom.h", "mtlk_
          "mtlk_df.h", "mtlkhal.h", "hw_mmb.h", "mtlk_card_selector.h"]
 
 
+def download(url):
+    """GitHub answers 503 now and then: four tries, over 50 s."""
+    for wait in (5, 15, 30, None):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                return r.read()
+        except OSError as e:
+            if wait is None or getattr(e, "code", 500) < 500 and e.code != 429:
+                raise
+            print(f"{url}: {e}, again in {wait} s", file=sys.stderr)
+            time.sleep(wait)
+
+
 def fetch(cache):
     for name, (url, sha) in SOURCES.items():
         path = os.path.join(cache, name)
@@ -51,8 +65,7 @@ def fetch(cache):
             with open(path, "rb") as fh:
                 data = fh.read()
         if hashlib.sha256(data).hexdigest() != sha:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                data = r.read()
+            data = download(url)
             if hashlib.sha256(data).hexdigest() != sha:
                 raise SystemExit(f"SHA-256 mismatch: {url}")
             os.makedirs(os.path.dirname(path), exist_ok=True)
