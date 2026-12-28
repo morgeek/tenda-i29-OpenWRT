@@ -24,7 +24,7 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Function | Seen on the i29 until now | Trial |
 |---|---|---|
 | **Wi-Fi** | | |
-| Guest network, isolation of the guests | **Passed live** on `v1.0.0-rc1` (`2026-12-28`, `0062`): phone joined `KeegromIOT` (`.152`, Internet OK) and `block_lan=true` blocked router/LAN (`11` pkts + `5` IPv6 dropped by `nftables`). `local_only=true` queued in `PR #188` | E21, E22, E45 **PASS** |
+| Guest network, isolation of the guests | **Passed live** on `v1.0.0-rc1` (`2026-12-28`, `0062`): phone joined `phy0-ap1` (`.152`, Internet OK) and `block_lan=true` blocked router/LAN (`11` pkts + `5` IPv6 dropped by `nftables`). `local_only=true` queued in `PR #188` | E21, E22, E45 **PASS** |
 | New name or passphrase of a main network | On the air, nobody joined with it | E37 |
 | Several passwords for one network | API + `hostapd.psk.radio0_1` written/cleared (§53); nobody joined with one | E23 |
 | Disconnect a device, pause it, MAC filter | `kickStation` (`wlan2.1`) and `managePausedMacs` (`12` pkt dropped, `right_auto` stepped aside and returned) passed (§52); MAC filter left | E24 |
