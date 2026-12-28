@@ -1,6 +1,6 @@
 # The plan
 
-The goal, the order, and **the only list of open work**. State: 2026-12-27. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
+The goal, the order, and **the only list of open work**. State: 2026-12-28. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
 
 ## The goal
 
@@ -12,7 +12,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 |---|---|---|---|---|
 | **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). 24 h on image 15 without one, `right_auto` on for 20 h of them (§50). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
 | **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, A43 |
-| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | **Image 16 (`offload/0004`, §55): `min 850.7 / avg 931.1 / max 956.4 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss).** Left: night soak + boot default (PR #134) | S16 |
+| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | **Done & default (`right_auto=on` via `i29-net-tune`, §55): `min 850.7 / avg 931.1 / max 956.4 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss).** | Done |
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](history/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | **Image 18.1 live (`HWF §63–§64`):** `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `T199` + `umt_adaptive=Y`: **`LAN0 → 5 GHz HE80` `461.3 Mb/s` (1s) / `459.7` (4s) / `452.4` (8s)** (`×12.0` vs `38.4` at `32`), phone Google Speed Test (Turin) **`515.9 Mbps` DL / `319.0 Mbps` UL / `12 ms`** (`0.004 %` loss). `HE160` validated as opt-in (`1,297 Mb/s` PHY); **`HE80` (`23 dBm`, no DFS wait) kept as default**. `2.4 GHz HE20`: `66.4 Mb/s` DL | S13, W3, W21 |
 | **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | **Done on image 15/16 (§52, §55):** `64` clients/band (`E77`), `DE`/`FR` `TPC` (`E66` 1–2), `txpower` (`E73` 2), `G9` ASLR. Left: radar ch `52` (`E66` 3), slow clock (`E19`), `B6` decision | W7, W14, W8, S11, B6 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | `E8`, `E11`, `E21`, `E22`, `E23`, `E24`, `E28`, `E31`–`E34`, `E45`, `E50`, `E73` done. Deferred: `E47`, `E23`/`E24` live join | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
@@ -27,8 +27,8 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 |---|---|---|
 | **1. Image 15** (`0a441b0`), done | `24 h 03` clean (§50), `E43` both bands (§51), safe live trials (§52), `E11`/`E12`/`E21`/`E23`/`E28` (§53) | **Done** — kept as rollback image |
 | **2. [Image 16](#stage-2-image-16)** (`68f444a`), on the i29 on 2026-12-26 from 10:23 to about 16:20 | Linux `6.12.122`, `right_auto` with turns, `64` clients, `copy_prepare=2`, `stats_period=2`, boot guard, reproducible build (§54–§56) | Its readings are done (§55, §57). Its 24 h (`E80`) and its night (`E81`) were cut short by E82: they are done on image 17 |
-| **3. [Image 17](#stage-3-image-17)**, **Option A** (2026-12-26): second candidate `d143147` on the i29 on 2026-12-27 | In `dev`: T200, T202 (+9.7 MB read), T203, T205 to T216. Second candidate `d143147` verified live (`0` failures, `apk update` OK, `/pro/` checked on phone, `E76` 20m PASS, `7/7` `T199` soak running since `09:11`). **Overtaken on 2026-12-27 by [image 18](#image-18-backlog)**, which holds all of it: `db6d62e` is on the i29 since 23:22 | One night with the switches, then the [long runs](guides/I29_TRIALS.md#the-long-runs), four to five days on one image. A serious defect: another image, and the count starts again |
-| **4. The release** | Image 17, its source, its licences, its guides | The [release criteria](STATUS.md#release-criteria) hold, and the maintainer says yes |
+| **3. `v5.0.0` / `v1.0.0-rc1`** (`d29ba5c`, `0efc76b`), **live on the i29** | `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `right_auto=on`, `0062` multi-SSID (`D16` fixed), `UI v5` (`11 → 7` tabs), `IoT local_only`, `T257` observability, Stealth LED | Running on the i29; superseded by **`v6` (`PR #190`)** |
+| **4. `v6` (`PR #190`) & release** | Everything in `v5.0.0` + `mordesku/alpha-7` `EQM8 / TMU q28` (`lantiq,gswr-wan-eqm-route`), UI cleanup (`PR #189`), and audit fixes (`PR #191`). Followed by `72 h` soak, D17/D14, T257–T260 | Green CI (`round612` on `dev-latest`), live validation on the i29, [release criteria](STATUS.md#release-criteria) + maintainer sign-off |
 
 ### Defaults of image 18, and UI v5
 
@@ -43,7 +43,7 @@ Written by the agent that has the router. T257 to T260 come before UI v5: [the o
 
 - **An acceleration is on by default once its trial has passed,** one at a time, never before.
 - Nothing restarts, reloads or cuts the Wi-Fi during a watch.
-- `main` takes a newer image than trial 12 once D14 is explained.
+- `main` tracks the latest tested `dev` merge; `round612` tests upgrade/rollback against `dev-latest`.
 
 ## What is left
 
@@ -216,7 +216,7 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **One system and a rescue system**, not two systems. When `/overlay` cannot be mounted, the i29 stays up on default settings and says so; it does not go to the rescue.
 - **Wi-Fi driver: plan A**, the port's `wave600_wifi` with our patches. [Plan B](history/WIFI_PLAN_B.md) (MaxLinear's driver) and [K6](history/K6_SECOND_KERNEL.md) (a second kernel) are out of the CI; their code stays.
 - **`main` holds a test version**, not a release. The first release waits for the release criteria and for the maintainer.
-- **An agent installs an image only with the maintainer present and `J1` connected.**
+- **An agent installs an image only with the maintainer's explicit word for that commit** (via `sysupgrade` / `/pro/` once CI is green; `J1` is no longer required on a guarded 6.12 i29).
 - **The firmware files of Tenda, Intel and MaxLinear are never published, but one** (A13, 2026-12-25): Intel's microcode of the two sockets, `phy11g_ip_BE.bin`, stays in the images, in the rescue system and in the source archive of a release; without it no socket works. [`tools/make_release.py`](../tools/make_release.py) knows it by its checksum and refuses any other. It is not in Git. The Wi-Fi files: each i29 gets its own with `tools/i29_wifi_fw.py`.
 - **The repository is public**, and its history is not rewritten.
 - **`flow_offloading_hw` stays off**: it takes routed traffic only, and the i29 is a bridge.

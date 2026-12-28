@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 11:00 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2026-12-28, 23:30 (Paris). What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,16 +8,16 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`v1.0.0-rc1`, `d29ba5c`** (synced on `main` `272750e`; CI `52191378276`, `10/10` green): `0` firmware crash, `0` kernel warning, `~29.5–30.1 MB` available, `/overlay` `6 %`, `getHealth` `11/11`, `last_reset` (`normal`). **Defaults active from boot:** `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `stats_period=2`, `right_auto=on`. **Live checks:** `515.9 / 319.0 Mbps / 12 ms` phone (`HE80`), `461.3 Mb/s` (`LAN0 → 5 GHz`), `929–941 Mb/s` wired, `4.1 s` freeze-free chip recovery (`J1`), `phy0-ap1` (`0062`) `.152` + Internet + `block_lan=true`, `E73` live scan, `E8`/`E71` backup (`11.1 KB`), `E50` (`/pro/` upgrade), `led.mode=off` (`alert=0`). |
+| **On the i29** | **`v1.0.0-rc1`, `d29ba5c`** kernel + live `/pro/` userspace updated to `v5.0.0`/`v5.1` (`rpcd/i29pro`, `i29-health-guard.sh`, `/www/pro/*`): `0` firmware crash, `0` kernel warning, `/overlay` `15 %`, `getHealth` `ok:true` (`alerts:[]`), `last_reset` (`normal`). **Defaults active from boot:** `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `stats_period=2`, `right_auto=on`. **Live checks:** `515.9 / 319.0 Mbps / 12 ms` phone (`HE80`), `461.3 Mb/s` (`LAN0 → 5 GHz`), `929–941 Mb/s` wired, `4.1 s` freeze-free chip recovery (`J1`), `phy0-ap1` (`0062`) `.152` + Internet + `block_lan=true`, `E73` live scan, `E8`/`E71` backup (`11.1 KB`), `E50` (`/pro/` upgrade), `led.mode=off` (`alert=0`). |
 | **Its switches** | All persisted in image (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `T199`, `T238`). Multi-SSID on 2.4 GHz (`D16`) fixed (`0062`). |
 | **Its Wi-Fi files** | Bundled in the `tenda_i29-guard` image (`i29_wifi_fw.py`). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | `db6d62e`, `7055aec`, then `image17-rc2`, `d143147` |
-| **On `main`** | The code of `dev` at `a860371` (`98ecbcf`), with PR `#188`: **newer than what runs on the i29**. The release `v5.0.0` (`c156863`, 2026-12-28, 10:33) holds no image. Nothing of PR `#188` has run on the i29 |
-| **Next** | The `72 h` of `v1.0.0-rc1` (from 03:26 on 2026-12-28), D17 and D14, T257 to T260 ([the order](AGENT_NEXT.md)). Never install `118c360`: it could restart the Wi-Fi again and again if the firmware does not answer about a sleeping phone ([E76](guides/I29_TRIALS.md)) |
+| **On `main`** | Synced with `dev` at `f659a91` (`dev-latest` fallback in `round612`, PR `#188` merged). Release `v5.0.0` holds source only; **`v6` (`PR #190`, `EQM8 / TMU q28` from `mordesku/alpha-7`)** is in CI validation |
+| **Next** | Finish `v6` (`PR #190`) CI, prepare the complete `v6` `.bin` with Wi-Fi blobs, merge `PR #189` / `PR #191`, then `72 h` soak, D17/D14, and T257–T260 ([the order](AGENT_NEXT.md)). Never install `118c360` ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
-Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 929 to 941 with `right_auto`, the processors at 6 % (§45, §46; `min 850.7 / avg 931.1 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `0.000 %` loss in §55); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), once 342 down and 359 up on image 15 (§44), and `234.2 / 49.2 Mb/s` (`19 ms`) on a `2 m` browser speedtest on `image17-rc2` (`too_old=87.3 %`, `CPU2` `softnet_stat` `dropped=247`); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
+Measured on the i29: **`929–941 Mb/s`** wired (`right_auto=on`, `min 850.7 / avg 931.1 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `0.000 %` loss, CPUs at `6 %`, HWF §45–§46, §55); **`515.9 / 319.0 Mbps / 12 ms`** phone on 5 GHz `HE80` and **`461.3 Mb/s`** `LAN0 → 5 GHz` with `tx_frames=2048` + `q35/q36=2048` (HWF §63–§64); 17 devices on 2.4 GHz, 7 on 5 GHz; processor `68–71 °C`, Wi-Fi chip `57–62 °C`.
 
 ## Release criteria
 
@@ -51,7 +51,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 64 clients per band (E77, HWF §55); 7 networks per radio |
 | Several networks per radio | **On the i29** (`v1.0.0-rc1`, 2026-12-28) | A second network on 2.4 GHz, one phone, with the Internet (D16, closed by `0062`). Three networks: simulated |
-| Cables without the processor | Off at the start; by hand and by itself, a night, **on the i29** (HWF §45, §46, §47) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night, 17 h 36, passed without a fault (HWF §47). `flow_offloading_hw` does not help: it takes routed traffic only |
+| Cables without the processor | **On by default (`right_auto=on`) on the i29** (HWF §45–§47, §55) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): `929–941 Mb/s` (`0 s < 800`, UDP `0.000 %` loss). `flow_offloading_hw` stays off: routed traffic only |
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | `/pro/` | **On the i29** | Checked on phone (`d143147`, 2026-12-27) + `E34` `0` failures (§52). What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
@@ -67,7 +67,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | **D17** | **The Wi-Fi firmware crashes by itself on 5 GHz** (`APP_FATAL`, line 1031). The devices come back after about 4 s | Twice: 2026-12-21, 7 s after a forced recovery (HWF, file 20, group 4), and 2026-12-27 between 23:22 and 00:05 on `db6d62e`, less than 45 minutes after the start. The line points to `HwEventsApbTimeout`, a separate defect from D2 ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md)): probably a part of the chip that did not answer in time. The cause is not known, nor whether `tx_frames` at 2048 or the trial of `phy0-ap1` has a part in it | The full lines of the log, and what was done in the minute before: [`AGENT_NEXT.md`](AGENT_NEXT.md) |
 | **D11** | 5 GHz sends beacons but receives nothing, after a crash during a reload | Once, 2026-12-22 (§29). Only a restart cures it. `0018` keeps a reload out of a running recovery, on the i29 since image 13; the case has not come back | W1 |
 | **D7** | The Wi-Fi passes no traffic, the devices stay associated | Once, 2026-12-21 (§26). Cause unknown | [Below](#if-d7-comes-back), W2 |
-| **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases, now measured by **E43 on both bands** (§51, image 15, `right_auto=on`): **`Δmpdu÷Δppdu = 9.8–11.5`** on both bands (consistent with `numOfAllocatedTxHds=32`), and **`too_old` inside the chip makes up `67–92 %` of all `lost` frames** (`3.79 %` loss on 5 GHz 4-stream with **`82 %` idle air** and `3.0 %` retries; `4.59 %` on 2.4 GHz 4-stream with `8.6 %` retries and `48–52 %` busy air). Confirmed on `image17-rc2` (`5 GHz` speedtest `234.2 / 49.2 Mbps`, `too_old=87.3 %` on `sid 2`). Stock `mtlk.ko` / `dmesg_60s.txt` uses **`2048` DMA1-Tx buffers** (`tx_ring_size=4096`) and confirms **`PR #169` (`0027`) quiesce order** (`ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` → `udelay(2 * interval)` → `ltq_umt_release`). Next: `tx_frames` ladder `32 → 256 → 2048` with `J1` ([notes](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27)) | W21, E82 |
+| **D13** | Remaining Wi-Fi download gap toward `550 / 140 Mb/s` (largely resolved on 5 GHz) | `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y` are **active by default**, lifting `LAN0 → 5 GHz HE80` from `38.4` to **`461.3 Mb/s`** (`515.9 / 319.0 Mbps` phone, HWF §63–§64) and `2.4 GHz HE20` to `66.4 Mb/s`. Remaining gap tracked by `T259` | T258, T259 |
 | **D12** | `lan0` loses its link for 10 to 14 s, several times a day | **Not the i29: the PoE switch it is cabled to** (§35). Another machine on that switch loses its link in the same seconds. Do not search in our driver. The same cable feeds the i29: never unplug it | N4 |
 | **D16** | **2nd 2.4 GHz SSID (`phy0-ap1`): FIXED by `0062`** | Verified live on `v1.0.0-rc1` (`d29ba5c`, 2026-12-28): `0062` fixed RX (`rx_unknown_sender=0`, `phy0-ap0` unaffected), and phone on `phy0-ap1` received `.152` with full Internet access (`rx_out=0x0981`, `tx_in=0x0181`). No `0063` needed | Closed (`0062`) |
 

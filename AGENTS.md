@@ -19,17 +19,17 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
    - Nothing writes U-Boot, its environment or the calibration, ever, with or without a backup.
    - An i29 that still runs Tenda's `4.9.206`: nothing that writes the kernel or the rootfs before the conditions of [`FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md) hold. An upgrade of the former 4.9 stack touches `/overlay` only and goes through the backup gate of `tools/deploy_pro_stack.sh` (branch `legacy`, [procedure](docs/history/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
    - An i29 on 6.12: only touch `mtd` and the boot loader through the [guard and the rescue system](docs/guides/ANTIBRICK_DESIGN.md). Prefer reversible tests.
-   - Without a serial console that works both ways: no `mtd`, `sysupgrade`, `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `uci commit`, `mem -w`, no `tenda_restore.py rehearse` or `write`, no factory reset by the button, no change of `/etc` or `/overlay` ([tests that are allowed](docs/history/NO_UART_TESTS.md)).
+   - On a guarded 6.12 i29, `sysupgrade` / `/pro/` updates of a green CI image (passing `round612`) do not require `J1` once the maintainer gives the word. Without `J1`, still avoid raw `mtd`, `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `mem -w`, or `tenda_restore.py write` ([tests that are allowed](docs/history/NO_UART_TESTS.md)).
    - **Never install trial images 8, 9 (`0015`) or 10 (`0019` alone).** `0019` goes with `0020`, `0018` with `0026`.
    - `flow_offloading_hw` stays off in every image.
-4. **The router belongs to a home.** An agent does not touch it (no SSH, web, serial, scan or image) unless the maintainer has given it that session. An image is installed only with the maintainer present and `J1` connected. Nothing that restarts, reloads or cuts the Wi-Fi during a watch.
+4. **The router belongs to a home.** An agent does not touch it (no SSH, web, serial, scan or image) unless the maintainer has given it that session. An image is installed only with the maintainer's explicit word for that commit (via `sysupgrade` / `/pro/` once CI is green; `J1` is no longer required on a guarded 6.12 i29). Nothing that restarts, reloads or cuts the Wi-Fi during a watch.
 5. **A legal limit (power, channels, radar wait) is never bypassed**, not even in a test option of the driver.
 6. **Never skip or weaken a test to get green.** Never claim a test that was not run.
 
 ## 2. Branches
 
 - **Four permanent branches** (maintainer, 2026-12-23): `main` = code that ran on the i29; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` after a trial on the i29, on the maintainer's word.
-- **Any other branch is temporary:** one per pull request, deleted at the merge. The commit of an image that ran on the i29, or was built to run there, is kept by a tag `trial-N-date`, not by a branch. A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
+- **Any other branch is temporary:** one per pull request, deleted at the merge. Releases are tagged `vX.Y.Z`, and the `round612` CI gate upgrades from and back to `dev-latest` (the latest green kernel build on `dev`). A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
 - **Linux 6.12 only.** The maintainer stopped all work on the 4.9 system on 2026-12-21.
 
 ## 3. How to work
