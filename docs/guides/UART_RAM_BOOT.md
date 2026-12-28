@@ -31,6 +31,10 @@ In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_S
   [4] ○  GND    ───  Adapter GND (linked to TP31)
     "J1"  [inductor 4R7]
   ```
+
+  | Front PCB (`10049638 V1.0`, `J1` UART highlighted) | Back PCB |
+  |---|---|
+  | ![Tenda i29 V1.0 front PCB with J1 UART header](../hardware/pcb-front-uart.jpg) | ![Tenda i29 V1.0 back PCB](../hardware/pcb-back.jpg) |
 - The injector in **LAN0**, for power. The Mac's USB-C adapter in **LAN1**: U-Boot brings up no other socket.
 - The image `…-tenda_i29-initramfs-kernel.bin` of the CI (artifact of *Research - xrx500 Linux 6.12*, checksum in `SHA256SUMS`). **Not** the `guard` one, whose
   device tree would see writable partitions in the middle of Tenda's system.

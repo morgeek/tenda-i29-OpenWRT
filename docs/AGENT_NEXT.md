@@ -28,13 +28,11 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**The pull requests.** None is open. PR 188 was merged on 2026-12-28 at 10:32 with two faults still in it, and `v5.0.0` was published at 10:33. To do, in one small pull request:
+**The pull requests.** Open: `#189` (`agent/v5.1-ui-cleanup`), `#190` (`agent/v6-hybrid-umt`, draft, `EQM8/TMU q28`), and the audit-fixes PR (`app.js` `port-spd-badges`, `i29-health-guard.sh` dedup, `rpcd` `local_only`+`block_lan` DNS order, PCB/UART photos). Still open from the PR 188 review:
 
-1. **The badge of `tx_frames`** is added to `ext-port-badges`, which no page has: it never shows. The element is `port-spd-badges`, emptied at each reading (`app.js`).
-2. **The warning of lost buffers** can come back every half hour until the restart: say it once for each new count (`i29-health-guard.sh`).
-3. **The release `v5.0.0`** has no image, so nobody can install it, and its run of checksums failed for that reason. Its text does not say that D14 and D17 are not explained, nor that the 72 h are not done, and it gives the functions of PR 188 as working. Test version or final version: the maintainer's choice.
-4. **The proof of what is marked PASS** (E45, E50, E73, E82): the date, the image and the log, in HWF §65. E82 rests on one crash that came by itself. The "300 to 450 Mb/s" of Tenda in the README has no measure behind it.
-5. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
+1. **The release `v5.0.0`** has no image, so nobody can install it. Test version or final version: the maintainer's choice (full binary release queued for `v6` once green).
+2. **The proof of what is marked PASS** (E45, E50, E73, E82): the date, the image and the log, in HWF §65. E82 rests on one crash that came by itself.
+3. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
 
 **What is asked first, in writing, in HWF §65:**
 

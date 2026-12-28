@@ -25,7 +25,7 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 | Feature | Tenda Stock (`4.9`) | i29 Pro (`6.12.122`) |
 |---|---|---|
 | Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12` / `Linux 6.12.122`** + `apk` (`8,954` packages) |
-| 5 GHz Wi-Fi 6 (`HE80`) | ~300–450 Mb/s | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** `LAN0 → 5 GHz` |
+| 5 GHz Wi-Fi 6 (`HE80`) | Stock AX3000 (not benchmarked) | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** `LAN0 → 5 GHz` |
 | Wired switching | Hardware switch | **`929–941 Mb/s`** (`right_auto=on`, `0` drops) |
 | Multi-SSID & IoT | Basic guest SSID | **`0062` multi-SSID** + `block_lan` + **`local_only`** (IoT without Internet) + `HE160` opt-in |
 | Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free chip recovery, native C thermal guard |
@@ -69,7 +69,7 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 ## If it no longer answers
 
 - **The rescue system** starts by itself after three failed starts, with SSH at `192.168.2.1` ([how](docs/guides/ANTIBRICK_DESIGN.md)). Proven on the i29.
-- **The serial console** `J1`, `115200 8N1`, 3.3 V ([wiring and commands](docs/guides/UART_RAM_BOOT.md#1-what-you-need)). The square pad is 3.3 V: never connect it. Proven on the i29.
+- **The serial console** `J1`, `115200 8N1`, 3.3 V ([wiring, PCB photo and commands](docs/guides/UART_RAM_BOOT.md#1-what-you-need)). The square pad is 3.3 V: never connect it. Proven on the i29.
 - **The network recovery of Tenda's U-Boot**, on the **LAN1** socket, at every power-on, without a button nor a console. **A finding of this project:** as far as we could find (2026-12-18), nobody had published its protocol, its socket or a tool, for the i29 or another model.
   The PC asks with raw Ethernet frames (`0x5151`, then `0x5252` for the data, "TENDA_UPGRADE"), and U-Boot takes the official `.bin` as it is. It cannot write below `0x100000`: U-Boot, its environment and the calibration of the Wi-Fi are out of its reach.
   On the i29, U-Boot answered and took a whole file in 5.2 s of the 15 allowed, without the last piece, so nothing was written. **The write itself was only tried in an emulator:** do not rely on it alone.
