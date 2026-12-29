@@ -120,7 +120,7 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	guest_lan 24g guest0 true 192.168.10.10
 	guest_lan 5g  guest1 true 192.168.10.10
 	nft list table bridge i29_guest_iso | grep -q 'guest0' && nft list table bridge i29_guest_iso | grep -q 'guest1' && ok "nft table uses live guest interfaces (guest0, guest1)" || ko "nft set: $(nft list table bridge i29_guest_iso 2>&1)"
-	nft list chain bridge i29_guest_iso input | grep -q 'dport 53 accept' && nft list chain bridge i29_guest_iso input | grep -q 'ether type ip6' && ok "input chain allows DNS and drops IPv6" || ko "input chain: $(nft list chain bridge i29_guest_iso input 2>&1)"
+	nft list chain bridge i29_guest_iso input | grep -q 'dport 53 accept' && nft list chain bridge i29_guest_iso input | grep -q 'ether type ip6' && nft list chain bridge i29_guest_iso input | grep -q '0x888e accept' && ok "input chain allows EAPOL/DNS and drops IPv6" || ko "input chain: $(nft list chain bridge i29_guest_iso input 2>&1)"
 
 	yes4 guest0 192.168.10.10 "guest 2.4 GHz reaches allowlisted HA/MQTT host (IPv4)"
 	yes4 guest1 192.168.10.10 "guest 5 GHz reaches allowlisted HA/MQTT host (IPv4)"

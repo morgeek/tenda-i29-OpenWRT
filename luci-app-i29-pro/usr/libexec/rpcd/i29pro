@@ -617,6 +617,7 @@ local function owrt_apply_guest_iso(cfg)
 			lines[#lines + 1] = "\tchain input {"
 			lines[#lines + 1] = "\t\ttype filter hook input priority -10; policy accept;"
 			lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
+			lines[#lines + 1] = "\t\tiifname @guest_if ether type 0x888e accept"
 			lines[#lines + 1] = "\t\tiifname @guest_if ether type arp accept"
 			lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
 			lines[#lines + 1] = "\t\tiifname @guest_if meta l4proto { tcp, udp } th dport 53 accept"
