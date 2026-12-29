@@ -366,24 +366,6 @@
       dlg.showModal();
     }
 
-    function calcRadioGrade(r) {
-      var pen = 0;
-      if (r.noise_dbm != null) { if (r.noise_dbm > -75) pen += 25; else if (r.noise_dbm > -86) pen += 10; }
-      if (r.channel_util_pct != null) { if (r.channel_util_pct > 60) pen += 30; else if (r.channel_util_pct > 35) pen += 15; else if (r.channel_util_pct > 20) pen += 5; }
-      if (r.disconnections > 300) pen += 15; else if (r.disconnections > 100) pen += 5;
-      var ptot = (r.probe_resp_sent || 0) + (r.probe_resp_dropped || 0);
-      if (ptot > 50) {
-        var dr = (r.probe_resp_dropped || 0) / ptot;
-        if (dr > 0.15) pen += 15; else if (dr > 0.05) pen += 5;
-      }
-      var sc = Math.max(0, 100 - pen);
-      if (sc >= 90) return { grade: 'A+', cls: 'badge-ok', score: sc };
-      if (sc >= 80) return { grade: 'A', cls: 'badge-ok', score: sc };
-      if (sc >= 65) return { grade: 'B', cls: 'badge-warn', score: sc };
-      if (sc >= 50) return { grade: 'C', cls: 'badge-warn', score: sc };
-      return { grade: 'D', cls: 'badge-bad', score: sc };
-    }
-
     return { calcRfHealth: calcRfHealth, renderClients: renderClients, openClientDetail: openClientDetail };
   }
 
