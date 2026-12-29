@@ -8,12 +8,12 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`v1.0.0-rc1`, `d29ba5c`** kernel + live `/pro/` userspace updated to `v5.0.0`/`v5.1` (`rpcd/i29pro`, `i29-health-guard.sh`, `/www/pro/*`): `0` firmware crash, `0` kernel warning, `/overlay` `15 %`, `getHealth` `ok:true` (`alerts:[]`), `last_reset` (`normal`). **Defaults active from boot:** `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `rx_prefetch=Y`, `tx_short_sync=Y`, `copy_prepare=2`, `stats_period=2`, `right_auto=on`. **Live checks:** `515.9 / 319.0 Mbps / 12 ms` phone (`HE80`), `461.3 Mb/s` (`LAN0 → 5 GHz`), `929–941 Mb/s` wired, `4.1 s` freeze-free chip recovery (`J1`), `phy0-ap1` (`0062`) `.152` + Internet + `block_lan=true`, `E73` live scan, `E8`/`E71` backup (`11.1 KB`), `E50` (`/pro/` upgrade), `led.mode=off` (`alert=0`). |
+| **On the i29** | **`v6.2` (`3af49a5`, Linux `6.12.122` LTS)** + live `v6.3` `/pro/` userspace (`9` Wi-Fi blobs baked in `/rom` for factory-reset survival, `0` kernel errors, `27.0–28.8 MiB` free RAM, `/overlay` `6 %`, `getHealth` `ok:true`, `0 attempt(s)` confirmed). **Active by default:** `EQM8/TMU q28`, `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `right_auto=on` (`state=on` **even with `netdev` IoT isolation active**), 23:00–07:00 Eco CPU schedule, Stealth LED (`off`). **Live `v6` checks (2026-12-29):** 5 GHz `HE80` phone **`321.7–322.3` DL / `396.4` UL** (`20 ms`), Mac **`293.1 / 372.3 Mbps`**, `gswip_tx_congestion_drop=0`, 2.4 GHz IoT (`phy0-ap1`, `block_lan=true` + EAPOL `0x888e`) **`93.3 / 132.8 Mbps`** |
 | **Its switches** | All persisted in image (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `T199`, `T238`). Multi-SSID on 2.4 GHz (`D16`) fixed (`0062`). |
 | **Its Wi-Fi files** | Bundled in the `tenda_i29-guard` image (`i29_wifi_fw.py`). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | `db6d62e`, `7055aec`, then `image17-rc2`, `d143147` |
-| **On `main`** | Synced with `dev` at `f659a91` (`dev-latest` fallback in `round612`, PR `#188` merged). Release `v5.0.0` holds source only; **`v6` (`PR #190`, `EQM8 / TMU q28` from `mordesku/alpha-7`)** is in CI validation |
-| **Next** | Finish `v6` (`PR #190`) CI, flash complete `v6` `.bin` (with Wi-Fi blobs in `/rom`), merge `PR #189` / `PR #190` / `PR #191`, run `72 h` soak on `v6`, then cut release `v6.0.0` ([the order](AGENT_NEXT.md)). Never install `118c360` ([E76](guides/I29_TRIALS.md)) |
+| **On `main`** | Synced with `dev` (`aba035d`: `v6.2` + `v6.3` RF Advisor & auto-channel toggle). `PR #196` (`i29prod` native C `getHealth`) in CI |
+| **Next** | Complete `72 h` soak on `v6.2` (`3af49a5`), merge `PR #196`, then publish full binary release `v6.0.0` ([the order](AGENT_NEXT.md)). Never install `118c360` ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
