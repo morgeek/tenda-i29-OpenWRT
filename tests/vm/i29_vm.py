@@ -78,6 +78,7 @@ class I29:
         self.log = os.path.join(self.work, "console")
         self.p = None
         self.more, self.net = more, net
+        self.last_ssh = ""
         self.key = key or os.path.join(self.work, "key")
         if not os.path.exists(self.key):
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
@@ -118,6 +119,13 @@ class I29:
         return True
 
     def stop(self):
+        sock = os.path.join(self.work, "mux")
+        if os.path.exists(sock):
+            subprocess.run(["ssh", "-S", sock, "-O", "exit", "root@127.0.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            try:
+                os.remove(sock)
+            except OSError:
+                pass
         if self.p:
             self.p.kill()
             self.p.wait()
@@ -132,12 +140,15 @@ class I29:
 
     def wait_ssh(self, seconds=240):
         end = time.time() + seconds
+        self.last_ssh = ""
         while time.time() < end and self.p.poll() is None:
             try:
-                if self.ssh("echo up", seconds=30) == (0, "up"):
+                rc, out = self.ssh("echo up", seconds=30)
+                if (rc, out) == (0, "up"):
                     return True
+                self.last_ssh = "ssh rc=%s: %s" % (rc, out)
             except subprocess.TimeoutExpired:
-                pass
+                self.last_ssh = "ssh timeout"
             time.sleep(12)
         return False
 
