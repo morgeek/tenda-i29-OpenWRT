@@ -214,6 +214,7 @@
     if (obj === 'i29pro' && method === 'getRadioSurvey') return { ok: true, radio0: [{ channel: 1, freq: 2412, in_use: false, busy_pct: 22, noise_dbm: -88 }, { channel: 6, freq: 2437, in_use: true, busy_pct: 12, noise_dbm: -90 }, { channel: 11, freq: 2462, in_use: false, busy_pct: 41, noise_dbm: -84 }], radio1: [{ channel: 36, freq: 5180, in_use: true, busy_pct: 4, noise_dbm: -92 }] };
     if (obj === 'i29pro' && method === 'getAutoChannel') return { ok: true, enabled: false };
     if (obj === 'i29pro' && method === 'setAutoChannel') return { ok: true, enabled: !!args.enabled };
+    if (obj === 'i29pro' && method === 'getTrafficSummary') return { ok: true, flows: 24, total_bytes: 5842000, categories: [{ name: 'HTTPS/QUIC', flows: 14, bytes: 4120000 }, { name: 'MQTT/IoT', flows: 2, bytes: 1480000 }, { name: 'DNS', flows: 6, bytes: 182000 }, { name: 'NTP', flows: 2, bytes: 60000 }], clients: [{ ip: '192.168.1.10', flows: 12, bytes: 3900000 }] };
     if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: devMode.mode || 'ap', sta_supported: false, wpa_supplicant: false };
     if (obj === 'i29pro' && method === 'setRtsThreshold') return { ok: true, radio: args.radio || 'radio0', rts: String(args.rts || 'off') };
     if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };

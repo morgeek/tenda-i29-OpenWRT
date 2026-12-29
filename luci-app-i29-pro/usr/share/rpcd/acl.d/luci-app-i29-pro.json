@@ -10,7 +10,7 @@
 					"getRoamingEvents", "getStaDetails", "getRadioAdvanced",
 					"getTotpStatus", "getAuditLog", "auditClientsHe", "getConfigDiff", "getMqtt",
 					"getExtendedStatus", "getQosConfig", "getPacketData",
-					"getRadioSurvey", "getAutoChannel", "getModeStatus", "getDhcpLeases"
+					"getRadioSurvey", "getAutoChannel", "getModeStatus", "getDhcpLeases", "getTrafficSummary"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats", "getHealth"

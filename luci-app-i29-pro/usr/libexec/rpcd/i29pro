@@ -8346,6 +8346,61 @@ methods.setAutoChannel = {
 	end
 }
 
+-- Lightweight L3/L4 protocol & flow summary from /proc/net/nf_conntrack (zero payload DPI, zero offload impact)
+function O.classify_proto(proto, dport)
+	if proto == "icmp" or proto == "icmpv6" then return "ICMP" end
+	if dport == 443 then return "HTTPS/QUIC" end
+	if dport == 80 or dport == 8080 then return "HTTP" end
+	if dport == 53 or dport == 853 then return "DNS" end
+	if dport == 1883 or dport == 8883 then return "MQTT/IoT" end
+	if dport == 22 then return "SSH" end
+	if dport == 123 then return "NTP" end
+	if dport == 500 or dport == 4500 or dport == 51820 then return "VPN" end
+	return "Other"
+end
+
+methods.getTrafficSummary = {
+	call = function()
+		local f = io.open("/proc/net/nf_conntrack", "r")
+		if not f then
+			return { ok = true, flows = 0, total_bytes = 0, categories = {}, clients = {} }
+		end
+		local cats, clis = {}, {}
+		local flows, total_bytes = 0, 0
+		for line in f:lines() do
+			local proto = line:match("^%S+%s+%d+%s+(%S+)")
+			local src = line:match("src=([%x%.:]+)")
+			local dport = tonumber(line:match("dport=(%d+)")) or 0
+			local bsum = 0
+			for bs in line:gmatch("bytes=(%d+)") do bsum = bsum + (tonumber(bs) or 0) end
+			if proto then
+				flows = flows + 1
+				total_bytes = total_bytes + bsum
+				local cat = O.classify_proto(proto, dport)
+				local ce = cats[cat] or { name = cat, flows = 0, bytes = 0 }
+				ce.flows = ce.flows + 1
+				ce.bytes = ce.bytes + bsum
+				cats[cat] = ce
+				if src and src ~= "" then
+					local cl = clis[src] or { ip = src, flows = 0, bytes = 0 }
+					cl.flows = cl.flows + 1
+					cl.bytes = cl.bytes + bsum
+					clis[src] = cl
+				end
+			end
+		end
+		f:close()
+		local cat_list, cli_list = {}, {}
+		for _, v in pairs(cats) do cat_list[#cat_list + 1] = v end
+		table.sort(cat_list, function(a, b) return a.bytes > b.bytes end)
+		for _, v in pairs(clis) do cli_list[#cli_list + 1] = v end
+		table.sort(cli_list, function(a, b) return a.bytes > b.bytes end)
+		local top_cli = {}
+		for i = 1, math.min(#cli_list, 10) do top_cli[i] = cli_list[i] end
+		return { ok = true, flows = flows, total_bytes = total_bytes, categories = cat_list, clients = top_cli }
+	end
+}
+
 methods.getModeStatus = {
 	call = function()
 		if not fs.access("/usr/sbin/i29-mode") then
