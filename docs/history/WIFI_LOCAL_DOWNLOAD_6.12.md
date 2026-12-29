@@ -1,6 +1,6 @@
 # Slow downloads over the Wi-Fi: the plan, the causes in order, and the minute that settles it
 
-2026-12-24, task T154; it replaces the page of 2026-12-22. Read in the code and tried in a model on a PC. **Nothing here ran on the i29, except the measures quoted from the [hardware log](HW_FINDINGS_2026-12-20.md).**
+2026-12-24, task T154; it replaces the page of 2026-12-22. Read in the code and tried in a model on a PC. **Nothing here ran on the i29, except the measures quoted from the [hardware log](../reference/HW_FINDINGS_2026-12-20.md).**
 
 **In short**
 
@@ -95,7 +95,7 @@ What only the i29 can say: the speed, and that the counters of the real switch a
 
 If 1024 changes neither the speed nor `mpdu_in_ppdu` on 2.4 GHz, the lead is wrong: put it back to 0 and go on.
 
-**3. The queue before the chip.** Queue 36 takes 32 frames for both bands; `echo "36 256"` in [`queues`](HARDWARE_MAX_6.12.md#output-queues-32-buffers), `echo default` puts it back. Alone, then with step 2. Watch the ping under load.
+**3. The queue before the chip.** Queue 36 takes 32 frames for both bands; `echo "36 256"` in [`queues`](../reference/HARDWARE_MAX_6.12.md#output-queues-32-buffers), `echo default` puts it back. Alone, then with step 2. Watch the ping under load.
 If one band slows the other down, the cure is a queue for each band, to be studied then.
 
 **4. The size of the aggregates.** Our `TS_VAP_CONFIGURE` (0x044c) asks for a window of 64 frames. The code calls that Tenda's value, but `1 1 64` is only in Tenda's certification profile. Intel's driver sends nothing by default, and the firmware keeps its own. Allowed: 2 to 256, 0 changes nothing.
@@ -200,7 +200,7 @@ ssh root@ROUTER 'sh -s 90 "local download"' < tools/hwtest/frame_losses.sh
 | It says | The second program says | Meaning, and what comes next |
 |---|---|---|
 | `FRAMES ARE LOST … and that is the limit` | Nothing lost towards the Wi-Fi | **Cause 1.** Read [`fw_stats` and `fw_drops`](#the-statistics-of-the-firmware) |
-| `BURSTS ARE LOST` | `output queue36 to the Wi-Fi: dropped` | **Cause 2.** On the i29, `echo "36 256"` in the file `queues` ([where](HARDWARE_MAX_6.12.md#output-queues-32-buffers)), then the same reading; `echo default` puts it back. [`wifi_down.sh`](../../tools/hwtest/wifi_down.sh) shows how full the queue gets, 20 times a second |
+| `BURSTS ARE LOST` | `output queue36 to the Wi-Fi: dropped` | **Cause 2.** On the i29, `echo "36 256"` in the file `queues` ([where](../reference/HARDWARE_MAX_6.12.md#output-queues-32-buffers)), then the same reading; `echo default` puts it back. [`wifi_down.sh`](../../tools/hwtest/wifi_down.sh) shows how full the queue gets, 20 times a second |
 | `BURSTS ARE LOST` | Another place | The same with that place: the program names it |
 | `BURSTS ARE LOST` | Nothing lost | The bursts are lost after queue 36, in the chip: `fw_drops` |
 | `ORDER` | | **Cause 3.** `fw_stats`, then the block acknowledgement |

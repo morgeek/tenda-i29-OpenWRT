@@ -144,7 +144,7 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 | Firmware crash during the reload of 08:05 | `APP_FATAL` 2302 comes from a missing hidden master VAP: `0019` with `0020`, on the i29 since image `d3a1ee2`. No crash in the reloads of 18:47 | i29 | Nothing |
 | 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](../PLAN.md#stage-1b-each-function-once-on-image-15-or-16) |
 | Radio temperature | The firmware has it, the driver asked with the wrong message: `0025`, in image 13. `i29-thermal` then works as it is | i29: 57 °C read on 2026-12-23 ([HWF §33.3](HW_FINDINGS_2026-12-20.md)) | Done |
-| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer). Load and noise are in `0029` | read, sim | The survey that the automatic channel needs |
+| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](../history/HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer). Load and noise are in `0029` | read, sim | The survey that the automatic channel needs |
 | An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it since image 14 (T138), and the page says how to complete the image | 25.12, virtual machine | [U6](../PLAN.md#stage-1b-each-function-once-on-image-15-or-16) |
 | Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
 

@@ -402,7 +402,7 @@ def round612(d):
         with open(disk, "rb") as fh:
             m.parts = layout612(fh.read()).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
         m.start(cpu=os.environ.get("CPU612", "74Kf"))
-        need(m.wait_ssh(400), what + ": it starts, and SSH answers with the owner's key", m.text())
+        need(m.wait_ssh(400), what + ": it starts, and SSH answers with the owner's key", m.text() + "\n" + m.last_ssh)
 
     def kept(what, files):
         rc, out = m.ssh("uci get system.@system[0].hostname; uci get wireless.radio0.txpower; cat /etc/i29-choice; md5sum -c /etc/i29-round.md5; i29-cfgbackup status; ls /overlay/upper/lib/firmware 2>&1; df -k /overlay | tail -n 1")

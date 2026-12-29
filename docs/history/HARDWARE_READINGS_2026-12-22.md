@@ -6,7 +6,7 @@ the order of work is in [`PLAN.md`](../PLAN.md) (S9, W3, W7, W8). At the end, [t
 | Name used here | Source |
 |---|---|
 | *ours* | The port's driver `wave600` with our patches; line numbers once `port/apply.sh` has run |
-| *8.4.2* | Intel's `iwlwav`, branch `ugw_8.4.2`: the generation of the i29's firmware ([study](WAV600_GEN6B_STUDY.md)) |
+| *8.4.2* | Intel's `iwlwav`, branch `ugw_8.4.2`: the generation of the i29's firmware ([study](../reference/WAV600_GEN6B_STUDY.md)) |
 | *later* | A later `iwlwav`. Its logic applies, **its message numbers and offsets do not** |
 | *TMU source* | Intel UGW's GPL patches 7015 and 7016, in [`paldier/K3C`](https://github.com/paldier/K3C/tree/ca7353eb397090c363632409d9ca568d3cca09c7/ugw/target/linux/lantiq) |
 
@@ -100,7 +100,7 @@ For the draft of T108 (`0021`), and for an automatic channel (F4). **The four co
 ## What the hardware could do next
 
 Leads, asked by the maintainer on 2026-12-22 (line S9 of the [plan](../PLAN.md)). **Not orders: ask before you start one.** Nothing here was tried on the i29 unless it says *measured*.
-The firmware of the Wi-Fi chip stays closed: we can only use better what it offers. The bridge without the processor comes first, and has [its own page](HW_BRIDGE_OFFLOAD_6.12.md).
+The firmware of the Wi-Fi chip stays closed: we can only use better what it offers. The bridge without the processor comes first, and has [its own page](../reference/HW_BRIDGE_OFFLOAD_6.12.md).
 
 **1. Interference and channel load, shown in Home Assistant.** [What the firmware gives](#channel-load-noise-interferer).
 

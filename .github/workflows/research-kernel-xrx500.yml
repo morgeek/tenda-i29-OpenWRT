@@ -515,11 +515,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The image on the i29: the one of the newest tag trial-N-date. Its artifact lives 30 days: after that, this gate fails.
+          # The image on the i29: newest trial-N-date tag, or latest green kernel build on dev if trial tags were cleaned.
           R="repos/$GITHUB_REPOSITORY"
-          TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1)
-          SHA=$(gh api "$R/commits/$TAG" --jq .sha)
-          RUN=$(gh api "$R/actions/runs?head_sha=$SHA&status=success&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/research-kernel-xrx500.yml")][0].id // empty')
+          TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1 || true)
+          if [ -n "$TAG" ]; then
+            SHA=$(gh api "$R/commits/$TAG" --jq .sha)
+            RUN=$(gh api "$R/actions/runs?head_sha=$SHA&status=success&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/research-kernel-xrx500.yml")][0].id // empty')
+          else
+            TAG="dev-latest"
+            RUN=$(gh api "$R/actions/workflows/research-kernel-xrx500.yml/runs?branch=dev&status=success&per_page=5" --jq '.workflow_runs[0].id // empty')
+            SHA=$(gh api "$R/actions/workflows/research-kernel-xrx500.yml/runs?branch=dev&status=success&per_page=5" --jq '.workflow_runs[0].head_sha // empty')
+          fi
           if [ -z "$RUN" ] || ! gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n xrx500-6.12-i29-trim-research -D "$RUNNER_TEMP/trial"; then
             echo "::error title=i29 upgrade and return::no image left for $TAG ($SHA): not tested. Run this workflow again on the tag"
             exit 1

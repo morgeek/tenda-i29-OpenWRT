@@ -625,6 +625,10 @@ local function owrt_apply_guest_iso(cfg)
 		end
 		lines[#lines + 1] = "\tchain forward {"
 		lines[#lines + 1] = "\t\ttype filter hook forward priority -10; policy accept;"
+		if #local_if > 0 then
+			lines[#lines + 1] = "\t\tiifname @local_if ip daddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255 } counter drop"
+			lines[#lines + 1] = "\t\tiifname @local_if ip6 daddr != { fe80::/10, fc00::/7, ff00::/8 } counter drop"
+		end
 		if #ifaces > 0 then
 			lines[#lines + 1] = "\t\tiifname @guest_if ether type ip6 counter drop"
 			lines[#lines + 1] = "\t\tiifname @guest_if udp dport { 67, 68 } accept"
@@ -639,8 +643,6 @@ local function owrt_apply_guest_iso(cfg)
 			lines[#lines + 1] = "\t\tiifname @local_if ether type arp accept"
 			lines[#lines + 1] = "\t\tiifname @local_if udp dport { 67, 68 } accept"
 			lines[#lines + 1] = "\t\tiifname @local_if ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept"
-			lines[#lines + 1] = "\t\tiifname @local_if ip daddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255 } counter drop"
-			lines[#lines + 1] = "\t\tiifname @local_if ip6 daddr != { fe80::/10, fc00::/7, ff00::/8 } counter drop"
 		end
 		lines[#lines + 1] = "\t}"
 		lines[#lines + 1] = "}"

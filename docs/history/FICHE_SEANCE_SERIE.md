@@ -1,10 +1,10 @@
 # Fiche de séance : premier démarrage de Linux 6.12 depuis la RAM, par la console série
 
-> **Historique (2026-12-21) :** fiche du premier démarrage depuis la RAM, fait le 20 décembre 2026 ; le système 6.12 est installé sur l'i29 depuis. Ses commandes restent celles de [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) (un test du CI le vérifie). État actuel : [STATUS.md](../STATUS.md).
+> **Historique (2026-12-21) :** fiche du premier démarrage depuis la RAM, fait le 20 décembre 2026 ; le système 6.12 est installé sur l'i29 depuis. Ses commandes restent celles de [`UART_RAM_BOOT.md`](../guides/UART_RAM_BOOT.md) (un test du CI le vérifie). État actuel : [STATUS.md](../STATUS.md).
 
 Pour le mainteneur, au banc, le soir où la console série fonctionne. Tâche S6 de
 [`FIRST_BOOT_ODDS_6.12.md`](../history/FIRST_BOOT_ODDS_6.12.md). Tout ce qui suit a été vérifié dans les émulateurs (U-Boot réel,
-démarrage du noyau), **jamais sur l'i29**. Le détail en anglais est dans [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md). Les
+démarrage du noyau), **jamais sur l'i29**. Le détail en anglais est dans [`UART_RAM_BOOT.md`](../guides/UART_RAM_BOOT.md). Les
 commandes U-Boot ci-dessous en sont recopiées à l'identique, et un test du CI (`tests/test_bench_sheet.py`) vérifie
 qu'elles le restent.
 
@@ -61,7 +61,7 @@ si c'est raté, couper le courant et recommencer. À l'invite, une ligne à la f
 ## 4. Ce que la console doit afficher
 
 Le tableau ligne par ligne, avec ce que veut dire chaque **dernière ligne vue**, est dans
-[`UART_RAM_BOOT.md`, « The console, line by line »](UART_RAM_BOOT.md#the-console-line-by-line). Les 17 premières lignes
+[`UART_RAM_BOOT.md`, « The console, line by line »](../guides/UART_RAM_BOOT.md#the-console-line-by-line). Les 17 premières lignes
 sont celles du démarrage émulé. À noter au passage :
 
 - [ ] `GRX500 EVA: SegCtl0=002d0a0a SegCtl1=040d020a SegCtl2=0038004d` (recopier la ligne) ;
