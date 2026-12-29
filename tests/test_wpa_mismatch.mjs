@@ -61,7 +61,7 @@ assert.equal(findSsidWpaMismatch({
 // Confirm HTML banner and 4-locale keys exist
 const html = fs.readFileSync(new URL('../luci-app-i29-pro/www/pro/index.html', import.meta.url), 'utf8');
 assert.ok(html.includes('id="pssid-wpa-warn"') && html.includes('id="pssid-wpa-match-btn"'), 'banner markup missing');
-const i18n = fs.readFileSync(new URL('../luci-app-i29-pro/www/pro/i18n.js', import.meta.url), 'utf8');
+const i18n = ['en', 'fr', 'de', 'es'].map((l) => fs.readFileSync(new URL(`../luci-app-i29-pro/www/pro/i18n-${l}.js`, import.meta.url), 'utf8')).join('\n');
 assert.equal((i18n.match(/pssid_wpa_mismatch:/g) || []).length, 4, 'pssid_wpa_mismatch must exist in 4 locales');
 assert.equal((i18n.match(/pssid_wpa_match_btn:/g) || []).length, 4, 'pssid_wpa_match_btn must exist in 4 locales');
 
