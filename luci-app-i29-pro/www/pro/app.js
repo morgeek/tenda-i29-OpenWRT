@@ -3886,7 +3886,7 @@
     if (isMobileNav()) {
       try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
     }
-    if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
+    if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadAutoChannel(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
     else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
     else if (tab === 'clients') loadRoamEvents();
     else if (tab === 'processes') loadProcessesTab();
@@ -4172,6 +4172,21 @@
       renderRfScanResult();
       toast(t('toast_rf_done', { n: (r.aps || []).length }));
     }).finally(function () { b24.disabled = false; b5.disabled = false; });
+  }
+  function loadAutoChannel() {
+    if (!$('rf-autochannel-chk')) return;
+    callApi('getAutoChannel').then(function (r) {
+      if (r && r.ok) $('rf-autochannel-chk').checked = !!r.enabled;
+    }).catch(function () {});
+  }
+  if ($('rf-autochannel-chk')) {
+    $('rf-autochannel-chk').addEventListener('change', function () {
+      var chk = $('rf-autochannel-chk'), en = chk.checked;
+      chk.disabled = true;
+      callApi('setAutoChannel', { enabled: en }).then(function (r) {
+        toast((r && r.ok) ? t('saved') : (r && r.error || t('failed')), !(r && r.ok));
+      }).catch(function () { chk.checked = !en; toast(t('failed'), true); }).finally(function () { chk.disabled = false; });
+    });
   }
   $('rf-24-btn').addEventListener('click', function () { runRfScan('24g'); });
   $('rf-5-btn').addEventListener('click', function () { runRfScan('5g'); });
