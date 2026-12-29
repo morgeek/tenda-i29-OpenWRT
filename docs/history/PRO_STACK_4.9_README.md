@@ -142,19 +142,7 @@ Start the tool, **then** power the i29 on; cut the power afterwards in every cas
 
 ## 📸 Screenshots (`/pro/` Console)
 
-Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostnames), on 2026-12-14: the pages added on 2026-12-19/20 ([parity list](STOCK_UI_PARITY.md)) are not shown.
-
-| Dark Mode (`EN`) | Light Mode (`FR` — `EN/FR/DE/ES`) |
-|---|---|
-| ![Overview Dark EN](screenshots/pro-overview-dark-en.png) | ![Overview Light FR](screenshots/pro-overview-light-fr.png) |
-
-| Wi-Fi Clients (`RF Score` & `.lan` Names) | Wi-Fi, VLAN & RF (`TX %` & Scan) |
-|---|---|
-| ![Wi-Fi Clients](screenshots/pro-clients-dark-en.png) | ![Wi-Fi VLAN RF](screenshots/pro-wifi-dark-en.png) |
-
-| System & Native `i29prod` Daemon | Admin, Hardening & 60s Guard |
-|---|---|
-| ![System and Native Daemon](screenshots/pro-system-dark-en.png) | ![Admin and Security](screenshots/pro-security-dark-en.png) |
+Archived `4.9` captures were removed to keep the repository lean; see the current Linux `6.12` captures in [`docs/screenshots/`](../screenshots/6.12-overview-dark-en.png) (and the live demo).
 
 ---
 
