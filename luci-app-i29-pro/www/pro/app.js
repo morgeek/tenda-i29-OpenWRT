@@ -3549,11 +3549,13 @@
     var sec = $('tab-' + tab), grp = SUB_GROUP[navKey];
     if (sec && grp) {
       var bar = sec.querySelector('.v5-subnav');
-      if (!bar) { bar = ce('div', 'v5-subnav'); sec.insertBefore(bar, sec.firstChild); }
+      if (!bar) { bar = ce('div', 'subtabs v5-subnav'); bar.setAttribute('role', 'tablist'); sec.insertBefore(bar, sec.firstChild); }
       bar.innerHTML = '';
       grp.forEach(function (sId) {
-        var sb = ce('button', 'btn btn-sm' + (sId === tab ? ' btn-primary' : ''), t('tab_' + sId));
+        var sb = ce('button', 'subtab', t('tab_' + sId));
         sb.type = 'button';
+        sb.setAttribute('role', 'tab');
+        sb.setAttribute('aria-selected', sId === tab ? 'true' : 'false');
         sb.dataset.subtab = sId;
         sb.addEventListener('click', function () { activateTab(sId); });
         bar.appendChild(sb);
