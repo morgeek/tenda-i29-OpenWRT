@@ -2,18 +2,21 @@
 # Hot-deploy /pro/ static assets to an i29, regenerate pre-compressed .gz files,
 # and verify exact SHA-256 served over HTTPS + Accept-Encoding: gzip.
 # Usage: tools/deploy_ui.sh [ssh-host] [file ...]
-# Defaults: host=i29, files="index.html style.css app.js i18n.js"
+# Defaults: host=i29, files=all of /pro/, index.html last (it names the others)
 set -eu
 
 HOST="${1:-i29}"
 if [ "$#" -gt 0 ]; then
 	shift
 fi
+SRC_DIR="luci-app-i29-pro/www/pro"
 if [ "$#" -eq 0 ]; then
-	set -- index.html style.css app.js i18n.js
+	for f in "$SRC_DIR"/*.css "$SRC_DIR"/*.js; do
+		set -- "$@" "${f##*/}"
+	done
+	set -- "$@" index.html
 fi
 
-SRC_DIR="luci-app-i29-pro/www/pro"
 for f in "$@"; do
 	[ -f "$SRC_DIR/$f" ] || { echo "Missing file: $SRC_DIR/$f" >&2; exit 1; }
 done
