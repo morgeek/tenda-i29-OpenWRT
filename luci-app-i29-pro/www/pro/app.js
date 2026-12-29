@@ -51,7 +51,6 @@
     wtMac: '',
     wtHist: [],
     wtTimer: null,
-    kiosk: false,
     alertsOn: false,
     alertsExpanded: true,
     alertSeen: {},
@@ -1164,7 +1163,23 @@
       var sig = s.signal != null ? s.signal : -99;
       var sigCls = sig >= -65 ? 'badge-ok' : (sig >= -78 ? 'badge-warn' : 'badge-bad');
       var tdSig = ce('td'); tdSig.dataset.label = t('th_signal');
-      tdSig.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      var sigWrap = ce('span', 'sig-cell');
+      var sigLvl = sig >= -58 ? 3 : (sig >= -72 ? 2 : 1);
+      var sigCol = sigLvl === 3 ? 'sig-good' : (sigLvl === 2 ? 'sig-warn' : 'sig-bad');
+      var sbSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      sbSvg.setAttribute('class', 'sig-bars ' + sigCol);
+      sbSvg.setAttribute('width', '14'); sbSvg.setAttribute('height', '12'); sbSvg.setAttribute('viewBox', '0 0 14 12');
+      sbSvg.setAttribute('aria-hidden', 'true');
+      [4, 8, 12].forEach(function (h, i) {
+        var rc = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rc.setAttribute('x', String(i * 5)); rc.setAttribute('y', String(12 - h));
+        rc.setAttribute('width', '3'); rc.setAttribute('height', String(h)); rc.setAttribute('rx', '1');
+        if (i < sigLvl) rc.setAttribute('class', 'is-lit');
+        sbSvg.appendChild(rc);
+      });
+      sigWrap.appendChild(sbSvg);
+      sigWrap.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      tdSig.appendChild(sigWrap);
       var rf = s._rf || calcRfHealth(s, nowMs);
       tdSig.appendChild(ce('span', 'badge ' + rf.cls, t('rf_score_lbl', { s: rf.score })));
       if (s.snr_db > 0) tdSig.appendChild(ce('div', 'muted', 'SNR: ' + s.snr_db + ' dB'));
@@ -2150,17 +2165,15 @@
       var tlsLabel = (sec.tls_key_type === 'ec') ? 'ECDSA P-256' : 'RSA-2048';
       var sshCnt = (sec.ssh_keys && sec.ssh_keys.length) || 0;
       [
-        [t('sec_sysctl'), sec.sysctl_hardened ? t('hardened') : t('default_val'), sec.sysctl_hardened],
-        [t('sec_ratelimit'), sec.ratelimit_active ? t('active') : t('inactive'), sec.ratelimit_active],
-        [t('sec_drops'), sec.ssh_ratelimit_drops + ' / ' + sec.web_ratelimit_drops, true],
         [t('sec_tls'), sec.https_enabled ? tlsLabel : t('off'), sec.https_enabled && sec.tls_key_type === 'ec'],
-        [t('sec_metrics'), sec.metrics_token_active ? t('prot_val') : t('tok_locked'), sec.metrics_token_active],
-        [t('sec_rps'), sec.rps_enabled ? t('rps_cpu1') : t('off'), sec.rps_enabled]
+        [t('ssh_keys_title'), String(sshCnt), sshCnt > 0],
+        [t('sec_ratelimit'), sec.ratelimit_active ? t('active') : t('inactive'), sec.ratelimit_active],
+        [t('sec_metrics'), sec.metrics_token_active ? t('prot_val') : t('tok_locked'), sec.metrics_token_active]
       ].forEach(function (it) {
         var card = ce('article', 'card kpi');
         card.appendChild(ce('div', 'kpi-lbl', it[0]));
         card.appendChild(ce('div', 'kpi-val', it[1]));
-        card.appendChild(ce('span', 'badge ' + (it[2] ? 'badge-ok' : 'badge-warn'), it[2] ? t('ok') : t('check')));
+        if (!it[2]) card.appendChild(ce('span', 'badge badge-warn', t('check')));
         sc.appendChild(card);
       });
 
@@ -3421,11 +3434,14 @@
     var sec = $('tab-' + tab), grp = SUB_GROUP[navKey];
     if (sec && grp) {
       var bar = sec.querySelector('.v5-subnav');
-      if (!bar) { bar = ce('div', 'v5-subnav'); sec.insertBefore(bar, sec.firstChild); }
+      if (!bar) { bar = ce('div', 'subtabs v5-subnav'); bar.setAttribute('role', 'tablist'); sec.insertBefore(bar, sec.firstChild); }
       bar.innerHTML = '';
       grp.forEach(function (sId) {
-        var sb = ce('button', 'btn btn-sm' + (sId === tab ? ' btn-primary' : ''), t('tab_' + sId));
+        var sb = ce('button', 'subtab', t('tab_' + sId));
         sb.type = 'button';
+        sb.id = 'v5sub-' + tab + '-' + sId;
+        sb.setAttribute('role', 'tab');
+        sb.setAttribute('aria-selected', sId === tab ? 'true' : 'false');
         sb.dataset.subtab = sId;
         sb.addEventListener('click', function () { activateTab(sId); });
         bar.appendChild(sb);
@@ -3732,9 +3748,33 @@
         return;
       }
       box.appendChild(ce('span', 'badge badge-ok', t('traffic_flows', { n: r.flows }) + ' · ' + fmtBytes(r.total_bytes || 0)));
-      (r.categories || []).forEach(function (c) {
-        box.appendChild(ce('span', 'badge', c.name + ': ' + fmtBytes(c.bytes || 0) + ' (' + (c.flows || 0) + ')'));
-      });
+      var tot = r.total_bytes || 0;
+      var cats = r.categories || [];
+      if (cats.length) {
+        var listEl = ce('div', 'traffic-bars');
+        var catCls = function (nm) {
+          if (nm === 'HTTPS/QUIC') return 'tf-https';
+          if (nm === 'MQTT/IoT') return 'tf-iot';
+          if (nm === 'DNS') return 'tf-dns';
+          if (nm === 'VPN') return 'tf-vpn';
+          if (nm === 'HTTP') return 'tf-http';
+          return 'tf-other';
+        };
+        cats.forEach(function (c) {
+          var b = c.bytes || 0;
+          var pct = tot > 0 ? Math.max(2, Math.round((b * 100) / tot)) : 0;
+          var row = ce('div', 'traffic-row');
+          row.appendChild(ce('span', 'traffic-name', c.name));
+          var trk = ce('div', 'traffic-track');
+          var fill = ce('i', 'traffic-fill ' + catCls(c.name));
+          fill.style.width = pct + '%';
+          trk.appendChild(fill);
+          row.appendChild(trk);
+          row.appendChild(ce('span', 'traffic-meta', fmtBytes(b) + ' · ' + (c.flows || 0)));
+          listEl.appendChild(row);
+        });
+        box.appendChild(listEl);
+      }
     }).catch(function () {});
   }
   if ($('traffic-refresh-btn')) $('traffic-refresh-btn').addEventListener('click', loadTrafficSummary);
@@ -4573,21 +4613,33 @@
       });
     });
   }
-  function setKiosk(on) {
-    state.kiosk = !!on;
-    document.body.classList.toggle('is-kiosk', state.kiosk);
-    if ($('kiosk-btn')) $('kiosk-btn').classList.toggle('is-active', state.kiosk);
-  }
-  if ($('kiosk-btn')) $('kiosk-btn').addEventListener('click', function () { setKiosk(!state.kiosk); });
   if ($('alerts-btn')) {
     $('alerts-btn').addEventListener('click', function () {
-      if (!window.Notification) return;
+      if (!window.Notification || !window.isSecureContext) {
+        toast(t('toast_alerts_https'), true);
+        return;
+      }
       if (!state.alertsOn) {
-        Notification.requestPermission().then(function (perm) {
+        var onResult = function (perm) {
           state.alertsOn = (perm === 'granted');
           $('alerts-btn').classList.toggle('is-on', state.alertsOn);
-          toast(t(state.alertsOn ? 'toast_alerts_on' : 'toast_alerts_off'), !state.alertsOn);
-        });
+          if (state.alertsOn) {
+            toast(t('toast_alerts_on'));
+            try { new Notification('i29 Pro', { body: t('toast_alerts_on') }); } catch (e) {}
+          } else {
+            toast(t(perm === 'denied' ? 'toast_alerts_denied' : 'toast_alerts_off'), true);
+          }
+        };
+        if (Notification.permission === 'granted' || Notification.permission === 'denied') {
+          onResult(Notification.permission);
+          return;
+        }
+        try {
+          var p = Notification.requestPermission(onResult);
+          if (p && typeof p.then === 'function') p.then(onResult, function () { toast(t('toast_alerts_https'), true); });
+        } catch (e) {
+          toast(t('toast_alerts_https'), true);
+        }
       } else {
         state.alertsOn = false;
         $('alerts-btn').classList.remove('is-on');
@@ -4614,7 +4666,6 @@
     items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
     items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
     items.push({ lbl: t('led_find_btn'), sub: 'LED', fn: function () { if ($('led-find-btn')) $('led-find-btn').click(); } });
-    items.push({ lbl: t('kiosk_btn'), sub: 'View', fn: function () { setKiosk(!state.kiosk); } });
     items.push({ lbl: t('diag_anon_btn'), sub: 'Diag', fn: function () { if ($('diag-anon-btn')) $('diag-anon-btn').click(); } });
     ((state.lastData && state.lastData.stations) || []).forEach(function (s) {
       var nm = (getSavedNames()[s.mac]) || fmtClientHost(s.hostname) || s.mac;
@@ -5299,20 +5350,99 @@
     });
   }
 
-  // Automatic sign-out (Security, 0 = never). A wall display in kiosk mode stays on.
+  // Automatic sign-out (Security, 0 = never).
   state.lastInput = Date.now();
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function () { state.lastInput = Date.now(); }, { passive: true, capture: true });
   });
   setInterval(function () {
-    if (!state.sid || !state.idleSec || state.kiosk) return;
+    if (!state.sid || !state.idleSec) return;
     if (Date.now() - state.lastInput >= state.idleSec * 1000) logout(t('idle_out'));
   }, 5000);
   // The login page cannot ask the router whether LuCI is installed: it goes by the last sign-in from this browser.
   try { showLoginLuci(localStorage.getItem('i29_luci') === '1'); } catch (e) { showLoginLuci(false); }
 
   // Boot
-  if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
+  (function initLoginAndSidebarUi() {
+    var pwBtn = $('login-pass-toggle'), pwIn = $('login-pass');
+    if (pwBtn && pwIn) {
+      pwBtn.addEventListener('click', function () {
+        var show = pwIn.type === 'password';
+        pwIn.type = show ? 'text' : 'password';
+        pwBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        var lbl = t(show ? 'pw_hide' : 'pw_show');
+        pwBtn.setAttribute('aria-label', lbl);
+        pwBtn.title = lbl;
+        pwIn.focus();
+      });
+    }
+    var shell = $('app-shell'), colBtn = $('side-collapse-btn');
+    var applySide = function (collapsed) {
+      if (!shell || !colBtn) return;
+      shell.classList.toggle('is-side-collapsed', !!collapsed);
+      colBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      var lbl = t(collapsed ? 'side_expand' : 'side_collapse');
+      colBtn.setAttribute('aria-label', lbl);
+      colBtn.title = lbl;
+      document.querySelectorAll('#sidebar .nav-btn').forEach(function (b) {
+        if (collapsed) {
+          var sp = b.querySelector('[data-i18n]');
+          b.title = sp ? sp.textContent.trim() : b.textContent.trim();
+        } else {
+          b.removeAttribute('title');
+        }
+      });
+    };
+    if (colBtn) {
+      var saved = false;
+      try { saved = localStorage.getItem('i29_side_collapsed') === '1'; } catch (e) {}
+      applySide(saved);
+      colBtn.addEventListener('click', function () {
+        var next = !(shell && shell.classList.contains('is-side-collapsed'));
+        try { localStorage.setItem('i29_side_collapsed', next ? '1' : '0'); } catch (e) {}
+        applySide(next);
+      });
+    }
+    var UI_PREF_KEYS = ['i29_client_names', 'i29_ab_snaps', 'i29_lang', 'i29_side_collapsed'];
+    var expBtn = $('ui-prefs-export-btn'), impBtn = $('ui-prefs-import-btn'), impFile = $('ui-prefs-file');
+    if (expBtn) {
+      expBtn.addEventListener('click', function () {
+        var out = { app: 'i29-pro', version: 1, prefs: {} };
+        UI_PREF_KEYS.forEach(function (k) {
+          try { var v = localStorage.getItem(k); if (v != null) out.prefs[k] = v; } catch (e) {}
+        });
+        var blob = new Blob([JSON.stringify(out, null, 2) + '\n'], { type: 'application/json' });
+        var url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = 'i29pro-ui-prefs-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        toast(t('ui_prefs_exported'));
+      });
+    }
+    if (impBtn && impFile) {
+      impBtn.addEventListener('click', function () { impFile.value = ''; impFile.click(); });
+      impFile.addEventListener('change', function () {
+        var f = impFile.files && impFile.files[0];
+        if (!f) return;
+        if (f.size > 65536) { toast(t('ui_prefs_bad'), true); return; }
+        f.text().then(function (txt) {
+          var obj = JSON.parse(txt);
+          if (!obj || typeof obj !== 'object' || !obj.prefs || typeof obj.prefs !== 'object') throw new Error('invalid');
+          var n = 0;
+          UI_PREF_KEYS.forEach(function (k) {
+            if (typeof obj.prefs[k] === 'string') {
+              try { localStorage.setItem(k, obj.prefs[k]); n++; } catch (e) {}
+            }
+          });
+          if (!n) throw new Error('empty');
+          if (obj.prefs.i29_lang) syncLang(obj.prefs.i29_lang);
+          applySide(obj.prefs.i29_side_collapsed === '1');
+          if (state.lastData) renderClients(state.lastData);
+          toast(t('ui_prefs_imported', { n: n }));
+        }).catch(function () { toast(t('ui_prefs_bad'), true); });
+      });
+    }
+  })();
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }

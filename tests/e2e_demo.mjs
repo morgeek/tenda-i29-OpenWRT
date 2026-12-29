@@ -150,10 +150,8 @@ async function main() {
     assert.equal(cmdOpenAfterEsc, false, '#cmdk-dialog did not close on Escape');
 
     // 3. Kiosk Mode toggle on & off
-    await page.click('#kiosk-btn');
-    assert(await page.evaluate(() => document.body.classList.contains('is-kiosk')), 'Kiosk failed to activate');
-    await page.click('#kiosk-btn');
-    assert(!(await page.evaluate(() => document.body.classList.contains('is-kiosk'))), 'Kiosk failed to deactivate');
+    // 7. Browser alerts button is present (kiosk mode removed in v6.16)
+    assert.equal(await page.locator('#kiosk-btn').count(), 0, 'Kiosk button should be removed');
 
     // 4. Clients view: Mini-IDS, .lan hostnames & Client Detail modal
     await page.click('.nav-btn[data-tab="clients"]');
@@ -179,6 +177,7 @@ async function main() {
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="network"]');
     await page.click('#tab-network .v5-subnav button[data-subtab="routes"]');
+    await page.click('#rt6-details > summary');
     await page.locator('#rt6-tbody', { hasText: 'fe80::/64' }).waitFor({ state: 'visible', timeout: 5000 });
     const rtTdDisp = await cellDisplay(page, '#rt-tbody td');
     assert.equal(rtTdDisp, 'table-cell', `Expected tabular desktop #rt-tbody cell, got: ${rtTdDisp}`);
@@ -578,7 +577,7 @@ async function main() {
       await o.click(`.nav-btn[data-tab="${id}"]`);
       await o.waitForTimeout(250);
       await seen(id);
-      const subs = await o.locator('.subtab:visible').evaluateAll((els) => els.map((e) => e.id));
+      const subs = await o.locator('.subtab[data-subtab-group]:visible').evaluateAll((els) => els.map((e) => e.id));
       for (const sub of subs) { await o.click('#' + sub); await o.waitForTimeout(100); await seen(`${id}/${sub}`); }
       if (subs.length) await o.click('#' + subs[0]);
     }
@@ -598,18 +597,25 @@ async function main() {
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
       for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
     };
-    await shown('network', ['#port-spd-form', '#qos-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
+    await shown('network', ['#port-spd-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
     await o.selectOption('#port-spd-if', 'lan1');
     await o.selectOption('#port-spd-mode', '100f');
     await o.click('#port-spd-form button[type=submit]');
     await o.locator('#port-spd-badges', { hasText: 'limited' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await o.inputValue('#port-spd-mode'), '100f', '6.12: the saved port speed is not shown again');
+    await o.click('.nav-btn[data-tab="wifi"]');
+    await o.click('#wsub-tab-access');
     assert.equal(await o.locator('#qos-if option:not([disabled])').count(), 2, '6.12: br-lan rate limit offered');
     await o.fill('#qos-down', '50000');
     await o.check('#qos-en');
     await o.click('#qos-form button[type=submit]');
     await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.click('.nav-btn[data-tab="network"]');
+    await o.click('#tab-network .v5-subnav button[data-subtab="firewall"]');
+    await o.click('#tab-firewall details.v5-expert > summary');
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
+    await o.click('.nav-btn[data-tab="wifi"]');
+    await o.click('#wsub-tab-ssids');
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
     assert.equal(await o.getAttribute('#pssid-max', 'max'), '64', '6.12: not the number of devices that the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
@@ -657,7 +663,8 @@ async function main() {
     await steer(true);
     assert.equal(await o.evaluate(() => window.lastSteer && window.lastSteer.en_btm), true, '6.12: a box that nobody sees switches 802.11v off');
     await steer(false);
-    await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
+    await shown('system', ['#uplink-form', '#btn-mode-form', '#cpu-prof-form'], ['#snmp-form', '#cpu-prof-na', '#apmod-reclaim-btn']);
+    assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
     await o.check('#up-en');
@@ -665,10 +672,7 @@ async function main() {
     await o.locator('#uplink-badges', { hasText: 'Connection up' }).waitFor({ state: 'visible', timeout: 5000 });
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
-    await shown('security', ['#sec-subtabs'], []);
-    await o.click('#ssub-tab-backup');
-    assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
-    assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
+    await shown('security', ['#sec-subtabs', '#webto-form'], []);
     await o.click('.nav-btn[data-tab="system"]');
     // Before a factory reset: the Wi-Fi files that were added to the image go too
     await o.click('#ext-reset-btn');
@@ -687,6 +691,8 @@ async function main() {
       document.querySelector('#fw-check-btn').click();
     });
     await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
+    await o.click('.nav-btn[data-tab="security"]');
+    await o.click('#ssub-tab-posture');
     await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
     await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
     await o.click('#webto-form button[type=submit]');
