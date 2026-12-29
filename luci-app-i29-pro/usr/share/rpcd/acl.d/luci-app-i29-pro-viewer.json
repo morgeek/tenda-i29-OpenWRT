@@ -27,6 +27,7 @@
 					"getRadioSurvey",
 					"getAutoChannel",
 					"getModeStatus",
+					"getTrafficSummary",
 					"getDhcpLeases"
 				],
 				"i29prod": [

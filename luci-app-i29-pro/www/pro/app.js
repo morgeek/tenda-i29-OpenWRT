@@ -3899,7 +3899,7 @@
     }
     if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadAutoChannel(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
     else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
-    else if (tab === 'clients') loadRoamEvents();
+    else if (tab === 'clients') { loadRoamEvents(); loadTrafficSummary(); }
     else if (tab === 'processes') loadProcessesTab();
     else if (tab === 'routes' || tab === 'network') { loadNetworkAndRoutes(); if (tab === 'network') loadExtendedParity(); }
     else if (tab === 'firewall') { loadFirewallTab(); loadExtendedParity(); }
@@ -4184,6 +4184,23 @@
       toast(t('toast_rf_done', { n: (r.aps || []).length }));
     }).finally(function () { b24.disabled = false; b5.disabled = false; });
   }
+  function loadTrafficSummary() {
+    var box = $('traffic-badges');
+    if (!box) return;
+    callApi('getTrafficSummary').then(function (r) {
+      clearEl(box);
+      if (!r || !r.ok || !r.flows) {
+        box.appendChild(ce('span', 'badge', t('traffic_none')));
+        return;
+      }
+      box.appendChild(ce('span', 'badge badge-ok', t('traffic_flows', { n: r.flows }) + ' · ' + fmtBytes(r.total_bytes || 0)));
+      (r.categories || []).forEach(function (c) {
+        box.appendChild(ce('span', 'badge', c.name + ': ' + fmtBytes(c.bytes || 0) + ' (' + (c.flows || 0) + ')'));
+      });
+    }).catch(function () {});
+  }
+  if ($('traffic-refresh-btn')) $('traffic-refresh-btn').addEventListener('click', loadTrafficSummary);
+
   function loadAutoChannel() {
     if (!$('rf-autochannel-chk')) return;
     callApi('getAutoChannel').then(function (r) {

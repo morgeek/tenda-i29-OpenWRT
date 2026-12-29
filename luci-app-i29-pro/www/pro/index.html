@@ -341,6 +341,14 @@
               </table>
             </div>
           </article>
+          <article id="traffic-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="traffic_title">Traffic &amp; Protocol Summary</h2>
+              <button id="traffic-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+            </div>
+            <p class="muted" data-i18n="traffic_desc">Lightweight L3/L4 classification from kernel conntrack counters (zero payload inspection, zero offload impact).</p>
+            <div id="traffic-badges" class="badges-wrap mb-10"></div>
+          </article>
         </section>
 
         <!-- 3. PROCESSES & LOGS -->
