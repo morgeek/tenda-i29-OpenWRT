@@ -584,7 +584,8 @@ async function main() {
     }
     // Never tried on a real i29: said next to the title, and only there
     const untried = (sel) => o.evaluate((s) => getComputedStyle(document.querySelector(s), '::after').content, sel);
-    assert.equal(await untried('h2[data-i18n="guest_title"]'), '"not tried on the i29 yet"');
+    assert.equal(await untried('h2[data-i18n="guest_title"]'), 'none');
+    assert.equal(await untried('h2[data-i18n="fleet_title"]'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
       const subParent = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
