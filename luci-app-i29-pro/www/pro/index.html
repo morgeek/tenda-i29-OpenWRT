@@ -891,10 +891,10 @@
                   </select>
                 </label>
                 <label class="field"><span data-i18n="qvlan_lan1_vid">LAN1 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (radio1_0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (radio0_0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (radio1_1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (radio0_1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (phy1-ap0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (phy0-ap0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (phy1-ap1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (phy0-ap1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
                 <div class="row-gap">
                   <button id="qvlan-save-btn" type="submit" class="btn btn-primary" data-i18n="qvlan_apply_btn">Apply VLAN Matrix</button>
                 </div>
@@ -906,10 +906,10 @@
               <form id="macf-form" class="guest-grid">
                 <label class="field"><span data-i18n="th_section">SSID Slot</span>
                   <select id="macf-sec">
-                    <option value="radio1_0">5 GHz Primary (radio1_0)</option>
-                    <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
-                    <option value="radio1_1">5 GHz Guest (radio1_1)</option>
-                    <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
+                    <option value="radio1_0">5 GHz Primary (phy1-ap0)</option>
+                    <option value="radio0_0">2.4 GHz Primary (phy0-ap0)</option>
+                    <option value="radio1_1">5 GHz Guest (phy1-ap1)</option>
+                    <option value="radio0_1">2.4 GHz Guest (phy0-ap1)</option>
                   </select>
                 </label>
                 <label class="field"><span data-i18n="macf_mode">Filter Policy</span>
@@ -934,10 +934,10 @@
               <form id="mpsk-form" class="guest-grid">
                 <label class="field"><span data-i18n="th_section">SSID Slot</span>
                   <select id="mpsk-sec">
-                    <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
-                    <option value="radio1_0">5 GHz Primary (radio1_0)</option>
-                    <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
-                    <option value="radio1_1">5 GHz Guest (radio1_1)</option>
+                    <option value="radio0_0">2.4 GHz Primary (phy0-ap0)</option>
+                    <option value="radio1_0">5 GHz Primary (phy1-ap0)</option>
+                    <option value="radio0_1">2.4 GHz Guest (phy0-ap1)</option>
+                    <option value="radio1_1">5 GHz Guest (phy1-ap1)</option>
                   </select>
                 </label>
                 <label class="field"><span data-i18n="mpsk_label">Key Label</span><input id="mpsk-label" type="text" maxlength="32" placeholder="Guest_Tablet"></label>
@@ -1215,7 +1215,7 @@
               </details>
             </article>
             <article class="card">
-              <h2 data-untried data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
+              <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
               <div class="row-gap mb-10">
                 <input id="fw-file-in" type="file" accept=".bin">
                 <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
@@ -1314,7 +1314,7 @@
                 </form>
               </article>
               <article class="card">
-                <h2 data-untried data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
+                <h2 data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
                 <div id="ssh-keys-list" class="ports-list"></div>
                 <form id="ssh-add-form" class="diag-form">
                   <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" data-i18n-placeholder="ph_ssh_key" aria-label="New SSH public key" data-i18n-aria="aria_ssh_key" class="flex-1">
