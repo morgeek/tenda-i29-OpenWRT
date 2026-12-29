@@ -1247,7 +1247,23 @@
       var sig = s.signal != null ? s.signal : -99;
       var sigCls = sig >= -65 ? 'badge-ok' : (sig >= -78 ? 'badge-warn' : 'badge-bad');
       var tdSig = ce('td'); tdSig.dataset.label = t('th_signal');
-      tdSig.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      var sigWrap = ce('span', 'sig-cell');
+      var sigLvl = sig >= -58 ? 3 : (sig >= -72 ? 2 : 1);
+      var sigCol = sigLvl === 3 ? 'sig-good' : (sigLvl === 2 ? 'sig-warn' : 'sig-bad');
+      var sbSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      sbSvg.setAttribute('class', 'sig-bars ' + sigCol);
+      sbSvg.setAttribute('width', '14'); sbSvg.setAttribute('height', '12'); sbSvg.setAttribute('viewBox', '0 0 14 12');
+      sbSvg.setAttribute('aria-hidden', 'true');
+      [4, 8, 12].forEach(function (h, i) {
+        var rc = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rc.setAttribute('x', String(i * 5)); rc.setAttribute('y', String(12 - h));
+        rc.setAttribute('width', '3'); rc.setAttribute('height', String(h)); rc.setAttribute('rx', '1');
+        if (i < sigLvl) rc.setAttribute('class', 'is-lit');
+        sbSvg.appendChild(rc);
+      });
+      sigWrap.appendChild(sbSvg);
+      sigWrap.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      tdSig.appendChild(sigWrap);
       var rf = s._rf || calcRfHealth(s, nowMs);
       tdSig.appendChild(ce('span', 'badge ' + rf.cls, t('rf_score_lbl', { s: rf.score })));
       if (s.snr_db > 0) tdSig.appendChild(ce('div', 'muted', 'SNR: ' + s.snr_db + ' dB'));
@@ -3553,6 +3569,7 @@
       grp.forEach(function (sId) {
         var sb = ce('button', 'subtab', t('tab_' + sId));
         sb.type = 'button';
+        sb.id = 'v5sub-' + tab + '-' + sId;
         sb.setAttribute('role', 'tab');
         sb.setAttribute('aria-selected', sId === tab ? 'true' : 'false');
         sb.dataset.subtab = sId;
@@ -3861,9 +3878,33 @@
         return;
       }
       box.appendChild(ce('span', 'badge badge-ok', t('traffic_flows', { n: r.flows }) + ' · ' + fmtBytes(r.total_bytes || 0)));
-      (r.categories || []).forEach(function (c) {
-        box.appendChild(ce('span', 'badge', c.name + ': ' + fmtBytes(c.bytes || 0) + ' (' + (c.flows || 0) + ')'));
-      });
+      var tot = r.total_bytes || 0;
+      var cats = r.categories || [];
+      if (cats.length) {
+        var listEl = ce('div', 'traffic-bars');
+        var catCls = function (nm) {
+          if (nm === 'HTTPS/QUIC') return 'tf-https';
+          if (nm === 'MQTT/IoT') return 'tf-iot';
+          if (nm === 'DNS') return 'tf-dns';
+          if (nm === 'VPN') return 'tf-vpn';
+          if (nm === 'HTTP') return 'tf-http';
+          return 'tf-other';
+        };
+        cats.forEach(function (c) {
+          var b = c.bytes || 0;
+          var pct = tot > 0 ? Math.max(2, Math.round((b * 100) / tot)) : 0;
+          var row = ce('div', 'traffic-row');
+          row.appendChild(ce('span', 'traffic-name', c.name));
+          var trk = ce('div', 'traffic-track');
+          var fill = ce('i', 'traffic-fill ' + catCls(c.name));
+          fill.style.width = pct + '%';
+          trk.appendChild(fill);
+          row.appendChild(trk);
+          row.appendChild(ce('span', 'traffic-meta', fmtBytes(b) + ' · ' + (c.flows || 0)));
+          listEl.appendChild(row);
+        });
+        box.appendChild(listEl);
+      }
     }).catch(function () {});
   }
   if ($('traffic-refresh-btn')) $('traffic-refresh-btn').addEventListener('click', loadTrafficSummary);
