@@ -736,21 +736,25 @@
               </form>
             </article>
             <article class="card">
-              <h2 data-untried data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
-              <p class="muted" data-i18n="guest_desc">Adds a second network on one band; the main networks are not modified. Without a VLAN, guests stay on your home network: client isolation only separates them from each other, on both bands.</p>
+              <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
+              <p class="muted" data-i18n="guest_desc">Adds or edits a secondary network on one band without touching the main SSIDs. Use Client Isolation, Block Home LAN (IoT), Local Only, or an optional VLAN to isolate devices.</p>
               <form id="guest-form" class="guest-grid">
-                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
+                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (phy0-ap1)</option><option value="5g">5 GHz (phy1-ap1)</option></select></label>
                 <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
                 <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
                 <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
                 <label class="field"><span data-i18n="guest_allow_hosts">Allowed LAN IPs (HA/MQTT, max 4)</span><input id="guest-allow-hosts" type="text" maxlength="80" placeholder="192.168.1.10,192.168.1.20"></label>
-                <div class="row-gap">
-                  <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
-                  <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
-                  <label class="check-lbl"><input id="guest-block-lan" type="checkbox"> <span data-i18n="guest_block_lan">Block Home LAN (IoT)</span></label>
-                  <label class="check-lbl"><input id="guest-local-only" type="checkbox"> <span data-i18n="guest_local_only">Local Only (Block Internet)</span></label>
-                  <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
-                  <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
+                <div class="guest-actions">
+                  <div class="row-gap">
+                    <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                    <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
+                    <label class="check-lbl"><input id="guest-block-lan" type="checkbox"> <span data-i18n="guest_block_lan">Block Home LAN (IoT)</span></label>
+                    <label class="check-lbl"><input id="guest-local-only" type="checkbox"> <span data-i18n="guest_local_only">Local Only (Block Internet)</span></label>
+                  </div>
+                  <div class="row-gap">
+                    <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                    <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
+                  </div>
                 </div>
                 <p class="muted" data-i18n="guest_block_lan_note">Blocking the home LAN pauses hardware cable offloading (right_auto): cable-to-cable speed drops from ~930 to ~400 Mb/s for the whole network while enabled.</p>
               </form>
