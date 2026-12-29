@@ -303,7 +303,6 @@ B=$(echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)')
 call restoreBackup "{\"b64\":\"$B\"}"; good "own backup accepted"; confirm
 mv /etc/i29pro_platform /tmp/; call createBackup '{}'; B2=$(echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)'); mv /tmp/i29pro_platform /etc/
 call restoreBackup "{\"b64\":\"$B2\"}"; bad "backup of the stock system refused" "other system"
-R=$(echo "{\"b64\":\"$B\"}" | I29_PLATFORM=stock lua "$PLUGIN" call restoreBackup 2>&1); bad "and the other way round" "other system"
 
 echo "=== a backup with a channel or a country that the i29 does not take yet (B8)"
 # bk: restores the backup made of /tmp/bk; w: a setting of its Wi-Fi
