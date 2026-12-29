@@ -744,21 +744,25 @@
               </form>
             </article>
             <article class="card">
-              <h2 data-untried data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
-              <p class="muted" data-i18n="guest_desc">Adds a second network on one band; the main networks are not modified. Without a VLAN, guests stay on your home network: client isolation only separates them from each other, on both bands.</p>
+              <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
+              <p class="muted" data-i18n="guest_desc">Adds or edits a secondary network on one band without touching the main SSIDs. Use Client Isolation, Block Home LAN (IoT), Local Only, or an optional VLAN to isolate devices.</p>
               <form id="guest-form" class="guest-grid">
-                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
+                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (phy0-ap1)</option><option value="5g">5 GHz (phy1-ap1)</option></select></label>
                 <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
                 <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
                 <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
                 <label class="field"><span data-i18n="guest_allow_hosts">Allowed LAN IPs (HA/MQTT, max 4)</span><input id="guest-allow-hosts" type="text" maxlength="80" placeholder="192.168.1.10,192.168.1.20"></label>
-                <div class="row-gap">
-                  <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
-                  <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
-                  <label class="check-lbl"><input id="guest-block-lan" type="checkbox"> <span data-i18n="guest_block_lan">Block Home LAN (IoT)</span></label>
-                  <label class="check-lbl"><input id="guest-local-only" type="checkbox"> <span data-i18n="guest_local_only">Local Only (Block Internet)</span></label>
-                  <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
-                  <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
+                <div class="guest-actions">
+                  <div class="row-gap">
+                    <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                    <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
+                    <label class="check-lbl"><input id="guest-block-lan" type="checkbox"> <span data-i18n="guest_block_lan">Block Home LAN (IoT)</span></label>
+                    <label class="check-lbl"><input id="guest-local-only" type="checkbox"> <span data-i18n="guest_local_only">Local Only (Block Internet)</span></label>
+                  </div>
+                  <div class="row-gap">
+                    <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                    <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
+                  </div>
                 </div>
                 <p class="muted" data-i18n="guest_block_lan_note">Blocking the home LAN pauses hardware cable offloading (right_auto): cable-to-cable speed drops from ~930 to ~400 Mb/s for the whole network while enabled.</p>
               </form>
@@ -895,10 +899,10 @@
                   </select>
                 </label>
                 <label class="field"><span data-i18n="qvlan_lan1_vid">LAN1 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (radio1_0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (radio0_0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (radio1_1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (radio0_1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (phy1-ap0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (phy0-ap0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (phy1-ap1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (phy0-ap1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
                 <div class="row-gap">
                   <button id="qvlan-save-btn" type="submit" class="btn btn-primary" data-i18n="qvlan_apply_btn">Apply VLAN Matrix</button>
                 </div>
@@ -910,10 +914,10 @@
               <form id="macf-form" class="guest-grid">
                 <label class="field"><span data-i18n="th_section">SSID Slot</span>
                   <select id="macf-sec">
-                    <option value="radio1_0">5 GHz Primary (radio1_0)</option>
-                    <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
-                    <option value="radio1_1">5 GHz Guest (radio1_1)</option>
-                    <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
+                    <option value="radio1_0">5 GHz Primary (phy1-ap0)</option>
+                    <option value="radio0_0">2.4 GHz Primary (phy0-ap0)</option>
+                    <option value="radio1_1">5 GHz Guest (phy1-ap1)</option>
+                    <option value="radio0_1">2.4 GHz Guest (phy0-ap1)</option>
                   </select>
                 </label>
                 <label class="field"><span data-i18n="macf_mode">Filter Policy</span>
@@ -938,10 +942,10 @@
               <form id="mpsk-form" class="guest-grid">
                 <label class="field"><span data-i18n="th_section">SSID Slot</span>
                   <select id="mpsk-sec">
-                    <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
-                    <option value="radio1_0">5 GHz Primary (radio1_0)</option>
-                    <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
-                    <option value="radio1_1">5 GHz Guest (radio1_1)</option>
+                    <option value="radio0_0">2.4 GHz Primary (phy0-ap0)</option>
+                    <option value="radio1_0">5 GHz Primary (phy1-ap0)</option>
+                    <option value="radio0_1">2.4 GHz Guest (phy0-ap1)</option>
+                    <option value="radio1_1">5 GHz Guest (phy1-ap1)</option>
                   </select>
                 </label>
                 <label class="field"><span data-i18n="mpsk_label">Key Label</span><input id="mpsk-label" type="text" maxlength="32" placeholder="Guest_Tablet"></label>
@@ -1219,7 +1223,7 @@
               </details>
             </article>
             <article class="card">
-              <h2 data-untried data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
+              <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
               <div class="row-gap mb-10">
                 <input id="fw-file-in" type="file" accept=".bin">
                 <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
@@ -1318,7 +1322,7 @@
                 </form>
               </article>
               <article class="card">
-                <h2 data-untried data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
+                <h2 data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
                 <div id="ssh-keys-list" class="ports-list"></div>
                 <form id="ssh-add-form" class="diag-form">
                   <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" data-i18n-placeholder="ph_ssh_key" aria-label="New SSH public key" data-i18n-aria="aria_ssh_key" class="flex-1">
@@ -1383,8 +1387,6 @@
                 <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
                 <div id="acme-status-line" class="badges-wrap mb-10"></div>
                 <form id="acme-form" class="guest-grid">
-                  <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
-                  <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
                   <label class="field"><span data-i18n="acme_domain_lbl">Domain (FQDN or *.FQDN)</span><input id="acme-domain" type="text" maxlength="253" placeholder="ap.example.com"></label>
                   <label class="field"><span data-i18n="acme_email_lbl">Contact Email (optional)</span><input id="acme-email" type="email" maxlength="128" placeholder="admin@example.com"></label>
                   <label class="field"><span data-i18n="acme_provider_lbl">DNS-01 Provider</span>
@@ -1399,9 +1401,15 @@
                   <label id="acme-zone-wrap" class="field"><span data-i18n="acme_zone_lbl">Cloudflare Zone ID</span><input id="acme-zone" type="text" maxlength="128" placeholder="32-char Zone ID"></label>
                   <label id="acme-webhook-wrap" class="field" hidden><span data-i18n="acme_webhook_lbl">Webhook URL (https://)</span><input id="acme-webhook" type="url" maxlength="256" placeholder="https://dns.example.com/acme-hook"></label>
                   <label class="field"><span data-i18n="acme_prop_lbl">DNS Propagation Wait (s)</span><input id="acme-prop" type="number" min="5" max="300" value="20"></label>
-                  <div class="row-gap">
-                    <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
-                    <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
+                  <div class="guest-actions">
+                    <div class="row-gap">
+                      <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
+                      <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
+                    </div>
+                    <div class="row-gap">
+                      <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
+                      <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
+                    </div>
                   </div>
                 </form>
               </article>
@@ -1463,18 +1471,16 @@
                 </div>
               </article>
             </div>
-            <div class="grid-2">
-              <article id="nas-card" class="card">
-                <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
-                <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
-                <form id="nas-form" class="diag-form">
-                  <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
-                  <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
-                  <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
-                </form>
-                <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
-              </article>
-            </div>
+            <article id="nas-card" class="card">
+              <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
+              <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
+              <form id="nas-form" class="diag-form">
+                <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
+                <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
+                <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
+              </form>
+              <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
+            </article>
           </div>
 
           <div id="ssub-panel-audit" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-audit" hidden>
@@ -1521,12 +1527,12 @@
             </article>
             <article id="cfg-diff-card" class="card">
               <details class="v5-expert">
-                <summary data-i18n="diff_title">Configuration Drift vs Stock Factory</summary>
+                <summary data-i18n="diff_title">Configuration Drift vs Saved Baseline</summary>
                 <div class="row-gap mt-8 mb-10">
                   <button id="cfg-base-btn" type="button" class="btn btn-sm" data-i18n="diff_base_btn">Capture Clean Baseline</button>
                   <button id="cfg-diff-btn" type="button" class="btn btn-sm" data-i18n="diff_btn">Inspect Drift</button>
                 </div>
-                <p class="muted" data-i18n="diff_desc">Secret-redacted configuration diff showing deliberate Pro hardening changes relative to stock Tenda defaults.</p>
+                <p class="muted" data-i18n="diff_desc">Secret-redacted UCI diff showing changes relative to your saved clean baseline.</p>
                 <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
                 <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
               </details>
