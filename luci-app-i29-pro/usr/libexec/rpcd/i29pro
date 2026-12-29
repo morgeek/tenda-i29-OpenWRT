@@ -73,19 +73,12 @@ end
 -- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1
 -- (research/kernel-6.12/files/usr/libexec/i29-wifi-compat gives them these names).
 -- ---------------------------------------------------------------------------------------------
-local function detect_platform()
-	local forced = os.getenv("I29_PLATFORM")
-	if forced == "stock" or forced == "owrt" then return forced end
-	if fs.stat("/proc/net/mtlk") or fs.stat("/usr/bin/switch_cli") then return "stock" end
-	local major = tonumber((readfile("/proc/sys/kernel/osrelease") or ""):match("^(%d+)%.")) or 0
-	if major >= 5 and fs.stat("/etc/openwrt_release") then return "owrt" end
-	return "stock"
-end
-
-local PLATFORM = detect_platform()
-local IS_STOCK = (PLATFORM == "stock")
-O.watch_uci = not IS_STOCK
-local SYSROOT = (not IS_STOCK) and (os.getenv("I29_SYSROOT") or "") or ""
+-- Linux 4.9 ("stock") support was retired after tag stock-4.9-final (90cd7ed).
+-- This plugin now targets OpenWrt 25.12 / Linux 6.12 exclusively ("owrt").
+local PLATFORM = "owrt"
+local IS_STOCK = false
+O.watch_uci = true
+local SYSROOT = os.getenv("I29_SYSROOT") or ""
 
 local function sysread(path)
 	return readfile(SYSROOT .. path)
