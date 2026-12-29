@@ -145,6 +145,18 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	no4  guest0 192.168.10.20 "after --reapply: guest still blocked from LAN (IPv4)"
 	no6  guest0 fd00:29::20   "after --reapply: guest still blocked from LAN (IPv6)"
 
+	# What Linux 6.12 leaves after a Wi-Fi reload: the table is there, and nothing is hooked on the interface
+	nft delete table netdev i29_guest_iso; nft add table netdev i29_guest_iso
+	yes4 guest0 192.168.10.20 "an empty table blocks nothing"
+	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	no4  guest0 192.168.10.20 "--reapply: an empty table is filled again (2.4 GHz)"
+	no4  guest1 192.168.10.20 "--reapply: an empty table is filled again (5 GHz)"
+	nft delete chain netdev i29_guest_iso in_guest1
+	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	no4  guest1 192.168.10.20 "--reapply: rules missing on one band only come back"
+	H1=$(nft -a list table netdev i29_guest_iso); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	[ "$H1" = "$(nft -a list table netdev i29_guest_iso)" ] && ok "--reapply leaves good rules alone" || ko "--reapply wrote good rules again"
+
 	# Disable isolation: table removed and LAN reachable again
 	guest_lan 24g guest0 false ''
 	guest_lan 5g  guest1 false ''

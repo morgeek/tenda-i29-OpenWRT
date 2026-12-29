@@ -8250,6 +8250,17 @@ local function parseInput()
 	return (ok and type(res) == "table") and res or {}
 end
 
+-- True when a guest interface that is up has no rule of its own. The table alone proves nothing: when a Wi-Fi
+-- reload removes an interface, Linux 6.12 takes the rules off it for good and leaves the table and its chains.
+function O.guest_iso_unhooked(cfg)
+	local w, live = owrt_wifi().real, exec_out("nft list table netdev i29_guest_iso")
+	local function unhooked(on, dev)
+		return on and nixio.fs.access("/sys/class/net/" .. dev) and live:find('"' .. dev .. '"', 1, true) == nil
+	end
+	return unhooked(cfg.block_24g or cfg.local_24g, w["wlan0.2"] or "phy0-ap1") or
+		unhooked(cfg.block_5g or cfg.local_5g, w["wlan2.2"] or "phy1-ap1") or false
+end
+
 -- What lives only in the running kernel or in hostapd: paused clients, storm limit, rate limit, 802.11k
 -- neighbours. "i29pro --reapply" (not a ubus method) puts back what is missing: after a boot or a Wi-Fi
 -- reload (hotplug.d/net/30-i29-reapply), every 5 minutes (i29-health-guard.sh) and after a rollback.
@@ -8257,7 +8268,7 @@ function O.reapply()
 	local paused = read_paused_macs()
 	if #paused > 0 and exec_out("nft list table bridge i29_pause"):find("paused", 1, true) == nil then owrt_apply_pause(paused) end
 	local gi = read_guest_iso()
-	if (gi.block_24g or gi.block_5g or gi.local_24g or gi.local_5g) and exec_out("nft list table netdev i29_guest_iso"):find("i29_guest_iso", 1, true) == nil then owrt_apply_guest_iso(gi) end
+	if (gi.block_24g or gi.block_5g or gi.local_24g or gi.local_5g) and O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
 	local s = readfile("/etc/i29pro_storm.conf") or ""
 	local bc, mc = s:match("broadcast=(%d)") == "1", s:match("multicast=(%d)") == "1"
 	if bc or mc then
