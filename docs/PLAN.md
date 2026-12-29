@@ -27,8 +27,8 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 |---|---|---|
 | **1. Image 15** (`0a441b0`), done | `24 h 03` clean (§50), `E43` both bands (§51), safe live trials (§52), `E11`/`E12`/`E21`/`E23`/`E28` (§53) | **Done** — kept as rollback image |
 | **2. [Image 16](#stage-2-image-16)** (`68f444a`), on the i29 on 2026-12-26 from 10:23 to about 16:20 | Linux `6.12.122`, `right_auto` with turns, `64` clients, `copy_prepare=2`, `stats_period=2`, boot guard, reproducible build (§54–§56) | Its readings are done (§55, §57). Its 24 h (`E80`) and its night (`E81`) were cut short by E82: they are done on image 17 |
-| **3. `v5.0.0` / `v1.0.0-rc1`** (`d29ba5c`, `0efc76b`), **live on the i29** | `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `right_auto=on`, `0062` multi-SSID (`D16` fixed), `UI v5` (`11 → 7` tabs), `IoT local_only`, `T257` observability, Stealth LED | Running on the i29; superseded by **`v6` (`PR #190`)** |
-| **4. `v6` (`PR #190`) & release** | Everything in `v5.0.0` + `mordesku/alpha-7` `EQM8 / TMU q28` (`lantiq,gswr-wan-eqm-route`), UI cleanup (`PR #189`), and audit fixes (`PR #191`). Followed by `72 h` soak, D17/D14, T257–T260 | Green CI (`round612` on `dev-latest`), live validation on the i29, [release criteria](STATUS.md#release-criteria) + maintainer sign-off |
+| **3. `v5.0.0` / `v1.0.0-rc1`** (`d29ba5c`), on the i29 from 2026-12-28, 03:26, until `v6.2` | `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `right_auto=on`, `0062` multi-SSID (`D16` fixed), `UI v5` (`11 → 7` tabs), `IoT local_only`, `T257` observability, Stealth LED | **Done**, kept as the way back |
+| **4. `v6` & release**, `v6.2` (`3af49a5`) on the i29 since 2026-12-29 | `EQM8 / TMU q28`, isolation on the Wi-Fi interface, RF Advisor, Eco at night (`#189` to `#195`); then `/pro/` in modules and two readings in C (`#196` to `#210`), not tried on the i29 yet | `72 h`, one image of `dev` on the i29, [release criteria](STATUS.md#release-criteria) + maintainer sign-off |
 
 ### Defaults of image 18, and UI v5
 

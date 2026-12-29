@@ -7,52 +7,48 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-28, 23:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-29, 20:15 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12 (OpenWrt 25.12). An access point up to the release; after it, client mode and router mode (experimental in `#wizard-open-btn`, F12). Eight objectives, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** **`v1.0.0-rc1` (`d29ba5c`) kernel + live `v5.0.0`/`v5.1` `/pro/` userspace** run daily on the maintainer's i29 (`tx_frames=2048`, `q35/q36=2048`, `right_auto=on`, `0062` multi-SSID fixed). **`v6` (`PR #190`, `EQM8 / TMU q28` from `mordesku/alpha-7`)** is in CI validation. **Do not install `118c360`** ([why](STATUS.md)).
-- **What counts most:** finishing `v6` (`PR #190`, `EQM8 / TMU q28`), merging `#189`/`#190`/`#191`, 72 h soak on `v6`, and closing `T257` (rare `-71` buffer loss on Wi-Fi recovery). D7, D11, D12, D13, D14, D15, D16, and D17 are all closed ([`STATUS.md`](STATUS.md#closed)).
-- **What we lack is trials on the i29, not code.** All core `v5` features are merged in `dev`/`main`; after `v6` passes CI and soak, remaining missing functions from Tenda's system come next (Tenda's cloud and controller stay forbidden).
+- **Where we are:** **`v6.2` (`3af49a5`) with the `/pro/` of `v6.3`** runs on the maintainer's i29 since 2026-12-29. `dev` is at `v6.17` and `main` at `v6.16`: the same kernel and drivers, a page `/pro/` cut into modules, and two readings moved to C. **Do not install `118c360`** ([why](STATUS.md)).
+- **What counts most:** the 72 h of `v6.2`, the first image of the current `dev` on the i29, and T257 (rare `-71` buffer loss on Wi-Fi recovery). D7 and D11 to D17 are closed ([`STATUS.md`](STATUS.md#closed)); D7, D14 and D17 without a known cause: if one comes back, it is open again.
+- **What we lack is trials on the i29, not code.** Fourteen versions were merged on 2026-12-29 and none after `v6.3` has a trial written. After the release come the missing functions of Tenda's system (its cloud and controller stay forbidden).
 
 What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is broken: [`STATUS.md`](STATUS.md). The rules: [`AGENTS.md`](../AGENTS.md). Everything else: [`README.md`](README.md).
 
 ## Your next task
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
-> - **On the i29:** `v1.0.0-rc1` (`d29ba5c`) kernel + live `v5.0.0`/`v5.1` `/pro/` userspace. `main` is at `f659a91`; **`v6` (`PR #190`)** is building in CI. `sysupgrade` / `/pro/` updates of green CI images no longer require `J1`, but always need the maintainer's explicit word for that commit.
+> - **On the i29:** `v6.2` (`3af49a5`) and the `/pro/` of `v6.3`. `sysupgrade` / `/pro/` updates of green CI images no longer require `J1`, but always need the maintainer's explicit word for that commit.
 > - Nobody changes anything during a trial: no scan, no parameter, no speed test with 4 streams. A change starts the count again.
 > - **D16 (`radio0_1`) is fixed by `0062`** (live on `v1.0.0-rc1`: `.152` + Internet + `block_lan=true` OK, `rx_unknown_sender=0`).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**The pull requests.** Open: `#189` (`agent/v5.1-ui-cleanup`), `#190` (`agent/v6-hybrid-umt`, draft, `EQM8/TMU q28`), and the audit-fixes PR (`app.js` `port-spd-badges`, `i29-health-guard.sh` dedup, `rpcd` `local_only`+`block_lan` DNS order, PCB/UART photos). Still open from the PR 188 review:
+**The pull requests.** Open: `#211` (length of the sign-in fields) and `#212` (T261: guest rules after a Wi-Fi reload, and `deploy_ui.sh` sends every file of `/pro/`). **`#212` goes into the next image.** Until it is merged, give `deploy_ui.sh` the list of files: its default misses the new modules.
 
-1. **The release `v5.0.0`** has no image, so nobody can install it. Test version or final version: the maintainer's choice (full binary release queued for `v6` once green).
-2. **The proof of what is marked PASS** (E45, E50, E73, E82): the date, the image and the log, in HWF §65. E82 rests on one crash that came by itself.
-3. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
+**What is asked first, in writing, in a new §65 of HWF** (the log stops at §64, image 18.1; nothing of `v6` is in it):
 
-**What is asked first, in writing, in HWF §65:**
+1. **The installation of `v6.2`:** the time, on whose word, and the start of the 72 h. Each `/pro/` sent since then, with its commit.
+2. **The proof of what is marked done since `rc1`:** E45, E50, E73, E82, the second 2.4 GHz network at 93 / 133 Mb/s, `right_auto` on with the isolation.
+3. **The speed of the phone:** 322 / 396 Mb/s on `v6.2`, against 516 / 319 on image 18.1. One run each: the same test three times tells whether the download is slower (T258).
+4. **The isolation after a Wi-Fi reload:** a guest pings a machine of the home before and after (`#212`).
+5. **The Eco schedule**, on by default from 23:00 to 07:00: speed and delay of the Wi-Fi during those hours.
+6. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
 
-1. **D17, before any new function.** The Wi-Fi firmware crashed by itself on `db6d62e` (5 GHz, line 1031), less than 45 minutes after the start. Write the full `MAC_EVENT_IND` lines, the time, and what was done just before: speed test, `phy0-ap1` switched, reload. The recovery is good (4.1 s, nothing lost), but a release waits for no crash (R5).
-2. **The 4 h of `db6d62e`**, 23:22 to about 03:24, whose log in `/tmp` is lost if nobody copied it: crashes, `lost`, free buffers, memory. On the image that runs now, the drops of `lan0` go on (05:22, 11 s).
-3. **The upload:** 76 Mb/s at 23:54, against 319 at 19:36 on image 18.1, the same phone and server. One run each: T258 tells whether it is the image.
-4. **The buffers** (T257): `tx_frames`, `q35` and `q36` at 2048 share 9216. The free ones and a ping of a phone, both **during** a full load.
-5. **`HE160` on channel 36 uses 52 to 64** (E66): on whose word. Off by default.
-6. **The local-only network** (`local_only`): with `block_lan` on too, the rule for port 53 comes first and lets DNS out to any server on the Internet. Put the two local `drop` rules before it (not the `accept`, which would undo `block_lan`), and add the case to `guests612_it.sh`.
+**The release.** `v5.0.0` has no image. For `v6.0.0`: an image that ran on the i29 as it is, the list of its sources (`tools/make_release.py`), and the known limits in its text.
 
 **Prioritized image 18 backlog:** see [`PLAN.md#image-18-backlog`](PLAN.md#image-18-backlog) (`D16` → `E82`/`D13` → `umt_sw` / `UMT HW` → `FID-per-VLAN` → `W24`/`F11`/`F4` → `wpa_supplicant` + C consolidation → `T232`/`uhttpd`/Eco/UI tweaks). **Do not re-disassemble stock modules** (`mtlk.ko`, `dc_mode-hw.ko`, `ppa_api.ko`, `guest-isolate.ko`, `hw_tcp_litepath.ko`, `/etc/sysctl.conf`): all useful factual findings are already recorded in [`HARDWARE_MAX_6.12.md`](reference/HARDWARE_MAX_6.12.md#stock-firmware-interoperability-findings-mtlkko-dmesg_60stxt-i29dts-2026-12-27) (`ep_bit=1` / `0x0800` on `radio0`, `UMT HW` via `mcpy`, `ltq_dma_chan_off` → `ltq_umt_enable(0)` → `cbm_port_quick_reset` order, `tx_ring_size=4096` / `2048` DMA1-Tx buffers, scan `0x403`/`0x40b` `216 B`/`0x40c`).
 
-**The next image, accepted by the maintainer on 2026-12-27:** T257 (buffers lost at a restart of the Wi-Fi chip, first), T258 (the same speed test for each image), T259 (what is left of D13), T260 (update from `/pro/` with a way back): [the four lines](PLAN.md#image-183). UI v5 is in `dev`. **To prepare without the router, in draft pull requests.** No word is given for the i29.
-
 **Then, in this order, each installation with the maintainer's word for that commit:**
 
-1. **The image that runs stays, and nobody touches it: 24 h, then 72 h.** The count started at 03:26 on 2026-12-28. A crash of the firmware is written and the count goes on; a stop of the network ends it.
-2. The next image is proposed by its commit once D17 is read and T257 is done. 
-3. The [long runs](guides/I29_TRIALS.md#the-long-runs) on that one. Way back: `db6d62e`, `7055aec`, then image 17, `d143147`.
-4. With a phone, when nothing is being watched: a guest (E45), the read-only account (`E76` 20m screen-off already passed on `d143147`).
+1. **`v6.2` stays, and nobody touches it: 24 h, then 72 h.** Sending `/pro/` files again and again during the count is a change: group them. A crash of the firmware is written and the count goes on; a stop of the network ends it.
+2. **One image of `dev`,** with `#212`, proposed by its commit. No new function before it: it is the candidate of `v6.0.0`.
+3. The [long runs](guides/I29_TRIALS.md#the-long-runs) on that one. Way back: `v6.2`, then `v1.0.0-rc1`.
+4. T260 (update from `/pro/` with a way back) and what is left of T257, in draft pull requests.
 
 A line of the plan is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
@@ -62,4 +58,4 @@ A line of the plan is taken when a branch with its number exists on `origin`. A4
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T261 (T196 to T260 are taken), Wi-Fi patch `0063`, packet path patch `0030`, trial E85, lines W25 and S18 (`S17` is `umt_sw`).
+Branches start from `dev`. Next free: task T262 (T196 to T261 are taken), Wi-Fi patch `0063`, packet path patch `0030`, trial E85, lines W25 and S18 (`S17` is `umt_sw`).
