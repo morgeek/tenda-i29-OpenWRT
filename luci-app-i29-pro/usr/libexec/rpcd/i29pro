@@ -1436,7 +1436,8 @@ local function totp_code_for_step(secret_raw, step)
 end
 
 -- Constant-time string comparison (avoids timing side-channels on TOTP codes).
-local function const_eq(a, b)
+-- Attached to O to stay under Lua 5.1's 200-local limit in the main chunk.
+function O.const_eq(a, b)
 	if type(a) ~= "string" or type(b) ~= "string" or #a ~= #b then return false end
 	local diff = 0
 	local bit = nixio.bit
@@ -1455,7 +1456,7 @@ local function totp_match_step(secret_b32, code, now_ts)
 	local step = math.floor((now_ts or os.time()) / 30)
 	local matched = nil
 	for d = -1, 1 do
-		if const_eq(totp_code_for_step(raw, step + d), code) then matched = step + d end
+		if O.const_eq(totp_code_for_step(raw, step + d), code) then matched = step + d end
 	end
 	return matched
 end
