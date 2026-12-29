@@ -112,7 +112,7 @@
       alt_restore_retry: 'Intentar de nuevo',
       alt_restore_keep: 'Conservar los ajustes de hoy',
       alt_restore_err: 'La copia sigue sin poder devolverse. Por SSH, i29-cfgbackup retry dice por qué.',
-      login_sub: 'Tenda i29 V1.0 — consola de administración.',
+      login_sub: 'Tenda i29 V1.0 • Intel GRX350 based on OpenWrt 25.12.6',
       username: 'Usuario',
       password: 'Contraseña',
       sign_in: 'Iniciar sesión',

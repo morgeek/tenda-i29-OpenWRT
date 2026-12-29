@@ -215,7 +215,7 @@ a:hover { text-decoration: underline; }
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 22px 0 22px;
+  margin: 6px 0 22px;
 }
 .login-logo {
   width: 46px;
@@ -237,7 +237,7 @@ a:hover { text-decoration: underline; }
 }
 .login-card h1 { margin: 0; font-size: 22px; font-weight: 720; letter-spacing: -0.03em; }
 .login-hero p.muted { margin: 2px 0 0; font-size: 12.5px; }
-.login-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.login-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .brand-mark { display: flex; align-items: center; gap: 8px; font-size: 11px; flex-wrap: wrap; min-width: 0; }
 .lang-select {
   flex-shrink: 0;

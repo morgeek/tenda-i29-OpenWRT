@@ -112,7 +112,7 @@
       alt_restore_retry: 'Erneut versuchen',
       alt_restore_keep: 'Heutige Einstellungen behalten',
       alt_restore_err: 'Die Kopie kann weiterhin nicht zurückgespielt werden. Per SSH sagt i29-cfgbackup retry, warum.',
-      login_sub: 'Tenda i29 V1.0 — Verwaltungskonsole.',
+      login_sub: 'Tenda i29 V1.0 • Intel GRX350 based on OpenWrt 25.12.6',
       username: 'Benutzername',
       password: 'Passwort',
       sign_in: 'Anmelden',
