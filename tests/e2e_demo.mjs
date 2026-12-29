@@ -576,7 +576,7 @@ async function main() {
       await o.click(`.nav-btn[data-tab="${id}"]`);
       await o.waitForTimeout(250);
       await seen(id);
-      const subs = await o.locator('.subtab:visible').evaluateAll((els) => els.map((e) => e.id));
+      const subs = await o.locator('.subtab[data-subtab-group]:visible').evaluateAll((els) => els.map((e) => e.id));
       for (const sub of subs) { await o.click('#' + sub); await o.waitForTimeout(100); await seen(`${id}/${sub}`); }
       if (subs.length) await o.click('#' + subs[0]);
     }

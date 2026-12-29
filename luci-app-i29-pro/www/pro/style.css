@@ -1426,5 +1426,8 @@ section[id^="tab-"]:not([hidden]) { animation: udm-view-in 0.16s var(--ease); }
 /* Clean centered empty states */
 .empty-state { text-align: center; padding: 18px 12px; color: var(--muted); font-size: 12.5px; }
 
+/* 4-column balanced security KPI strip */
+#sec-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+
 .v5-expert > summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; list-style-position: inside; padding: 2px 0; }
 .v5-expert[open] > summary { margin-bottom: 8px; }

@@ -1310,7 +1310,6 @@
         <!-- 10. ADMIN & SECURITY -->
         <section id="tab-security" aria-label="Admin and Security" data-i18n-aria="tab_security" hidden>
           <div id="sec-cards" class="kpi-grid"></div>
-          <div class="guard-note" data-i18n="guard_note_bar">Configuration changes below automatically arm a 60-second anti-lockout rollback guard.</div>
           <div id="sec-subtabs" class="subtabs" role="tablist" aria-label="Security sections" data-i18n-aria="aria_sec_subtabs">
             <button id="ssub-tab-posture" type="button" class="subtab" role="tab" aria-selected="true" aria-controls="ssub-panel-posture" tabindex="0" data-subtab-group="sec" data-i18n="ssub_posture">Access &amp; Guard</button>
             <button id="ssub-tab-tls" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="ssub-panel-tls" tabindex="-1" data-subtab-group="sec" data-i18n="ssub_tls">HTTPS &amp; Certificates</button>
@@ -1445,20 +1444,15 @@
                   <input id="ui-prefs-file" type="file" accept=".json,application/json" hidden>
                 </div>
               </article>
-              <article class="card">
-                <h2 data-i18n="tok_wh_title">Prometheus Token &amp; Health Webhook</h2>
-                <form id="tok-form" class="diag-form">
-                  <input id="tok-input" type="password" minlength="20" maxlength="64" autocomplete="new-password" placeholder="Metrics token (20–64 chars)" data-i18n-placeholder="tok_ph">
-                  <button id="tok-save-btn" type="submit" class="btn btn-sm" data-i18n="set_token">Set Token</button>
-                  <button id="tok-clear-btn" type="button" class="btn btn-sm" data-i18n="disable">Disable</button>
+              <article id="nas-card" class="card">
+                <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
+                <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
+                <form id="nas-form" class="diag-form">
+                  <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
+                  <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
+                  <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
                 </form>
-                <p id="tok-hint" class="muted mono fs-12 m-0" data-i18n="tok_open">LAN open.</p>
-                <form id="wh-form" class="diag-form mt-10">
-                  <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)" data-i18n-placeholder="wh_ph">
-                  <button id="wh-save-btn" type="submit" class="btn btn-sm" data-i18n="save_wh">Save Webhook</button>
-                  <button id="wh-clear-btn" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
-                </form>
-                <p id="wh-hint" class="muted mono fs-12 m-0" data-i18n="wh_off">Webhook disabled.</p>
+                <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
               </article>
             </div>
             <div class="grid-2">
@@ -1484,16 +1478,6 @@
                 </div>
               </article>
             </div>
-            <article id="nas-card" class="card">
-              <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
-              <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
-              <form id="nas-form" class="diag-form">
-                <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
-                <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
-                <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
-              </form>
-              <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
-            </article>
           </div>
 
           <div id="ssub-panel-audit" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-audit" hidden>
@@ -1525,6 +1509,21 @@
                 </div>
               </article>
             </div>
+            <article class="card">
+              <h2 data-i18n="tok_wh_title">Prometheus Token &amp; Health Webhook</h2>
+              <form id="tok-form" class="diag-form">
+                <input id="tok-input" type="password" minlength="20" maxlength="64" autocomplete="new-password" placeholder="Metrics token (20–64 chars)" data-i18n-placeholder="tok_ph">
+                <button id="tok-save-btn" type="submit" class="btn btn-sm" data-i18n="set_token">Set Token</button>
+                <button id="tok-clear-btn" type="button" class="btn btn-sm" data-i18n="disable">Disable</button>
+              </form>
+              <p id="tok-hint" class="muted mono fs-12 m-0" data-i18n="tok_open">LAN open.</p>
+              <form id="wh-form" class="diag-form mt-10">
+                <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)" data-i18n-placeholder="wh_ph">
+                <button id="wh-save-btn" type="submit" class="btn btn-sm" data-i18n="save_wh">Save Webhook</button>
+                <button id="wh-clear-btn" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
+              </form>
+              <p id="wh-hint" class="muted mono fs-12 m-0" data-i18n="wh_off">Webhook disabled.</p>
+            </article>
             <article id="audit-card" class="card table-card">
               <div class="card-head">
                 <h2 data-i18n="audit_title">Security &amp; Configuration Audit Log</h2>

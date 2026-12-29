@@ -2293,17 +2293,15 @@
       var tlsLabel = (sec.tls_key_type === 'ec') ? 'ECDSA P-256' : 'RSA-2048';
       var sshCnt = (sec.ssh_keys && sec.ssh_keys.length) || 0;
       [
-        [t('sec_sysctl'), sec.sysctl_hardened ? t('hardened') : t('default_val'), sec.sysctl_hardened],
-        [t('sec_ratelimit'), sec.ratelimit_active ? t('active') : t('inactive'), sec.ratelimit_active],
-        [t('sec_drops'), sec.ssh_ratelimit_drops + ' / ' + sec.web_ratelimit_drops, true],
         [t('sec_tls'), sec.https_enabled ? tlsLabel : t('off'), sec.https_enabled && sec.tls_key_type === 'ec'],
-        [t('sec_metrics'), sec.metrics_token_active ? t('prot_val') : t('tok_locked'), sec.metrics_token_active],
-        [t('sec_rps'), sec.rps_enabled ? t('rps_cpu1') : t('off'), sec.rps_enabled]
+        [t('ssh_keys_title'), String(sshCnt), sshCnt > 0],
+        [t('sec_ratelimit'), sec.ratelimit_active ? t('active') : t('inactive'), sec.ratelimit_active],
+        [t('sec_metrics'), sec.metrics_token_active ? t('prot_val') : t('tok_locked'), sec.metrics_token_active]
       ].forEach(function (it) {
         var card = ce('article', 'card kpi');
         card.appendChild(ce('div', 'kpi-lbl', it[0]));
         card.appendChild(ce('div', 'kpi-val', it[1]));
-        card.appendChild(ce('span', 'badge ' + (it[2] ? 'badge-ok' : 'badge-warn'), it[2] ? t('ok') : t('check')));
+        if (!it[2]) card.appendChild(ce('span', 'badge badge-warn', t('check')));
         sc.appendChild(card);
       });
 
