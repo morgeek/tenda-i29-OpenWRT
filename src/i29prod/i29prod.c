@@ -4835,6 +4835,30 @@ static void on_slow_timer(struct uloop_timeout *t)
 
 /* ---------- Ubus RPC Handlers ---------- */
 
+static void append_health_fields(void)
+{
+	void *arr;
+	void *sub;
+
+	blobmsg_add_u8(&b, "ok", g.health_ok);
+	arr = blobmsg_open_array(&b, "alerts");
+	for (int i = 0; i < g.n_alerts; i++)
+		blobmsg_add_string(&b, NULL, g.alerts[i]);
+	blobmsg_close_array(&b, arr);
+	sub = blobmsg_open_table(&b, "checks");
+	blobmsg_add_u8(&b, "thermal_guard", g.chk_thermal_guard);
+	blobmsg_add_u8(&b, "temp_ok", g.chk_temp_ok);
+	blobmsg_add_u8(&b, "ppa_lan", g.chk_ppa_lan);
+	blobmsg_add_u8(&b, "ppa_wan", g.chk_ppa_wan);
+	blobmsg_add_u8(&b, "watchdog", g.chk_watchdog);
+	blobmsg_add_u8(&b, "steerd", g.chk_steerd);
+	blobmsg_add_u8(&b, "mem_ok", g.chk_mem_ok);
+	blobmsg_add_u8(&b, "overlay_ok", g.chk_overlay_ok);
+	blobmsg_add_u8(&b, "ucloud_stopped", g.chk_ucloud_stopped);
+	blobmsg_add_u8(&b, "cron_clean", g.chk_cron_clean);
+	blobmsg_close_table(&b, sub);
+}
+
 static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 			   struct ubus_request_data *req, const char *method,
 			   struct blob_attr *msg)
@@ -5023,23 +5047,7 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 
 	/* health */
 	tbl = blobmsg_open_table(&b, "health");
-	blobmsg_add_u8(&b, "ok", g.health_ok);
-	arr = blobmsg_open_array(&b, "alerts");
-	for (int i = 0; i < g.n_alerts; i++)
-		blobmsg_add_string(&b, NULL, g.alerts[i]);
-	blobmsg_close_array(&b, arr);
-	sub = blobmsg_open_table(&b, "checks");
-	blobmsg_add_u8(&b, "thermal_guard", g.chk_thermal_guard);
-	blobmsg_add_u8(&b, "temp_ok", g.chk_temp_ok);
-	blobmsg_add_u8(&b, "ppa_lan", g.chk_ppa_lan);
-	blobmsg_add_u8(&b, "ppa_wan", g.chk_ppa_wan);
-	blobmsg_add_u8(&b, "watchdog", g.chk_watchdog);
-	blobmsg_add_u8(&b, "steerd", g.chk_steerd);
-	blobmsg_add_u8(&b, "mem_ok", g.chk_mem_ok);
-	blobmsg_add_u8(&b, "overlay_ok", g.chk_overlay_ok);
-	blobmsg_add_u8(&b, "ucloud_stopped", g.chk_ucloud_stopped);
-	blobmsg_add_u8(&b, "cron_clean", g.chk_cron_clean);
-	blobmsg_close_table(&b, sub);
+	append_health_fields();
 	blobmsg_close_table(&b, tbl);
 
 	/* rollback */
@@ -5283,10 +5291,27 @@ static int handle_reset_ndr(struct ubus_context *ctx, struct ubus_object *obj,
 	return 0;
 }
 
+static int handle_get_health(struct ubus_context *ctx, struct ubus_object *obj,
+			     struct ubus_request_data *req, const char *method,
+			     struct blob_attr *msg)
+{
+	(void)obj;
+	(void)method;
+	(void)msg;
+
+	eval_health();
+	blob_buf_init(&b, 0);
+	blobmsg_add_string(&b, "platform", g.owrt ? "owrt" : "stock");
+	append_health_fields();
+	ubus_send_reply(ctx, req, b.head);
+	return 0;
+}
+
 static const struct ubus_method i29_methods[] = {
 	UBUS_METHOD_NOARG("getFast", handle_get_fast),
 	UBUS_METHOD("getHistory", handle_get_history, hist_policy),
 	UBUS_METHOD_NOARG("getStats", handle_get_stats),
+	UBUS_METHOD_NOARG("getHealth", handle_get_health),
 	UBUS_METHOD_NOARG("resetNdr", handle_reset_ndr),
 };
 

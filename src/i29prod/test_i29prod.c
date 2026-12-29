@@ -1123,6 +1123,7 @@ int main(void)
 	test_rtt_saturation();
 	test_owrt_platform();
 	test_native_thermal_guard();
-	printf("i29prod unit tests PASSED (28/28 suites, ASan/UBSan clean).\n");
+	assert(handle_get_health(NULL, NULL, NULL, "getHealth", NULL) == 0);
+	printf("i29prod unit tests PASSED (29/29 suites, ASan/UBSan clean).\n");
 	return 0;
 }
