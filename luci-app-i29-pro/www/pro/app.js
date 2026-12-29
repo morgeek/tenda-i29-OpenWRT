@@ -4184,7 +4184,7 @@
       var chk = $('rf-autochannel-chk'), en = chk.checked;
       chk.disabled = true;
       callApi('setAutoChannel', { enabled: en }).then(function (r) {
-        toast((r && r.ok) ? t('saved') : (r && r.error || t('failed')), !(r && r.ok));
+        toast((r && r.ok) ? t('toast_sys_ok') : (r && r.error || t('failed')), !(r && r.ok));
       }).catch(function () { chk.checked = !en; toast(t('failed'), true); }).finally(function () { chk.disabled = false; });
     });
   }
