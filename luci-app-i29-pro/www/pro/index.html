@@ -27,8 +27,13 @@
           <option value="es">ES</option>
         </select>
       </div>
-      <h1 id="login-title" data-i18n="login_title">i29 Pro</h1>
-      <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 — administration console.</p>
+      <div class="login-hero">
+        <div class="login-logo" aria-hidden="true"><i></i></div>
+        <div>
+          <h1 id="login-title" data-i18n="login_title">i29 Pro</h1>
+          <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 — administration console.</p>
+        </div>
+      </div>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
         <span data-i18n="username">Username</span>
@@ -36,7 +41,12 @@
       </label>
       <label class="field">
         <span data-i18n="password">Password</span>
-        <input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus>
+        <div class="pw-wrap">
+          <input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus>
+          <button id="login-pass-toggle" type="button" class="pw-eye" aria-label="Show password" aria-pressed="false" data-i18n-aria="pw_show">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3C4.4 3 1.4 5.2.3 8c1.1 2.8 4.1 5 7.7 5s6.6-2.2 7.7-5C14.6 5.2 11.6 3 8 3zm0 8.2A3.2 3.2 0 118 4.8a3.2 3.2 0 010 6.4zm0-5a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z"/></svg>
+          </button>
+        </div>
       </label>
       <label id="login-totp-wrap" class="field" hidden>
         <span data-i18n="totp_code_lbl">2FA TOTP Code (6 digits)</span>
@@ -59,7 +69,7 @@
       <div class="login-foot">
         <a data-cap="luci" href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
         <span data-cap="luci" aria-hidden="true">•</span>
-        <a href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics">Prometheus Metrics</a>
+        <span class="muted">Linux 6.12 LTS • AX3000</span>
       </div>
     </form>
   </section>
@@ -68,10 +78,13 @@
     <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
     <aside id="sidebar" class="sidebar">
       <div class="side-head">
-        <div>
+        <div class="side-brand">
           <div class="side-title">i29 Pro</div>
           <div class="side-sub">Tenda i29 V1.0 • GRX350 AX3000</div>
         </div>
+        <button id="side-collapse-btn" type="button" class="side-collapse-btn" aria-label="Collapse sidebar" aria-expanded="true" data-i18n-aria="side_collapse" title="Collapse sidebar">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M10.3 3.3a.75.75 0 010 1.06L6.66 8l3.64 3.64a.75.75 0 11-1.06 1.06l-4.17-4.17a.75.75 0 010-1.06l4.17-4.17a.75.75 0 011.06 0z"/></svg>
+        </button>
         <button id="drawer-close-btn" type="button" class="btn btn-sm drawer-close" aria-label="Close navigation menu" data-i18n-aria="aria_menu_close">✕</button>
       </div>
       <nav aria-label="Primary" data-i18n-aria="aria_nav_primary" class="nav-list">

@@ -5440,6 +5440,47 @@
   try { showLoginLuci(localStorage.getItem('i29_luci') === '1'); } catch (e) { showLoginLuci(false); }
 
   // Boot
+  (function initLoginAndSidebarUi() {
+    var pwBtn = $('login-pass-toggle'), pwIn = $('login-pass');
+    if (pwBtn && pwIn) {
+      pwBtn.addEventListener('click', function () {
+        var show = pwIn.type === 'password';
+        pwIn.type = show ? 'text' : 'password';
+        pwBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        var lbl = t(show ? 'pw_hide' : 'pw_show');
+        pwBtn.setAttribute('aria-label', lbl);
+        pwBtn.title = lbl;
+        pwIn.focus();
+      });
+    }
+    var shell = $('app-shell'), colBtn = $('side-collapse-btn');
+    var applySide = function (collapsed) {
+      if (!shell || !colBtn) return;
+      shell.classList.toggle('is-side-collapsed', !!collapsed);
+      colBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      var lbl = t(collapsed ? 'side_expand' : 'side_collapse');
+      colBtn.setAttribute('aria-label', lbl);
+      colBtn.title = lbl;
+      document.querySelectorAll('#sidebar .nav-btn').forEach(function (b) {
+        if (collapsed) {
+          var sp = b.querySelector('[data-i18n]');
+          b.title = sp ? sp.textContent.trim() : b.textContent.trim();
+        } else {
+          b.removeAttribute('title');
+        }
+      });
+    };
+    if (colBtn) {
+      var saved = false;
+      try { saved = localStorage.getItem('i29_side_collapsed') === '1'; } catch (e) {}
+      applySide(saved);
+      colBtn.addEventListener('click', function () {
+        var next = !(shell && shell.classList.contains('is-side-collapsed'));
+        try { localStorage.setItem('i29_side_collapsed', next ? '1' : '0'); } catch (e) {}
+        applySide(next);
+      });
+    }
+  })();
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
