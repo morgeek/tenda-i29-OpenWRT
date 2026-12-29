@@ -1440,6 +1440,11 @@
                   <input id="restore-file" type="file" accept=".tar.gz,.tgz" aria-label="Select backup archive" data-i18n-aria="aria_restore_file">
                   <button id="restore-btn" type="button" class="btn btn-sm btn-danger" data-i18n="restore_btn">Restore Backup</button>
                 </div>
+                <div class="led-row">
+                  <button id="ui-prefs-export-btn" type="button" class="btn btn-sm" data-i18n="ui_prefs_export">Export UI Prefs (.json)</button>
+                  <button id="ui-prefs-import-btn" type="button" class="btn btn-sm" data-i18n="ui_prefs_import">Import UI Prefs</button>
+                  <input id="ui-prefs-file" type="file" accept=".json,application/json" hidden>
+                </div>
               </article>
               <article class="card">
                 <h2 data-i18n="tok_wh_title">Prometheus Token &amp; Health Webhook</h2>

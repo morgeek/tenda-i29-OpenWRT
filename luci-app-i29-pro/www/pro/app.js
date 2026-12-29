@@ -5482,6 +5482,45 @@
         applySide(next);
       });
     }
+    var UI_PREF_KEYS = ['i29_client_names', 'i29_ab_snaps', 'i29_lang', 'i29_side_collapsed'];
+    var expBtn = $('ui-prefs-export-btn'), impBtn = $('ui-prefs-import-btn'), impFile = $('ui-prefs-file');
+    if (expBtn) {
+      expBtn.addEventListener('click', function () {
+        var out = { app: 'i29-pro', version: 1, prefs: {} };
+        UI_PREF_KEYS.forEach(function (k) {
+          try { var v = localStorage.getItem(k); if (v != null) out.prefs[k] = v; } catch (e) {}
+        });
+        var blob = new Blob([JSON.stringify(out, null, 2) + '\n'], { type: 'application/json' });
+        var url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = 'i29pro-ui-prefs-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        toast(t('ui_prefs_exported'));
+      });
+    }
+    if (impBtn && impFile) {
+      impBtn.addEventListener('click', function () { impFile.value = ''; impFile.click(); });
+      impFile.addEventListener('change', function () {
+        var f = impFile.files && impFile.files[0];
+        if (!f) return;
+        if (f.size > 65536) { toast(t('ui_prefs_bad'), true); return; }
+        f.text().then(function (txt) {
+          var obj = JSON.parse(txt);
+          if (!obj || typeof obj !== 'object' || !obj.prefs || typeof obj.prefs !== 'object') throw new Error('invalid');
+          var n = 0;
+          UI_PREF_KEYS.forEach(function (k) {
+            if (typeof obj.prefs[k] === 'string') {
+              try { localStorage.setItem(k, obj.prefs[k]); n++; } catch (e) {}
+            }
+          });
+          if (!n) throw new Error('empty');
+          if (obj.prefs.i29_lang) syncLang(obj.prefs.i29_lang);
+          applySide(obj.prefs.i29_side_collapsed === '1');
+          if (state.lastData) renderClients(state.lastData);
+          toast(t('ui_prefs_imported', { n: n }));
+        }).catch(function () { toast(t('ui_prefs_bad'), true); });
+      });
+    }
   })();
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
