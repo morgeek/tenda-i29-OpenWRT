@@ -27,7 +27,7 @@ echo "evil2 -> $(call_restore /tmp/evil2.tgz)"
 if [ -e /tmp/t/PWNED2 ]; then echo "FAIL: command injection via chmod executed"; fail=1; fi
 
 # 3. Legitimate backup still restores
-mkdir -p /tmp/good/etc/config && echo "config test 'ok'" > /tmp/good/etc/config/i29_restore_probe
+mkdir -p /tmp/good/etc/config && echo owrt > /tmp/good/etc/i29pro_platform && echo "config test 'ok'" > /tmp/good/etc/config/i29_restore_probe
 tar -C /tmp/good -czf /tmp/good.tgz etc
 echo "good -> $(call_restore /tmp/good.tgz)"
 if ! grep -q "config test 'ok'" /etc/config/i29_restore_probe 2>/dev/null; then echo "FAIL: legit restore broken"; fail=1; fi
