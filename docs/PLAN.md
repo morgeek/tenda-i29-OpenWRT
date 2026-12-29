@@ -174,9 +174,9 @@ Accepted by the maintainer on 2026-12-27, 20:24 (Paris): **solidity before new f
 | ID | Prio | To do |
 |---|---|---|
 | A16, G7 | P1 | **Somebody outside the project installs with the pages alone**: [the guide](guides/FIRST_FLASH_6.12.md), then [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release). Both are written and tried on virtual machines (T192). A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) |
-| A15 | P1 | Fork [`mordesku/openwrt-tp-link-ax50`](https://github.com/mordesku/openwrt-tp-link-ax50) on the project's account: the whole build depends on one repository of a third party. Decided on 2026-12-23, still to be made |
+| A15 | P1 | **Done (2026-12-29):** forked [`morgeek/openwrt-tp-link-ax50`](https://github.com/morgeek/openwrt-tp-link-ax50) from `mordesku/openwrt-tp-link-ax50` |
 | N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day: 9 times in 22 h 57 on image 15, the other machine too each time (HWF §47, §49) |
-| F5 | P2 | The logs sent to the NAS, ten minutes ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)): a restart no longer erases them. Useful for D14 and D15 |
+| F5 | P2 | **Done:** remote syslog (`log_ip`) configured on the i29 ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)) so logs persist across restarts |
 | O1, O2 | P2 | Send the [patches](upstream/patches/README.md) and the [`usteer` report](upstream/usteer-dialog-token.md) |
 | O4 | P3 | Tenda's GPL sources: asked, no answer recorded |
 
@@ -189,7 +189,7 @@ Nobody starts one of these before image 17 has passed. **What Tenda's system did
 | F1 | [Roaming between two i29](history/FEATURES_6.12_PLAN.md#f1-fast-roaming-between-access-points-80211r-k-v), then 802.11r. Between the bands of one i29 it works | Two virtual access points |
 | F2 | [Isolated IoT network](history/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6. Confirmed for after image 17 (maintainer, 2026-12-25). Still to choose: a filter in the i29 (proposed) or a VLAN | With real devices: Home Assistant and the broker answer, nothing else of the home does |
 | F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
-| F4, F6, F7 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
+| F4, F6, F7 | **RF Advisor (advisory mode in `/pro/`):** recommend least-congested channel (`1/6/11` 2.4 GHz, `36/40/44/48` 5 GHz) and width (`HE20`/`HE40`, `HE80`/`HE160`) from `dump_survey` + neighbor scan with optional Apply + night `i29-auto-channel` toggle (queued for next PR); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
 | F8 | *Connection Watch* that acts, as Tenda's uplink check: Wi-Fi off, or a restart, when neither address answers. Off by default, and never a restart in a loop. Today it only warns ([comparison](history/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt)) | On a virtual machine, then a line in `I29_TRIALS.md` |
 | W12 | Client mode: the i29 joins another access point. The Wi-Fi driver has no station mode today | Simulated, then a line in `I29_TRIALS.md` |
 | F9 | The switches of Tenda's pages that `/pro/` lacks or hides: network mode, WMM, MU-MIMO, OFDMA, air time, RTS threshold; the time set by hand; a read-only account. Each one must act, not only be shown | The same |

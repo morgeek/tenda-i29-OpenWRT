@@ -93,7 +93,7 @@ flowchart LR
 
 ## Screenshots of `/pro/`
 
-The pages of `/pro/` on Linux 6.12 (captured 2026-12-25, prior to the 7-tab UI v5 layout), with made-up data (no personal SSIDs, MACs, keys, or hostnames). "not tried on the i29 yet" marks what has only run in a simulator.
+The pages of `/pro/` on Linux 6.12 (**7-tab UI v5**, captured 2026-12-29), with made-up data (no personal SSIDs, MACs, keys, or hostnames). "not tried on the i29 yet" marks what has only run in a simulator.
 
 | Overview, dark | The same, light, in French (also in German and Spanish) |
 |---|---|
