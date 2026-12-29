@@ -67,6 +67,7 @@ jobs:
           node --check luci-app-i29-pro/www/pro/topology.js
           node --check luci-app-i29-pro/www/pro/homeassistant.js
           node --check luci-app-i29-pro/www/pro/cmdk_wizard.js
+          node --check luci-app-i29-pro/www/pro/alerts.js
           node --check luci-app-i29-pro/www/pro/app.js
           node --check luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js
           node --check docs/demo/mock-ubus.js
@@ -84,6 +85,7 @@ jobs:
           node --check /tmp/pro-min/topology.js
           node --check /tmp/pro-min/homeassistant.js
           node --check /tmp/pro-min/cmdk_wizard.js
+          node --check /tmp/pro-min/alerts.js
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min
           for i in 1 2 3; do
