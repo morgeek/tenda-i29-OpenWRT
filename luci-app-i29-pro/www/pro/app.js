@@ -51,7 +51,6 @@
     wtMac: '',
     wtHist: [],
     wtTimer: null,
-    kiosk: false,
     alertsOn: false,
     alertsExpanded: true,
     alertSeen: {},
@@ -4703,21 +4702,33 @@
       });
     });
   }
-  function setKiosk(on) {
-    state.kiosk = !!on;
-    document.body.classList.toggle('is-kiosk', state.kiosk);
-    if ($('kiosk-btn')) $('kiosk-btn').classList.toggle('is-active', state.kiosk);
-  }
-  if ($('kiosk-btn')) $('kiosk-btn').addEventListener('click', function () { setKiosk(!state.kiosk); });
   if ($('alerts-btn')) {
     $('alerts-btn').addEventListener('click', function () {
-      if (!window.Notification) return;
+      if (!window.Notification || !window.isSecureContext) {
+        toast(t('toast_alerts_https'), true);
+        return;
+      }
       if (!state.alertsOn) {
-        Notification.requestPermission().then(function (perm) {
+        var onResult = function (perm) {
           state.alertsOn = (perm === 'granted');
           $('alerts-btn').classList.toggle('is-on', state.alertsOn);
-          toast(t(state.alertsOn ? 'toast_alerts_on' : 'toast_alerts_off'), !state.alertsOn);
-        });
+          if (state.alertsOn) {
+            toast(t('toast_alerts_on'));
+            try { new Notification('i29 Pro', { body: t('toast_alerts_on') }); } catch (e) {}
+          } else {
+            toast(t(perm === 'denied' ? 'toast_alerts_denied' : 'toast_alerts_off'), true);
+          }
+        };
+        if (Notification.permission === 'granted' || Notification.permission === 'denied') {
+          onResult(Notification.permission);
+          return;
+        }
+        try {
+          var p = Notification.requestPermission(onResult);
+          if (p && typeof p.then === 'function') p.then(onResult, function () { toast(t('toast_alerts_https'), true); });
+        } catch (e) {
+          toast(t('toast_alerts_https'), true);
+        }
       } else {
         state.alertsOn = false;
         $('alerts-btn').classList.remove('is-on');
@@ -4744,7 +4755,6 @@
     items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
     items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
     items.push({ lbl: t('led_find_btn'), sub: 'LED', fn: function () { if ($('led-find-btn')) $('led-find-btn').click(); } });
-    items.push({ lbl: t('kiosk_btn'), sub: 'View', fn: function () { setKiosk(!state.kiosk); } });
     items.push({ lbl: t('diag_anon_btn'), sub: 'Diag', fn: function () { if ($('diag-anon-btn')) $('diag-anon-btn').click(); } });
     ((state.lastData && state.lastData.stations) || []).forEach(function (s) {
       var nm = (getSavedNames()[s.mac]) || fmtClientHost(s.hostname) || s.mac;
@@ -5429,13 +5439,13 @@
     });
   }
 
-  // Automatic sign-out (Security, 0 = never). A wall display in kiosk mode stays on.
+  // Automatic sign-out (Security, 0 = never).
   state.lastInput = Date.now();
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function () { state.lastInput = Date.now(); }, { passive: true, capture: true });
   });
   setInterval(function () {
-    if (!state.sid || !state.idleSec || state.kiosk) return;
+    if (!state.sid || !state.idleSec) return;
     if (Date.now() - state.lastInput >= state.idleSec * 1000) logout(t('idle_out'));
   }, 5000);
   // The login page cannot ask the router whether LuCI is installed: it goes by the last sign-in from this browser.
@@ -5522,7 +5532,6 @@
       });
     }
   })();
-  if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }

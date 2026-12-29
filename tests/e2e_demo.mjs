@@ -150,10 +150,8 @@ async function main() {
     assert.equal(cmdOpenAfterEsc, false, '#cmdk-dialog did not close on Escape');
 
     // 3. Kiosk Mode toggle on & off
-    await page.click('#kiosk-btn');
-    assert(await page.evaluate(() => document.body.classList.contains('is-kiosk')), 'Kiosk failed to activate');
-    await page.click('#kiosk-btn');
-    assert(!(await page.evaluate(() => document.body.classList.contains('is-kiosk'))), 'Kiosk failed to deactivate');
+    // 7. Browser alerts button is present (kiosk mode removed in v6.16)
+    assert.equal(await page.locator('#kiosk-btn').count(), 0, 'Kiosk button should be removed');
 
     // 4. Clients view: Mini-IDS, .lan hostnames & Client Detail modal
     await page.click('.nav-btn[data-tab="clients"]');
