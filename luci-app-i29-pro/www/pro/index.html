@@ -1379,8 +1379,6 @@
                 <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
                 <div id="acme-status-line" class="badges-wrap mb-10"></div>
                 <form id="acme-form" class="guest-grid">
-                  <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
-                  <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
                   <label class="field"><span data-i18n="acme_domain_lbl">Domain (FQDN or *.FQDN)</span><input id="acme-domain" type="text" maxlength="253" placeholder="ap.example.com"></label>
                   <label class="field"><span data-i18n="acme_email_lbl">Contact Email (optional)</span><input id="acme-email" type="email" maxlength="128" placeholder="admin@example.com"></label>
                   <label class="field"><span data-i18n="acme_provider_lbl">DNS-01 Provider</span>
@@ -1395,9 +1393,15 @@
                   <label id="acme-zone-wrap" class="field"><span data-i18n="acme_zone_lbl">Cloudflare Zone ID</span><input id="acme-zone" type="text" maxlength="128" placeholder="32-char Zone ID"></label>
                   <label id="acme-webhook-wrap" class="field" hidden><span data-i18n="acme_webhook_lbl">Webhook URL (https://)</span><input id="acme-webhook" type="url" maxlength="256" placeholder="https://dns.example.com/acme-hook"></label>
                   <label class="field"><span data-i18n="acme_prop_lbl">DNS Propagation Wait (s)</span><input id="acme-prop" type="number" min="5" max="300" value="20"></label>
-                  <div class="row-gap">
-                    <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
-                    <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
+                  <div class="guest-actions">
+                    <div class="row-gap">
+                      <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
+                      <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
+                    </div>
+                    <div class="row-gap">
+                      <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
+                      <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
+                    </div>
                   </div>
                 </form>
               </article>
@@ -1459,18 +1463,16 @@
                 </div>
               </article>
             </div>
-            <div class="grid-2">
-              <article id="nas-card" class="card">
-                <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
-                <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
-                <form id="nas-form" class="diag-form">
-                  <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
-                  <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
-                  <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
-                </form>
-                <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
-              </article>
-            </div>
+            <article id="nas-card" class="card">
+              <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
+              <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
+              <form id="nas-form" class="diag-form">
+                <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
+                <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
+                <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
+              </form>
+              <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
+            </article>
           </div>
 
           <div id="ssub-panel-audit" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-audit" hidden>
@@ -1517,12 +1519,12 @@
             </article>
             <article id="cfg-diff-card" class="card">
               <details class="v5-expert">
-                <summary data-i18n="diff_title">Configuration Drift vs Stock Factory</summary>
+                <summary data-i18n="diff_title">Configuration Drift vs Saved Baseline</summary>
                 <div class="row-gap mt-8 mb-10">
                   <button id="cfg-base-btn" type="button" class="btn btn-sm" data-i18n="diff_base_btn">Capture Clean Baseline</button>
                   <button id="cfg-diff-btn" type="button" class="btn btn-sm" data-i18n="diff_btn">Inspect Drift</button>
                 </div>
-                <p class="muted" data-i18n="diff_desc">Secret-redacted configuration diff showing deliberate Pro hardening changes relative to stock Tenda defaults.</p>
+                <p class="muted" data-i18n="diff_desc">Secret-redacted UCI diff showing changes relative to your saved clean baseline.</p>
                 <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
                 <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
               </details>
