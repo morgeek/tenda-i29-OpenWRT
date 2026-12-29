@@ -102,8 +102,14 @@ def main():
     if len(sys.argv) > 1:
         targets = [(p, os.path.basename(p)) for p in sys.argv[1:]]
     else:
+        orig_candidates = [
+            os.path.join(parent_dir, "Firmwares", "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin"),
+            os.path.join(parent_dir, "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin"),
+        ]
+        orig_found = next((p for p in orig_candidates if os.path.exists(p)), orig_candidates[0])
         candidates = [
-            (os.path.join(parent_dir, "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin"), "FACTORY_v8"),
+            (orig_found, "FACTORY_v8"),
+            (os.path.join(parent_dir, "Firmwares", "US_i29V1.0in_V1.0.0.8(1975)WITH_TELNET.bin"), "TELNET_v8_mac"),
             (os.path.join(repo_root, "firmware", "US_i29V1.0in_V1.0.0.8_telnet_b256.bin"), "TELNET_v8_b256"),
             (os.path.join(repo_root, "firmware", "US_i29V1.0in_V1.0.0.8_telnet.bin"), "TELNET_v8_pad512k"),
         ]
@@ -115,8 +121,14 @@ def main():
     for path, lbl in targets:
         loaded[lbl] = analyze(path, lbl)
 
-    orig_v8 = os.path.join(parent_dir, "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin")
-    if os.path.exists(orig_v8):
+    orig_v8 = next(
+        (p for p in (
+            os.path.join(parent_dir, "Firmwares", "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin"),
+            os.path.join(parent_dir, "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin"),
+        ) if os.path.exists(p)),
+        "",
+    )
+    if orig_v8 and os.path.exists(orig_v8):
         f = open(orig_v8, "rb").read()
         print("\n\n######## CROSS COMPARISON VS FACTORY_v8 ########")
         allowed_diff_b256 = {*range(4, 8), *range(12, 16), *range(24, 28), *range(40, 44)}

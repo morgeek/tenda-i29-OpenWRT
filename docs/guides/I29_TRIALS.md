@@ -2,7 +2,7 @@
 
 A good part of this system has only been read, simulated or run on a virtual machine. This page says which part, and gives the trial of each thing: the commands, what must be seen, what it cuts. Which image the i29 has: [`STATUS.md`](../STATUS.md#what-runs).
 
-- **For the session that has the router.** The trials that need a person with a phone next to the i29 are on a sheet in French: [`FICHE_ESSAIS_I29.md`](FICHE_ESSAIS_I29.md).
+- **For the session that has the router.** The trials that need a person with a phone next to the i29 are on a sheet in French: [`FICHE_ESSAIS_I29.md`](../history/FICHE_ESSAIS_I29.md).
 - **It is not a list of work.** What is left, in what order and with what priority: [`PLAN.md`](../PLAN.md#what-is-left). Each trial names its line there.
 - **After a trial:** the result goes in the [hardware log](../reference/HW_FINDINGS_2026-12-20.md) with the commit of the image, its line leaves `PLAN.md`, `STATUS.md` says the new state, and the trial leaves this page.
 
@@ -79,7 +79,7 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 |---|---|---|
 | **E1** | **Is it well?** 15 s | N1, B6 |
 | **E2** | **24 h at level 0**, the night included | N1, N1b, D14, R5, R12, R13 |
-| **E4** | **Why a local download over the Wi-Fi is slow**: one minute, with a phone and a Linux computer on the cable, [two commands](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | S13 |
+| **E4** | **Why a local download over the Wi-Fi is slow**: one minute, with a phone and a Linux computer on the cable, [two commands](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | S13 |
 | **E5** | **The speed of the paths that were never measured**, below | S0, S8, R10, W9 |
 | **E7** | **If the network stops again** (D14) | S4 |
 | **E8** | Can the copy of the settings outside `/overlay` be read? | U7, A43 |
@@ -150,7 +150,7 @@ After a stop of the network everybody is silent: such removals do not count. The
 
 | # | What | Cuts | Line |
 |---|---|---|---|
-| **E43** | [The statistics of the firmware](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware), during a download at 2 m, on 2.4 GHz, then on 5 GHz, with `fw_drops` beside them | Nothing expected. A first time on the real chip: at worst it restarts, 5 s | W3, D13, S13 |
+| **E43** | [The statistics of the firmware](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware), during a download at 2 m, on 2.4 GHz, then on 5 GHz, with `fw_drops` beside them | Nothing expected. A first time on the real chip: at worst it restarts, 5 s | W3, D13, S13 |
 | **E45** | Two phones, one on the guest network of each band; with *Block Home LAN* on, `right_auto` must read `waiting`, and `on` again once it is off (`T216`) | The guest networks; cables ~400 Mb/s while isolation is on | W5, W6 |
 | **E46** | The refusals: a raw image, a radar channel, below | Nothing | U6, B8 |
 | **E16** | A network that is not on the air: who says it? | The guest network of E21 | A3 |
@@ -499,7 +499,7 @@ date; sleep 60; date                                       # one minute on a wat
 
 A speed that falls by more than a tenth, three times out of three: go back to the image before, measure again, and tell us both figures. If the new kernel does not start at all, the rescue system comes by itself after three starts.
 
-**E82. Do not run it for now: on 2026-12-26 it froze the whole i29 twice, the second time after `step 4`** ([hardware log §54 and §59](../reference/HW_FINDINGS_2026-12-20.md)). If the maintainer wants it again one day: only with an image that holds T200, the serial console recorded, `tx_frames` at 32 and two `again`, nothing else. The last `restart, step` line says which part of the hardware stopped the i29. The bench and the stop rules are those of [the plan](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
+**E82. Do not run it for now: on 2026-12-26 it froze the whole i29 twice, the second time after `step 4`** ([hardware log §54 and §59](../reference/HW_FINDINGS_2026-12-20.md)). If the maintainer wants it again one day: only with an image that holds T200, the serial console recorded, `tx_frames` at 32 and two `again`, nothing else. The last `restart, step` line says which part of the hardware stopped the i29. The bench and the stop rules are those of [the plan](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). Nobody in a call: each `again` cuts the Wi-Fi for about 5 s, and devices take up to a minute to come back. 32 is the number of today, and serves for the comparison: the buffers already come back with it.
 
 ```sh
 P=/sys/module/wave600_wifi/parameters/tx_frames

@@ -1203,9 +1203,11 @@
           </article>
           <div class="grid-2">
             <article class="card">
-              <h2 data-i18n="ext_ct_title">Active Connections (conntrack) &amp; Mounts</h2>
-              <div id="ext-ct-badges" class="badges-wrap mb-10"></div>
-              <pre id="ext-mounts-out" class="cli-box mono"></pre>
+              <details class="v5-expert">
+                <summary data-i18n="ext_ct_title">Active Connections (conntrack) &amp; Mounts</summary>
+                <div id="ext-ct-badges" class="badges-wrap mb-10 mt-8"></div>
+                <pre id="ext-mounts-out" class="cli-box mono"></pre>
+              </details>
             </article>
             <article class="card">
               <h2 data-untried data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
@@ -1509,16 +1511,16 @@
               </div>
             </article>
             <article id="cfg-diff-card" class="card">
-              <div class="card-head">
-                <h2 data-i18n="diff_title">Configuration Drift vs Stock Factory</h2>
-                <div class="row-gap">
+              <details class="v5-expert">
+                <summary data-i18n="diff_title">Configuration Drift vs Stock Factory</summary>
+                <div class="row-gap mt-8 mb-10">
                   <button id="cfg-base-btn" type="button" class="btn btn-sm" data-i18n="diff_base_btn">Capture Clean Baseline</button>
                   <button id="cfg-diff-btn" type="button" class="btn btn-sm" data-i18n="diff_btn">Inspect Drift</button>
                 </div>
-              </div>
-              <p class="muted" data-i18n="diff_desc">Secret-redacted configuration diff showing deliberate Pro hardening changes relative to stock Tenda defaults.</p>
-              <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
-              <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
+                <p class="muted" data-i18n="diff_desc">Secret-redacted configuration diff showing deliberate Pro hardening changes relative to stock Tenda defaults.</p>
+                <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
+                <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
+              </details>
             </article>
           </div>
         </section>

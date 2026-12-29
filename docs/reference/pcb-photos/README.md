@@ -20,6 +20,7 @@ Full resolution (3072 × 4096), taken by the maintainer during the UART session 
 
 | File | Description |
 |---|---|
+| `i29_front_uart_j1.jpg` | Annotated front PCB (`10049638 V1.0`) with the **`J1` UART header** highlighted in red (EXIF stripped, 1600 px) |
 | `owner-2026-12-16/i29_top_side_shields_rj45.jpg` | Main board `10049638 V1.0` with its shields on, antenna board `10044380 V1.3` (ANT-5G1, ANT-2.4G1, ANT-5G2, ANT-2.4G2) beside it. The two RJ45 sockets with their transformers (`D20601G`, `JXD 2237M`), the `SYSTEM`/`LAN` LEDs in the window of the shield, the power stage, and the 4 pads of `J1` (UART) near the bottom left of the shield |
 | `owner-2026-12-16/i29_bottom_side_rf_shield.jpg` | Other side of the main board: heat spreader, the opened RF shield outline (`S1`) and the back of the antenna board |
 
