@@ -889,7 +889,7 @@ Back over SSH within about 2 minutes, start confirmed by the boot guard. Setting
 | 30 minutes without touching it | No `244/2/34`, no `1138/2/9`, no kernel warning, 13 + 2 clients, 20 to 23 MB free |
 | Each band stopped, then started | The other band kept its clients, the clients came back, no crash |
 | Whole Wi-Fi reloaded, three times | 14 + 1 clients each time, no crash |
-| Masks of `eth0`, `lan0`, `lan1` ([check 7](PACKET_STEERING_6.12.md#checks-on-the-i29)) | `2`, `c`, `c` after the start, after the Wi-Fi reloads, after `firewall reload` and after `network reload` |
+| Masks of `eth0`, `lan0`, `lan1` ([check 7](../history/PACKET_STEERING_6.12.md#checks-on-the-i29)) | `2`, `c`, `c` after the start, after the Wi-Fi reloads, after `firewall reload` and after `network reload` |
 | `network reload` | The cables did not drop: no "Link is Down" for lan0 nor lan1 |
 | Both sockets | 1 Gb/s, full duplex |
 | `http://` | Answers 307 to `https://`, for `/`, `/pro/`, `/ubus` and the metrics |
@@ -1022,7 +1022,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 
 **What this leaves:**
 
-1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight. *(Since T154 one program does it: E4 of [the trials](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut).)*
+1. **The slow local download is still there** ([page](../history/WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight. *(Since T154 one program does it: E4 of [the trials](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut).)*
 2. **What `refused` and the 821 `rx_dropped` cost** during a fast upload at level 3: to read in the code first.
 
 ## 38. The network stopped with `short_path` 3, Linux still running (image `5c81b79`, 2026-12-23, about 23:55 local)
@@ -1362,7 +1362,7 @@ At 07:49 the i29 renewed the group key of both bands. **16 devices of 18 answere
 | `lan0` to 2.4 GHz, 20 MHz, -36 dBm, 4 connections, three times | **42, 40, 41** | 102, 101, 102 | 11 to 13 % down, 33 to 36 % up |
 
 - Between the cables, UDP at 300 Mb/s: 401,880 frames received, none lost, none out of order.
-- **On both bands the Mac receives about 2.5 to 3 times slower than it sends**, with a processor nearly free and 2,500 to 3,100 segments sent again in 15 s. This is the slow local download of [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md), now also on 2.4 GHz and with another client than the phone. The cause is not shown here.
+- **On both bands the Mac receives about 2.5 to 3 times slower than it sends**, with a processor nearly free and 2,500 to 3,100 segments sent again in 15 s. This is the slow local download of [`WIFI_LOCAL_DOWNLOAD_6.12.md`](../history/WIFI_LOCAL_DOWNLOAD_6.12.md), now also on 2.4 GHz and with another client than the phone. The cause is not shown here.
 - **The figures of 2.4 GHz repeat to within 2 Mb/s:** the best ones to judge the switches 3 to 5. Those of 5 GHz vary by 30 %, so a small gain there would prove nothing.
 - For 2.4 GHz, `usteer` was stopped for three minutes and the Mac refused on 5 GHz for seven. `usteer` runs again.
 - Discovery of the printer, 30 mDNS questions: 28 answers from 5 GHz, 27 from 2.4 GHz, 30 by the cable.
@@ -1595,7 +1595,7 @@ One run of 20 s each way, 4 connections: **933 Mb/s to `lan0`**, every CPU at 2 
 
 ## 48. Image 15: where a local download loses its frames, E4 on a Mac (`0a441b0`, 2026-12-26, 07:08 to 07:15 local)
 
-**2 to 5 % of the TCP segments are sent again, and the i29 counts no such loss up to the output queue of the Wi-Fi. They are lost after queue 36: in the Wi-Fi chip or in the air.** That is cause 1 of the [slow downloads](WIFI_LOCAL_DOWNLOAD_6.12.md#the-causes-in-order), not proven yet: BBR was left out. Next: `fw_stats` and `fw_drops` (E43).
+**2 to 5 % of the TCP segments are sent again, and the i29 counts no such loss up to the output queue of the Wi-Fi. They are lost after queue 36: in the Wi-Fi chip or in the air.** That is cause 1 of the [slow downloads](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-causes-in-order), not proven yet: BBR was left out. Next: `fw_stats` and `fw_drops` (E43).
 
 `local_download.py` and `frame_losses.sh` of E4, three passes on each band. Not quite the trial as written: the client is the Mac next to the i29, a small program bound to its Wi-Fi in place of the page; the server is a PC on the `lan0` side. No BBR: its module is not loaded there, and nothing was to be changed on that machine. `right_auto` on, `short_path` and `shortcut` at 0, `usteer` stopped during the 2.4 GHz series only.
 

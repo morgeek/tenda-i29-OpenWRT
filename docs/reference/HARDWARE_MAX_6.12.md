@@ -10,7 +10,7 @@ The i29 runs at level 0. A short test stays possible, with somebody near it.
 The sections from "Budget per frame" to "Several CPUs receive" were written on 2026-12-22, without the router and before any measure; notes say what the i29 has answered since. Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
 
-**Answer.** The wired ports stopped near 360 Mb/s (393 to 417 since the load is [in a line over the CPUs](PACKET_STEERING_6.12.md)). Tenda's system carried 439 to 550 Mb/s from the Internet to a 5 GHz client with the CPU at 15 to 18 %; its cables were never measured. One CPU, `cpu0`, handles every received frame: it was 89 to 100 % busy
+**Answer.** The wired ports stopped near 360 Mb/s (393 to 417 since the load is [in a line over the CPUs](../history/PACKET_STEERING_6.12.md)). Tenda's system carried 439 to 550 Mb/s from the Internet to a 5 GHz client with the CPU at 15 to 18 %; its cables were never measured. One CPU, `cpu0`, handles every received frame: it was 89 to 100 % busy
 in the upload test and 77 to 91 % in the download test (measured). There are three roads, which add up:
 
 1. **Do not use the CPU at all** for bridged traffic: the MAC table of the right switch ([T71, T101](HW_BRIDGE_OFFLOAD_6.12.md)). Largest gain, most unknowns.
@@ -237,7 +237,7 @@ protection is taken away. It did not see a protection that is only too weak: for
 | Output shapers (TMU) | Unused | Hardware rate limits are possible, only useful after T71 | read |
 | CPU, 4 threads | All given to Linux | Nothing more to gain: 800 MHz is Tenda's maximum | measured |
 
-Wi-Fi (beamforming, 160 MHz, [more than 32 clients](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients)) belongs to the Wi-Fi tasks and is not covered here.
+Wi-Fi (beamforming, 160 MHz, [more than 32 clients](../history/HARDWARE_READINGS_2026-12-22.md#more-than-32-clients)) belongs to the Wi-Fi tasks and is not covered here.
 
 ## Output queues: 32 buffers
 
@@ -474,7 +474,7 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0021` | Counts [what `lan0` sends](#what-lan0-sends). Reads only | `losses`, `ethtool -S lan0`, always there |
 | `0022` shortcut | [Between two cables](#between-two-cables-past-the-network-stack), past the network stack | `shortcut` |
 | `0024` copy | [A copy that does not read what it overwrites](#a-copy-that-does-not-read-what-it-overwrites) | `copy_prepare` |
-| `0025` frames in the chip | [How many frames the Wi-Fi chip may hold to send](WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss), and their return when it restarts | `tx_frames` of the Wi-Fi driver, from the next start of the chip |
+| `0025` frames in the chip | [How many frames the Wi-Fi chip may hold to send](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss), and their return when it restarts | `tx_frames` of the Wi-Fi driver, from the next start of the chip |
 
 `0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 

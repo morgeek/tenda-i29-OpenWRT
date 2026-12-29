@@ -66,7 +66,7 @@ Checks 1 to 6 need no new image. They only change the conditions of a stability 
 
 ## With T101 (`short_path`, `rx_spread`)
 
-Both are in image 13, off by default: the line then works as above. **Measured on 2026-12-23 (§34), with these masks:** only `short_path` 3 brings something, 719-898 Mb/s, and it waits (D14: [the stop of the network](NETWORK_STOP_2026-12-23.md)). `rx_spread` makes the cables slower.
+Both are in image 13, off by default: the line then works as above. **Measured on 2026-12-23 (§34), with these masks:** only `short_path` 3 brings something, 719-898 Mb/s, and it waits (D14: [the stop of the network](../reference/NETWORK_STOP_2026-12-23.md)). `rx_spread` makes the cables slower.
 What the code let expect, written before:
 
 | T101 switch | Effect on the line |

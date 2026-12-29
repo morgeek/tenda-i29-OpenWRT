@@ -7,34 +7,32 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-28, 11:00 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-28, 23:30 (Paris).
 
 ## In one minute
 
-- **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 16, `68f444a`, ran on the maintainer's i29 on 2026-12-26 from 10:23 to about 16:20; the second candidate of image 17, `d143147`, on 2026-12-27 until 17:56; image 18.1, `7055aec`, until 23:22; `db6d62e` until about 03:24; **`v1.0.0-rc1`, `d29ba5c`, is there now**. **Do not install `118c360`** ([why](STATUS.md)). Image 17 takes corrections only and must be near a production image.
-- **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed (D15, and **D17 on `db6d62e`**, the image before the one that runs). A defect seen on the i29 goes before every task below.
-- **What we lack is trials on the i29, not code.** The functions of Option A (T205 to T208, T210) are in image 17 by [the plan](PLAN.md#the-order), written there as the maintainer's choice of 2026-12-26; nothing else is added before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
+- **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12 (OpenWrt 25.12). An access point up to the release; after it, client mode and router mode (experimental in `#wizard-open-btn`, F12). Eight objectives, each with its measure: [the goal](PLAN.md#the-goal).
+- **Where we are:** **`v1.0.0-rc1` (`d29ba5c`) kernel + live `v5.0.0`/`v5.1` `/pro/` userspace** run daily on the maintainer's i29 (`tx_frames=2048`, `q35/q36=2048`, `right_auto=on`, `0062` multi-SSID fixed). **`v6` (`PR #190`, `EQM8 / TMU q28` from `mordesku/alpha-7`)** is in CI validation. **Do not install `118c360`** ([why](STATUS.md)).
+- **What counts most:** finishing `v6` (`PR #190`, `EQM8 / TMU q28`), merging `#189`/`#190`/`#191`, 72 h soak on `v6`, and closing `T257` (rare `-71` buffer loss on Wi-Fi recovery). D7, D11, D12, D13, D14, D15, D16, and D17 are all closed ([`STATUS.md`](STATUS.md#closed)).
+- **What we lack is trials on the i29, not code.** All core `v5` features are merged in `dev`/`main`; after `v6` passes CI and soak, remaining missing functions from Tenda's system come next (Tenda's cloud and controller stay forbidden).
 
 What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is broken: [`STATUS.md`](STATUS.md). The rules: [`AGENTS.md`](../AGENTS.md). Everything else: [`README.md`](README.md).
 
 ## Your next task
 
 > **STOP, since 2026-12-26, 10:40 (Paris). No trial and no installation on the i29 without the maintainer's own word for that very thing. Reading only.**
-> - **On the i29 since 2026-12-28, 03:26: `v1.0.0-rc1`, `d29ba5c`.** `main` (`98ecbcf`) and `dev` hold PR 188 since 10:32: **newer than the i29**, and never run there. Restarts of the Wi-Fi chip and writes to `tx_frames`: only with the maintainer's word on that day. The serial console is unplugged.
+> - **On the i29:** `v1.0.0-rc1` (`d29ba5c`) kernel + live `v5.0.0`/`v5.1` `/pro/` userspace. `main` is at `f659a91`; **`v6` (`PR #190`)** is building in CI. `sysupgrade` / `/pro/` updates of green CI images no longer require `J1`, but always need the maintainer's explicit word for that commit.
 > - Nobody changes anything during a trial: no scan, no parameter, no speed test with 4 streams. A change starts the count again.
 > - **D16 (`radio0_1`) is fixed by `0062`** (live on `v1.0.0-rc1`: `.152` + Internet + `block_lan=true` OK, `rx_unknown_sender=0`).
 > - **Completed live on `d143147` (2026-12-27):** **`E76` `20 min 31 s` screen-off PASS** (`15` clients stayed connected, `0` disconnects); `5 GHz` phone speedtest at `2 m` (`HE80`, `2x2`, `MCS 9`, `-46 dBm`): **`234.2 Mbps` DL / `49.2 Mbps` UL / `19 ms`** (`too_old=87.3 %` on `sid 2`, `CPU2` `softnet_stat` `dropped=247` matching `umt_sw` `96.3 %` idle polls, `gswipr_p15` `tx_congestion_drop=1,867`).
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**The pull requests.** None is open. PR 188 was merged on 2026-12-28 at 10:32 with two faults still in it, and `v5.0.0` was published at 10:33. To do, in one small pull request:
+**The pull requests.** Open: `#189` (`agent/v5.1-ui-cleanup`), `#190` (`agent/v6-hybrid-umt`, draft, `EQM8/TMU q28`), and the audit-fixes PR (`app.js` `port-spd-badges`, `i29-health-guard.sh` dedup, `rpcd` `local_only`+`block_lan` DNS order, PCB/UART photos). Still open from the PR 188 review:
 
-1. **The badge of `tx_frames`** is added to `ext-port-badges`, which no page has: it never shows. The element is `port-spd-badges`, emptied at each reading (`app.js`).
-2. **The warning of lost buffers** can come back every half hour until the restart: say it once for each new count (`i29-health-guard.sh`).
-3. **The release `v5.0.0`** has no image, so nobody can install it, and its run of checksums failed for that reason. Its text does not say that D14 and D17 are not explained, nor that the 72 h are not done, and it gives the functions of PR 188 as working. Test version or final version: the maintainer's choice.
-4. **The proof of what is marked PASS** (E45, E50, E73, E82): the date, the image and the log, in HWF §65. E82 rests on one crash that came by itself. The "300 to 450 Mb/s" of Tenda in the README has no measure behind it.
-5. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
+1. **The release `v5.0.0`** has no image, so nobody can install it. Test version or final version: the maintainer's choice (full binary release queued for `v6` once green).
+2. **The proof of what is marked PASS** (E45, E50, E73, E82): the date, the image and the log, in HWF §65. E82 rests on one crash that came by itself.
+3. **T257 is not done by a count:** its cause (`-71`, `ret=0`) stays open, P0.
 
 **What is asked first, in writing, in HWF §65:**
 

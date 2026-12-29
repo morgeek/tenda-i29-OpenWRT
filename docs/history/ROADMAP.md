@@ -50,7 +50,7 @@ The 4.9.206 stack remains the reference for features to preserve; it has no acti
 | The cables limited by the processors | Router | Explained: every frame goes through them. 393-417 Mb/s since image 13. The hardware bridge is not tried on the router; iperf3 matrix not done |
 | `i29-mqttd`: second i29 in Home Assistant after a restart (D9), clients left behind by a removal (D10) | Router, 2026-12-22 | **Both fixed on the router** since 2026-12-22 (PR #79, in image `d3a1ee2`) |
 
-Also open: slow downloads on 2.4 GHz (D13), and from the cable to 5 GHz ([page](../reference/WIFI_LOCAL_DOWNLOAD_6.12.md)); the Wi-Fi that carried nothing until a restart, seen once (D7). The heat guard reads the Wi-Fi chip since image 13: 57 to 60 °C, far from its limit.
+Also open: slow downloads on 2.4 GHz (D13), and from the cable to 5 GHz ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)); the Wi-Fi that carried nothing until a restart, seen once (D7). The heat guard reads the Wi-Fi chip since image 13: 57 to 60 °C, far from its limit.
 Each defect, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md); what to do about it is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#2-everything-that-is-left).
 
 ---
@@ -96,7 +96,7 @@ G2 holds on hardware and the 6.12 image is installed (2026-12-20, at 9 of 13 con
 
 ## Features planned for the 6.12 image
 
-Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this order. Details, current state and dependencies: [`FEATURES_6.12_PLAN.md`](../reference/FEATURES_6.12_PLAN.md).
+Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this order. Details, current state and dependencies: [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md).
 
 | Priority | Feature | Blocked by |
 |---|---|---|
