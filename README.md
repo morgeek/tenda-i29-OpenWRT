@@ -49,10 +49,12 @@ It runs every day as the main home Access Point on one Tenda i29 V1.0 (17 device
 flowchart LR
     UB["Stock U-Boot + LAN1 Recovery (0x5151/0x5252)"] --> BG["Boot Guard (3-boot auto-rollback)"]
     BG -->|3 failures| RS["SSH Rescue System (192.168.2.1)"]
-    BG -->|Normal boot| K["OpenWrt 25.12 / Linux 6.12.122 (GRX350)"]
-    K --> HW["GSWIP-R Bridge Offload + WAV654 gen6b Wi-Fi 6"]
-    K --> SVC["i29prod (C) + i29-mqttd (C) + rpcd/i29pro"]
-    SVC --> UI["/pro/ Web UI (HTTPS + TOTP)"]
+    BG -->|Normal boot| K["OpenWrt 25.12 / Linux 6.12.122 LTS (GRX350)"]
+    K --> ROM["9 Wi-Fi Blobs in /rom (factory-reset safe)"]
+    K --> HW["GSWIP-R Offload + EQM8/TMU q28 + WAV654 (tx_frames=2048)"]
+    HW --> ISO["Per-Wi-Fi netdev IoT Isolation (offload preserved)"]
+    K --> SVC["i29prod (C: getHealth, Mini-NDR) + i29-mqttd (C) + rpcd/i29pro"]
+    SVC --> UI["/pro/ Web UI (HTTPS, TOTP, UniFi-inspired CSS, i18n-*, qr.js)"]
     SVC --> HA["Home Assistant (MQTT 5)"]
 ```
 
