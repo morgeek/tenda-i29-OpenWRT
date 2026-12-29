@@ -33,12 +33,12 @@
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
         <span data-i18n="username">Username</span>
-        <input id="login-user" name="username" type="text" value="root" autocomplete="username" required>
+        <input id="login-user" name="username" type="text" value="root" maxlength="32" autocomplete="username" required>
       </label>
       <label class="field">
         <span data-i18n="password">Password</span>
         <div class="pw-wrap">
-          <input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus>
+          <input id="login-pass" name="password" type="password" maxlength="128" autocomplete="current-password" required autofocus>
           <button id="login-pass-toggle" type="button" class="pw-eye" aria-label="Show password" aria-pressed="false" data-i18n-aria="pw_show">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3C4.4 3 1.4 5.2.3 8c1.1 2.8 4.1 5 7.7 5s6.6-2.2 7.7-5C14.6 5.2 11.6 3 8 3zm0 8.2A3.2 3.2 0 118 4.8a3.2 3.2 0 010 6.4zm0-5a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z"/></svg>
           </button>
