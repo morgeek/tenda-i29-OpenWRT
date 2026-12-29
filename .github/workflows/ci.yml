@@ -65,6 +65,7 @@ jobs:
           node --check luci-app-i29-pro/www/pro/qr.js
           node --check luci-app-i29-pro/www/pro/charts.js
           node --check luci-app-i29-pro/www/pro/topology.js
+          node --check luci-app-i29-pro/www/pro/homeassistant.js
           node --check luci-app-i29-pro/www/pro/app.js
           node --check luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js
           node --check docs/demo/mock-ubus.js
@@ -80,6 +81,7 @@ jobs:
           node --check /tmp/pro-min/qr.js
           node --check /tmp/pro-min/charts.js
           node --check /tmp/pro-min/topology.js
+          node --check /tmp/pro-min/homeassistant.js
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min
           for i in 1 2 3; do
@@ -169,7 +171,7 @@ jobs:
           for (const m of html.matchAll(/data-i18n(?:-[a-z]+)?="([^"]+)"/g)) {
             if (!en.has(m[1])) { console.error('Missing HTML i18n key:', m[1]); process.exit(1); }
           }
-          const app = fs.readFileSync('luci-app-i29-pro/www/pro/app.js', 'utf8');
+          const app = fs.readdirSync('luci-app-i29-pro/www/pro').filter(f => f.endsWith('.js') && !f.startsWith('i18n-')).map(f => fs.readFileSync('luci-app-i29-pro/www/pro/' + f, 'utf8')).join('\n');
           for (const m of app.matchAll(/\bt\(\s*'([a-zA-Z0-9_]+)'\s*[,)]/g)) {
             if (!en.has(m[1])) { console.error('Missing JS i18n key:', m[1]); process.exit(1); }
           }
