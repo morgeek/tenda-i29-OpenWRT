@@ -87,6 +87,15 @@ rules() {
 	tc qdisc add dev phy0-ap0 root tbf rate 50mbit burst 64kb latency 100ms; bridge link set dev phy0-ap0 isolated on
 	sleep 1.5; run count; got "entries=4" "a limit towards the Wi-Fi changes nothing"
 	tc qdisc del dev phy0-ap0 root; bridge link set dev phy0-ap0 isolated off
+	nft -f - <<-'EOF'
+		table netdev t_wifi {
+			chain in_w {
+				type filter hook ingress device "phy0-ap1" priority 0; policy accept;
+			}
+		}
+	EOF
+	sleep 1.5; run count; got "entries=4" "per-Wi-Fi netdev ingress keeps wired offload active"
+	nft delete table netdev t_wifi
 }
 
 blocked() { # blocked <reason> <what causes it> <what ends it>

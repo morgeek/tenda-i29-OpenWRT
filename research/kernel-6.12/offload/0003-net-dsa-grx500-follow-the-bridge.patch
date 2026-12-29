@@ -183,7 +183,7 @@ Tested: research/kernel-6.12/offload/test/follow.sh (QEMU, KASAN, lockdep: this 
 +	if (br_port_flag_is_set(dev, BR_PORT_LOCKED))
 +		return "is locked";
 +#ifdef CONFIG_NETFILTER_INGRESS
-+	if (rcu_access_pointer(dev->nf_hooks_ingress))
++	if (port && rcu_access_pointer(dev->nf_hooks_ingress))
 +		return "has nftables rules";
 +#endif
 +#ifdef CONFIG_NET_XGRESS
