@@ -3,7 +3,7 @@
 
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
-    var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm, getSavedNames = ctx.getSavedNames;
+    var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm, getSavedNames = ctx.getSavedNames, fmtDur = ctx.fmtDur;
 
     var HA_EVENTS = [
       { k: 'client_join', ico: 'green', p: 'M6 10a4 4 0 118 0v1H6v-1zm4-8a3 3 0 110 6 3 3 0 010-6z' },

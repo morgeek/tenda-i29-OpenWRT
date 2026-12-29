@@ -3153,7 +3153,7 @@
   // ---------------------------------------------------------------------------------------------
   var haMod = window.I29_HA ? window.I29_HA.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
-    callApi: callApi, toast: toast, askConfirm: askConfirm, getSavedNames: getSavedNames
+    callApi: callApi, toast: toast, askConfirm: askConfirm, getSavedNames: getSavedNames, fmtDur: fmtDur
   }) : null;
   var ha = haMod ? haMod.state : {};
   function loadHa(full) { if (haMod) return haMod.loadHa(full); }
