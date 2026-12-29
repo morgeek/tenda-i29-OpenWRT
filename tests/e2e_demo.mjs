@@ -402,6 +402,7 @@ async function main() {
     await page.locator('#ndr-allow-badges button:has-text("Clear Allowlist")').click();
     await page.locator('#ndr-allow-badges button:has-text("Clear Allowlist")').waitFor({ state: 'detached', timeout: 5000 });
     await page.click('#ndr-reset-btn');
+    await page.click('#cfg-diff-card details.v5-expert > summary');
     await page.click('#cfg-base-btn');
     await page.locator('#cfg-diff-badges', { hasText: 'Custom Baseline' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#cfg-diff-out', { hasText: '***REDACTED***' }).waitFor({ state: 'visible', timeout: 5000 });
