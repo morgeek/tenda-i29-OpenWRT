@@ -428,28 +428,33 @@
               </div>
             </article>
           </div>
-          <div class="grid-2">
-            <article class="card table-card">
-              <div class="card-head"><h2 data-i18n="ipv6_routes">IPv6 Routing Table</h2></div>
-              <div tabindex="0" role="region" aria-labelledby="rt6-cap" class="table-wrapper">
-                <table>
-                  <caption id="rt6-cap" class="sr-only" data-i18n="ipv6_routes">IPv6 routes</caption>
-                  <thead><tr><th data-i18n="th_iface">Iface</th><th data-i18n="th_dest">Destination</th><th data-i18n="th_gw">Gateway</th><th data-i18n="th_metric">Metric</th></tr></thead>
-                  <tbody id="rt6-tbody"></tbody>
-                </table>
+          <article class="card">
+            <details id="rt6-details" class="v5-expert">
+              <summary><span data-i18n="ipv6_routes">IPv6 Routing Table</span> &amp; <span data-i18n="ipv6_neighbors">IPv6 Neighbors (NDP)</span></summary>
+              <div class="grid-2 mt-10">
+                <article class="card table-card">
+                  <div class="card-head"><h2 data-i18n="ipv6_routes">IPv6 Routing Table</h2></div>
+                  <div tabindex="0" role="region" aria-labelledby="rt6-cap" class="table-wrapper">
+                    <table>
+                      <caption id="rt6-cap" class="sr-only" data-i18n="ipv6_routes">IPv6 routes</caption>
+                      <thead><tr><th data-i18n="th_iface">Iface</th><th data-i18n="th_dest">Destination</th><th data-i18n="th_gw">Gateway</th><th data-i18n="th_metric">Metric</th></tr></thead>
+                      <tbody id="rt6-tbody"></tbody>
+                    </table>
+                  </div>
+                </article>
+                <article class="card table-card">
+                  <div class="card-head"><h2 data-i18n="ipv6_neighbors">IPv6 Neighbors (NDP)</h2></div>
+                  <div tabindex="0" role="region" aria-labelledby="ndp-cap" class="table-wrapper">
+                    <table>
+                      <caption id="ndp-cap" class="sr-only" data-i18n="ipv6_neighbors">IPv6 NDP neighbors</caption>
+                      <thead><tr><th data-i18n="th_ipv6">IPv6 Address</th><th data-i18n="th_mac_ven">MAC / Vendor</th><th data-i18n="th_hostname">Hostname</th><th data-i18n="th_state">State</th></tr></thead>
+                      <tbody id="ndp-tbody"></tbody>
+                    </table>
+                  </div>
+                </article>
               </div>
-            </article>
-            <article class="card table-card">
-              <div class="card-head"><h2 data-i18n="ipv6_neighbors">IPv6 Neighbors (NDP)</h2></div>
-              <div tabindex="0" role="region" aria-labelledby="ndp-cap" class="table-wrapper">
-                <table>
-                  <caption id="ndp-cap" class="sr-only" data-i18n="ipv6_neighbors">IPv6 NDP neighbors</caption>
-                  <thead><tr><th data-i18n="th_ipv6">IPv6 Address</th><th data-i18n="th_mac_ven">MAC / Vendor</th><th data-i18n="th_hostname">Hostname</th><th data-i18n="th_state">State</th></tr></thead>
-                  <tbody id="ndp-tbody"></tbody>
-                </table>
-              </div>
-            </article>
-          </div>
+            </details>
+          </article>
           <article class="card table-card">
             <div class="card-head">
               <h2><span data-i18n="active_conntrack">Active Conntrack</span> (<span id="ct-summary">0 / 0</span>)</h2>
@@ -599,18 +604,6 @@
               <form id="port-spd-form" class="row-gap">
                 <select id="port-spd-if" aria-label="LAN port" data-i18n-aria="th_port"><option value="eth0_4">LAN1</option><option value="eth1">LAN0/PoE</option></select>
                 <select id="port-spd-mode" aria-label="Speed" data-i18n-aria="ext_port_title"><option value="auto" data-i18n="ext_port_auto">Automatic (recommended)</option><option value="1000f">1000 Full</option><option value="100f">100 Full</option><option value="100h">100 Half</option><option value="10f">10 Full</option><option value="10h">10 Half</option></select>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
-              </form>
-            </article>
-            <article class="card" data-cap="qos">
-              <h2 data-i18n="ext_qos_title">Wi-Fi Rate Limit</h2>
-              <p class="muted" data-i18n="ext_qos_desc">Caps what the access point sends on the main network of one band, and shares it fairly between devices.</p>
-              <p id="qos-ppa-note" class="muted" data-i18n="ext_qos_ppa" hidden>Intel PPA hardware offload is active; offloaded flows bypass tc until measured.</p>
-              <div id="qos-badges" class="badges-wrap mb-10"></div>
-              <form id="qos-form" class="row-gap">
-                <select id="qos-if" aria-label="Network" data-i18n-aria="th_interface"><option value="wlan0.1">2.4 GHz</option><option value="wlan2.1">5 GHz</option><option value="br-lan" data-cap="qos_lan">br-lan</option></select>
-                <label class="inline-lbl"><span data-i18n="ext_qos_down">Rate Limit (kbps)</span><input id="qos-down" type="number" min="0" max="1000000" value="0"></label>
-                <label class="check-lbl"><input id="qos-en" type="checkbox"> <span data-i18n="ext_qos_en">Enable Rate Limit</span></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
               </form>
             </article>
@@ -915,6 +908,18 @@
           </div>
 
           <div id="wsub-panel-access" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-access" hidden>
+            <article class="card" data-cap="qos">
+              <h2 data-i18n="ext_qos_title">Wi-Fi Rate Limit</h2>
+              <p class="muted" data-i18n="ext_qos_desc">Caps what the access point sends on the main network of one band, and shares it fairly between devices.</p>
+              <p id="qos-ppa-note" class="muted" data-i18n="ext_qos_ppa" hidden>Intel PPA hardware offload is active; offloaded flows bypass tc until measured.</p>
+              <div id="qos-badges" class="badges-wrap mb-10"></div>
+              <form id="qos-form" class="row-gap">
+                <select id="qos-if" aria-label="Network" data-i18n-aria="th_interface"><option value="wlan0.1">2.4 GHz</option><option value="wlan2.1">5 GHz</option><option value="br-lan" data-cap="qos_lan">br-lan</option></select>
+                <label class="inline-lbl"><span data-i18n="ext_qos_down">Rate Limit (kbps)</span><input id="qos-down" type="number" min="0" max="1000000" value="0"></label>
+                <label class="check-lbl"><input id="qos-en" type="checkbox"> <span data-i18n="ext_qos_en">Enable Rate Limit</span></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </form>
+            </article>
             <article class="card">
               <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
               <div id="vlan-summary" class="badges-wrap mb-10"></div>
@@ -1107,8 +1112,10 @@
             </article>
           </div>
           <article class="card">
-            <h2 data-i18n="fw_counters">Live Kernel Rate-Limit &amp; SYN Flood Counters</h2>
-            <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect the firewall counters.</pre>
+            <details class="v5-expert">
+              <summary data-i18n="fw_counters">Live Kernel Rate-Limit &amp; SYN Flood Counters</summary>
+              <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect the firewall counters.</pre>
+            </details>
           </article>
           <article class="card" data-cap="router_mode">
             <h2 data-i18n="ext_pf_title">Port Forwarding (DNAT)</h2>

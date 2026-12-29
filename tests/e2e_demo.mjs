@@ -177,6 +177,7 @@ async function main() {
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="network"]');
     await page.click('#tab-network .v5-subnav button[data-subtab="routes"]');
+    await page.click('#rt6-details > summary');
     await page.locator('#rt6-tbody', { hasText: 'fe80::/64' }).waitFor({ state: 'visible', timeout: 5000 });
     const rtTdDisp = await cellDisplay(page, '#rt-tbody td');
     assert.equal(rtTdDisp, 'table-cell', `Expected tabular desktop #rt-tbody cell, got: ${rtTdDisp}`);
@@ -596,7 +597,9 @@ async function main() {
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
       for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
     };
-    await shown('network', ['#port-spd-form', '#qos-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
+    await shown('network', ['#port-spd-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
+    await o.click('.nav-btn[data-tab="wifi"]');
+    await o.click('#wsub-tab-access');
     await o.selectOption('#port-spd-if', 'lan1');
     await o.selectOption('#port-spd-mode', '100f');
     await o.click('#port-spd-form button[type=submit]');
