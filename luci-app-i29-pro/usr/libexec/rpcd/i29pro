@@ -8324,7 +8324,9 @@ methods.getRadioSurvey = {
 
 methods.getAutoChannel = {
 	call = function()
-		local raw = O.read_file("/etc/i29pro_autochannel.conf") or ""
+		local f = io.open("/etc/i29pro_autochannel.conf", "r")
+		local raw = f and f:read("*a") or ""
+		if f then f:close() end
 		local en = (raw:match("enable=([01])") == "1")
 		return { ok = true, enabled = en }
 	end
@@ -8334,11 +8336,13 @@ methods.setAutoChannel = {
 	args = { enabled = true },
 	call = function(args)
 		local en = (args.enabled == true or args.enabled == 1 or args.enabled == "1")
-		local ok = O.write_file("/etc/i29pro_autochannel.conf",
-			"enable=" .. (en and "1" or "0") .. "\n" ..
+		local f = io.open("/etc/i29pro_autochannel.conf", "w")
+		if not f then return { ok = false, error = "cannot write /etc/i29pro_autochannel.conf" } end
+		f:write("enable=" .. (en and "1" or "0") .. "\n" ..
 			"start_hour=2\nend_hour=5\nmin_gain_pct=15\nmax_clients=0\n" ..
 			"chans_2g=\"1 6 11\"\nchans_5g=\"36 40 44 48\"\n")
-		return { ok = ok ~= false, enabled = en }
+		f:close()
+		return { ok = true, enabled = en }
 	end
 }
 
