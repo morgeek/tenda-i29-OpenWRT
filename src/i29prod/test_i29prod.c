@@ -1124,6 +1124,29 @@ int main(void)
 	test_owrt_platform();
 	test_native_thermal_guard();
 	assert(handle_get_health(NULL, NULL, NULL, "getHealth", NULL) == 0);
-	printf("i29prod unit tests PASSED (29/29 suites, ASan/UBSan clean).\n");
+
+	{
+		struct ts_summary ts;
+		memset(&ts, 0, sizeof(ts));
+		ts_parse_conntrack_line(
+			"ipv4 2 tcp 6 431999 ESTABLISHED src=192.0.2.10 dst=198.51.100.1 sport=51234 dport=443 packets=10 bytes=12000 src=198.51.100.1 dst=192.0.2.10 sport=443 dport=51234 packets=8 bytes=3000 [ASSURED]",
+			&ts);
+		ts_parse_conntrack_line(
+			"ipv4 2 tcp 6 431999 ESTABLISHED src=192.0.2.20 dst=198.51.100.2 sport=41234 dport=1883 packets=4 bytes=500 src=198.51.100.2 dst=192.0.2.20 sport=1883 dport=41234 packets=4 bytes=500 [ASSURED]",
+			&ts);
+		ts_parse_conntrack_line(
+			"ipv4 2 icmp 1 20 src=192.0.2.10 dst=198.51.100.3 type=8 code=0 id=1 packets=1 bytes=84",
+			&ts);
+		assert(ts.flows == 3);
+		assert(ts.total_bytes == 16084);
+		assert(ts.n_cats == 3);
+		assert(ts.n_clients == 2);
+		assert(strcmp(ts_classify_proto("udp", 443), "HTTPS/QUIC") == 0);
+		assert(strcmp(ts_classify_proto("tcp", 8883), "MQTT/IoT") == 0);
+		assert(strcmp(ts_classify_proto("udp", 51820), "VPN") == 0);
+		assert(strcmp(ts_classify_proto("icmpv6", 0), "ICMP") == 0);
+		assert(handle_get_traffic_summary(NULL, NULL, NULL, "getTrafficSummary", NULL) == 0);
+	}
+	printf("i29prod unit tests PASSED (30/30 suites, ASan/UBSan clean).\n");
 	return 0;
 }

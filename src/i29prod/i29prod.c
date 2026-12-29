@@ -5307,11 +5307,211 @@ static int handle_get_health(struct ubus_context *ctx, struct ubus_object *obj,
 	return 0;
 }
 
+#define TS_MAX_CATS 9
+#define TS_MAX_CLIENTS 64
+#define TS_TOP_CLIENTS 10
+#define TS_IP_MAX 46
+
+struct ts_cat {
+	const char *name;
+	uint32_t flows;
+	uint64_t bytes;
+};
+
+struct ts_client {
+	char ip[TS_IP_MAX];
+	uint32_t flows;
+	uint64_t bytes;
+};
+
+struct ts_summary {
+	uint32_t flows;
+	uint64_t total_bytes;
+	struct ts_cat cats[TS_MAX_CATS];
+	int n_cats;
+	struct ts_client clients[TS_MAX_CLIENTS];
+	int n_clients;
+};
+
+static const char *ts_classify_proto(const char *proto, uint16_t dport)
+{
+	if (strcmp(proto, "icmp") == 0 || strcmp(proto, "icmpv6") == 0)
+		return "ICMP";
+	if (dport == 443)
+		return "HTTPS/QUIC";
+	if (dport == 80 || dport == 8080)
+		return "HTTP";
+	if (dport == 53 || dport == 853)
+		return "DNS";
+	if (dport == 1883 || dport == 8883)
+		return "MQTT/IoT";
+	if (dport == 22)
+		return "SSH";
+	if (dport == 123)
+		return "NTP";
+	if (dport == 500 || dport == 4500 || dport == 51820)
+		return "VPN";
+	return "Other";
+}
+
+static void ts_parse_conntrack_line(const char *line, struct ts_summary *s)
+{
+	char l3[16], proto[16], src[TS_IP_MAX];
+	unsigned int l3n = 0;
+	unsigned long dport_ul = 0;
+	const char *p;
+	uint64_t bsum = 0;
+	int i;
+
+	if (sscanf(line, "%15s %u %15s", l3, &l3n, proto) != 3)
+		return;
+	src[0] = '\0';
+	p = strstr(line, "src=");
+	if (p) {
+		size_t k = 0;
+		p += 4;
+		while (p[k] && k + 1 < sizeof(src) &&
+		       ((p[k] >= '0' && p[k] <= '9') ||
+			(p[k] >= 'a' && p[k] <= 'f') ||
+			(p[k] >= 'A' && p[k] <= 'F') ||
+			p[k] == '.' || p[k] == ':')) {
+			src[k] = p[k];
+			k++;
+		}
+		src[k] = '\0';
+	}
+	p = strstr(line, "dport=");
+	if (p)
+		dport_ul = strtoul(p + 6, NULL, 10);
+	p = line;
+	while ((p = strstr(p, "bytes=")) != NULL) {
+		p += 6;
+		bsum += (uint64_t)strtoull(p, NULL, 10);
+	}
+
+	s->flows++;
+	s->total_bytes += bsum;
+
+	const char *cat = ts_classify_proto(proto, (uint16_t)dport_ul);
+	for (i = 0; i < s->n_cats; i++) {
+		if (strcmp(s->cats[i].name, cat) == 0) {
+			s->cats[i].flows++;
+			s->cats[i].bytes += bsum;
+			goto add_client;
+		}
+	}
+	if (s->n_cats < TS_MAX_CATS) {
+		s->cats[s->n_cats].name = cat;
+		s->cats[s->n_cats].flows = 1;
+		s->cats[s->n_cats].bytes = bsum;
+		s->n_cats++;
+	}
+
+add_client:
+	if (src[0] == '\0')
+		return;
+	for (i = 0; i < s->n_clients; i++) {
+		if (strcmp(s->clients[i].ip, src) == 0) {
+			s->clients[i].flows++;
+			s->clients[i].bytes += bsum;
+			return;
+		}
+	}
+	if (s->n_clients < TS_MAX_CLIENTS) {
+		snprintf(s->clients[s->n_clients].ip,
+			 sizeof(s->clients[s->n_clients].ip), "%s", src);
+		s->clients[s->n_clients].flows = 1;
+		s->clients[s->n_clients].bytes = bsum;
+		s->n_clients++;
+	}
+}
+
+static int ts_cmp_cat_desc(const void *a, const void *b)
+{
+	const struct ts_cat *ca = (const struct ts_cat *)a;
+	const struct ts_cat *cb = (const struct ts_cat *)b;
+	if (cb->bytes > ca->bytes) return 1;
+	if (cb->bytes < ca->bytes) return -1;
+	return (cb->flows > ca->flows) - (cb->flows < ca->flows);
+}
+
+static int ts_cmp_cli_desc(const void *a, const void *b)
+{
+	const struct ts_client *ca = (const struct ts_client *)a;
+	const struct ts_client *cb = (const struct ts_client *)b;
+	if (cb->bytes > ca->bytes) return 1;
+	if (cb->bytes < ca->bytes) return -1;
+	return (cb->flows > ca->flows) - (cb->flows < ca->flows);
+}
+
+static void ts_read_file(const char *path, struct ts_summary *s)
+{
+	FILE *f;
+	char line[512];
+
+	memset(s, 0, sizeof(*s));
+	f = fopen(path, "r");
+	if (!f)
+		return;
+	while (fgets(line, sizeof(line), f))
+		ts_parse_conntrack_line(line, s);
+	fclose(f);
+	if (s->n_cats > 1)
+		qsort(s->cats, (size_t)s->n_cats, sizeof(s->cats[0]), ts_cmp_cat_desc);
+	if (s->n_clients > 1)
+		qsort(s->clients, (size_t)s->n_clients, sizeof(s->clients[0]), ts_cmp_cli_desc);
+}
+
+static int handle_get_traffic_summary(struct ubus_context *ctx,
+				      struct ubus_object *obj,
+				      struct ubus_request_data *req,
+				      const char *method,
+				      struct blob_attr *msg)
+{
+	struct ts_summary s;
+	void *arr, *sub;
+	int i, lim;
+	(void)obj;
+	(void)method;
+	(void)msg;
+
+	ts_read_file("/proc/net/nf_conntrack", &s);
+	blob_buf_init(&b, 0);
+	blobmsg_add_u8(&b, "ok", true);
+	blobmsg_add_u32(&b, "flows", s.flows);
+	blobmsg_add_u64(&b, "total_bytes", s.total_bytes);
+
+	arr = blobmsg_open_array(&b, "categories");
+	for (i = 0; i < s.n_cats; i++) {
+		sub = blobmsg_open_table(&b, NULL);
+		blobmsg_add_string(&b, "name", s.cats[i].name);
+		blobmsg_add_u32(&b, "flows", s.cats[i].flows);
+		blobmsg_add_u64(&b, "bytes", s.cats[i].bytes);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+
+	arr = blobmsg_open_array(&b, "clients");
+	lim = s.n_clients < TS_TOP_CLIENTS ? s.n_clients : TS_TOP_CLIENTS;
+	for (i = 0; i < lim; i++) {
+		sub = blobmsg_open_table(&b, NULL);
+		blobmsg_add_string(&b, "ip", s.clients[i].ip);
+		blobmsg_add_u32(&b, "flows", s.clients[i].flows);
+		blobmsg_add_u64(&b, "bytes", s.clients[i].bytes);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+
+	ubus_send_reply(ctx, req, b.head);
+	return 0;
+}
+
 static const struct ubus_method i29_methods[] = {
 	UBUS_METHOD_NOARG("getFast", handle_get_fast),
 	UBUS_METHOD("getHistory", handle_get_history, hist_policy),
 	UBUS_METHOD_NOARG("getStats", handle_get_stats),
 	UBUS_METHOD_NOARG("getHealth", handle_get_health),
+	UBUS_METHOD_NOARG("getTrafficSummary", handle_get_traffic_summary),
 	UBUS_METHOD_NOARG("resetNdr", handle_reset_ndr),
 };
 
