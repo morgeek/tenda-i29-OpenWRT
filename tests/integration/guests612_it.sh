@@ -119,8 +119,9 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 
 	guest_lan 24g guest0 true 192.168.10.10
 	guest_lan 5g  guest1 true 192.168.10.10
-	nft list table bridge i29_guest_iso | grep -q 'guest0' && nft list table bridge i29_guest_iso | grep -q 'guest1' && ok "nft table uses live guest interfaces (guest0, guest1)" || ko "nft set: $(nft list table bridge i29_guest_iso 2>&1)"
-	nft list chain bridge i29_guest_iso input | grep -q 'dport 53 accept' && nft list chain bridge i29_guest_iso input | grep -q 'ether type ip6' && nft list chain bridge i29_guest_iso input | grep -q '0x888e accept' && ok "input chain allows EAPOL/DNS and drops IPv6" || ko "input chain: $(nft list chain bridge i29_guest_iso input 2>&1)"
+	nft list table netdev i29_guest_iso | grep -q 'guest0' && nft list table netdev i29_guest_iso | grep -q 'guest1' && ok "nft netdev table uses live guest interfaces (guest0, guest1)" || ko "nft netdev: $(nft list table netdev i29_guest_iso 2>&1)"
+	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "bridge table should not exist (keeps br-lan clean)" || ok "no bridge table on br-lan"
+	nft list chain netdev i29_guest_iso in_guest0 | grep -q 'dport 53 accept' && nft list chain netdev i29_guest_iso in_guest0 | grep -q 'ether type ip6' && nft list chain netdev i29_guest_iso in_guest0 | grep -q '0x888e accept' && ok "netdev ingress allows EAPOL/DNS and drops IPv6" || ko "ingress chain: $(nft list chain netdev i29_guest_iso in_guest0 2>&1)"
 
 	yes4 guest0 192.168.10.10 "guest 2.4 GHz reaches allowlisted HA/MQTT host (IPv4)"
 	yes4 guest1 192.168.10.10 "guest 5 GHz reaches allowlisted HA/MQTT host (IPv4)"
@@ -137,9 +138,9 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	yes6 home0  fd00:29::10   "home network reaches HA/MQTT host (IPv6)"
 
 	# Simulate reboot / firewall reload wiping in-memory nftables, then reapply as 30-i29-reapply / health-guard do
-	nft delete table bridge i29_guest_iso
+	nft delete table netdev i29_guest_iso
 	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
-	nft list table bridge i29_guest_iso | grep -q 'guest0' && ok "--reapply restores i29_guest_iso after wipe" || ko "--reapply did not restore table"
+	nft list table netdev i29_guest_iso | grep -q 'guest0' && ok "--reapply restores i29_guest_iso after wipe" || ko "--reapply did not restore table"
 	yes4 guest0 192.168.10.10 "after --reapply: guest still reaches allowlisted host"
 	no4  guest0 192.168.10.20 "after --reapply: guest still blocked from LAN (IPv4)"
 	no6  guest0 fd00:29::20   "after --reapply: guest still blocked from LAN (IPv6)"
@@ -147,28 +148,27 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	# Disable isolation: table removed and LAN reachable again
 	guest_lan 24g guest0 false ''
 	guest_lan 5g  guest1 false ''
-	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
+	nft list table netdev i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling" || ok "table removed when isolation disabled"
 	yes4 guest0 192.168.10.20 "after disabling: guest reaches LAN again"
 
 	# IoT local-only mode: allows RFC1918/LAN, blocks public Internet destinations
 	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":false,"local_only":true}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
 	case $R in *'"ok":true'*) ok "guest 24g local_only=true" ;; *) ko "guest 24g local_only=true: $R" ;; esac
-	nft list table bridge i29_guest_iso | grep -q 'local_if' && ok "nft table defines local_if set" || ko "missing local_if set"
-	nft list chain bridge i29_guest_iso forward | grep -q 'ip daddr !=' && ok "forward chain drops non-RFC1918 IPv4" || ko "missing IPv4 public drop"
-	# Both block_lan and local_only: local_if public drops must come BEFORE guest_if port 53 accept (no public DNS leak)
+	nft list chain netdev i29_guest_iso in_guest0 | grep -q 'ip daddr !=' && ok "ingress chain drops non-RFC1918 IPv4" || ko "missing IPv4 public drop"
+	# Both block_lan and local_only: public drops must come BEFORE port 53 accept (no public DNS leak)
 	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":true,"local_only":true}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
 	case $R in *'"ok":true'*) ok "guest 24g block_lan=true + local_only=true" ;; *) ko "guest 24g block_lan+local_only: $R" ;; esac
-	DROP_LN=$(nft list chain bridge i29_guest_iso forward | grep -n 'local_if ip daddr !=' | head -n 1 | cut -d: -f1)
-	DNS_LN=$(nft list chain bridge i29_guest_iso forward | grep -n 'dport 53 accept' | head -n 1 | cut -d: -f1)
-	[ -n "$DROP_LN" ] && [ -n "$DNS_LN" ] && [ "$DROP_LN" -lt "$DNS_LN" ] && ok "local_if drop precedes guest_if DNS accept" || ko "rule order: drop=$DROP_LN dns=$DNS_LN"
+	DROP_LN=$(nft list chain netdev i29_guest_iso in_guest0 | grep -n 'ip daddr !=' | head -n 1 | cut -d: -f1)
+	DNS_LN=$(nft list chain netdev i29_guest_iso in_guest0 | grep -n 'dport 53 accept' | head -n 1 | cut -d: -f1)
+	[ -n "$DROP_LN" ] && [ -n "$DNS_LN" ] && [ "$DROP_LN" -lt "$DNS_LN" ] && ok "local_only drop precedes DNS accept" || ko "rule order: drop=$DROP_LN dns=$DNS_LN"
 	no4  guest0 203.0.113.1   "block_lan+local_only: public IPv4 blocked"
 	no4  guest0 192.168.10.20 "block_lan+local_only: other LAN host still blocked"
-	nft delete table bridge i29_guest_iso
+	nft delete table netdev i29_guest_iso
 	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
-	nft list table bridge i29_guest_iso | grep -q 'local_if' && ok "--reapply restores local_if after wipe" || ko "--reapply did not restore local_if"
+	nft list chain netdev i29_guest_iso in_guest0 | grep -q 'ip daddr !=' && ok "--reapply restores local_only after wipe" || ko "--reapply did not restore local_only"
 	R=$(echo '{"band":"24g","enabled":true,"ssid":"IoT-Local","key":"guest-key-1","isolate":false,"block_lan":false,"local_only":false}' | lua /usr/libexec/rpcd/i29pro call configureGuestSsid 2>&1)
 	case $R in *'"ok":true'*) ok "guest 24g local_only=false" ;; *) ko "guest 24g local_only=false: $R" ;; esac
-	nft list table bridge i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling local_only" || ok "table removed when local_only disabled"
+	nft list table netdev i29_guest_iso >/dev/null 2>&1 && ko "table left behind after disabling local_only" || ok "table removed when local_only disabled"
 else
 	ko "nftables bridge table not supported by this kernel"
 fi

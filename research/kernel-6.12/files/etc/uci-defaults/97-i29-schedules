@@ -1,9 +1,21 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Install opt-in cron entries for i29-cpu-schedule (T242) and i29-auto-channel (F4/T249).
-# Both scripts are no-ops unless their config file explicitly sets enable=1.
+# Install cron entries for i29-cpu-schedule (T242) and i29-auto-channel (F4/T249),
+# and create a default overnight Eco CPU schedule (23:00-07:00) if none exists yet
+# (users can disable or edit it anytime in /pro/ or /etc/i29pro_cpu.schedule).
 mkdir -p /etc/crontabs
 grep -qF 'i29-cpu-schedule' /etc/crontabs/root 2>/dev/null || echo '*/15 * * * * /usr/sbin/i29-cpu-schedule --once >/dev/null 2>&1' >> /etc/crontabs/root
 grep -qF 'i29-auto-channel' /etc/crontabs/root 2>/dev/null || echo '0 3 * * * /usr/sbin/i29-auto-channel --once >/dev/null 2>&1' >> /etc/crontabs/root
+if [ ! -f /etc/i29pro_cpu.schedule ]; then
+	cat > /etc/i29pro_cpu.schedule <<'EOF'
+enabled=1
+eco_start=23
+eco_end=7
+eco_profile=eco
+normal_profile=balanced
+busy_mbps=20
+idle_checks=2
+EOF
+fi
 [ -x /etc/init.d/cron ] && /etc/init.d/cron enable
 exit 0
