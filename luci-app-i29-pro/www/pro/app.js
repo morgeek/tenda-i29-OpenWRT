@@ -4072,15 +4072,20 @@
     clearEl(chWrap); clearEl(tb);
     var chMap = {};
     (r.channels || []).forEach(function (c) { chMap[c.channel] = c; });
+    var survBand = state.lastSurvey && state.lastSurvey[band === '5g' ? 'radio1' : 'radio0'];
+    var survMap = {};
+    (survBand || []).forEach(function (s) { if (s.channel) survMap[Number(s.channel)] = s; });
     var cands = (band === '5g') ? [36, 40, 44, 48] : [1, 6, 11];
     var bestCh = cands[0], bestScore = 1e9;
     cands.forEach(function (ch) {
-      var info = chMap[ch];
-      var sc = info ? (info.count * 100 + (info.max_signal + 100)) : 0;
+      var info = chMap[ch], sv = survMap[ch];
+      var sc = (info ? (info.count * 100 + (info.max_signal + 100)) : 0) + (sv && sv.busy_pct !== undefined ? Number(sv.busy_pct) * 3 : 0);
       if (sc < bestScore) { bestScore = sc; bestCh = ch; }
     });
     chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
-    var survBand = state.lastSurvey && state.lastSurvey[band === '5g' ? 'radio1' : 'radio0'];
+    var bestSv = survMap[bestCh], nbTotal = (r.channels || []).reduce(function (a, c) { return a + (c.count || 0); }, 0);
+    var recBw = (band === '5g') ? ((bestSv && Number(bestSv.busy_pct) <= 15 && nbTotal <= 2) ? 'HE80 / HE160' : 'HE80') : (nbTotal > 0 ? 'HE20' : 'HE40');
+    chWrap.appendChild(ce('span', 'badge', t('rf_rec_bw', { bw: recBw })));
     var survBox = $('rf-survey-bars');
     if (survBox) {
       clearEl(survBox);
