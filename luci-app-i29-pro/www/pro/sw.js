@@ -1,8 +1,8 @@
 /* Service Worker for i29 Pro PWA */
 'use strict';
 
-var CACHE = 'i29pro-v4.2.7';
-var ASSETS = ['./', 'index.html', 'style.css', 'theme-init.js', 'i18n-en.js', 'i18n-fr.js', 'i18n-de.js', 'i18n-es.js', 'i18n.js', 'utils.js', 'qr.js', 'charts.js', 'topology.js', 'homeassistant.js', 'cmdk_wizard.js', 'alerts.js', 'clients.js', 'wifi.js', 'app.js', 'manifest.json', 'icon.svg'];
+var CACHE = 'i29pro-v4.2.8';
+var ASSETS = ['./', 'index.html', 'style.css', 'theme-init.js', 'i18n-en.js', 'i18n-fr.js', 'i18n-de.js', 'i18n-es.js', 'i18n.js', 'utils.js', 'qr.js', 'charts.js', 'topology.js', 'homeassistant.js', 'cmdk_wizard.js', 'alerts.js', 'clients.js', 'wifi.js', 'network.js', 'app.js', 'manifest.json', 'icon.svg'];
 // Absolute paths of the app shell; nothing else is ever cached.
 var ASSET_PATHS = ASSETS.map(function (a) { return new URL(a, self.registration.scope).pathname; });
 
