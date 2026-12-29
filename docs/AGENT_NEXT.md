@@ -12,7 +12,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12 (OpenWrt 25.12). An access point up to the release; after it, client mode and router mode (experimental in `#wizard-open-btn`, F12). Eight objectives, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** **`v6.2` (`3af49a5`) with the `/pro/` of `v6.3`** runs on the maintainer's i29 since 2026-12-29. `dev` is at `v6.17` and `main` at `v6.16`: the same kernel and drivers, a page `/pro/` cut into modules, and two readings moved to C. **Do not install `118c360`** ([why](STATUS.md)).
+- **Where we are:** **`v6.2` (`3af49a5`) with the `/pro/` of `v6.3`** runs on the maintainer's i29 since 2026-12-29. `dev` is at `v6.19`, with T261, and `main` at `v6.16`: the same kernel and drivers, a page `/pro/` cut into modules, and two readings moved to C. **Do not install `118c360`** ([why](STATUS.md)).
 - **What counts most:** the 72 h of `v6.2`, the first image of the current `dev` on the i29, and T257 (rare `-71` buffer loss on Wi-Fi recovery). D7 and D11 to D17 are closed ([`STATUS.md`](STATUS.md#closed)); D7, D14 and D17 without a known cause: if one comes back, it is open again.
 - **What we lack is trials on the i29, not code.** Fourteen versions were merged on 2026-12-29 and none after `v6.3` has a trial written. After the release come the missing functions of Tenda's system (its cloud and controller stay forbidden).
 
@@ -28,7 +28,7 @@ What is left and what is decided: [`PLAN.md`](PLAN.md). What runs and what is br
 > - **Write on whose word an installation is made, and at what time.** The page asked for the maintainer's word for `d143147`; the lead agent had asked for it and had no answer yet. An installation is asked for by its commit, each time.
 > - The 24 h (E80) and the night (E81) start from zero on this image.
 
-**The pull requests.** Open: `#211` (length of the sign-in fields) and `#212` (T261: guest rules after a Wi-Fi reload, and `deploy_ui.sh` sends every file of `/pro/`). **`#212` goes into the next image.** Until it is merged, give `deploy_ui.sh` the list of files: its default misses the new modules.
+**The pull requests.** `#211` and `#212` are merged (2026-12-29). `#212` (T261: guest rules after a Wi-Fi reload, and `deploy_ui.sh` sends every file of `/pro/`) goes into the next image: it has run in the CI only.
 
 **What is asked first, in writing, in a new §65 of HWF** (the log stops at §64, image 18.1; nothing of `v6` is in it):
 

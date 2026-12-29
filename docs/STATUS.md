@@ -12,7 +12,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its switches** | All persisted in image (`tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `T199`, `T238`). Multi-SSID on 2.4 GHz (`D16`) fixed (`0062`). |
 | **Its Wi-Fi files** | Bundled in the `tenda_i29-guard` image (`i29_wifi_fw.py`). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | `v1.0.0-rc1`, `d29ba5c`, then `db6d62e`, `7055aec`, `d143147` |
-| **On `main`** | `3076702` (`v6.16`); `dev` is one merge ahead (`v6.17`). **Newer than the i29:** of `v6.4` to `v6.17` (health and traffic summary in C, `/pro/` cut into modules, new menu and sign-in page), no trial on the i29 is written yet. The kernel and the drivers are those of `v6.2` |
+| **On `main`** | `3076702` (`v6.16`); `dev` is ahead (`v6.19` and T261, `ec01ec4`). **Newer than the i29:** of `v6.4` to `v6.19` (health and traffic summary in C, `/pro/` cut into modules, new menu and sign-in page), no trial on the i29 is written yet. The kernel and the drivers are those of `v6.2` |
 | **Next** | The `72 h` of `v6.2`, then one image of the current `dev`, then the full release `v6.0.0` ([the order](AGENT_NEXT.md)). Never install `118c360` ([E76](guides/I29_TRIALS.md)) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
