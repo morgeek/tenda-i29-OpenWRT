@@ -489,6 +489,17 @@
     });
   }
 
+  function callHealth() {
+    if (!state.useC) return callApi('getHealth');
+    return ubusRpc(state.sid, 'i29prod', 'getHealth').catch(function (e) {
+      if (e.message === 'SESSION_EXPIRED') {
+        logout(t('err_session'));
+        throw e;
+      }
+      return callApi('getHealth');
+    });
+  }
+
   function callFast(timeoutMs) {
     if (!state.useC) return callApi('getFastStatus', undefined, timeoutMs);
     return ubusRpc(state.sid, 'i29prod', 'getFast', undefined, timeoutMs).then(function (res) {
@@ -5757,6 +5768,6 @@
   syncLang(I18N ? I18N.getLang() : 'en');
   try { state.sid = sessionStorage.getItem(SID_KEY) || ''; } catch (e) {}
   if (state.sid) {
-    callApi('getHealth').then(function () { setLoggedIn(state.sid); }).catch(function () { logout(''); });
+    callHealth().then(function () { setLoggedIn(state.sid); }).catch(function () { logout(''); });
   }
 })();

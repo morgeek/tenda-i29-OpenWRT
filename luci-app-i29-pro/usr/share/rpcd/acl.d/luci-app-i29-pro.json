@@ -13,7 +13,7 @@
 					"getRadioSurvey", "getAutoChannel", "getModeStatus", "getDhcpLeases"
 				],
 				"i29prod": [
-					"getFast", "getHistory", "getStats"
+					"getFast", "getHistory", "getStats", "getHealth"
 				],
 				"session": [
 					"destroy"

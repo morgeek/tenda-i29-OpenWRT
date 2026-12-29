@@ -169,6 +169,7 @@
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
     if (obj === 'i29prod' && method === 'getStats') return { version: '2.6.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, gswip_direct_ioctl: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, gswip_ioctl: true, eip97: true, nl80211: true } };
     if (obj === 'i29prod' && method === 'resetNdr') return { ok: true };
+    if (obj === 'i29prod' && method === 'getHealth') return { ok: true, platform: 'owrt', alerts: [], checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: true, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true } };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
     if (obj === 'i29pro' && method === 'getStatus') {
       var st = fastSnapshot();

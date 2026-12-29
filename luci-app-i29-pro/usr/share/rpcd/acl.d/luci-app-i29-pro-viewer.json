@@ -32,7 +32,8 @@
 				"i29prod": [
 					"getFast",
 					"getHistory",
-					"getStats"
+					"getStats",
+					"getHealth"
 				],
 				"session": [
 					"destroy"
