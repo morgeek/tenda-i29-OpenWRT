@@ -10,7 +10,7 @@
 					"getRoamingEvents", "getStaDetails", "getRadioAdvanced",
 					"getTotpStatus", "getAuditLog", "auditClientsHe", "getConfigDiff", "getMqtt",
 					"getExtendedStatus", "getQosConfig", "getPacketData",
-					"getRadioSurvey", "getModeStatus", "getDhcpLeases"
+					"getRadioSurvey", "getAutoChannel", "getModeStatus", "getDhcpLeases"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
@@ -39,7 +39,7 @@
 					"factoryReset", "setQosConfig", "checkFirmwareImage", "applyFirmwareUpgrade",
 					"setUplinkWatchdog", "setWebTimeout", "setRadiusSsid",
 					"setLoadBalance", "setSnmpConfig", "setStaBridge", "setSettingsCopy", "setSystemTime",
-					"setRtsThreshold", "manageDhcpLease"
+					"setRtsThreshold", "manageDhcpLease", "setAutoChannel"
 				]
 			}
 		}

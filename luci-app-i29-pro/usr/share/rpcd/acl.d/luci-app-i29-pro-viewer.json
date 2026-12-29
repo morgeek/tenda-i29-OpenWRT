@@ -25,6 +25,7 @@
 					"getExtendedStatus",
 					"getQosConfig",
 					"getRadioSurvey",
+					"getAutoChannel",
 					"getModeStatus",
 					"getDhcpLeases"
 				],
