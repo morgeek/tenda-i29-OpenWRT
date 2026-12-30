@@ -10,9 +10,10 @@ SRC=${I29_REPO_ROOT:-/src}
 export I29_PLATFORM=owrt
 command -v openssl >/dev/null && command -v lua >/dev/null || { apk update; apk add lua luci-lib-jsonc luci-lib-nixio jsonfilter openssl-util; } >/tmp/apk.log 2>&1
 command -v openssl >/dev/null && command -v lua >/dev/null || { tail -n 5 /tmp/apk.log; ko "the packages do not install"; exit 1; }
-mkdir -p /var/lock /var/run /usr/libexec/rpcd /etc/init.d /etc/rc.d /etc/crontabs
+mkdir -p /var/lock /var/run /usr/libexec/rpcd /usr/libexec/i29pro /etc/init.d /etc/rc.d /etc/crontabs
 P=/usr/libexec/rpcd/i29pro
 cp "${PLUGIN:-$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro}" $P; chmod 755 $P
+cp "$SRC"/luci-app-i29-pro/usr/libexec/i29pro/*.lua /usr/libexec/i29pro/; chmod 644 /usr/libexec/i29pro/*.lua
 rm -f /bin/ubus
 for s in uhttpd cron snmpd; do printf '#!/bin/sh\necho "%s $*" >> /tmp/did\n' $s > /etc/init.d/$s; done
 printf '#!/bin/sh\necho "ubus $*" >> /tmp/did\n' > /bin/ubus

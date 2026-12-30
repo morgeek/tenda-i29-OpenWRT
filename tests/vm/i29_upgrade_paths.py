@@ -292,7 +292,7 @@ def main612(d):
         rc, out = m.ssh("ip addr show dev br-lan")
         check("169.254.29.29/16" in out and "fe80::29/64" in out and "192.168.2.1/" not in out,
               "the addresses the Mac always finds (N5, hotplug) beside the DHCP one, and not 192.168.2.1 on a home network", out)
-        rc, out = m.ssh("find /etc/init.d /etc/rc.button /sbin /usr/sbin /usr/libexec /www/cgi-bin -type f ! -perm -0100")
+        rc, out = m.ssh("find /etc/init.d /etc/rc.button /sbin /usr/sbin /usr/libexec /www/cgi-bin -type f ! -name '*.lua' ! -perm -0100")
         check(rc == 0 and not out, "every start script and program of the image may be run", out)     # lost once by a commit made on Windows
         time.sleep(30)
         rc, out = m.ssh("ps w | grep -E 'uhttpd|rpcd|i29prod|usteerd|dropbear|netifd|dnsmasq' | grep -v grep; ls /etc/uci-defaults; logread | grep -iE 'fail|error|denied' | tail -n 15")

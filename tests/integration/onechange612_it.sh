@@ -10,9 +10,10 @@ ko() { echo "  FAIL $*"; fail=1; }
 SRC=${I29_REPO_ROOT:-/src}
 export I29_PLATFORM=owrt
 command -v lua >/dev/null || { apk update; apk add lua luci-lib-jsonc luci-lib-nixio jsonfilter; } >/tmp/apk.log 2>&1
-mkdir -p /var/lock /usr/libexec/rpcd /etc/init.d /etc/rc.d
+mkdir -p /var/lock /usr/libexec/rpcd /usr/libexec/i29pro /etc/init.d /etc/rc.d
 P=/usr/libexec/rpcd/i29pro
 cp "${PLUGIN:-$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro}" $P; chmod 755 $P
+cp "$SRC"/luci-app-i29-pro/usr/libexec/i29pro/*.lua /usr/libexec/i29pro/; chmod 644 /usr/libexec/i29pro/*.lua
 R=$SRC/research/kernel-6.12/files/usr/sbin/i29-wifi-reload
 [ -n "$PLUGIN" ] || [ ! -e "$R" ] || { cp "$R" /usr/sbin/i29-wifi-reload; chmod 755 /usr/sbin/i29-wifi-reload; }
 

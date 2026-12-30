@@ -13,6 +13,7 @@ mkdir -p /var/lock /var/run /etc/crontabs /tmp/bin
 cp "$SRC/research/kernel-6.12/files/usr/sbin/i29-wifi-schedule" /usr/sbin/ 2>/dev/null; chmod 755 /usr/sbin/i29-wifi-schedule
 HOOK=$SRC/research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule
 PLUGIN=/tmp/i29pro; cp "$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro" $PLUGIN
+mkdir -p /usr/libexec/i29pro; cp "$SRC"/luci-app-i29-pro/usr/libexec/i29pro/*.lua /usr/libexec/i29pro/; chmod 644 /usr/libexec/i29pro/*.lua
 echo owrt > /etc/i29pro_platform
 printf '#!/bin/sh\n[ "$*" = +%%H ] && exec cat /tmp/hour\nexec /bin/date "$@"\n' > /tmp/bin/date
 printf '#!/bin/sh\necho "wifi $*" >> /tmp/calls\n' > /sbin/wifi

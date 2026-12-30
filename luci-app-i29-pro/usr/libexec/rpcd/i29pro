@@ -12,6 +12,17 @@ end
 -- A full /overlay: the old file stays, and the answer to the browser says that the setting is not saved (O.write_failed)
 local O = {}
 
+function O.load_mod(name)
+	local ok, m = pcall(dofile, "/usr/libexec/i29pro/" .. name .. ".lua")
+	if ok and type(m) == "table" then return m end
+	local src = (debug and debug.getinfo and debug.getinfo(1, "S").source) or ""
+	local dir = src:match("^@(.*)/rpcd/i29pro$") or ""
+	if dir ~= "" then return dofile(dir .. "/i29pro/" .. name .. ".lua") end
+	return dofile("luci-app-i29-pro/usr/libexec/i29pro/" .. name .. ".lua")
+end
+
+O.V = O.load_mod("validators")
+
 local function writefile_atomic(path, val, mode)
 	-- In /tmp two requests may write the same answer at once: a name for each (A38). In /etc O.change_lock makes them wait
 	local tmp = path .. ((path:sub(1, 5) == "/tmp/" and nixio.getpid) and "." .. nixio.getpid() or "") .. ".tmp"
@@ -545,13 +556,6 @@ local function owrt_phy_has_csa(phy)
 	return info:find("channel_switch", 1, true) ~= nil
 end
 
-local function valid_ipv4(ip)
-	local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-	a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
-	if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
-	return a, b, c, d
-end
-
 -- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
 -- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
 -- Off unless block_lan=true is set on a guest SSID (keeps right_auto unaffected when unused).
@@ -559,7 +563,7 @@ local function read_guest_iso()
 	local raw = readfile("/etc/i29pro_guest_iso.conf") or ""
 	local allow = {}
 	for tok in (raw:match("allow_hosts=([^\r\n]*)") or ""):gmatch("[^,%s]+") do
-		if valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
+		if O.V.valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
 	end
 	return {
 		block_24g   = (raw:match("block_24g=(%d)") == "1"),
@@ -636,7 +640,7 @@ end
 
 -- Length of a network mask (24 for 255.255.255.0), or nil for one with holes, such as 255.0.255.0
 function O.mask_len(mask)
-	local a, b, c, d = valid_ipv4(mask)
+	local a, b, c, d = O.V.valid_ipv4(mask)
 	if not a then return nil end
 	local v, n = ((a * 256 + b) * 256 + c) * 256 + d, 0
 	while v >= 2147483648 do v, n = v * 2 - 4294967296, n + 1 end
@@ -648,38 +652,6 @@ function O.lan_mask_ok(mask)
 	return n ~= nil and n >= 8 and n <= 30
 end
 
-local function valid_host_ipv4(ip)
-	local a, b, c, d = valid_ipv4(ip)
-	if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then return false end
-	return true
-end
-
-local function valid_mac(s)
-	return tostring(s or ""):match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") ~= nil
-end
-
-local function valid_txlimit(v)
-	local n = tonumber(v)
-	return n ~= nil and math.floor(n) == n and (n == 0 or (n >= 8 and n <= 30))
-end
-
-local function valid_cpu_profile(p)
-	return p == "performance" or p == "balanced" or p == "eco"
-end
-
-local function redact_cfg_line(l)
-	local opt = l:match("^%s*option%s+([%w_]+)%s+")
-	if opt then
-		local lo = opt:lower()
-		if lo == "key" or lo == "password" or lo == "secret" or lo == "token"
-			or lo:match("_key$") or lo:match("_password$") or lo:match("_secret$") or lo:match("_token$")
-			or lo:find("passphrase", 1, true) then
-			return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
-		end
-	end
-	return l
-end
-
 local ALLOW_RESTORE_PREFIX = {
 	"etc/config/", "etc/dropbear/", "etc/firewall.user",
 	"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
@@ -689,24 +661,8 @@ local ALLOW_RESTORE_PREFIX = {
 
 -- Archive member names are later used as filesystem paths: only plain portable
 -- characters are accepted (no quotes, spaces, ';', '$', backslashes or control chars).
-local function restore_safe_name(p)
-	return type(p) == "string" and p:match("^[%w%._%-/]+$") ~= nil
-		and p:sub(1, 1) ~= "/" and not p:find("..", 1, true) and not p:find("//", 1, true)
-end
-
 -- Webhook URLs often carry a secret in the path/query: only expose scheme + host.
-local function redact_url(u)
-	u = tostring(u or "")
-	if u == "" then return "" end
-	local base = u:match("^(https?://[^/?#]+)")
-	return base and (base .. "/...") or "configured"
-end
-
 -- Redact legacy command text before it reaches any admin-facing audit or diagnostic output.
-local function redact_cmdline(cmd)
-	return (tostring(cmd or ""):gsub("([Bb]earer%s+)[^%s'\"]+", "%1***"))
-end
-
 local RESTORE_SECRET_REL = {
 	["etc/dropbear/authorized_keys"] = true, ["etc/i29pro_metrics.token"] = true,
 	["etc/i29pro_webhook.url"] = true, ["etc/i29pro_totp.secret"] = true,
@@ -731,7 +687,7 @@ local function restore_file_mode(rel, cur_modedec)
 end
 
 local function restore_allowed_rel(p)
-	if not restore_safe_name(p) then return false end
+	if not O.V.restore_safe_name(p) then return false end
 	for _, ap in ipairs(ALLOW_RESTORE_PREFIX) do
 		if p:sub(1, #ap) == ap then return true end
 	end
@@ -993,7 +949,7 @@ local function read_cpufreq_info()
 	local hw_max = tonumber(sysread(base .. "/cpuinfo_max_freq") or "") or 0
 	return {
 		available = sysread(base .. "/scaling_governor") ~= nil,
-		profile   = valid_cpu_profile(prof) and prof or "default",
+		profile   = O.V.valid_cpu_profile(prof) and prof or "default",
 		governor  = sysread(base .. "/scaling_governor") or "-",
 		cur_mhz   = math.floor(cur_khz / 1000),
 		min_mhz   = math.floor(min_khz / 1000),
@@ -1243,7 +1199,7 @@ local function safe_audit_summary(method, args, res)
 	elseif method == "manageKnownMacs" then return string.format("%s %s", tostring(args.action or ""), tostring(args.mac or ""))
 	elseif method == "setLanDns" then return "dns=" .. tostring(args.dns or "")
 	elseif method == "setWifiTuning" then return string.format("dtim=%s bss_transition=%s", tostring(args.dtim_period or ""), tostring(args.bss_transition == true))
-	elseif method == "setWebhookUrl" then return "url=" .. redact_url(args.url)
+	elseif method == "setWebhookUrl" then return "url=" .. O.V.redact_url(args.url)
 	elseif method == "setMetricsToken" then return "metrics token updated"
 	elseif method == "saveCrontab" then return "crontab updated"
 	elseif method == "rebootSystem" then return "reboot requested"
@@ -1525,13 +1481,13 @@ local function totp_check(secret_b32, code, now, sid)
 end
 
 local function valid_rfc1918_ip(ip)
-	local a, b, _, _ = valid_ipv4(ip)
-	if not valid_host_ipv4(ip) then return false end
+	local a, b, _, _ = O.V.valid_ipv4(ip)
+	if not O.V.valid_host_ipv4(ip) then return false end
 	return (a == 10) or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
 end
 
 local function valid_peer_host(ip)
-	local a, b, c, d = valid_ipv4(ip)
+	local a, b, c, d = O.V.valid_ipv4(ip)
 	return valid_rfc1918_ip(ip) and ip == string.format("%d.%d.%d.%d", a, b, c, d)
 end
 
@@ -1593,7 +1549,7 @@ local function read_dhcp_allow()
 	local list = {}
 	for line in raw:gmatch("[^\r\n]+") do
 		local ip = line:match("^%s*(%d+%.%d+%.%d+%.%d+)%s*$")
-		if ip and valid_host_ipv4(ip) then list[#list + 1] = ip end
+		if ip and O.V.valid_host_ipv4(ip) then list[#list + 1] = ip end
 	end
 	return list
 end
@@ -1678,7 +1634,7 @@ local function apply_neighbors_owrt(list)
 		local chn = tonumber(n.channel) or 36
 		local phy = tonumber(n.phy_type) or 14
 		local slot = tostring(n.ifname or "")
-		if #bhex == 12 and tostring(n.ssid or "") ~= "" and per_if[slot] and valid_mac(n.bssid) then
+		if #bhex == 12 and tostring(n.ssid or "") ~= "" and per_if[slot] and O.V.valid_mac(n.bssid) then
 			local nr = string.format("%s00000000%02x%02x%02x", bhex, opc, chn, phy)
 			per_if[slot][#per_if[slot] + 1] = { tostring(n.bssid):lower(), tostring(n.ssid), nr }
 		end
@@ -2330,7 +2286,7 @@ local function read_acme_status()
 		email           = raw.email,
 		provider        = raw.provider,
 		zone_id         = raw.zone_id,
-		webhook_url     = redact_url(raw.webhook_url),
+		webhook_url     = O.V.redact_url(raw.webhook_url),
 		webhook_url_set = (tostring(raw.webhook_url or "") ~= ""),
 		renew_days      = raw.renew_days,
 		propagation_sec = raw.propagation_sec,
@@ -3596,7 +3552,7 @@ local methods = {
 			if args.allow_hosts ~= nil then
 				allow_hosts_clean = {}
 				for tok in tostring(args.allow_hosts):gsub(",", " "):gmatch("%S+") do
-					if not valid_ipv4(tok) then return { ok = false, error = "Invalid allow_hosts IPv4 address" } end
+					if not O.V.valid_ipv4(tok) then return { ok = false, error = "Invalid allow_hosts IPv4 address" } end
 					if #allow_hosts_clean < 4 then allow_hosts_clean[#allow_hosts_clean + 1] = tok end
 				end
 			end
@@ -3706,7 +3662,7 @@ local methods = {
 							local rss = tonumber(st:match("VmRSS:%s*(%d+)")) or 0
 							local vsz = tonumber(st:match("VmSize:%s*(%d+)")) or 0
 							local cmd = fs.readfile("/proc/" .. entry .. "/cmdline") or ""
-							cmd = redact_cmdline(cmd:gsub("%z", " "):gsub("%s+$", ""))
+							cmd = O.V.redact_cmdline(cmd:gsub("%z", " "):gsub("%s+$", ""))
 							if cmd == "" then cmd = "[" .. name .. "]" end
 							if #cmd > 120 then cmd = cmd:sub(1, 117) .. "..." end
 							procs[#procs + 1] = {
@@ -4488,7 +4444,7 @@ local methods = {
 			end
 			if lsz < 32 then lsz = 32 elseif lsz > 256 then lsz = 256 end
 			if lport < 1 or lport > 65535 then lport = 514 end
-			if lip ~= "" and not valid_ipv4(lip) then
+			if lip ~= "" and not O.V.valid_ipv4(lip) then
 				return { ok = false, error = "Invalid remote syslog IPv4 address" }
 			end
 
@@ -4559,7 +4515,7 @@ local methods = {
 		call = function(args)
 			local list = {}
 			for tok in tostring(args.dns or ""):gmatch("%S+") do
-				if not valid_ipv4(tok) then
+				if not O.V.valid_ipv4(tok) then
 					return { ok = false, error = "Invalid IPv4 DNS address: " .. tok }
 				end
 				list[#list + 1] = tok
@@ -4976,7 +4932,7 @@ local methods = {
 					return { ok = false, error = "Disallowed archive path: " .. entry }
 				elseif ftype == "d" then
 					local dir_rel = entry:gsub("/+$", "")
-					if dir_rel ~= "" and dir_rel ~= "." and not restore_safe_name(dir_rel) then
+					if dir_rel ~= "" and dir_rel ~= "." and not O.V.restore_safe_name(dir_rel) then
 						fs.remove(tgz)
 						return { ok = false, error = "Unsafe path in archive: " .. entry }
 					end
@@ -5022,7 +4978,7 @@ local methods = {
 					local data = fs.readfile(sp) or ""
 					local dst = "/" .. rel
 					-- No shell: names come from an uploaded archive (already restricted by
-					-- restore_safe_name, but keep the sinks shell-free as defence in depth).
+					-- O.V.restore_safe_name, but keep the sinks shell-free as defence in depth).
 					local parent = dst:match("^(.*)/[^/]+$") or "/etc"
 					if not fs.stat(parent) and not (fs.mkdirr and fs.mkdirr(parent)) then
 						return false, "Failed to create " .. parent
@@ -5382,20 +5338,20 @@ local methods = {
 			local gw   = tostring(args.gateway or ""):gsub("^%s+", ""):gsub("%s+$", "")
 
 			if proto == "static" then
-				if not valid_host_ipv4(ip) then
+				if not O.V.valid_host_ipv4(ip) then
 					return { ok = false, error = "Invalid static LAN IPv4 address" }
 				end
 				if not O.lan_mask_ok(mask) then
 					return { ok = false, error = "Invalid LAN netmask" }
 				end
-				if gw ~= "" and not valid_ipv4(gw) then
+				if gw ~= "" and not O.V.valid_ipv4(gw) then
 					return { ok = false, error = "Invalid gateway IPv4 address" }
 				end
 			end
 
 			local dns_list = {}
 			for tok in tostring(args.dns or ""):gmatch("%S+") do
-				if not valid_ipv4(tok) then
+				if not O.V.valid_ipv4(tok) then
 					return { ok = false, error = "Invalid DNS IPv4 address: " .. tok }
 				end
 				dns_list[#dns_list + 1] = tok
@@ -5479,7 +5435,7 @@ local methods = {
 			local function parse_dns_list(raw)
 				local out = {}
 				for tok in tostring(raw or ""):gmatch("%S+") do
-					if not valid_ipv4(tok) then return nil, "Invalid DNS IPv4 address: " .. tok end
+					if not O.V.valid_ipv4(tok) then return nil, "Invalid DNS IPv4 address: " .. tok end
 					out[#out + 1] = tok
 					if #out >= 3 then break end
 				end
@@ -5522,13 +5478,13 @@ local methods = {
 					return { ok = false, error = "Invalid LAN proto (expected 'static' or 'dhcp')" }
 				end
 				if lan_proto == "static" then
-					if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid static LAN IPv4 address" } end
+					if not O.V.valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid static LAN IPv4 address" } end
 					if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
-					if lan_gw ~= "" and not valid_ipv4(lan_gw) then return { ok = false, error = "Invalid LAN gateway IPv4" } end
+					if lan_gw ~= "" and not O.V.valid_ipv4(lan_gw) then return { ok = false, error = "Invalid LAN gateway IPv4" } end
 				end
 			else
 				if lan_ip == "" then lan_ip = "192.168.10.1" end
-				if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
+				if not O.V.valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
 				if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
 				if wan_proto ~= "dhcp" and wan_proto ~= "static" and wan_proto ~= "pppoe" then
 					return { ok = false, error = "Invalid WAN proto (supported: 'dhcp', 'static', or 'pppoe')" }
@@ -5540,9 +5496,9 @@ local methods = {
 					if #pp > 128 or pp:find("[%c]") then return { ok = false, error = "Invalid PPPoE password" } end
 				end
 				if wan_proto == "static" then
-					if not valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
+					if not O.V.valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
 					if (O.mask_len(wan_mask) or 0) < 1 then return { ok = false, error = "Invalid WAN netmask" } end
-					if wan_gw ~= "" and not valid_ipv4(wan_gw) then return { ok = false, error = "Invalid WAN gateway IPv4" } end
+					if wan_gw ~= "" and not O.V.valid_ipv4(wan_gw) then return { ok = false, error = "Invalid WAN gateway IPv4" } end
 				end
 				if wan_vlan ~= 0 and (wan_vlan < 2 or wan_vlan > 4094) then
 					return { ok = false, error = "Invalid WAN VLAN ID (expected 0 or 2-4094)" }
@@ -5758,7 +5714,7 @@ local methods = {
 			-- The UI only ever sees the redacted URL: submitting it back unchanged keeps the stored one.
 			do
 				local stored_wh = tostring(read_acme_cfg_raw().webhook_url or "")
-				if stored_wh ~= "" and wh_url == redact_url(stored_wh) then wh_url = stored_wh end
+				if stored_wh ~= "" and wh_url == O.V.redact_url(stored_wh) then wh_url = stored_wh end
 			end
 
 			if (enabled or domain ~= "") and not acme_valid_domain(domain) then
@@ -6517,7 +6473,7 @@ local methods = {
 								local bssid = tostring(r.bssid or ""):lower()
 								local ssid = tostring(r.ssid or "")
 								local ch = math.floor(tonumber(r.channel) or 0)
-								if valid_mac(bssid) and #ssid >= 1 and #ssid <= 32 and ssid ~= "-" and not ssid:match("[%z\r\n'\"]") and ch >= 1 and ch <= 165 then
+								if O.V.valid_mac(bssid) and #ssid >= 1 and #ssid <= 32 and ssid ~= "-" and not ssid:match("[%z\r\n'\"]") and ch >= 1 and ch <= 165 then
 									local ifn = (ch > 14 or r.band == "5 GHz") and "wlan2.1" or "wlan0.1"
 									local opc = (ch <= 14) and 81 or ((ch >= 100) and 121 or 128)
 									local out = {}
@@ -6553,7 +6509,7 @@ local methods = {
 		call = function(args)
 			local tx24 = tonumber(args.tx24)
 			local tx5 = tonumber(args.tx5)
-			if not valid_txlimit(tx24) or not valid_txlimit(tx5) then
+			if not O.V.valid_txlimit(tx24) or not O.V.valid_txlimit(tx5) then
 				return { ok = false, error = "Invalid TX power limit (use 0 for driver auto or 8..30 dBm)" }
 			end
 			tx24 = math.floor(tx24)
@@ -6580,7 +6536,7 @@ local methods = {
 		args = { profile = "string" },
 		call = function(args)
 			local prof = tostring(args.profile or ""):gsub("%s+", "")
-			if not valid_cpu_profile(prof) then
+			if not O.V.valid_cpu_profile(prof) then
 				return { ok = false, error = "Invalid CPU profile (expected performance, balanced, or eco)" }
 			end
 			if not read_cpufreq_info().available then
@@ -6628,7 +6584,7 @@ local methods = {
 				if raw then
 					local out = {}
 					for ln in raw:gmatch("[^\r\n]+") do
-						local t = redact_cfg_line(ln:gsub("%s+$", ""))
+						local t = O.V.redact_cfg_line(ln:gsub("%s+$", ""))
 						if t ~= "" then out[#out + 1] = t end
 					end
 					if writefile_atomic("/etc/i29pro_baseline/" .. nm .. ".base", table.concat(out, "\n") .. "\n", 600) then
@@ -6649,7 +6605,7 @@ local methods = {
 				if not s then return nil end
 				local arr, map = {}, {}
 				for ln in s:gmatch("[^\r\n]+") do
-					local t = redact_cfg_line(ln:gsub("%s+$", ""))
+					local t = O.V.redact_cfg_line(ln:gsub("%s+$", ""))
 					if t ~= "" then arr[#arr + 1] = t; map[t] = (map[t] or 0) + 1 end
 				end
 				return arr, map
@@ -7114,7 +7070,7 @@ methods.managePortForward = {
 			if sdp < 1 or sdp > 65535 or dpt < 1 or dpt > 65535 then
 				return { ok = false, error = "Invalid port (1-65535)" }
 			end
-			if not valid_host_ipv4(dip) then
+			if not O.V.valid_host_ipv4(dip) then
 				return { ok = false, error = "Invalid destination IPv4 address" }
 			end
 			local sec = "i29pf_" .. sdp .. "_" .. proto:gsub("%s+", "")
@@ -7150,7 +7106,7 @@ methods.setWanMacClone = {
 	call = function(args)
 		if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
 		local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
-		if mac ~= "" and not valid_mac(mac) then
+		if mac ~= "" and not O.V.valid_mac(mac) then
 			return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
 		end
 		backup_once("network")
@@ -7415,9 +7371,9 @@ methods.setUplinkWatchdog = {
 		end
 		local fa = math.floor(tonumber(args.fails_before_action) or 3)
 		if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
-		if en and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
-		if ip1 ~= "" and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
-		if ip2 ~= "" and not valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
+		if en and not O.V.valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
+		if ip1 ~= "" and not O.V.valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
+		if ip2 ~= "" and not O.V.valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
 		if iv < 60 then iv = 60 elseif iv > 3600 then iv = 3600 end	-- checked from cron, every minute at most
 		writefile_atomic("/etc/i29pro_uplink.conf",
 			string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\naction=%s\nfails_before_action=%d\n",
@@ -7456,7 +7412,7 @@ methods.setRadiusSsid = {
 		local srv = tostring(args.auth_server or ""):gsub("^%s+", ""):gsub("%s+$", "")
 		local port = math.floor(tonumber(args.auth_port) or 1812)
 		local secret = tostring(args.auth_secret or "")
-		if not valid_ipv4(srv) then return { ok = false, error = "Invalid RADIUS IPv4 address" } end
+		if not O.V.valid_ipv4(srv) then return { ok = false, error = "Invalid RADIUS IPv4 address" } end
 		if port < 1 or port > 65535 then return { ok = false, error = "Invalid RADIUS port (1-65535)" } end
 		if #secret < 1 or #secret > 64 or secret:match("['\r\n%z`$\\]") then
 			return { ok = false, error = "Invalid RADIUS shared secret (1-64 chars)" }
@@ -7839,7 +7795,7 @@ methods.manageDhcpLease = {
 			if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
 				return { ok = false, error = "Invalid MAC address" }
 			end
-			if not valid_host_ipv4(ip) then
+			if not O.V.valid_host_ipv4(ip) then
 				return { ok = false, error = "Invalid IPv4 address" }
 			end
 			if #name > 32 then name = name:sub(1, 32) end
@@ -7948,8 +7904,8 @@ elseif arg[1] == "call" then
 	print(json.stringify(res))
 elseif arg[1] == "--export-test" then
 	return {
-		valid_ipv4          = valid_ipv4,
-		valid_host_ipv4     = valid_host_ipv4,
+		valid_ipv4          = O.V.valid_ipv4,
+		valid_host_ipv4     = O.V.valid_host_ipv4,
 		mask_len            = O.mask_len,
 		lan_mask_ok         = O.lan_mask_ok,
 		valid_rfc1918_ip    = valid_rfc1918_ip,
@@ -7959,16 +7915,16 @@ elseif arg[1] == "--export-test" then
 		peer_status         = peer_status,
 		valid_ipv6          = valid_ipv6,
 		valid_ipv6_cidr     = valid_ipv6_cidr,
-		valid_mac           = valid_mac,
-		valid_txlimit       = valid_txlimit,
-		valid_cpu_profile   = valid_cpu_profile,
+		valid_mac           = O.V.valid_mac,
+		valid_txlimit       = O.V.valid_txlimit,
+		valid_cpu_profile   = O.V.valid_cpu_profile,
 		settle              = O.settle,
 		radio_plan          = O.radio_plan,
-		redact_cfg_line     = redact_cfg_line,
+		redact_cfg_line     = O.V.redact_cfg_line,
 		restore_allowed_rel = restore_allowed_rel,
 		restore_file_mode   = restore_file_mode,
-		redact_url          = redact_url,
-		redact_cmdline      = redact_cmdline,
+		redact_url          = O.V.redact_url,
+		redact_cmdline      = O.V.redact_cmdline,
 		TOTP_UNGATED        = TOTP_UNGATED,
 		base32_encode       = base32_encode,
 		base32_decode       = base32_decode,

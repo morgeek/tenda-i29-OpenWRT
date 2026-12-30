@@ -12,6 +12,9 @@ dst=$2
 put() { mkdir -p "$dst/$(dirname "$2")"; cp "$src/$2" "$dst/$2"; chmod "$1" "$dst/$2"; }
 
 put 755 usr/libexec/rpcd/i29pro
+for f in "$src"/usr/libexec/i29pro/*.lua; do
+	[ -f "$f" ] && put 644 "usr/libexec/i29pro/${f##*/}"
+done
 put 755 usr/libexec/i29-rdns.sh
 put 755 usr/libexec/i29-cfgexport
 put 644 usr/share/rpcd/acl.d/luci-app-i29-pro.json

@@ -20,8 +20,9 @@ pack() {
 	root=$(cd "$(dirname "$0")/../.." && pwd)
 	w=$(mktemp -d) || exit 1
 	k=$root/research/kernel-6.12/files
-	mkdir -p "$w/usr/libexec/rpcd" "$w/usr/sbin" "$w/www/pro" "$w/etc/rc.button" "$w/etc/hotplug.d/net"
+	mkdir -p "$w/usr/libexec/rpcd" "$w/usr/libexec/i29pro" "$w/usr/sbin" "$w/www/pro" "$w/etc/rc.button" "$w/etc/hotplug.d/net"
 	cp "$root/luci-app-i29-pro/usr/libexec/rpcd/i29pro" "$w/usr/libexec/rpcd/i29pro"
+	cp "$root"/luci-app-i29-pro/usr/libexec/i29pro/*.lua "$w/usr/libexec/i29pro/"
 	cp "$root/tools/i29-health-guard.sh" "$w/usr/sbin/"
 	cp "$root"/luci-app-i29-pro/www/pro/* "$w/www/pro/"
 	cp "$k/etc/rc.button/reset" "$w/etc/rc.button/"
