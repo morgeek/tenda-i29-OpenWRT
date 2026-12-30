@@ -979,10 +979,9 @@ end
 
 local function read_cpufreq_info()
 	local base = "/sys/devices/system/cpu/cpu0/cpufreq"
-	local cur_khz = tonumber(readfile(base .. "/scaling_cur_freq") or "") or 0
-	local min_khz = tonumber(readfile(base .. "/scaling_min_freq") or "") or 0
-	local max_khz = tonumber(readfile(base .. "/scaling_max_freq") or "") or 800000
-	local gov = readfile(base .. "/scaling_governor") or "performance"
+	local cur_khz = tonumber(sysread(base .. "/scaling_cur_freq") or "") or 0
+	local min_khz = tonumber(sysread(base .. "/scaling_min_freq") or "") or 0
+	local max_khz = tonumber(sysread(base .. "/scaling_max_freq") or "") or 0
 	local prof = readfile("/etc/i29pro_cpu.profile")
 	-- Only what the kernel says: no profile file means that nobody chose one, and no cpufreq
 	-- directory means that the clock cannot be changed.
@@ -991,9 +990,6 @@ local function read_cpufreq_info()
 		avail[#avail + 1] = math.floor(tonumber(khz) / 1000)
 	end
 	table.sort(avail)
-	cur_khz = tonumber(sysread(base .. "/scaling_cur_freq") or "") or 0
-	min_khz = tonumber(sysread(base .. "/scaling_min_freq") or "") or 0
-	max_khz = tonumber(sysread(base .. "/scaling_max_freq") or "") or 0
 	local hw_max = tonumber(sysread(base .. "/cpuinfo_max_freq") or "") or 0
 	return {
 		available = sysread(base .. "/scaling_governor") ~= nil,
@@ -2190,12 +2186,9 @@ local function read_stations(radios)
 				local v
 				v = line:match("^%s*inactive time:%s*(%d+)")
 				if v then st.inactive_ms = tonumber(v) end
-				v = line:match("^%s*rx bytes:%s*(%d+)")
 				-- 6.12: the driver gives 269 bytes for 17,861 packets, and 0 for retries and failures of every client
 				v = line:match("^%s*tx bytes:%s*(%d+)")
 				if v then st.tx_bytes = tonumber(v) end
-				v = line:match("^%s*tx retries:%s*(%d+)")
-				v = line:match("^%s*tx failed:%s*(%d+)")
 				v = line:match("^%s*signal:%s*(-?%d+)")
 				if v then st.signal = tonumber(v) end
 				v = line:match("^%s*tx bitrate:%s*([^\r\n]+)")
@@ -2508,17 +2501,13 @@ local function read_radio_config()
 	local function parse_radio(rname, def_min, def_max, def_ht)
 		local ch  = unquote(u:match("wireless%." .. rname .. "%.channel=([^\n]+)"))
 		local ht  = unquote(u:match("wireless%." .. rname .. "%.htmode=([^\n]+)"))
-		local txp = tonumber(unquote(u:match("wireless%." .. rname .. "%.txpower=([^\n]+)"))) or def_max
-		local mn  = tonumber(unquote(u:match("wireless%." .. rname .. "%.min_txpower=([^\n]+)"))) or def_min
-		local mx  = tonumber(unquote(u:match("wireless%." .. rname .. "%.max_txpower=([^\n]+)"))) or def_max
 		local cty = unquote(u:match("wireless%." .. rname .. "%.country=([^\n]+)"))
 		local dis = (unquote(u:match("wireless%." .. rname .. "%.disabled=([^\n]+)")) == "1")
-		local auto
 		-- Legal limits in Europe (100 mW, 200 mW), and what the radio really sends when nothing is set
-		mn, mx = 1, (rname == "radio1") and 23 or 20
+		local mn, mx = 1, (rname == "radio1") and 23 or 20
 		local set = tonumber(unquote(u:match("wireless%." .. rname .. "%.txpower=([^\n]+)")))
-		auto = (set == nil)
-		txp = set or read_live_txpower(rname == "radio1" and "wlan2" or "wlan0") or mx
+		local auto = (set == nil)
+		local txp = set or read_live_txpower(rname == "radio1" and "wlan2" or "wlan0") or mx
 		if cty == "" then cty = exec_out("iw reg get"):match("country (%u%u):") or "" end
 		return {
 			txpower_auto = auto,
@@ -3986,11 +3975,10 @@ local methods = {
 			local lan_o = ifaces_map["lan"] or {}
 			local dis_v6 = (readfile("/proc/sys/net/ipv6/conf/br-lan/disable_ipv6") == "1") or (lan_o.ipv6 == "0")
 			local acc_ra = (readfile("/proc/sys/net/ipv6/conf/br-lan/accept_ra") or "1") ~= "0"
-			local v6_mode = dis_v6 and "disabled" or ((lan_o.ip6addr and lan_o.ip6addr ~= "") and "static" or "slaac")
 			-- setIpv6Config writes the interface lan6 on this system
 			local l6 = ifaces_map["lan6"]
 			lan_o = l6 or {}
-			v6_mode = (dis_v6 or not l6) and "disabled" or (l6.proto == "static" and "static" or "slaac")
+			local v6_mode = (dis_v6 or not l6) and "disabled" or (l6.proto == "static" and "static" or "slaac")
 			dis_v6 = (v6_mode == "disabled")
 
 			return {
@@ -4872,9 +4860,8 @@ local methods = {
 			local seen = {}
 			for _, m in ipairs(cur_list) do seen[m] = true end
 			if act == "approve_all" then
-				local ifs = { "wlan2.1", "wlan0.1" }
 				-- every running SSID, guest ones included
-				ifs = {}
+				local ifs = {}
 				for real in pairs(owrt_wifi().ap) do ifs[#ifs + 1] = real end
 				table.sort(ifs)
 				for _, ifn in ipairs(ifs) do
@@ -5306,10 +5293,9 @@ local methods = {
 				return { ok = false, error = "Invalid 2-letter country code" }
 			end
 
-			local cac = 0
 			local w, why = O.radio_plan(band, ch, ht)
 			if not w then return { ok = false, error = why } end
-			cac = why
+			local cac = why
 			local code, text = O.radio_refused(cac, cty)
 			if code then return { ok = false, refused = code, error = text } end
 			if ht == "auto" then ht = "VHT" .. w end
