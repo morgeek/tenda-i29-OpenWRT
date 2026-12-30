@@ -87,7 +87,20 @@ cp none.tgz /tmp/sysupgrade.tgz
 rm -f /tmp/sysupgrade.tgz
 
 echo "=== /pro/"
-n=0; until { apk update && apk add lua luci-lib-jsonc luci-lib-nixio; } >/tmp/apk.log 2>&1; do n=$((n + 1)); [ $n -lt 4 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }; sleep 10; done
+mkdir -p /tmp/apk-cache
+ok_apk=0
+for try in 1 2 3 4; do
+	if [ "$try" -eq 2 ]; then
+		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
+		done
+	fi
+	if { apk update && apk add --cache-dir /tmp/apk-cache lua luci-lib-jsonc luci-lib-nixio; } >/tmp/apk.log 2>&1; then
+		ok_apk=1; break
+	fi
+	[ "$try" -lt 4 ] && sleep $((try * 5))
+done
+[ "$ok_apk" = 1 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
 export I29_PLATFORM=owrt
 # What /pro/ writes outside /etc/config is kept: 2FA, webhook, list of the Wi-Fi keys per device

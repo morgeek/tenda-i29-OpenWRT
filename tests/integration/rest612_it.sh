@@ -8,7 +8,20 @@ ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
 SRC=${I29_REPO_ROOT:-/src}
 export I29_PLATFORM=owrt
-command -v openssl >/dev/null && command -v lua >/dev/null || { apk update; apk add lua luci-lib-jsonc luci-lib-nixio jsonfilter openssl-util; } >/tmp/apk.log 2>&1
+if ! { command -v openssl >/dev/null && command -v lua >/dev/null; }; then
+	mkdir -p /tmp/apk-cache
+	apk update >/dev/null 2>&1 || true
+	for try in 1 2 3 4; do
+		if [ "$try" -eq 2 ]; then
+			for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+				[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
+			done
+			apk update >/dev/null 2>&1 || true
+		fi
+		apk add --cache-dir /tmp/apk-cache lua luci-lib-jsonc luci-lib-nixio jsonfilter openssl-util >/tmp/apk.log 2>&1 && break
+		[ "$try" -lt 4 ] && sleep $((try * 5))
+	done
+fi
 command -v openssl >/dev/null && command -v lua >/dev/null || { tail -n 5 /tmp/apk.log; ko "the packages do not install"; exit 1; }
 mkdir -p /var/lock /var/run /usr/libexec/rpcd /usr/libexec/i29pro /etc/init.d /etc/rc.d /etc/crontabs
 P=/usr/libexec/rpcd/i29pro
