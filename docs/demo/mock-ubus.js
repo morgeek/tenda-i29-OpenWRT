@@ -138,6 +138,7 @@
   var ipv6Cfg = { mode: 'slaac', enabled: true, accept_ra: true, ip6addr: '', ip6gw: '' };
   var vlanCfg = { enabled: true, trunk_port: 'lan0', lan0_trunkflag: true, lan0_vlanid: 1, lan1_trunkflag: false, lan1_vlanid: 10, mgr_vlan: 1, pvid: 1, vlanlist: '1 10' };
   var ssidVlans = { radio1_0: 1, radio0_0: 1, radio0_1: 10, radio1_1: 10 };
+  var ssidDisabled = { radio1_0: false, radio0_0: false, radio0_1: false, radio1_1: true };
   var acmeCfg = {
     binary_present: true, enabled: false, staging: true, domain: 'ap.example.com', email: '',
     provider: 'cloudflare', zone_id: '', webhook_url: '', renew_days: 30, propagation_sec: 20,
@@ -175,9 +176,9 @@
       var st = fastSnapshot();
       st.vlan = vlanCfg;
       st.ssids = [
-        { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio1_0 },
-        { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio0_0 },
-        { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: false, encryption: 'psk2+ccmp', isolate: true, vlanid: ssidVlans.radio0_1 }
+        { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: 'HomeWiFi_6', disabled: !!ssidDisabled.radio1_0, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio1_0 },
+        { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: 'HomeWiFi_6', disabled: !!ssidDisabled.radio0_0, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio0_0 },
+        { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: !!ssidDisabled.radio0_1, encryption: 'psk2+ccmp', isolate: true, vlanid: ssidVlans.radio0_1 }
       ];
       st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true, beacon_int: 100, rts_threshold: 2347, fragm_threshold: 2346, short_preamble: true, max_inactivity: 900, wmm: true, uapsd: true };
       st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 }, tls_cert: tlsCert, acme: acmeCfg };
@@ -249,6 +250,14 @@
     if (obj === 'i29pro' && method === 'setWifiSchedule') {
       wifiSched = { enabled: !!args.enabled, target: args.target === 'all' ? 'all' : 'guest', off_hour: Number(args.off_hour) || 0, on_hour: Number(args.on_hour) || 7 };
       return { ok: true, wifi_schedule: wifiSched };
+    }
+    if (obj === 'i29pro' && method === 'setSsidEnabled') {
+      var ssec = String(args.section || '');
+      if (['radio0_0', 'radio1_0', 'radio0_1', 'radio1_1'].indexOf(ssec) < 0) return { ok: false, error: 'Invalid SSID section' };
+      ssidDisabled[ssec] = !(args.enabled === true);
+      if (ssec === 'radio0_0') primarySsids['24g'].disabled = ssidDisabled[ssec];
+      if (ssec === 'radio1_0') primarySsids['5g'].disabled = ssidDisabled[ssec];
+      return { ok: true, section: ssec, enabled: args.enabled === true, guard_armed: true };
     }
     if (obj === 'i29pro' && method === 'setPrimarySsid') {
       var pb = args.band === '24g' ? '24g' : '5g';

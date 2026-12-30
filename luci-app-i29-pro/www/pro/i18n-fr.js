@@ -1347,5 +1347,9 @@
       ha_saved: 'Enregistré. La liaison redémarre.',
       ha_err_load: 'Page Home Assistant : {err}',
       ha_err_save: 'Non enregistré : {err}',
-      ha_err_host: 'Indiquez d\'abord l\'adresse du broker'
+      ha_err_host: 'Indiquez d\'abord l\'adresse du broker',
+      dlg_ssid_off_t: 'Désactiver ce réseau Wi-Fi ?',
+      dlg_ssid_off_b: 'Les appareils connectés à « {ssid} » seront immédiatement déconnectés. Le changement sera annulé automatiquement si vous perdez l\'accès.',
+      toast_ssid_on: 'Wi-Fi « {ssid} » activé',
+      toast_ssid_off: 'Wi-Fi « {ssid} » désactivé'
     };
