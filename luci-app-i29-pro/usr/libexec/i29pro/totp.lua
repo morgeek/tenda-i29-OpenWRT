@@ -143,4 +143,36 @@ function M.totp_verify(secret_b32, code, now_ts)
 	return M.totp_match_step(secret_b32, code, now_ts) ~= nil
 end
 
+M.LOCK_SECS = 300
+
+-- Methods callable by a password-only session while 2FA is enabled. Every other
+-- i29pro method (all write/admin methods, including ones added later) requires a
+-- session that passed `manageTotp verify`.
+M.TOTP_UNGATED = {
+	getStatus = true, getFastStatus = true, getHealth = true, getLogs = true,
+	getProcesses = true, getDmesg = true, getNetworkOverview = true,
+	getFirewallOverview = true, getSystemOverview = true, getHardwareOverview = true,
+	getRoamingEvents = true, getStaDetails = true, getRadioAdvanced = true,
+	getTotpStatus = true, getAuditLog = true, auditClientsHe = true,
+	getConfigDiff = true, manageTotp = true, getMqtt = true
+}
+
+-- Pure gate decision. `sid` is the ubus_rpc_session that uhttpd injects into every
+-- HTTP-originated call; calls without a sid come from a local root shell/cron.
+function M.totp_gate_blocks(method, sid, enabled, session_verified)
+	if not enabled then return false end
+	if M.TOTP_UNGATED[method] then return false end
+	if sid == nil or sid == "" then return false end
+	return not session_verified
+end
+
+-- Pure throttle decision: returns the effective failure count given the stored
+-- "<count> <last_fail_ts>" record (failures older than M.LOCK_SECS are forgotten).
+function M.totp_fail_count(raw, now)
+	local n, ts = tostring(raw or ""):match("^(%d+)%s+(%d+)")
+	n, ts = tonumber(n) or 0, tonumber(ts) or 0
+	if now - ts > M.LOCK_SECS then return 0 end
+	return n
+end
+
 return M
