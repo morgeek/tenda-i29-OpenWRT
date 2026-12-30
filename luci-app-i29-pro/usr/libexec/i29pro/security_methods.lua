@@ -250,21 +250,21 @@ function M.setAcmeConfig(args, ctx)
 	return { ok = true, acme = read_acme_status() }
 end
 
-function M.manageTotp(args, ctx, ctx)
-	local O = ctx.O
-	local TOTP_PEND_PATH = ctx.TOTP_PEND_PATH
-	local TOTP_SEC_PATH = ctx.TOTP_SEC_PATH
-	local exec_out = ctx.exec_out
-	local fs = ctx.fs
-	local readfile = ctx.readfile
-	local totp_check = ctx.totp_check
-	local totp_clear_sessions = ctx.totp_clear_sessions
-	local totp_mark_session = ctx.totp_mark_session
-	local totp_state = ctx.totp_state
-	local writefile_atomic = ctx.writefile_atomic
+function M.manageTotp(args, req, h)
+	local O = h.O
+	local TOTP_PEND_PATH = h.TOTP_PEND_PATH
+	local TOTP_SEC_PATH = h.TOTP_SEC_PATH
+	local exec_out = h.exec_out
+	local fs = h.fs
+	local readfile = h.readfile
+	local totp_check = h.totp_check
+	local totp_clear_sessions = h.totp_clear_sessions
+	local totp_mark_session = h.totp_mark_session
+	local totp_state = h.totp_state
+	local writefile_atomic = h.writefile_atomic
 	local act = tostring(args.action or "")
 	local code = tostring(args.code or "")
-	local sid = ctx and ctx.sid
+	local sid = req and req.sid
 	local sec_path = TOTP_SEC_PATH
 	local pend_path = TOTP_PEND_PATH
 	local state, cur = totp_state()
