@@ -3683,7 +3683,7 @@ local methods = {
 	runAcmeRenew = {
 		args = { force = "boolean" },
 		call = function(args)
-			return O.load_mod("misc_methods").runAcmeRenew(args, { acme_valid_domain = acme_valid_domain, fs = fs, read_acme_status = read_acme_status })
+			return O.load_mod("misc_methods").runAcmeRenew(args, { acme_valid_domain = acme_valid_domain, fs = fs, read_acme_status = read_acme_status, writefile_atomic = writefile_atomic })
 		end
 	},
 	setQvlanConfig = {

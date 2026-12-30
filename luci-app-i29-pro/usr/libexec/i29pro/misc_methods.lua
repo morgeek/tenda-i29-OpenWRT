@@ -93,6 +93,7 @@ function M.setRootPassword(args, ctx, h)
 end
 
 function M.runAcmeRenew(args, ctx)
+	local writefile_atomic = ctx.writefile_atomic
 	local acme_valid_domain = ctx.acme_valid_domain
 	local fs = ctx.fs
 	local read_acme_status = ctx.read_acme_status
