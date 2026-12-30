@@ -12,11 +12,24 @@ SRC=${I29_REPO_ROOT:-/src}
 K=$SRC/research/kernel-6.12
 
 echo "=== packages and files of i29-pro"
-mkdir -p /var/lock /var/run/ubus /tmp/log
+mkdir -p /var/lock /var/run/ubus /tmp/log /tmp/apk-cache
 DEPS=$(sed -n 's/^ *DEPENDS:=//p' "$K/pro/Makefile" | tr -d '+' | sed 's/ libub[a-z]*//g')
-apk update >/dev/null 2>&1
-# shellcheck disable=SC2086
-apk add $DEPS curl >/tmp/apk.log 2>&1 && ok "dependencies exist in OpenWrt 25.12: $DEPS" || { ko "apk add: $(tail -3 /tmp/apk.log)"; exit 1; }
+apk update >/dev/null 2>&1 || true
+ok_apk=0
+for try in 1 2 3 4; do
+	if [ "$try" -eq 2 ]; then
+		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://mirror-03.infra.openwrt.org|g' "$r"
+		done
+		apk update >/dev/null 2>&1 || true
+	fi
+	# shellcheck disable=SC2086
+	if apk add --cache-dir /tmp/apk-cache $DEPS curl >/tmp/apk.log 2>&1; then ok_apk=1; break; fi
+	echo "=== apk attempt $try failed:"
+	grep -i "error" /tmp/apk.log | tail -5
+	[ "$try" -lt 4 ] && sleep $((try * 5))
+done
+[ "$ok_apk" = 1 ] && ok "dependencies exist in OpenWrt 25.12: $DEPS" || { ko "apk add: $(grep -i 'error' /tmp/apk.log | tail -5)"; exit 1; }
 rm -rf /tmp/stage; sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
 cp -a /tmp/stage/. /
 [ ! -e /tmp/stage/etc/init.d/i29-https-guard ] && [ ! -e /tmp/stage/etc/rc.button ] && ok "no file of the stock system" || ko "stock files staged"
