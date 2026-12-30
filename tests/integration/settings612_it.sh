@@ -13,11 +13,25 @@ PLUGIN=$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro
 export I29_PLATFORM=owrt
 
 echo "=== OpenWrt 25.12 with the packages of the image"
-mkdir -p /var/lock /var/run/ubus /var/run/hostapd /tmp/log /tmp/resolv.conf.d
+mkdir -p /var/lock /var/run/ubus /var/run/hostapd /tmp/log /tmp/resolv.conf.d /tmp/apk-cache
 apk update >/dev/null 2>&1
 WPAD=$(grep -o 'wpad[a-z-]*' "$SRC/research/kernel-6.12/xrx500-tenda_i29.mk" | head -1)
-apk add "$WPAD" usteer wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full ip-bridge >/tmp/apk.log 2>&1
-[ -x /usr/sbin/hostapd ] && ok "$WPAD, the one of the image" || { ko "apk: $(tail -3 /tmp/apk.log)"; exit 1; }
+ok_apk=0
+for try in 1 2 3 4; do
+	if [ "$try" -eq 2 ]; then
+		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
+		done
+		apk update >/dev/null 2>&1 || true
+	fi
+	if apk add --cache-dir /tmp/apk-cache "$WPAD" usteer wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full ip-bridge >/tmp/apk.log 2>&1; then
+		ok_apk=1; break
+	fi
+	echo "=== apk attempt $try failed:"
+	grep -i "error" /tmp/apk.log | tail -5
+	[ "$try" -lt 4 ] && sleep $((try * 5))
+done
+[ "$ok_apk" = 1 ] && [ -x /usr/sbin/hostapd ] && ok "$WPAD, the one of the image" || { ko "apk: $(tail -3 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage && cp -a /tmp/stage/. /
 # What config_generate and wifi-detect write for tenda,i29-guard, then the section names of the image
 cat > /etc/config/network <<'EOF'
