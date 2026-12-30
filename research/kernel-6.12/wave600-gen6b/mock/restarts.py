@@ -98,6 +98,33 @@ check(first and last["mapped"] == first["mapped"], "as many DMA mappings as afte
 check(first and last["frames"] == first["frames"], "as many free frames in the switch" + (", with 2000 in the chip at each crash" if SWITCH else ""), (first, last))
 check(first and last["slab"] - first["slab"] < 2 * (TIMES - FIRST) + 300, "the kernel does not keep more memory", (first, last))
 print(f"  after {FIRST}: {first}\n  after {nth}: {last}")
+if SWITCH and not bad:
+    # T257 regression check: provoke step 3 -EPROTO (-71, ret=0) on a ring slot holding an already-free buffer,
+    # verify step 4 is skipped (no double-free), then verify a clean restart loses zero additional frames.
+    _dev = os.path.dirname(sh("find /sys/devices -name recovery_trigger")[1].strip())
+    def _lost_now():
+        m = re.search(r"^tx_frames .* lost=(\d+)", open(_dev + "/dc_diag").read(), re.M)
+        return int(m.group(1)) if m else -1
+    lost_before = _lost_now()
+    sh("dmesg -c >> /tmp/dmesg.all; echo '=== t257 pd_bad=5' > /dev/kmsg")
+    knob("pd_bad", 5)
+    cmd("load 1500")
+    cmd("crash")
+    t257_back = wait_said("RECOVERY COMPLETED", 60)
+    t257_dmesg = sh("dmesg")[1]
+    t257_tail = t257_dmesg[t257_dmesg.find("=== t257 pd_bad=5"):] if "=== t257 pd_bad=5" in t257_dmesg else t257_dmesg
+    check(t257_back is not None and "rejected: addr=" in t257_tail and "ret=0" in t257_tail and "(-71)" in t257_tail and "step 4:" not in t257_tail,
+          "T257: step 3 -71 (ret=0) skips step 4 and logs the rejected slot", t257_tail[-400:])
+    knob("pd_bad", 0)
+    lost_after_inj = _lost_now()
+    sh("dmesg -c >> /tmp/dmesg.all; echo '=== t257 clean after -71' > /dev/kmsg")
+    cmd("load 1500")
+    cmd("crash")
+    t257_clean = wait_said("RECOVERY COMPLETED", 60)
+    lost_after_clean = _lost_now()
+    check(t257_clean is not None and lost_before >= 0 and lost_after_inj > lost_before and lost_after_clean == lost_after_inj,
+          "T257: clean restart after -71 loses no additional frames",
+          (lost_before, lost_after_inj, lost_after_clean))
 stop(proc)
 rc, out = sh("rmmod wave600_mock")
 check(rc == 0 and not number(DMA + "error_count"), "no mapping given back twice, or with another size", (rc, out, number(DMA + "error_count")))
