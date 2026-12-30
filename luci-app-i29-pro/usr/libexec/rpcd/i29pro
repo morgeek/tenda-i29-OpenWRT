@@ -8438,7 +8438,7 @@ elseif arg[1] == "call" then
 		print(json.stringify({ ok = false, password_required = true, error = "PASSWORD_REQUIRED" }))
 		os.exit(0)
 	end
-	if (O.AUD[arg[2]] and not O.NO_LOCK[arg[2]]) or arg[2] == "configGuard"
+	if ((O.AUD[arg[2]] and not O.NO_LOCK[arg[2]]) or arg[2] == "configGuard")
 		and not O.READ_ACTIONS[args.action or (arg[2] == "configGuard" and "status")] and not O.change_lock(15) then
 		print(json.stringify({ ok = false, refused = "busy", error = "Another change is being saved. Try again in a moment." }))
 		os.exit(0)
