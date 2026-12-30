@@ -1,0 +1,31 @@
+From: Tenda i29 OpenWrt <dev@tenda-i29.local>
+Subject: [PATCH 0063] wave600: check station MAC before acquire barrier in wave600_vif_find_sta (W22)
+
+On MIPS GRX350, smp_load_acquire(&sta->valid) emits a `sync` barrier on
+every iteration of the station lookup loop in wave600_vif_find_sta(), up
+to WAVE600_MAX_STATIONS (64) times per frame.
+
+Filter non-matching slots with ether_addr_equal(sta->mac, mac) first,
+then perform smp_load_acquire(&sta->valid) and re-check sta->vif and
+sta->mac after the acquire barrier so the memory ordering against
+wave600_fill_sta_entry() remains unchanged. Because radio->stations[] is
+a fixed inline array and wave600_del_sta_entry() leaves old bytes intact
+until after cond_synchronize_rcu(radio->sta_gone) in fill, reading
+sta->mac first cannot fault or dereference a stale pointer.
+
+This is a draft optimization (W22) to be benchmarked on the i29 with
+net_bench.sh before and after.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -28,7 +28,9 @@ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *
+ 		struct wave600_station *sta = &radio->stations[i];
+ 
+ 		/* Pairs with wave600_fill_sta_entry(): the entry is complete */
+-		if (smp_load_acquire(&sta->valid) && sta->vif == vif &&
++		if (ether_addr_equal(sta->mac, mac) &&
++		    smp_load_acquire(&sta->valid) &&
++		    sta->vif == vif &&
+ 		    ether_addr_equal(sta->mac, mac))
+ 			return sta;
+ 	}
