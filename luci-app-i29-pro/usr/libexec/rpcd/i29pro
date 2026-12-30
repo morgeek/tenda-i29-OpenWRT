@@ -622,19 +622,7 @@ local function owrt_apply_guest_iso(cfg)
 	return out:find("NFT_OK", 1, true) ~= nil
 end
 
--- Length of a network mask (24 for 255.255.255.0), or nil for one with holes, such as 255.0.255.0
-function O.mask_len(mask)
-	local a, b, c, d = O.V.valid_ipv4(mask)
-	if not a then return nil end
-	local v, n = ((a * 256 + b) * 256 + c) * 256 + d, 0
-	while v >= 2147483648 do v, n = v * 2 - 4294967296, n + 1 end
-	return v == 0 and n or nil
-end
--- A home network has room for the i29 and another device: /8 to /30
-function O.lan_mask_ok(mask)
-	local n = O.mask_len(mask)
-	return n ~= nil and n >= 8 and n <= 30
-end
+-- mask_len and lan_mask_ok live in usr/libexec/i29pro/validators.lua (O.V).
 
 -- Restore path allowlist and secret file modes live in usr/libexec/i29pro/restore_policy.lua (O.R).
 
@@ -4945,7 +4933,7 @@ local methods = {
 				if not O.V.valid_host_ipv4(ip) then
 					return { ok = false, error = "Invalid static LAN IPv4 address" }
 				end
-				if not O.lan_mask_ok(mask) then
+				if not O.V.lan_mask_ok(mask) then
 					return { ok = false, error = "Invalid LAN netmask" }
 				end
 				if gw ~= "" and not O.V.valid_ipv4(gw) then
@@ -5083,13 +5071,13 @@ local methods = {
 				end
 				if lan_proto == "static" then
 					if not O.V.valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid static LAN IPv4 address" } end
-					if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
+					if not O.V.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
 					if lan_gw ~= "" and not O.V.valid_ipv4(lan_gw) then return { ok = false, error = "Invalid LAN gateway IPv4" } end
 				end
 			else
 				if lan_ip == "" then lan_ip = "192.168.10.1" end
 				if not O.V.valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
-				if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
+				if not O.V.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
 				if wan_proto ~= "dhcp" and wan_proto ~= "static" and wan_proto ~= "pppoe" then
 					return { ok = false, error = "Invalid WAN proto (supported: 'dhcp', 'static', or 'pppoe')" }
 				end
@@ -5101,7 +5089,7 @@ local methods = {
 				end
 				if wan_proto == "static" then
 					if not O.V.valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
-					if (O.mask_len(wan_mask) or 0) < 1 then return { ok = false, error = "Invalid WAN netmask" } end
+					if (O.V.mask_len(wan_mask) or 0) < 1 then return { ok = false, error = "Invalid WAN netmask" } end
 					if wan_gw ~= "" and not O.V.valid_ipv4(wan_gw) then return { ok = false, error = "Invalid WAN gateway IPv4" } end
 				end
 				if wan_vlan ~= 0 and (wan_vlan < 2 or wan_vlan > 4094) then
@@ -7491,8 +7479,8 @@ elseif arg[1] == "--export-test" then
 	return {
 		valid_ipv4          = O.V.valid_ipv4,
 		valid_host_ipv4     = O.V.valid_host_ipv4,
-		mask_len            = O.mask_len,
-		lan_mask_ok         = O.lan_mask_ok,
+		mask_len            = O.V.mask_len,
+		lan_mask_ok         = O.V.lan_mask_ok,
 		valid_rfc1918_ip    = valid_rfc1918_ip,
 		valid_peer_host     = valid_peer_host,
 		valid_spki_pin      = valid_spki_pin,
