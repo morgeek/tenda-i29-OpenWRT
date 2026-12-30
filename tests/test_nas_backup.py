@@ -32,7 +32,7 @@ def exporter_list():
 
 class Lists(unittest.TestCase):
     def test_one_list_for_the_button_and_the_nas(self):
-        block = read(RPCD).split("createBackup = {", 1)[1].split("setLedSchedule = {", 1)[0]
+        block = read("luci-app-i29-pro/usr/libexec/i29pro/system_methods.lua").split("function M.createBackup", 1)[1].split("\nend\n", 1)[0]
         self.assertIn('"/usr/libexec/i29-cfgexport"', block)
         self.assertNotIn('"etc/', block)
 

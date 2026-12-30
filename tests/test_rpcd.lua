@@ -179,7 +179,7 @@ assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
 -- traceroute ends before rpcd stops the call, 30 s, and loses the whole answer: hops x questions x seconds
 do
-	local f = assert(io.open("luci-app-i29-pro/usr/libexec/rpcd/i29pro"))
+	local f = assert(io.open("luci-app-i29-pro/usr/libexec/i29pro/system_methods.lua"))
 	local hops, asked, wait = f:read("*a"):match('"traceroute %-m (%d+) %-q (%d+) %-w (%d+) %-n'); f:close()
 	assert(hops and hops * asked * wait <= 25, "traceroute may last too long for rpcd")
 end
