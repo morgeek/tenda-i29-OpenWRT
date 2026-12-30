@@ -15,6 +15,21 @@ function M.valid_host_ipv4(ip)
 	return true
 end
 
+-- Length of a network mask (24 for 255.255.255.0), or nil for one with holes, such as 255.0.255.0
+function M.mask_len(mask)
+	local a, b, c, d = M.valid_ipv4(mask)
+	if not a then return nil end
+	local v, n = ((a * 256 + b) * 256 + c) * 256 + d, 0
+	while v >= 2147483648 do v, n = v * 2 - 4294967296, n + 1 end
+	return v == 0 and n or nil
+end
+
+-- A home network has room for the i29 and another device: /8 to /30
+function M.lan_mask_ok(mask)
+	local n = M.mask_len(mask)
+	return n ~= nil and n >= 8 and n <= 30
+end
+
 function M.valid_mac(s)
 	return tostring(s or ""):match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") ~= nil
 end
