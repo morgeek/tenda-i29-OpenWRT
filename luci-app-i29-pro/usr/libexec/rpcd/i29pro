@@ -1005,34 +1005,11 @@ local function read_cpufreq_info()
 		throttled = (max_khz > 0 and max_khz < hw_max),
 		avail_mhz = avail
 	}
-	if not valid_cpu_profile(prof) then
-		if gov == "conservative" and min_khz > 0 and min_khz <= 200000 then
-			prof = "eco"
-		elseif gov == "conservative" then
-			prof = "balanced"
-		else
-			prof = "performance"
-		end
-	end
-	return {
-		profile   = prof,
-		governor  = gov,
-		cur_mhz   = math.floor(cur_khz / 1000),
-		min_mhz   = math.floor(min_khz / 1000),
-		max_mhz   = math.floor(max_khz / 1000),
-		avail_mhz = { 150, 600, 800 }
-	}
 end
 
 local function read_live_txpower(ifn)
 	local real = wifi_real(ifn == "wlan2" and "wlan2.1" or "wlan0.1")
 	local dbm = tonumber(exec_out("iw dev " .. real .. " info 2>/dev/null"):match("txpower%s+([%d%.]+)"))
-	return dbm and math.floor(dbm + 0.5) or nil
-	local tp = fs.readfile("/proc/net/mtlk/" .. ifn .. "/tx_power") or ""
-	local lim = tonumber(tp:match("Configured limit:%s*([%d%.]+)"))
-	if lim then return math.floor(lim + 0.5) end
-	local info = exec_out("iw dev " .. ifn .. ".1 info 2>/dev/null")
-	local dbm = tonumber(info:match("txpower%s+([%d%.]+)"))
 	return dbm and math.floor(dbm + 0.5) or nil
 end
 
@@ -1218,17 +1195,6 @@ end
 
 local function apply_ebtables_pause(list)
 	return owrt_apply_pause(list)
-	exec_out("ebtables -t filter -D FORWARD -j i29_pause 2>/dev/null || true")
-	exec_out("ebtables -t filter -F i29_pause 2>/dev/null || true")
-	if #list == 0 then
-		exec_out("ebtables -t filter -X i29_pause 2>/dev/null || true")
-		return
-	end
-	exec_out("ebtables -t filter -N i29_pause 2>/dev/null || true")
-	for _, mac in ipairs(list) do
-		exec_out(string.format("ebtables -t filter -A i29_pause -s %s -j DROP && ebtables -t filter -A i29_pause -d %s -j DROP", mac, mac))
-	end
-	exec_out("ebtables -t filter -I FORWARD 1 -j i29_pause 2>/dev/null || true")
 end
 
 local function audit_log(action, detail)
@@ -1917,11 +1883,6 @@ local function read_netdev()
 		if c then res[slot] = { rx_bytes = c.rx_bytes, tx_bytes = c.tx_bytes } end
 	end
 	res["br-lan"] = owrt_netdev_counters("br-lan")
-	return res
-	local rmon = read_eth1_rmon()
-	if rmon then
-		res["eth1"] = rmon
-	end
 	return res
 end
 
@@ -2890,37 +2851,6 @@ local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb,
 	local back = ((fs.readfile("/tmp/i29_restore.alert") or ""):match("^[^\r\n]+"))
 	if back then alerts[#alerts + 1] = back end
 	return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
-	local checks = {
-		thermal_guard  = services.thermal == true,
-		temp_ok        = (thermal.temp_c ~= nil and thermal.temp_c < 95),
-		ppa_lan        = ppa.lan_enabled == true,
-		ppa_wan        = ppa.wan_enabled == true,
-		watchdog       = services.watchdog == true,
-		steerd         = services.steerd == true,
-		mem_ok         = (mem_avail_kb >= 15360),
-		overlay_ok     = (overlay_avl_kb >= 300),
-		ucloud_stopped = (not services.ucloud),
-		cron_clean     = (cron_clean ~= false)
-	}
-	local alerts = {}
-	if not checks.thermal_guard then alerts[#alerts + 1] = "limitTemperature.sh stopped" end
-	if not checks.temp_ok then alerts[#alerts + 1] = "Radio temperature >= 95C or unreadable" end
-	if not checks.ppa_lan or not checks.ppa_wan then alerts[#alerts + 1] = "Intel PPA offload disabled" end
-	if not checks.watchdog then alerts[#alerts + 1] = "ap_watchdog.sh stopped" end
-	if not checks.steerd then alerts[#alerts + 1] = "steerd stopped" end
-	if not checks.mem_ok then alerts[#alerts + 1] = "Low available RAM (< 15 MiB)" end
-	if not checks.overlay_ok then alerts[#alerts + 1] = "Low /overlay space (< 300 KiB)" end
-	if not checks.ucloud_stopped then alerts[#alerts + 1] = "Tenda ucloud running" end
-	if not checks.cron_clean then alerts[#alerts + 1] = "Legacy ucloud cron entry present" end
-	-- A Wi-Fi band down for 10 min, written by i29-health-guard.sh (detect and warn only)
-	local wifi_alert = ((fs.readfile("/tmp/i29_wifi.alert") or ""):match("^[^\r\n]+"))
-	if wifi_alert then alerts[#alerts + 1] = wifi_alert end
-
-	return {
-		ok     = (#alerts == 0),
-		alerts = alerts,
-		checks = checks
-	}
 end
 
 local function build_fast_status(cron_clean)
@@ -3577,8 +3507,6 @@ local methods = {
 			-- reason 8: disassociated because the station left; no ban.
 			local ok = hapd_ubus_ok(wifi_real(ifname), "del_client", { addr = mac, reason = 8, deauth = false, ban_time = 0 })
 			return { ok = ok, output = ok and "OK" or "FAIL" }
-			local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s disassociate %s", ifname, mac))
-			return { ok = out:find("OK", 1, true) ~= nil, output = out:gsub("%s+$", "") }
 		end
 	},
 	startIperf3 = {
@@ -5012,16 +4940,6 @@ local methods = {
 		args = { persist = "boolean" },
 		call = function(args)
 			return { ok = false, error = "Nothing to reclaim: this image does not load Tenda's unused modules" }
-			local cmd = "PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/sbin/i29-tune-ap-modules.sh --apply"
-			if args.persist == true then cmd = cmd .. " --persist" end
-			local out = exec_out(cmd)
-			local meminfo = fs.readfile("/proc/meminfo") or ""
-			local mem_avail = tonumber(meminfo:match("MemAvailable:%s*(%d+)")) or 0
-			return {
-				ok           = true,
-				output       = out:gsub("%s+$", ""),
-				mem_avail_kb = mem_avail
-			}
 		end
 	},
 	manageKnownMacs = {
@@ -5095,20 +5013,6 @@ local methods = {
 			exec_out("sh -c " .. shq(owrt_steering_cmds(en, l5, l2, delta)))
 			fs.remove("/tmp/i29_slow.json")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '/etc/init.d/usteer enable; /etc/init.d/usteer restart' >/dev/null 2>&1 </dev/null &")
-			return { ok = true, guard_armed = true, steering = read_steering_cfg() }
-			do_config_guard("arm")
-			exec_out(string.format(
-				"uci set steerd.roam.enable='%d' && uci set steerd.roam.en_btm='%d' && uci set steerd.roam.lrssi_5='%d' && uci set steerd.roam.lrssi_2='%d' && uci set steerd.roam.rssi_delta='%d' && uci commit steerd",
-				en, btm, l5, l2, delta
-			))
-			if fs.stat("/etc/config/td_band_steer") then
-				exec_out(string.format(
-					"uci set td_band_steer.td_band_steer.enable='%d' && uci set td_band_steer.td_band_steer.rssi_lmt_5g='%d' && uci commit td_band_steer",
-					en, l5
-				))
-			end
-			fs.remove("/tmp/i29_slow.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/steerd restart >/dev/null 2>&1 </dev/null &")
 			return { ok = true, guard_armed = true, steering = read_steering_cfg() }
 		end
 	},
@@ -5877,17 +5781,6 @@ local methods = {
 				backup_once("wireless")
 				do_config_guard("arm")
 				return owrt_apply_psk(sec, {})
-				local armed = false
-				if pfile_uci ~= "" then
-					backup_once("wireless")
-					do_config_guard("arm")
-					exec_out(string.format("uci -q delete wireless.%s.wpa_psk_file || true; uci commit wireless", sec))
-					O.wifi_reload()
-					armed = true
-				end
-				fs.remove("/tmp/i29_slow.json")
-				fs.remove("/tmp/i29_med.json")
-				return { ok = true, count = 0, guard_armed = armed }
 			end
 
 			if action == "clear" then
@@ -5907,13 +5800,6 @@ local methods = {
 				backup_once("wireless")
 				do_config_guard("arm")
 				return owrt_apply_psk(sec, entries)
-				local hot = false
-				if pfile_uci == target then
-					local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
-					hot = (out:find("OK", 1, true) ~= nil)
-				end
-				fs.remove("/tmp/i29_slow.json")
-				return { ok = true, count = #entries, hot_reloaded = hot }
 			end
 
 			-- action == "add"
@@ -6207,15 +6093,6 @@ local methods = {
 			end
 			O.wifi_reload("network")
 			return { ok = true, guard_armed = true, vlan = read_vlan_summary() }
-			local qv_apply = enabled and " [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh;" or ""
-			os.execute(
-				"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; " ..
-				"ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; " ..
-				"ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
-				"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-				"/etc/init.d/network reload;" .. qv_apply .. " /sbin/wifi reload) >/dev/null 2>&1 </dev/null &'"
-			)
-			return { ok = true, guard_armed = true, vlan = read_vlan_summary() }
 		end
 	},
 	getStaDetails = {
@@ -6331,38 +6208,6 @@ local methods = {
 				disassociation_timer = 100, validity_period = 100, neighbors = { nr }, abridged = true
 			})
 			return { ok = ok, output = ok and "OK" or "FAIL", target_bssid = tgt.bssid, target_channel = ch }
-			local st = exec_out(string.format("hostapd_cli -i %s status 2>/dev/null", dst))
-			local bssid = st:match("bssid=(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
-			if not bssid then
-				return { ok = false, error = "Target BSS inactive or missing BSSID" }
-			end
-			local ri = exec_out(string.format("hostapd_cli -i %s radio_info 2>/dev/null", dst))
-			local ch = tonumber(ri:match("Channel=(%d+)")) or 0
-			local bw = tonumber(ri:match("OperatingChannelBandwidt=(%d+)")) or 20
-			if ch == 0 then
-				return { ok = false, error = "Target radio channel unavailable" }
-			end
-			local op_class = 81
-			if ch > 14 then
-				if bw >= 160 then op_class = 129
-				elseif bw >= 80 then op_class = 128
-				elseif ch >= 100 then op_class = 121
-				elseif ch >= 52 then op_class = 118
-				else op_class = 115
-				end
-			end
-			local dis = (args.disassoc_imminent == false) and 0 or 1
-			local cmd = string.format(
-				"hostapd_cli -i %s sta_steer %s %s pref=1 neighbor=%s,0x00000000,%d,%d,14,255 disassoc_imminent=%d disassoc_timer=100 2>&1",
-				src, mac, bssid, bssid, op_class, ch, dis
-			)
-			local out = exec_out(cmd):gsub("[%r\n]+$", "")
-			return {
-				ok             = (out:match("^OK") ~= nil),
-				output         = out,
-				target_bssid   = bssid,
-				target_channel = ch
-			}
 		end
 	},
 	csaSwitchChannel = {
@@ -7488,24 +7333,6 @@ methods.setLanPortSpeed = {
 		exec_out("sh -c " .. shq(table.concat(cmds, " && ")))
 		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
 		return { ok = true, iface = iface, mode = mode, guard_armed = true }
-		if iface ~= "eth0_4" and iface ~= "eth1" then
-			return { ok = false, error = "Invalid interface (eth0_4 or eth1)" }
-		end
-		local cmd_map = {
-			auto  = "autoneg on",
-			["1000f"] = "speed 1000 duplex full autoneg on",
-			["100f"]  = "speed 100 duplex full autoneg off",
-			["100h"]  = "speed 100 duplex half autoneg off",
-			["10f"]   = "speed 10 duplex full autoneg off",
-			["10h"]   = "speed 10 duplex half autoneg off"
-		}
-		local eth_args = cmd_map[mode]
-		if not eth_args then
-			return { ok = false, error = "Invalid speed mode" }
-		end
-		do_config_guard("arm")
-		local out = exec_out(string.format("ethtool -s %s %s 2>&1", iface, eth_args))
-		return { ok = true, iface = iface, mode = mode, output = out:gsub("%s+$", ""), guard_armed = true }
 	end
 }
 
