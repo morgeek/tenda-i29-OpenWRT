@@ -152,7 +152,7 @@ local function wifi_is_ap(name)
 end
 
 local function wifi_band_label(name)
-	if IS_STOCK or tostring(name):match("^wlan[02]%.") then
+	if tostring(name):match("^wlan[02]%.") then
 		return tostring(name):match("^wlan2") and "5 GHz" or "2.4 GHz"
 	end
 	return (owrt_wifi().band[name] == "5g") and "5 GHz" or "2.4 GHz"
@@ -1497,7 +1497,7 @@ end
 
 -- 6.12: after a power cut the i29 starts at the date of its newest file, until the network gives the time (hotplug.d/ntp then
 -- writes this file). The codes of 2FA depend on the time: until then, the right code is refused.
-function O.clock_unset() return not IS_STOCK and fs.stat("/tmp/i29_time_known") == nil end
+function O.clock_unset() return fs.stat("/tmp/i29_time_known") == nil end
 
 -- The password field of root in /etc/shadow. rpcd lets anyone in without one (empty, "!" or "x"), and so does the SSH server
 -- when it is empty: a new i29, or one after a factory reset. A file that cannot be read is not "no password".
@@ -1894,7 +1894,7 @@ local function read_ssid_slots()
 			res[#res + 1] = {
 				section    = s.section,
 				band       = s.section:match("^radio1_") and "5 GHz" or "2.4 GHz",
-				ifname     = s.ifname or (not IS_STOCK and owrt_wifi().real[SECTION_SLOT[s.section] or ""]) or "-",
+				ifname     = s.ifname or owrt_wifi().real[SECTION_SLOT[s.section] or ""] or "-",
 				ssid       = s.ssid or "-",
 				disabled   = (s.disabled == "1"),
 				encryption = enc_for_ui(s.encryption or "none"),
@@ -2233,7 +2233,7 @@ local function read_stations(radios)
 	local stations = {}
 	local ip_list = {}
 	for _, r in ipairs(radios) do
-		local pflow = IS_STOCK and read_mtlk_peer_flow(r.ifname) or {}
+		local pflow = {}
 		local dump = exec_out("iw dev " .. (r.dev or r.ifname) .. " station dump")
 		local st = nil
 		for line in dump:gmatch("[^\n]+") do
@@ -2580,7 +2580,7 @@ local function read_security_info()
 		https_enabled        = https_on,
 		redirect_https       = redir_https,
 		-- rp_filter is for a router; the 6.12 image is an access point and OpenWrt leaves it off
-		sysctl_hardened      = syncookies and (rp_filter or not IS_STOCK),
+		sysctl_hardened      = syncookies,
 		rps_enabled          = rps_enabled,
 		sched_reboot_off     = sched_reboot_off,
 		bg_scan_off          = bg_scan_off,
@@ -2707,7 +2707,7 @@ local function read_primary_ssids()
 			disabled        = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
 			hidden          = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
 			isolate         = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
-			maxassoc        = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or (IS_STOCK and 64 or O.MAX_STA)
+			maxassoc        = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or O.MAX_STA
 		}
 		if not IS_STOCK then
 			s.maxassoc = math.min(s.maxassoc, O.MAX_STA) -- the driver stops there anyway
@@ -2738,7 +2738,7 @@ local function read_mac_filter()
 			end
 		end
 		local mode = "disabled"
-		if (en == "enabled" or not IS_STOCK) and (mf == "allow" or mf == "deny") then
+		if mf == "allow" or mf == "deny" then
 			mode = mf
 		end
 		res[sec] = { mode = mode, macs = macs }
@@ -2824,7 +2824,7 @@ end
 -- next one added would have removed all the others.
 function O.psk_entries(sec, w, include_keys)
 	local target = psk_file_path(sec)
-	if IS_STOCK or fs.stat(target) then return parse_psk_file(target, include_keys) end
+	if fs.stat(target) then return parse_psk_file(target, include_keys) end
 	local list = {}
 	while #list < 16 do
 		local n = #list + 1
@@ -2848,7 +2848,7 @@ local function read_multi_psk(u)
 		local entries = O.psk_entries(sec, w, false)
 		res[sec] = {
 			section    = sec,
-			enabled    = ((pfile == target or (not IS_STOCK and w:find("wireless.i29psk_" .. sec .. "_1=", 1, true) ~= nil)) and #entries > 0),
+			enabled    = ((pfile == target or w:find("wireless.i29psk_" .. sec .. "_1=", 1, true) ~= nil) and #entries > 0),
 			supported  = is_psk_file_supported(enc),
 			encryption = enc_for_ui(enc),
 			entries    = entries
@@ -2985,7 +2985,7 @@ local function build_fast_status(cron_clean)
 	local hw  = read_hw_fast_cached(med.radios)
 
 	-- i29-thermal acts on the processor (115 C) when the radios give no temperature, as on the i29
-	local soc_only = not IS_STOCK and not hw.rf24_temp_c and not hw.rf5_temp_c
+	local soc_only = not hw.rf24_temp_c and not hw.rf5_temp_c
 	local thermal = {
 		temp_c        = hw.temp_c,
 		raw           = hw.raw,
@@ -3067,7 +3067,7 @@ local function build_fast_status(cron_clean)
 		iperf3_available = (fs.access("/usr/bin/iperf3") and true or false),
 		health         = health,
 		rollback       = read_rollback_status(),
-		last_reset     = (not IS_STOCK) and O.read_last_reset() or nil,
+		last_reset     = O.read_last_reset(),
 		system         = {
 			uptime_sec     = uptime_s,
 			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
@@ -3191,8 +3191,7 @@ end
 -- one at a time: two changes saved together give one reload. "network": the whole network, the Wi-Fi with it.
 function O.wifi_reload(what)
 	local old = (what and "/etc/init.d/network reload; " or "") .. "/sbin/wifi reload"
-	if not IS_STOCK then old = "[ -x /usr/sbin/i29-wifi-reload ] && exec /usr/sbin/i29-wifi-reload " .. (what or "wifi") .. "; sleep 1; " .. old
-	else old = "sleep 1; " .. old end
+	old = "[ -x /usr/sbin/i29-wifi-reload ] && exec /usr/sbin/i29-wifi-reload " .. (what or "wifi") .. "; sleep 1; " .. old
 	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(" .. old .. ") >/dev/null 2>&1 </dev/null &' ")
 end
 
@@ -3238,7 +3237,7 @@ function O.rollback_cmd(tok)
 		"  /etc/init.d/dropbear reload 2>/dev/null; " ..
 		"  /etc/init.d/steerd restart 2>/dev/null; " ..
 		"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
-		(IS_STOCK and "" or "  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; ") ..
+		"  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; " ..
 		"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
 		"fi"
 end
@@ -3346,7 +3345,7 @@ local function do_config_guard(action, secs, stage, rels)
 		local tok = tostring(exp) .. "-" .. (rnd ~= "" and rnd or tostring(os.clock()):gsub("%D", ""))
 		writefile_atomic(EXP_FILE, tostring(exp) .. " " .. tok)
 		local me = tostring(arg and arg[0] or "")
-		if IS_STOCK or not me:match("^/[%w%._/-]+$") then
+		if not me:match("^/[%w%._/-]+$") then
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c 'echo $$ > /tmp/i29_rollback.pid; sleep " .. secs .. "; " .. O.rollback_cmd(tok) .. "' >/dev/null 2>&1 </dev/null &")
 		else
 			-- The way back waits for a change that is being saved (O.change_lock)
@@ -3379,7 +3378,7 @@ local function do_config_guard(action, secs, stage, rels)
 			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
 			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
-			(IS_STOCK and "" or "; sleep 8; /usr/libexec/rpcd/i29pro --reapply") .. ") >/dev/null 2>&1 </dev/null &'"
+			"; sleep 8; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -3512,7 +3511,7 @@ local methods = {
 					if ev_type then
 						local mac = line:match("(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
 						local ifn = line:match("(wlan[02]%.%d+)")
-						if not ifn and not IS_STOCK then
+						if not ifn then
 							local real = line:match("hostapd:%s*([%w%-_%.]+):")
 							ifn = real and wifi_slot(real) or nil
 						end
@@ -3817,7 +3816,7 @@ local methods = {
 			-- 6.12 (A54): with the VLANs off, owrt_apply_vlans() puts every network on the home one. Refused, not done without a
 			-- word. With them on, a new number joins their list, as in setQvlanConfig: otherwise no socket would carry it
 			local vlanlist
-			if enabled and vlanid > 0 and not IS_STOCK then
+			if enabled and vlanid > 0 then
 				local v = read_vlan_summary()
 				if not v.enabled then
 					return { ok = false, reason = "vlan_off", error = "The VLANs are off: this network would be on your home network. " ..
@@ -3847,7 +3846,7 @@ local methods = {
 				local isolate = (args.isolate == false) and "0" or "1"
 				-- isolate: the clients of this network on this band (hostapd). bridge_isolate: this network's port of the bridge
 				-- (netifd), so the guests of one band and those of the other. The cable is not isolated: both keep the Internet.
-				local bridge = IS_STOCK and "" or string.format(" && uci set wireless.%s.bridge_isolate='%s'", sec, isolate)
+				local bridge = string.format(" && uci set wireless.%s.bridge_isolate='%s'", sec, isolate)
 				local cmd = string.format(
 					"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='" .. enc_to_system("psk2-aes") .. "' && " ..
 					"uci set wireless.%s.key='%s' && uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
@@ -4226,7 +4225,7 @@ local methods = {
 					doh_running     = (exec_out("pidof https-dns-proxy") ~= ""),
 					upstream_dns    = (ifaces_map["lan"] and ifaces_map["lan"].dns) or "-",
 					-- the DNS in use (DHCP), when none is set by hand
-					live_dns        = (not IS_STOCK) and ((fs.readfile("/tmp/resolv.conf.d/resolv.conf.auto") or ""):match("nameserver%s+(%S+)")) or nil
+					live_dns        = (fs.readfile("/tmp/resolv.conf.d/resolv.conf.auto") or ""):match("nameserver%s+(%S+)")
 				}
 			}
 		end
@@ -4270,7 +4269,7 @@ local methods = {
 					or exec_out("nft list chain inet fw4 i29_ratelimit")):gsub("%s+$", ""),
 				synflood_raw  = (IS_STOCK and exec_out("iptables -L syn_flood -n -v")
 					or exec_out("nft list chain inet fw4 syn_flood")):gsub("%s+$", ""),
-				backend       = (not IS_STOCK) and "nftables" or nil
+				backend       = "nftables"
 			}
 		end
 	},
@@ -4504,11 +4503,11 @@ local methods = {
 				-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
 				wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 			}
-			if (PROTECTED[name] or (not IS_STOCK and O.PROTECTED[name])) and (act == "stop" or act == "disable") then
+			if (PROTECTED[name] or O.PROTECTED[name]) and (act == "stop" or act == "disable") then
 				return { ok = false, error = "Refused: '" .. name .. "' is a protected system invariant" }
 			end
 			os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/%s %s >/dev/null 2>&1", name, act))
-			if not IS_STOCK and (act == "enable" or act == "disable") then
+			if act == "enable" or act == "disable" then
 				local linked = false
 				local it = fs.dir("/etc/rc.d")
 				if it then for e in it do if e:match("^S%d+(.+)$") == name then linked = true end end end
@@ -4913,7 +4912,7 @@ local methods = {
 				end
 			end
 			if not has_guard then
-				lines[#lines + 1] = "*/5 * * * * /usr/sbin/i29-health-guard.sh" .. (IS_STOCK and "" or " >/dev/null 2>&1")
+				lines[#lines + 1] = "*/5 * * * * /usr/sbin/i29-health-guard.sh >/dev/null 2>&1"
 			end
 			writefile_atomic("/etc/crontabs/root", table.concat(lines, "\n") .. "\n")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
@@ -4930,7 +4929,7 @@ local methods = {
 			end
 			local hosts_map = resolve_hostnames({})
 			local macs = {}
-			local m_out = IS_STOCK and exec_out("switch_cli dev=1 GSW_MAC_TABLE_ENTRY_READ") or ""
+			local m_out = ""
 			if not IS_STOCK then
 				-- 6.12: the switch learns nothing on its own (DSA, learning off on the right switch),
 				-- so the bridge table is the MAC table.
@@ -4969,7 +4968,7 @@ local methods = {
 				end
 			end
 
-			local s_out = IS_STOCK and exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET") or ""
+			local s_out = ""
 			local gswip_storm = {
 				meter_id        = tonumber(s_out:match("nMeterId:%s*(%d+)")) or 0,
 				broadcast       = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
@@ -4983,7 +4982,7 @@ local methods = {
 				gswip_storm.backend = "nftables"
 			end
 
-			local q_out = IS_STOCK and exec_out("switch_cli dev=1 GSW_QOS_PORT_CFG_GET nPortId=15") or ""
+			local q_out = ""
 			local gswip_qos = {
 				class_mode    = tonumber(q_out:match("eClassMode:%s*(%d+)")) or 0,
 				traffic_class = tonumber(q_out:match("nTrafficClass:%s*(%d+)")) or 0
@@ -5050,7 +5049,7 @@ local methods = {
 		args = { mode = "string" },
 		call = function(args)
 			local m = tostring(args.mode or "")
-			if m ~= "led_stealth" and m ~= "guest_wifi" and m ~= "none" and not (m == "reboot" and not IS_STOCK) then
+			if m ~= "led_stealth" and m ~= "guest_wifi" and m ~= "none" and m ~= "reboot" then
 				return { ok = false, error = "Invalid button mode (use led_stealth, guest_wifi, or none)" }
 			end
 			if not writefile_atomic("/etc/i29pro_button.mode", m .. "\n") then
@@ -5171,8 +5170,8 @@ local methods = {
 		call = function(args)
 			local en    = (args.enable == true) and 1 or 0
 			local btm   = (args.en_btm == true) and 1 or 0
-			local l5    = math.floor(tonumber(args.lrssi_5) or (IS_STOCK and -75 or -85))
-			local l2    = math.floor(tonumber(args.lrssi_2) or (IS_STOCK and -67 or -60))
+			local l5    = math.floor(tonumber(args.lrssi_5) or -85)
+			local l2    = math.floor(tonumber(args.lrssi_2) or -60)
 			local delta = math.floor(tonumber(args.rssi_delta) or 7)
 			if l5 < -95 then l5 = -95 elseif l5 > -50 then l5 = -50 end
 			if l2 < -95 then l2 = -95 elseif l2 > -50 then l2 = -50 end
@@ -5285,7 +5284,7 @@ local methods = {
 				return { ok = false, error = "This backup comes from the other system (Tenda's Linux 4.9 or the 6.12 image): its network and Wi-Fi settings would not work here" }
 			end
 
-			local fit = IS_STOCK and {} or O.restore_fit(stage)
+			local fit = O.restore_fit(stage)
 
 			-- Walk extracted staging tree safely (lstat == reg only, never follows symlinks)
 			local copied = 0
@@ -5340,7 +5339,7 @@ local methods = {
 			local ok_w, err_w = walk_copy("")
 			os.execute("rm -rf " .. stage)
 			-- An old backup may hold a value that rpcd refuses: /pro/ would be closed at the next start (see setWebTimeout)
-			if not IS_STOCK and (tonumber((exec_out("uci -q get rpcd.@rpcd[0].timeout"):gsub("%s+$", ""))) or 0) > 600 then
+			if (tonumber((exec_out("uci -q get rpcd.@rpcd[0].timeout"):gsub("%s+$", ""))) or 0) > 600 then
 				exec_out("uci set rpcd.@rpcd[0].timeout=30 && uci commit rpcd")
 			end
 			if not ok_w then
@@ -5474,7 +5473,7 @@ local methods = {
 				end
 			end
 
-			local top = IS_STOCK and 128 or O.MAX_STA
+			local top = O.MAX_STA
 			local maxa = math.floor(tonumber(args.maxassoc) or math.min(64, top))
 			if maxa < 1 then maxa = 1 elseif maxa > top then maxa = top end
 			local hid = (args.hidden == true) and "1" or "0"
@@ -5597,7 +5596,7 @@ local methods = {
 			backup_once("wireless")
 			-- Nobody can confirm from a band that is silent: the guard waits for the end of the radar check
 			do_config_guard("arm", 60 + cac + (cac > 0 and 30 or 0))
-			if not IS_STOCK and args.txpower == nil then
+			if args.txpower == nil then
 				-- power left alone: a channel change must not lower it
 				exec_out(string.format(
 					"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.country='%s' && uci commit wireless",
@@ -5612,7 +5611,7 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
 			O.wifi_reload()
-			return { ok = true, radio = rname, guard_armed = true, radar_check_sec = (not IS_STOCK) and cac or nil }
+			return { ok = true, radio = rname, guard_armed = true, radar_check_sec = cac }
 		end
 	},
 	setMacFilter = {
@@ -5811,7 +5810,7 @@ local methods = {
 			if mode ~= "ap" and mode ~= "router" then
 				return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
 			end
-			if mode == "router" and not IS_STOCK and not O.router_enabled() then
+			if mode == "router" and not O.router_enabled() then
 				return { ok = false, error = "Router mode is not available on this system: the i29 stays an access point (create /etc/i29pro_router_mode.enabled with '1' to opt in)" }
 			end
 			-- Router mode serves DHCP/DNS with dnsmasq, optional since 2026-12-16 (packages/optional/).
@@ -5984,7 +5983,7 @@ local methods = {
 					exec_out("printf 'net.netfilter.nf_conntrack_max=8192\\n' > /etc/sysctl.d/98-i29-conntrack.conf")
 					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; sysctl -w net.netfilter.nf_conntrack_max=8192 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null; /etc/init.d/odhcpd enable 2>/dev/null; /etc/init.d/odhcpd restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
 				end
-				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, conntrack_max = IS_STOCK and nil or 8192, guard_armed = true }
+				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, conntrack_max = 8192, guard_armed = true }
 			end
 		end
 	},
@@ -7043,7 +7042,7 @@ local methods = {
 			if not valid_cpu_profile(prof) then
 				return { ok = false, error = "Invalid CPU profile (expected performance, balanced, or eco)" }
 			end
-			if not IS_STOCK and not read_cpufreq_info().available then
+			if not read_cpufreq_info().available then
 				return { ok = false, error = "This kernel has no CPU frequency driver: nothing was changed" }
 			end
 			if not writefile_atomic("/etc/i29pro_cpu.profile", prof .. "\n", 644) then
@@ -7059,7 +7058,7 @@ local methods = {
 				writefile_direct(cp .. "/scaling_min_freq", min_khz .. "\n")
 			end
 			local info = O.settle(read_cpufreq_info, function(i)
-				return IS_STOCK or i.throttled or i.governor ~= gov or i.min_mhz * 1000 == tonumber(min_khz)
+				return i.throttled or i.governor ~= gov or i.min_mhz * 1000 == tonumber(min_khz)
 			end)
 			local res = {
 				ok       = true,
@@ -7496,7 +7495,7 @@ methods.getExtendedStatus = {
 		local lb_raw = readfile("/etc/i29pro_loadbal.conf") or ""
 		local load_balance = {
 			enabled         = (lb_raw:match("enabled=(%d)") == "1"),
-			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or (IS_STOCK and 32 or O.MAX_STA),
+			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or O.MAX_STA,
 			kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
 		}
 		local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
@@ -7526,8 +7525,8 @@ methods.getExtendedStatus = {
 			load_balance    = load_balance,
 			snmp            = snmp,
 			sta_bridge      = sta_bridge,
-			lan_ports       = (not IS_STOCK) and O.lan_ports() or nil,
-			tx_frames       = (not IS_STOCK) and (function()
+			lan_ports       = O.lan_ports(),
+			tx_frames       = (function()
 				local d = readfile("/sys/bus/pci/devices/0000:01:00.0/dc_diag") or ""
 				local p, h, f, b, l = d:match("tx_frames param=(%d+) told=%d+ held=(%d+) free=(%d+) back=(%d+) lost=(%d+)")
 				if not p then return nil end
@@ -7540,7 +7539,7 @@ methods.getExtendedStatus = {
 methods.setDhcpPool = {
 	args = { enabled = "boolean", start = "number", limit = "number", leasetime = "string" },
 	call = function(args)
-		if not IS_STOCK and not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
+		if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
 		local en = (args.enabled ~= false) and "0" or "1"
 		local st = math.floor(tonumber(args.start) or 100)
 		local lm = math.floor(tonumber(args.limit) or 150)
@@ -7561,7 +7560,7 @@ methods.setDhcpPool = {
 methods.managePortForward = {
 	args = { action = "string", section = "string", name = "string", proto = "string", src_dport = "number", dest_ip = "string", dest_port = "number" },
 	call = function(args)
-		if not IS_STOCK and not O.router_enabled() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
+		if not O.router_enabled() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
 		local act = tostring(args.action or "")
 		if act == "add" then
 			local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
@@ -7610,7 +7609,7 @@ methods.managePortForward = {
 methods.setWanMacClone = {
 	args = { mac = "string" },
 	call = function(args)
-		if not IS_STOCK and not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
+		if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
 		local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 		if mac ~= "" and not valid_mac(mac) then
 			return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
@@ -7972,7 +7971,7 @@ methods.setRadiusSsid = {
 		if #secret < 1 or #secret > 64 or secret:match("['\r\n%z`$\\]") then
 			return { ok = false, error = "Invalid RADIUS shared secret (1-64 chars)" }
 		end
-		if not IS_STOCK and not O.caps().radius then
+		if not O.caps().radius then
 			return { ok = false, error = "This hostapd was built without WPA-Enterprise" }
 		end
 		backup_once("wireless")
@@ -7992,9 +7991,9 @@ methods.setLoadBalance = {
 	args = { enabled = "boolean", max_clients = "number", kick_below_rssi = "number" },
 	call = function(args)
 		local en = (args.enabled == true)
-		local mc = math.floor(tonumber(args.max_clients) or (IS_STOCK and 32 or O.MAX_STA))
+		local mc = math.floor(tonumber(args.max_clients) or O.MAX_STA)
 		local rssi = math.floor(tonumber(args.kick_below_rssi) or -82)
-		local top = IS_STOCK and 128 or O.MAX_STA
+		local top = O.MAX_STA
 		if mc < 1 or mc > top then return { ok = false, error = "Invalid max_clients (1-" .. top .. ")" } end
 		if rssi < -95 or rssi > -50 then return { ok = false, error = "Invalid RSSI threshold (-95 to -50 dBm)" } end
 		writefile_atomic("/etc/i29pro_loadbal.conf", string.format("enabled=%d\nmax_clients=%d\nkick_below_rssi=%d\n", en and 1 or 0, mc, rssi), 600)
@@ -8064,7 +8063,7 @@ methods.setStaBridge = {
 		if en and not has_wpa then
 			return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
 		end
-		if en and not IS_STOCK and not O.caps().sta_bridge then
+		if en and not O.caps().sta_bridge then
 			return { ok = false, error = "Client mode is not offered: it was never proven with this Wi-Fi driver" }
 		end
 		if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
@@ -8177,8 +8176,8 @@ methods.getRadioSurvey = {
 	call = function()
 		return {
 			ok = true,
-			radio0 = O.parse_iw_survey(IS_STOCK and "wlan0.1" or "phy0-ap0"),
-			radio1 = O.parse_iw_survey(IS_STOCK and "wlan2.1" or "phy1-ap0")
+			radio0 = O.parse_iw_survey("phy0-ap0"),
+			radio1 = O.parse_iw_survey("phy1-ap0")
 		}
 	end
 }
@@ -8265,7 +8264,7 @@ methods.getTrafficSummary = {
 methods.getModeStatus = {
 	call = function()
 		if not fs.access("/usr/sbin/i29-mode") then
-			return { ok = true, mode = IS_STOCK and "ap" or (O.router_enabled() and "router" or "ap"), sta_supported = false, wpa_supplicant = false }
+			return { ok = true, mode = O.router_enabled() and "router" or "ap", sta_supported = false, wpa_supplicant = false }
 		end
 		local out = exec_out("/usr/sbin/i29-mode status 2>/dev/null") or ""
 		local mode = out:match("mode=([%w_]+)") or "ap"
@@ -8334,7 +8333,7 @@ methods.getDhcpLeases = {
 methods.manageDhcpLease = {
 	args = { action = "string", section = "string", name = "string", mac = "string", ip = "string" },
 	call = function(args)
-		if not IS_STOCK and not O.router_enabled() then
+		if not O.router_enabled() then
 			return { ok = false, error = O.NOT_ON_AP }
 		end
 		local act = tostring(args.action or "")
@@ -8439,7 +8438,7 @@ elseif arg[1] == "call" then
 		print(json.stringify({ ok = false, password_required = true, error = "PASSWORD_REQUIRED" }))
 		os.exit(0)
 	end
-	if not IS_STOCK and ((O.AUD[arg[2]] and not O.NO_LOCK[arg[2]]) or arg[2] == "configGuard")
+	if ((O.AUD[arg[2]] and not O.NO_LOCK[arg[2]]) or arg[2] == "configGuard")
 		and not O.READ_ACTIONS[args.action or (arg[2] == "configGuard" and "status")] and not O.change_lock(15) then
 		print(json.stringify({ ok = false, refused = "busy", error = "Another change is being saved. Try again in a moment." }))
 		os.exit(0)
