@@ -17,7 +17,7 @@ apk update >/dev/null 2>&1
 for try in 1 2 3 4; do
 	if [ "$try" -eq 2 ]; then
 		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
-			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://mirror-03.infra.openwrt.org|g' "$r"
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
 		done
 		apk update >/dev/null 2>&1 || true
 	fi
