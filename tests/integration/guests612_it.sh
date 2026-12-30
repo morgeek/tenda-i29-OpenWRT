@@ -8,8 +8,20 @@ SRC=${I29_REPO_ROOT:-/src}
 fail=0
 ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
-mkdir -p /var/lock /var/run/ubus /var/state /tmp/log /lib/netifd/wireless
-n=0; until { apk update && apk add wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full nftables; } >/tmp/apk.log 2>&1; do n=$((n + 1)); [ $n -lt 4 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }; sleep 10; done
+mkdir -p /var/lock /var/run/ubus /var/state /tmp/log /lib/netifd/wireless /tmp/apk-cache
+ok_apk=0
+for try in 1 2 3 4; do
+	if [ "$try" -eq 2 ]; then
+		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
+		done
+	fi
+	if { apk update && apk add --cache-dir /tmp/apk-cache wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full nftables; } >/tmp/apk.log 2>&1; then
+		ok_apk=1; break
+	fi
+	[ "$try" -lt 4 ] && sleep $((try * 5))
+done
+[ "$ok_apk" = 1 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
 export I29_PLATFORM=owrt
 # In a container this loop of netifd's scripts never sees the end of the file that lists the drivers

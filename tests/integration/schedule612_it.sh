@@ -7,7 +7,18 @@ SRC=${I29_REPO_ROOT:-/src}
 fail=0
 ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
-apk update >/dev/null 2>&1; apk add lua luci-lib-nixio luci-lib-jsonc >/dev/null 2>&1
+mkdir -p /tmp/apk-cache
+apk update >/dev/null 2>&1 || true
+for try in 1 2 3 4; do
+	if [ "$try" -eq 2 ]; then
+		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
+		done
+		apk update >/dev/null 2>&1 || true
+	fi
+	apk add --cache-dir /tmp/apk-cache lua luci-lib-nixio luci-lib-jsonc >/dev/null 2>&1 && break
+	[ "$try" -lt 4 ] && sleep $((try * 5))
+done
 command -v lua >/dev/null || { echo "FAIL: no lua (apk)"; exit 1; }
 mkdir -p /var/lock /var/run /etc/crontabs /tmp/bin
 cp "$SRC/research/kernel-6.12/files/usr/sbin/i29-wifi-schedule" /usr/sbin/ 2>/dev/null; chmod 755 /usr/sbin/i29-wifi-schedule
