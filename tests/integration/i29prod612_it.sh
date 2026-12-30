@@ -33,12 +33,14 @@ for i in xlan0 xphy0ap0 xphy0ap1 xphy1ap0; do ip link set $i up; done	# xlan1 st
 ip link add br-lan type bridge 2>/dev/null; ip link set br-lan up 2>/dev/null
 sed 's/^#!.*/#!\/usr\/bin\/env bash/' "$SRC/tests/integration/port612_fake.sh" > /usr/sbin/iw; chmod 755 /usr/sbin/iw
 export I29_FAKE_DIR=$FIX I29_FAKE_LOG=/tmp/iw.log
-mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d
+mkdir -p /usr/libexec/rpcd /usr/libexec/i29pro /usr/share/rpcd/acl.d
 cat > /usr/libexec/rpcd/network.wireless <<EOF
 #!/bin/sh
 case "\$1" in list) echo '{"status":{}}' ;; call) cat "$FIX/ubus_call_network.wireless_status" ;; esac
 EOF
 cp "$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro" /usr/libexec/rpcd/
+cp "$SRC"/luci-app-i29-pro/usr/libexec/i29pro/*.lua /usr/libexec/i29pro/
+chmod 644 /usr/libexec/i29pro/*.lua
 chmod 755 /usr/libexec/rpcd/*
 ubusd & sleep 1; rpcd & sleep 1
 /usr/sbin/i29prod > /tmp/i29prod.log 2>&1 & sleep 8

@@ -100,10 +100,10 @@ jobs:
             sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 lua-check shellcheck squashfs-tools zstd cpio busybox && break
             sleep 5
           done
-          luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro tests/test_rpcd.lua
+          luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro luci-app-i29-pro/usr/libexec/i29pro/*.lua tests/test_rpcd.lua
           lua5.1 tests/test_rpcd.lua
           luac5.1 -p tests/test_rpcd_mqtt.lua && lua5.1 tests/test_rpcd_mqtt.lua
-          luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro
+          luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro luci-app-i29-pro/usr/libexec/i29pro/*.lua
           python3 tests/test_fw_upload.py
           python3 tests/test_dump_check.py
           python3 tests/test_leds.py
