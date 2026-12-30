@@ -923,46 +923,6 @@ local function read_tx_limit()
 	}
 end
 
-local function valid_ipv6(s)
-	local a = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if a == "" or #a > 45 or not a:match("^[0-9a-fA-F:]+$") then return false end
-	if a == "::" or a:find(":::", 1, true) or a:lower():sub(1, 2) == "ff" then return false end
-	local dc_pos = a:find("::", 1, true)
-	if dc_pos then
-		if a:find("::", dc_pos + 2, true) then return false end
-		local left = a:sub(1, dc_pos - 1)
-		local right = a:sub(dc_pos + 2)
-		local cnt = 0
-		if left ~= "" then
-			for seg in (left .. ":"):gmatch("([^:]*):") do
-				if #seg < 1 or #seg > 4 then return false end
-				cnt = cnt + 1
-			end
-		end
-		if right ~= "" then
-			for seg in (right .. ":"):gmatch("([^:]*):") do
-				if #seg < 1 or #seg > 4 then return false end
-				cnt = cnt + 1
-			end
-		end
-		return cnt >= 1 and cnt <= 7
-	end
-	local cnt = 0
-	for seg in (a .. ":"):gmatch("([^:]*):") do
-		if #seg < 1 or #seg > 4 then return false end
-		cnt = cnt + 1
-	end
-	return cnt == 8
-end
-
-local function valid_ipv6_cidr(s)
-	local addr, pfx = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""):match("^(.+)/(%d+)$")
-	if not addr or not pfx then return false end
-	local n = tonumber(pfx)
-	if not n or n < 1 or n > 128 then return false end
-	return valid_ipv6(addr)
-end
-
 local function backup_once(cfg)
 	local dst = "/root/factory_backup/" .. cfg .. ".pre_ui.bak"
 	if not fs.stat(dst) then
@@ -1081,10 +1041,6 @@ local TOTP_UNGATED = {
 	getConfigDiff = true, manageTotp = true, getMqtt = true
 }
 
-local function valid_ubus_sid(sid)
-	return type(sid) == "string" and #sid == 32 and sid:match("^%x+$") ~= nil
-end
-
 -- Pure gate decision. `sid` is the ubus_rpc_session that uhttpd injects into every
 -- HTTP-originated call (clients cannot forge or omit it); calls without a sid come
 -- from a local root shell or script (SSH, cron) and are not gated.
@@ -1120,11 +1076,11 @@ function O.no_password()
 end
 
 local function totp_session_verified(sid)
-	return valid_ubus_sid(sid) and fs.stat(TOTP_OK_DIR .. "/" .. sid) ~= nil
+	return O.V.valid_ubus_sid(sid) and fs.stat(TOTP_OK_DIR .. "/" .. sid) ~= nil
 end
 
 local function totp_mark_session(sid)
-	if not valid_ubus_sid(sid) then return end
+	if not O.V.valid_ubus_sid(sid) then return end
 	if not fs.stat(TOTP_OK_DIR) then fs.mkdir(TOTP_OK_DIR, 700) end
 	writefile_atomic(TOTP_OK_DIR .. "/" .. sid, tostring(os.time()) .. "\n", 600)
 end
@@ -1133,7 +1089,7 @@ local function totp_clear_sessions()
 	local it = fs.dir(TOTP_OK_DIR)
 	if not it then return end
 	for name in it do
-		if valid_ubus_sid(name) then fs.remove(TOTP_OK_DIR .. "/" .. name) end
+		if O.V.valid_ubus_sid(name) then fs.remove(TOTP_OK_DIR .. "/" .. name) end
 	end
 end
 
@@ -1164,7 +1120,7 @@ end
 
 local function totp_check(secret_b32, code, now, sid)
 	now = now or os.time()
-	local sess_path = TOTP_FAIL_DIR .. "/" .. (valid_ubus_sid(sid) and sid or "local")
+	local sess_path = TOTP_FAIL_DIR .. "/" .. (O.V.valid_ubus_sid(sid) and sid or "local")
 	local fails = totp_fail_count(readfile(sess_path), now)
 	local gfails = totp_fail_count(readfile(TOTP_FAIL_PATH), now)
 	if fails >= TOTP_MAX_FAILS or gfails >= TOTP_MAX_FAILS_GLOBAL then
@@ -5075,10 +5031,10 @@ local methods = {
 			local ra   = (args.accept_ra == true)
 
 			if mode == "static" then
-				if not valid_ipv6_cidr(addr) then
+				if not O.V.valid_ipv6_cidr(addr) then
 					return { ok = false, error = "Invalid IPv6 CIDR (expected e.g. fd00::7/64)" }
 				end
-				if gw ~= "" and not valid_ipv6(gw) then
+				if gw ~= "" and not O.V.valid_ipv6(gw) then
 					return { ok = false, error = "Invalid IPv6 gateway address" }
 				end
 			end
@@ -7573,8 +7529,8 @@ elseif arg[1] == "--export-test" then
 		valid_spki_pin      = valid_spki_pin,
 		valid_peer_token    = valid_peer_token,
 		peer_status         = peer_status,
-		valid_ipv6          = valid_ipv6,
-		valid_ipv6_cidr     = valid_ipv6_cidr,
+		valid_ipv6          = O.V.valid_ipv6,
+		valid_ipv6_cidr     = O.V.valid_ipv6_cidr,
 		valid_mac           = O.V.valid_mac,
 		valid_txlimit       = O.V.valid_txlimit,
 		valid_cpu_profile   = O.V.valid_cpu_profile,
@@ -7593,7 +7549,7 @@ elseif arg[1] == "--export-test" then
 		totp_match_step     = O.T.totp_match_step,
 		totp_gate_blocks    = totp_gate_blocks,
 		totp_fail_count     = totp_fail_count,
-		valid_ubus_sid      = valid_ubus_sid,
+		valid_ubus_sid      = O.V.valid_ubus_sid,
 		parse_iwlwav_temp   = O.P.parse_iwlwav_temp,
 		parse_hostapd_roaming = O.P.parse_hostapd_roaming,
 		nas_valid_pubkey    = O.N.nas_valid_pubkey,
