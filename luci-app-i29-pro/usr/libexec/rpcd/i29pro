@@ -1027,29 +1027,7 @@ local TOTP_OK_DIR    = "/tmp/i29_totp_ok"
 local TOTP_FAIL_DIR  = "/tmp/i29_totp_fail.d"
 local TOTP_MAX_FAILS = 5          -- per session, per 5 min
 local TOTP_MAX_FAILS_GLOBAL = 20  -- all sessions together, per 5 min (bounds brute force)
-local TOTP_LOCK_SECS = 300
-
--- Methods callable by a password-only session while 2FA is enabled. Every other
--- i29pro method (all write/admin methods, including ones added later) requires a
--- session that passed `manageTotp verify`.
-local TOTP_UNGATED = {
-	getStatus = true, getFastStatus = true, getHealth = true, getLogs = true,
-	getProcesses = true, getDmesg = true, getNetworkOverview = true,
-	getFirewallOverview = true, getSystemOverview = true, getHardwareOverview = true,
-	getRoamingEvents = true, getStaDetails = true, getRadioAdvanced = true,
-	getTotpStatus = true, getAuditLog = true, auditClientsHe = true,
-	getConfigDiff = true, manageTotp = true, getMqtt = true
-}
-
--- Pure gate decision. `sid` is the ubus_rpc_session that uhttpd injects into every
--- HTTP-originated call (clients cannot forge or omit it); calls without a sid come
--- from a local root shell or script (SSH, cron) and are not gated.
-local function totp_gate_blocks(method, sid, enabled, session_verified)
-	if not enabled then return false end
-	if TOTP_UNGATED[method] then return false end
-	if sid == nil or sid == "" then return false end
-	return not session_verified
-end
+-- TOTP_UNGATED, totp_gate_blocks and totp_fail_count live in usr/libexec/i29pro/totp.lua (O.T).
 
 -- "off": no file. "on", secret. "broken": a file without a usable key (empty, cut short, unreadable). 2FA stays on then, and
 -- nobody passes until it is repaired by SSH: a damaged file must not switch it off without a word.
@@ -1093,15 +1071,6 @@ local function totp_clear_sessions()
 	end
 end
 
--- Pure throttle decision: returns the effective failure count given the stored
--- "<count> <last_fail_ts>" record (failures older than TOTP_LOCK_SECS are forgotten).
-local function totp_fail_count(raw, now)
-	local n, ts = tostring(raw or ""):match("^(%d+)%s+(%d+)")
-	n, ts = tonumber(n) or 0, tonumber(ts) or 0
-	if now - ts > TOTP_LOCK_SECS then return 0 end
-	return n
-end
-
 -- Verifies a code with brute-force throttling and replay protection (a step is accepted at
 -- most once per secret). Failures are counted per session (5 / 5 min: one user's typos do not
 -- lock everyone out, and a password-only session cannot lock the admin out with 5 bad codes)
@@ -1114,15 +1083,15 @@ local function totp_prune_session_fails(now)
 	if not it then return end
 	for name in it do
 		local p = TOTP_FAIL_DIR .. "/" .. name
-		if totp_fail_count(readfile(p), now) == 0 then fs.remove(p) end
+		if O.T.totp_fail_count(readfile(p), now) == 0 then fs.remove(p) end
 	end
 end
 
 local function totp_check(secret_b32, code, now, sid)
 	now = now or os.time()
 	local sess_path = TOTP_FAIL_DIR .. "/" .. (O.V.valid_ubus_sid(sid) and sid or "local")
-	local fails = totp_fail_count(readfile(sess_path), now)
-	local gfails = totp_fail_count(readfile(TOTP_FAIL_PATH), now)
+	local fails = O.T.totp_fail_count(readfile(sess_path), now)
+	local gfails = O.T.totp_fail_count(readfile(TOTP_FAIL_PATH), now)
 	if fails >= TOTP_MAX_FAILS or gfails >= TOTP_MAX_FAILS_GLOBAL then
 		return false, "Too many invalid 2FA codes; retry in 5 minutes"
 	end
@@ -7482,7 +7451,7 @@ elseif arg[1] == "call" then
 	local sid = input.ubus_rpc_session
 	input.ubus_rpc_session = nil
 	local args = m.args and input or {}
-	if totp_gate_blocks(arg[2], sid, totp_state() ~= "off", totp_session_verified(sid)) then
+	if O.T.totp_gate_blocks(arg[2], sid, totp_state() ~= "off", totp_session_verified(sid)) then
 		-- Record password-only admin attempts, at most once a minute (flash wear).
 		local stamp = "/tmp/i29_audit_2fa_deny"
 		local last = tonumber(readfile(stamp) or "") or 0
@@ -7541,14 +7510,14 @@ elseif arg[1] == "--export-test" then
 		restore_file_mode   = O.R.restore_file_mode,
 		redact_url          = O.V.redact_url,
 		redact_cmdline      = O.V.redact_cmdline,
-		TOTP_UNGATED        = TOTP_UNGATED,
+		TOTP_UNGATED        = O.T.TOTP_UNGATED,
 		base32_encode       = O.T.base32_encode,
 		base32_decode       = O.T.base32_decode,
 		totp_code_for_step  = O.T.totp_code_for_step,
 		totp_verify         = O.T.totp_verify,
 		totp_match_step     = O.T.totp_match_step,
-		totp_gate_blocks    = totp_gate_blocks,
-		totp_fail_count     = totp_fail_count,
+		totp_gate_blocks    = O.T.totp_gate_blocks,
+		totp_fail_count     = O.T.totp_fail_count,
 		valid_ubus_sid      = O.V.valid_ubus_sid,
 		parse_iwlwav_temp   = O.P.parse_iwlwav_temp,
 		parse_hostapd_roaming = O.P.parse_hostapd_roaming,
