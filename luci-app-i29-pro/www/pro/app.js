@@ -963,7 +963,7 @@
     txDbmToPct: txDbmToPct, socketText: socketText, renderAbTable: renderAbTable,
     fmtClientHost: fmtClientHost, normalizePssidEnc: normalizePssidEnc,
     findSsidWpaMismatch: findSsidWpaMismatch, updateTxPowerReadout: updateTxPowerReadout,
-    syncCsaBtn: syncCsaBtn
+    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm
   }) : null;
   function renderWifi(d) { if (wifiMod) wifiMod.renderWifi(d); }
   function renderMultiPsk(d) { if (wifiMod) wifiMod.renderMultiPsk(d); }

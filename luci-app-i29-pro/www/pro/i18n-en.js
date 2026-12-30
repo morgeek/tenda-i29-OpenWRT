@@ -1347,5 +1347,9 @@
       ha_saved: 'Saved. The link restarts.',
       ha_err_load: 'Home Assistant page: {err}',
       ha_err_save: 'Not saved: {err}',
-      ha_err_host: 'Enter the address of the broker first'
+      ha_err_host: 'Enter the address of the broker first',
+      dlg_ssid_off_t: 'Disable Wi-Fi network?',
+      dlg_ssid_off_b: 'Clients connected to "{ssid}" will be disconnected immediately. The change is rolled back automatically if you lose access.',
+      toast_ssid_on: 'Wi-Fi "{ssid}" enabled',
+      toast_ssid_off: 'Wi-Fi "{ssid}" disabled'
     };

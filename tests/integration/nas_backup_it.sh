@@ -17,11 +17,24 @@ is() { # $1 = wanted exit code, $2 = text wanted in the output, $3 = what is che
 }
 
 echo "=== router: the /pro/ stack and dropbear"
-mkdir -p /var/lock /var/run/ubus /tmp/log
+mkdir -p /var/lock /var/run/ubus /tmp/log /tmp/apk-cache
 DEPS=$(sed -n 's/^ *DEPENDS:=//p' "$K/pro/Makefile" | tr -d '+' | sed 's/ libub[a-z]*//g')
 apk update >/dev/null 2>&1
-# shellcheck disable=SC2086
-apk add $DEPS openssh-client openssh-client-utils openssh-keygen openssl-util coreutils-base64 coreutils-timeout coreutils-stat diffutils >/tmp/apk.log 2>&1 || { ko "apk add: $(tail -3 /tmp/apk.log)"; exit 1; }
+for try in 1 2 3 4; do
+	if [ "$try" -eq 2 ]; then
+		for r in /etc/apk/repositories /etc/apk/repositories.d/*.list; do
+			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
+		done
+		apk update >/dev/null 2>&1 || true
+	fi
+	# shellcheck disable=SC2086
+	if apk add --cache-dir /tmp/apk-cache $DEPS openssh-client openssh-client-utils openssh-keygen openssl-util coreutils-base64 coreutils-timeout coreutils-stat diffutils >/tmp/apk.log 2>&1; then
+		break
+	fi
+	echo "=== apk attempt $try failed:"
+	grep -i "error" /tmp/apk.log | tail -5
+	[ "$try" -lt 4 ] && sleep $((try * 5)) || { ko "apk add: $(tail -3 /tmp/apk.log)"; exit 1; }
+done
 rm -rf /tmp/stage; sh "$K/pro/stage.sh" "$SRC" /tmp/stage >/dev/null || { ko "stage.sh"; exit 1; }
 cp -a /tmp/stage/. /
 [ -x /usr/libexec/i29-cfgexport ] && ok "the image holds i29-cfgexport" || ko "no i29-cfgexport in the image"
