@@ -117,6 +117,7 @@ fi
 echo "=== nobody confirms: the way back"
 new_config; cp /etc/config/wireless /tmp/w0
 sed 's/do_config_guard("arm")/do_config_guard("arm", 4)/' $P > /usr/libexec/rpcd/i29pro-short; chmod 755 /usr/libexec/rpcd/i29pro-short
+sed -i 's/do_config_guard("arm")/do_config_guard("arm", 4)/' /usr/libexec/i29pro/wifi_extra_methods.lua
 echo '{"section":"radio1_0","mode":"deny","macs":"02:00:00:00:00:01"}' | /usr/libexec/rpcd/i29pro-short call setMacFilter | grep -q '"ok":true' || ko "setMacFilter"
 [ "$(uci -q get wireless.radio1_0.macfilter)" = deny ] || ko "not changed"
 sleep 7
