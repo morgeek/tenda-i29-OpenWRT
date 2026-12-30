@@ -460,124 +460,16 @@
   }
 
   function hydrateHistory(histList, force) {
-    if (histList && histList.samples) histList = histList.samples;
-    if (!histList || histList.length < 2 || (!force && state.hist.temp.length >= 2)) return;
-    if (force) state.hist = { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [], gw_ms: [], wan_ms: [] };
-    var slice = histList;
-    if (slice.length > (MAX_HIST + 1)) {
-      var ds = [], step = (slice.length - 1) / MAX_HIST;
-      for (var k = 0; k <= MAX_HIST; k++) ds.push(slice[Math.min(slice.length - 1, Math.round(k * step))]);
-      slice = ds;
-    }
-    for (var i = 1; i < slice.length; i++) {
-      var h1 = slice[i - 1], h2 = slice[i];
-      var dt = Math.max(1, (h2.ts || 0) - (h1.ts || 0));
-      var mbps = function (a, b) { return Number((Math.max(0, (b || 0) - (a || 0)) * 8 / (dt * 1e6)).toFixed(2)); };
-      state.hist.ts.push((h2.ts || 0) * 1000);
-      state.hist.eth1.push(mbps(h1.eth1, h2.eth1));
-      state.hist.w5g.push(mbps(h1.w5g, h2.w5g));
-      state.hist.w24g.push(mbps(h1.w24g, h2.w24g));
-      state.hist.temp.push(h2.temp || 0);
-      state.hist.cpu.push(h2.cpu || 0);
-      state.hist.gw_ms.push(h2.gw_ms || 0);
-      state.hist.wan_ms.push(h2.wan_ms || 0);
-    }
-    var last = slice[slice.length - 1];
-    if (last && last.ts) {
-      state.prevNet = { ts: last.ts * 1000, eth1: last.eth1 || 0, w5g: last.w5g || 0, w24g: last.w24g || 0 };
-    }
+    if (window.I29_CHARTS) window.I29_CHARTS.hydrateHistory(histList, force, state, MAX_HIST);
   }
-
   function pushHistory(d) {
-    var now = Date.now(), nd = d.netdev || {};
-    var eth1 = (nd.eth1 && (nd.eth1.rx_bytes + nd.eth1.tx_bytes)) || 0;
-    var w5g = (nd['wlan2.1'] && (nd['wlan2.1'].rx_bytes + nd['wlan2.1'].tx_bytes)) || 0;
-    var w24g = (nd['wlan0.1'] && (nd['wlan0.1'].rx_bytes + nd['wlan0.1'].tx_bytes)) || 0;
-    if (state.prevNet && now > state.prevNet.ts) {
-      var dt = (now - state.prevNet.ts) / 1000;
-      if (dt < 1) {
-        state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
-        return;
-      }
-      var mbps = function (a, b) { return Number((Math.max(0, a - b) * 8 / (dt * 1e6)).toFixed(2)); };
-      state.hist.eth1.push(mbps(eth1, state.prevNet.eth1));
-      state.hist.w5g.push(mbps(w5g, state.prevNet.w5g));
-      state.hist.w24g.push(mbps(w24g, state.prevNet.w24g));
-    } else if (state.prevNet) {
-      state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
-      return;
-    } else {
-      state.hist.eth1.push(0); state.hist.w5g.push(0); state.hist.w24g.push(0);
-    }
-    state.hist.ts.push(now);
-    state.hist.temp.push(d.thermal && d.thermal.temp_c != null ? d.thermal.temp_c : 0);
-    state.hist.cpu.push(d.system && d.system.cpu_pct != null ? d.system.cpu_pct : 0);
-    state.hist.gw_ms.push(d.ping && d.ping.gw_ok ? (d.ping.gw_rtt_ms || 0) : 0);
-    state.hist.wan_ms.push(d.ping && d.ping.wan_ok ? (d.ping.wan_rtt_ms || 0) : 0);
-    state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
-    ['ts', 'eth1', 'w5g', 'w24g', 'temp', 'cpu', 'gw_ms', 'wan_ms'].forEach(function (k) {
-      if (state.hist[k].length > MAX_HIST) state.hist[k].shift();
-    });
+    if (window.I29_CHARTS) window.I29_CHARTS.pushHistory(d, state, MAX_HIST);
   }
-
   function updateSparkHover(svgId, tipId, idx) {
-    var svg = $(svgId), tip = $(tipId), ch = state.charts[svgId];
-    if (!svg || !tip || !ch) return;
-    var hg = svg.querySelector('.spark-hover');
-    if (hg) clearEl(hg);
-    var len = ch.series.reduce(function (m, s) { return Math.max(m, s.data.length); }, 0);
-    if (idx == null || idx < 0 || idx >= len || len < 2) {
-      tip.hidden = true;
-      return;
-    }
-    var ns = 'http://www.w3.org/2000/svg';
-    var x = (idx * ch.W) / (ch.denom || 1);
-    if (hg) {
-      var ln = document.createElementNS(ns, 'line');
-      ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
-      ln.setAttribute('y1', String(ch.pad)); ln.setAttribute('y2', String(ch.H - ch.pad));
-      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.35');
-      ln.setAttribute('stroke-dasharray', '3 3');
-      ln.setAttribute('vector-effect', 'non-scaling-stroke');
-      hg.appendChild(ln);
-    }
-    clearEl(tip);
-    var ts = ch.ts[idx];
-    if (ts) tip.appendChild(ce('div', 'muted', new Date(ts).toLocaleTimeString()));
-    ch.series.forEach(function (s) {
-      if (idx >= s.data.length) return;
-      var v = s.data[idx];
-      if (hg) {
-        var y = ch.H - ch.pad - ((v / ch.maxV) * (ch.H - 2 * ch.pad));
-        var pt = document.createElementNS(ns, 'circle');
-        pt.setAttribute('cx', x.toFixed(1)); pt.setAttribute('cy', y.toFixed(1));
-        pt.setAttribute('r', '3.5'); pt.setAttribute('fill', s.color);
-        hg.appendChild(pt);
-      }
-      tip.appendChild(ce('div', '', s.label + ': ' + v + (ch.unit ? ' ' + ch.unit : '')));
-    });
-    if (x > ch.W * 0.55) { tip.style.left = '8px'; tip.style.right = 'auto'; }
-    else { tip.style.left = 'auto'; tip.style.right = '8px'; }
-    tip.hidden = false;
+    if (window.I29_CHARTS) window.I29_CHARTS.updateSparkHover(svgId, tipId, idx, { $: $, ce: ce, clearEl: clearEl, state: state });
   }
-
   function bindSparkHover(svgId, tipId) {
-    var svg = $(svgId); if (!svg) return;
-    svg.addEventListener('pointermove', function (e) {
-      var ch = state.charts[svgId]; if (!ch) return;
-      var len = ch.series.reduce(function (m, s) { return Math.max(m, s.data.length); }, 0);
-      if (len < 2) return;
-      var rect = svg.getBoundingClientRect();
-      if (!rect.width) return;
-      var idx = Math.round(((e.clientX - rect.left) / rect.width) * (ch.denom || 1));
-      idx = Math.max(0, Math.min(len - 1, idx));
-      state.hoverIdx[svgId] = idx;
-      updateSparkHover(svgId, tipId, idx);
-    });
-    svg.addEventListener('pointerleave', function () {
-      state.hoverIdx[svgId] = null;
-      updateSparkHover(svgId, tipId, null);
-    });
+    if (window.I29_CHARTS) window.I29_CHARTS.bindSparkHover(svgId, tipId, { $: $, ce: ce, clearEl: clearEl, state: state });
   }
 
   function drawSpark(svgId, legId, series, minY, unit, tipId) {
