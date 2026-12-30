@@ -1347,5 +1347,9 @@
       ha_saved: 'Gespeichert. Die Verbindung startet neu.',
       ha_err_load: 'Home-Assistant-Seite: {err}',
       ha_err_save: 'Nicht gespeichert: {err}',
-      ha_err_host: 'Zuerst die Adresse des Brokers eingeben'
+      ha_err_host: 'Zuerst die Adresse des Brokers eingeben',
+      dlg_ssid_off_t: 'WLAN-Netzwerk deaktivieren?',
+      dlg_ssid_off_b: 'Mit „{ssid}“ verbundene Geräte werden sofort getrennt. Die Änderung wird automatisch zurückgesetzt, falls der Zugriff verloren geht.',
+      toast_ssid_on: 'WLAN „{ssid}“ aktiviert',
+      toast_ssid_off: 'WLAN „{ssid}“ deaktiviert'
     };

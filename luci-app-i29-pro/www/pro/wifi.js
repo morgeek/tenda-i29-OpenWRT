@@ -7,7 +7,7 @@
     var txDbmToPct = ctx.txDbmToPct, socketText = ctx.socketText, renderAbTable = ctx.renderAbTable;
     var fmtClientHost = ctx.fmtClientHost, normalizePssidEnc = ctx.normalizePssidEnc;
     var findSsidWpaMismatch = ctx.findSsidWpaMismatch, updateTxPowerReadout = ctx.updateTxPowerReadout;
-    var syncCsaBtn = ctx.syncCsaBtn;
+    var syncCsaBtn = ctx.syncCsaBtn, askConfirm = ctx.askConfirm;
 
     function calcRadioGrade(r) {
       var pen = 0;
@@ -90,6 +90,8 @@
       }
       if (d.ssids) {
         var tb = $('ssid-tbody'); clearEl(tb);
+        var enabledCount = d.ssids.filter(function (x) { return !x.disabled; }).length;
+        var toggleable = { radio0_0: 1, radio1_0: 1, radio0_1: 1, radio1_1: 1 };
         d.ssids.forEach(function (s) {
           var tr = ce('tr');
           [
@@ -107,6 +109,42 @@
             else td.textContent = v[1];
             tr.appendChild(td);
           });
+          var tdAct = ce('td'); tdAct.dataset.label = t('th_action');
+          if (toggleable[s.section]) {
+            var btn = ce('button', 'btn btn-sm' + (s.disabled ? '' : ' btn-danger'), t(s.disabled ? 'btn_enable' : 'btn_disable'));
+            btn.type = 'button';
+            btn.addEventListener('click', function () {
+              var nextEn = !!s.disabled;
+              var ssidName = s.ssid || s.section;
+              function doToggle() {
+                btn.disabled = true;
+                callApi('setSsidEnabled', { section: s.section, enabled: nextEn }).then(function (r) {
+                  if (r && r.ok) {
+                    toast(t(nextEn ? 'toast_ssid_on' : 'toast_ssid_off', { ssid: ssidName }), 'ok');
+                    refreshAll(true);
+                  } else {
+                    btn.disabled = false;
+                    toast((r && r.error) || 'Error', 'bad');
+                  }
+                }).catch(function (e) {
+                  btn.disabled = false;
+                  toast(String(e && e.message || e), 'bad');
+                });
+              }
+              var isPrimary = (s.section === 'radio0_0' || s.section === 'radio1_0');
+              if (!nextEn && (isPrimary || enabledCount <= 1) && askConfirm) {
+                askConfirm(t('dlg_ssid_off_t'), t('dlg_ssid_off_b', { ssid: ssidName }), t('btn_disable')).then(function (yes) {
+                  if (yes) doToggle();
+                });
+              } else {
+                doToggle();
+              }
+            });
+            tdAct.appendChild(btn);
+          } else {
+            tdAct.textContent = '—';
+          }
+          tr.appendChild(tdAct);
           tb.appendChild(tr);
         });
       }

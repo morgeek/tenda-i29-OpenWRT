@@ -1347,5 +1347,9 @@
       ha_saved: 'Guardado. El enlace se reinicia.',
       ha_err_load: 'Página de Home Assistant: {err}',
       ha_err_save: 'No guardado: {err}',
-      ha_err_host: 'Indica primero la dirección del bróker'
+      ha_err_host: 'Indica primero la dirección del bróker',
+      dlg_ssid_off_t: '¿Desactivar la red Wi-Fi?',
+      dlg_ssid_off_b: 'Los dispositivos conectados a «{ssid}» se desconectarán de inmediato. El cambio se revertirá automáticamente si pierdes el acceso.',
+      toast_ssid_on: 'Wi-Fi «{ssid}» activado',
+      toast_ssid_off: 'Wi-Fi «{ssid}» desactivado'
     };
