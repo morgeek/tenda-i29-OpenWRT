@@ -2566,7 +2566,7 @@
   var extParityMod = window.I29_EXT_PARITY ? window.I29_EXT_PARITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     callApi: callApi, toast: toast, askConfirm: askConfirm,
-    syncGuestIsoForm: syncGuestIsoForm, socketText: socketText
+    syncGuestIsoForm: syncGuestIsoForm, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
   }) : null;
   function syncPortMode() { if (extParityMod) extParityMod.syncPortMode(); }
   function loadExtendedParity() { if (extParityMod) extParityMod.loadExtendedParity(); }

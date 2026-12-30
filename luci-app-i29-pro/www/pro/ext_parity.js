@@ -4,7 +4,7 @@
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
     var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm;
-    var syncGuestIsoForm = ctx.syncGuestIsoForm, socketText = ctx.socketText;
+    var syncGuestIsoForm = ctx.syncGuestIsoForm, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
 
     function syncPortMode() {
       var p = (state.lanPorts || []).filter(function (x) { return x.iface === $('port-spd-if').value; })[0];
