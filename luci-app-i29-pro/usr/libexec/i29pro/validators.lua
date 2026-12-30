@@ -19,6 +19,50 @@ function M.valid_mac(s)
 	return tostring(s or ""):match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") ~= nil
 end
 
+function M.valid_ipv6(s)
+	local a = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if a == "" or #a > 45 or not a:match("^[0-9a-fA-F:]+$") then return false end
+	if a == "::" or a:find(":::", 1, true) or a:lower():sub(1, 2) == "ff" then return false end
+	local dc_pos = a:find("::", 1, true)
+	if dc_pos then
+		if a:find("::", dc_pos + 2, true) then return false end
+		local left = a:sub(1, dc_pos - 1)
+		local right = a:sub(dc_pos + 2)
+		local cnt = 0
+		if left ~= "" then
+			for seg in (left .. ":"):gmatch("([^:]*):") do
+				if #seg < 1 or #seg > 4 then return false end
+				cnt = cnt + 1
+			end
+		end
+		if right ~= "" then
+			for seg in (right .. ":"):gmatch("([^:]*):") do
+				if #seg < 1 or #seg > 4 then return false end
+				cnt = cnt + 1
+			end
+		end
+		return cnt >= 1 and cnt <= 7
+	end
+	local cnt = 0
+	for seg in (a .. ":"):gmatch("([^:]*):") do
+		if #seg < 1 or #seg > 4 then return false end
+		cnt = cnt + 1
+	end
+	return cnt == 8
+end
+
+function M.valid_ipv6_cidr(s)
+	local addr, pfx = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""):match("^(.+)/(%d+)$")
+	if not addr or not pfx then return false end
+	local n = tonumber(pfx)
+	if not n or n < 1 or n > 128 then return false end
+	return M.valid_ipv6(addr)
+end
+
+function M.valid_ubus_sid(sid)
+	return type(sid) == "string" and #sid == 32 and sid:match("^%x+$") ~= nil
+end
+
 function M.valid_txlimit(v)
 	local n = tonumber(v)
 	return n ~= nil and math.floor(n) == n and (n == 0 or (n >= 8 and n <= 30))

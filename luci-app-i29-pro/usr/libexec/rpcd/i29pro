@@ -22,9 +22,11 @@ function O.load_mod(name)
 end
 
 O.V = O.load_mod("validators")
+O.R = O.load_mod("restore_policy")
 O.T = O.load_mod("totp")
 O.A = O.load_mod("audit")
 O.P = O.load_mod("parsers")
+O.N = O.load_mod("nas_backup")
 O.const_eq = O.T.const_eq
 
 local function writefile_atomic(path, val, mode)
@@ -634,47 +636,7 @@ function O.lan_mask_ok(mask)
 	return n ~= nil and n >= 8 and n <= 30
 end
 
-local ALLOW_RESTORE_PREFIX = {
-	"etc/config/", "etc/dropbear/", "etc/firewall.user",
-	"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
-	"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_",
-	"etc/hostapd.psk.", "etc/i29acme/", "etc/uhttpd.crt", "etc/uhttpd.key"
-}
-
--- Archive member names are later used as filesystem paths: only plain portable
--- characters are accepted (no quotes, spaces, ';', '$', backslashes or control chars).
--- Webhook URLs often carry a secret in the path/query: only expose scheme + host.
--- Redact legacy command text before it reaches any admin-facing audit or diagnostic output.
-local RESTORE_SECRET_REL = {
-	["etc/dropbear/authorized_keys"] = true, ["etc/i29pro_metrics.token"] = true,
-	["etc/i29pro_webhook.url"] = true, ["etc/i29pro_totp.secret"] = true,
-	["etc/i29pro_fleet.json"] = true, ["etc/uhttpd.key"] = true,
-	["etc/config/i29mqtt"] = true -- password of the broker
-}
-
--- File mode (nixio decimal-octal notation) for a restored file: secrets are always
--- 0600; otherwise keep the mode of the file being replaced (e.g. executable hooks),
--- defaulting to 0755 for hook scripts and 0644 for everything else.
-local function restore_file_mode(rel, cur_modedec)
-	if RESTORE_SECRET_REL[rel] or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/"
-		or rel:sub(1, 13) == "etc/dropbear/" then
-		return 600
-	end
-	local cur = tonumber(cur_modedec)
-	if cur and cur >= 400 and cur <= 777 then return cur end
-	if rel:sub(1, 14) == "etc/rc.button/" or rel:sub(1, 14) == "etc/hotplug.d/" or rel == "etc/rc.local" then
-		return 755
-	end
-	return 644
-end
-
-local function restore_allowed_rel(p)
-	if not O.V.restore_safe_name(p) then return false end
-	for _, ap in ipairs(ALLOW_RESTORE_PREFIX) do
-		if p:sub(1, #ap) == ap then return true end
-	end
-	return false
-end
+-- Restore path allowlist and secret file modes live in usr/libexec/i29pro/restore_policy.lua (O.R).
 
 -- Functions of the 6.12 side, in one table: Lua 5.1 allows 200 local names per file.
 
@@ -961,46 +923,6 @@ local function read_tx_limit()
 	}
 end
 
-local function valid_ipv6(s)
-	local a = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if a == "" or #a > 45 or not a:match("^[0-9a-fA-F:]+$") then return false end
-	if a == "::" or a:find(":::", 1, true) or a:lower():sub(1, 2) == "ff" then return false end
-	local dc_pos = a:find("::", 1, true)
-	if dc_pos then
-		if a:find("::", dc_pos + 2, true) then return false end
-		local left = a:sub(1, dc_pos - 1)
-		local right = a:sub(dc_pos + 2)
-		local cnt = 0
-		if left ~= "" then
-			for seg in (left .. ":"):gmatch("([^:]*):") do
-				if #seg < 1 or #seg > 4 then return false end
-				cnt = cnt + 1
-			end
-		end
-		if right ~= "" then
-			for seg in (right .. ":"):gmatch("([^:]*):") do
-				if #seg < 1 or #seg > 4 then return false end
-				cnt = cnt + 1
-			end
-		end
-		return cnt >= 1 and cnt <= 7
-	end
-	local cnt = 0
-	for seg in (a .. ":"):gmatch("([^:]*):") do
-		if #seg < 1 or #seg > 4 then return false end
-		cnt = cnt + 1
-	end
-	return cnt == 8
-end
-
-local function valid_ipv6_cidr(s)
-	local addr, pfx = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""):match("^(.+)/(%d+)$")
-	if not addr or not pfx then return false end
-	local n = tonumber(pfx)
-	if not n or n < 1 or n > 128 then return false end
-	return valid_ipv6(addr)
-end
-
 local function backup_once(cfg)
 	local dst = "/root/factory_backup/" .. cfg .. ".pre_ui.bak"
 	if not fs.stat(dst) then
@@ -1107,10 +1029,6 @@ local TOTP_MAX_FAILS = 5          -- per session, per 5 min
 local TOTP_MAX_FAILS_GLOBAL = 20  -- all sessions together, per 5 min (bounds brute force)
 -- TOTP_UNGATED, totp_gate_blocks and totp_fail_count live in usr/libexec/i29pro/totp.lua (O.T).
 
-local function valid_ubus_sid(sid)
-	return type(sid) == "string" and #sid == 32 and sid:match("^%x+$") ~= nil
-end
-
 -- "off": no file. "on", secret. "broken": a file without a usable key (empty, cut short, unreadable). 2FA stays on then, and
 -- nobody passes until it is repaired by SSH: a damaged file must not switch it off without a word.
 local function totp_state()
@@ -1136,11 +1054,11 @@ function O.no_password()
 end
 
 local function totp_session_verified(sid)
-	return valid_ubus_sid(sid) and fs.stat(TOTP_OK_DIR .. "/" .. sid) ~= nil
+	return O.V.valid_ubus_sid(sid) and fs.stat(TOTP_OK_DIR .. "/" .. sid) ~= nil
 end
 
 local function totp_mark_session(sid)
-	if not valid_ubus_sid(sid) then return end
+	if not O.V.valid_ubus_sid(sid) then return end
 	if not fs.stat(TOTP_OK_DIR) then fs.mkdir(TOTP_OK_DIR, 700) end
 	writefile_atomic(TOTP_OK_DIR .. "/" .. sid, tostring(os.time()) .. "\n", 600)
 end
@@ -1149,7 +1067,7 @@ local function totp_clear_sessions()
 	local it = fs.dir(TOTP_OK_DIR)
 	if not it then return end
 	for name in it do
-		if valid_ubus_sid(name) then fs.remove(TOTP_OK_DIR .. "/" .. name) end
+		if O.V.valid_ubus_sid(name) then fs.remove(TOTP_OK_DIR .. "/" .. name) end
 	end
 end
 
@@ -1171,7 +1089,7 @@ end
 
 local function totp_check(secret_b32, code, now, sid)
 	now = now or os.time()
-	local sess_path = TOTP_FAIL_DIR .. "/" .. (valid_ubus_sid(sid) and sid or "local")
+	local sess_path = TOTP_FAIL_DIR .. "/" .. (O.V.valid_ubus_sid(sid) and sid or "local")
 	local fails = O.T.totp_fail_count(readfile(sess_path), now)
 	local gfails = O.T.totp_fail_count(readfile(TOTP_FAIL_PATH), now)
 	if fails >= TOTP_MAX_FAILS or gfails >= TOTP_MAX_FAILS_GLOBAL then
@@ -2841,58 +2759,18 @@ end
 -- that can only run /usr/libexec/i29-cfgexport (forced command + "restrict"). Turning it on writes
 -- that one line into authorized_keys; turning it off removes it. The public key is kept in
 -- /etc/i29pro_nasbackup.pub so it can be turned on again without pasting it.
-local NAS_EXPORT = "/usr/libexec/i29-cfgexport"
-local NAS_TAG = "i29-nas-backup"
-local NAS_PUB = "/etc/i29pro_nasbackup.pub"
-local NAS_LAST = "/tmp/i29_nasbackup.last"
-
--- "ssh-ed25519 AAAA... [comment]" -> "ssh-ed25519 AAAA..." (comment dropped), or nil, error
-local function nas_valid_pubkey(k)
-	k = tostring(k or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if #k < 20 or #k > 1024 or k:find("[%c]") then return nil, "Invalid SSH public key" end
-	local kt, b64 = k:match("^(%S+)%s+([A-Za-z0-9+/]+=*)%f[%s%z]")
-	if not kt then return nil, "Invalid SSH public key" end
-	if kt ~= "ssh-ed25519" and kt ~= "ecdsa-sha2-nistp256" and kt ~= "ssh-rsa" then
-		return nil, "Unsupported key type (expected ssh-ed25519, ecdsa-sha2-nistp256 or ssh-rsa)"
-	end
-	if #b64 < 60 then return nil, "Invalid SSH public key" end
-	return kt .. " " .. b64
-end
-
-local function nas_key_line(pub)
-	return 'command="' .. NAS_EXPORT .. '",restrict ' .. pub .. " " .. NAS_TAG
-end
-
-local function nas_is_line(line)
-	return line:sub(1, 9 + #NAS_EXPORT) == 'command="' .. NAS_EXPORT and line:find(NAS_TAG, 1, true) ~= nil
-end
-
--- authorized_keys text without the NAS line(s); every other line is kept as it is
-local function nas_strip(ak)
-	local out = {}
-	for line in tostring(ak or ""):gmatch("[^\r\n]+") do
-		if not nas_is_line(line) then out[#out + 1] = line end
-	end
-	return (#out > 0) and (table.concat(out, "\n") .. "\n") or ""
-end
-
-local function nas_enabled(ak)
-	for line in tostring(ak or ""):gmatch("[^\r\n]+") do
-		if nas_is_line(line) then return true end
-	end
-	return false
-end
+-- Pure NAS backup helpers and constants live in usr/libexec/i29pro/nas_backup.lua (O.N).
 
 local function nas_status()
 	local ak = fs.readfile("/etc/dropbear/authorized_keys") or ""
-	local pub = readfile(NAS_PUB) or ""
-	local last = tonumber(readfile(NAS_LAST) or "")
+	local pub = readfile(O.N.PUB) or ""
+	local last = tonumber(readfile(O.N.LAST) or "")
 	return {
-		enabled    = nas_enabled(ak),
+		enabled    = O.N.nas_enabled(ak),
 		key_set    = (pub ~= ""),
 		key_type   = pub:match("^(%S+)") or "",
 		key_tail   = (pub ~= "") and pub:sub(-12) or "",
-		exporter   = fs.access(NAS_EXPORT, "x") and true or false,
+		exporter   = fs.access(O.N.EXPORT, "x") and true or false,
 		last_pull  = last or 0
 	}
 end
@@ -3980,24 +3858,24 @@ local methods = {
 		args = { enabled = "boolean", key = "string" },
 		call = function(args)
 			local ak_path = "/etc/dropbear/authorized_keys"
-			local pub = readfile(NAS_PUB) or ""
+			local pub = readfile(O.N.PUB) or ""
 			if args.key ~= nil and tostring(args.key):match("%S") then
-				local k, err = nas_valid_pubkey(args.key)
+				local k, err = O.N.nas_valid_pubkey(args.key)
 				if not k then return { ok = false, error = err } end
 				pub = k
 			end
 			local en = (args.enabled == true)
 			if en then
 				if pub == "" then return { ok = false, error = "Paste the NAS public key first" } end
-				if not fs.access(NAS_EXPORT, "x") then
+				if not fs.access(O.N.EXPORT, "x") then
 					return { ok = false, error = "i29-cfgexport is not installed on this router" }
 				end
-				writefile_atomic(NAS_PUB, pub .. "\n", 644)
+				writefile_atomic(O.N.PUB, pub .. "\n", 644)
 			end
 			os.execute("mkdir -p /etc/dropbear && chmod 700 /etc/dropbear")
 			local cur = fs.readfile(ak_path) or ""
-			local new = nas_strip(cur)
-			if en then new = new .. nas_key_line(pub) .. "\n" end
+			local new = O.N.nas_strip(cur)
+			if en then new = new .. O.N.nas_key_line(pub) .. "\n" end
 			if new ~= cur then writefile_atomic(ak_path, new, 600) end
 			fs.remove("/tmp/i29_slow.json")
 			local st = nas_status()
@@ -4624,7 +4502,7 @@ local methods = {
 				return { ok = false, error = "Failed to inspect archive with tar -tvzf" }
 			end
 			local function allowed_rel(p)
-				return restore_allowed_rel(p)
+				return O.R.restore_allowed_rel(p, O.V.restore_safe_name)
 			end
 			local count, total_bytes, rels = 0, 0, {}
 			local MAX_ENTRIES, MAX_BYTES = 512, 2 * 1024 * 1024
@@ -4710,7 +4588,7 @@ local methods = {
 						return false, "Failed to create " .. parent
 					end
 					local cur_st = fs.stat(dst)
-					if not writefile_atomic(dst, data, restore_file_mode(rel, cur_st and cur_st.modedec)) then
+					if not writefile_atomic(dst, data, O.R.restore_file_mode(rel, cur_st and cur_st.modedec)) then
 						return false, "Failed to write " .. dst
 					end
 					if rel:sub(1, 12) == "etc/i29acme/" then
@@ -5122,10 +5000,10 @@ local methods = {
 			local ra   = (args.accept_ra == true)
 
 			if mode == "static" then
-				if not valid_ipv6_cidr(addr) then
+				if not O.V.valid_ipv6_cidr(addr) then
 					return { ok = false, error = "Invalid IPv6 CIDR (expected e.g. fd00::7/64)" }
 				end
-				if gw ~= "" and not valid_ipv6(gw) then
+				if gw ~= "" and not O.V.valid_ipv6(gw) then
 					return { ok = false, error = "Invalid IPv6 gateway address" }
 				end
 			end
@@ -7620,16 +7498,16 @@ elseif arg[1] == "--export-test" then
 		valid_spki_pin      = valid_spki_pin,
 		valid_peer_token    = valid_peer_token,
 		peer_status         = peer_status,
-		valid_ipv6          = valid_ipv6,
-		valid_ipv6_cidr     = valid_ipv6_cidr,
+		valid_ipv6          = O.V.valid_ipv6,
+		valid_ipv6_cidr     = O.V.valid_ipv6_cidr,
 		valid_mac           = O.V.valid_mac,
 		valid_txlimit       = O.V.valid_txlimit,
 		valid_cpu_profile   = O.V.valid_cpu_profile,
 		settle              = O.settle,
 		radio_plan          = O.radio_plan,
 		redact_cfg_line     = O.V.redact_cfg_line,
-		restore_allowed_rel = restore_allowed_rel,
-		restore_file_mode   = restore_file_mode,
+		restore_allowed_rel = function(p) return O.R.restore_allowed_rel(p, O.V.restore_safe_name) end,
+		restore_file_mode   = O.R.restore_file_mode,
 		redact_url          = O.V.redact_url,
 		redact_cmdline      = O.V.redact_cmdline,
 		TOTP_UNGATED        = O.T.TOTP_UNGATED,
@@ -7640,13 +7518,13 @@ elseif arg[1] == "--export-test" then
 		totp_match_step     = O.T.totp_match_step,
 		totp_gate_blocks    = O.T.totp_gate_blocks,
 		totp_fail_count     = O.T.totp_fail_count,
-		valid_ubus_sid      = valid_ubus_sid,
+		valid_ubus_sid      = O.V.valid_ubus_sid,
 		parse_iwlwav_temp   = O.P.parse_iwlwav_temp,
 		parse_hostapd_roaming = O.P.parse_hostapd_roaming,
-		nas_valid_pubkey    = nas_valid_pubkey,
-		nas_key_line        = nas_key_line,
-		nas_strip           = nas_strip,
-		nas_enabled         = nas_enabled,
+		nas_valid_pubkey    = O.N.nas_valid_pubkey,
+		nas_key_line        = O.N.nas_key_line,
+		nas_strip           = O.N.nas_strip,
+		nas_enabled         = O.N.nas_enabled,
 		methods             = methods
 	}
 end

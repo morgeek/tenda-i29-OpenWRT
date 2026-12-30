@@ -73,6 +73,7 @@ jobs:
           node --check luci-app-i29-pro/www/pro/network.js
           node --check luci-app-i29-pro/www/pro/security.js
           node --check luci-app-i29-pro/www/pro/system.js
+          node --check luci-app-i29-pro/www/pro/overview.js
           node --check luci-app-i29-pro/www/pro/app.js
           node --check luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js
           node --check docs/demo/mock-ubus.js
@@ -96,6 +97,7 @@ jobs:
           node --check /tmp/pro-min/network.js
           node --check /tmp/pro-min/security.js
           node --check /tmp/pro-min/system.js
+          node --check /tmp/pro-min/overview.js
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min
           for i in 1 2 3; do
