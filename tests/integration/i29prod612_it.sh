@@ -13,7 +13,14 @@ FIX=$SRC/tests/fixtures/port612/owrt/cmd
 echo "=== build in OpenWrt 25.12"
 mkdir -p /var/lock /var/run/ubus /tmp/log /h
 apk update >/dev/null 2>&1
-apk add gcc ip-full bash curl tar ca-bundle lua luci-lib-jsonc luci-lib-nixio >/tmp/apk.log 2>&1 || { ko "apk: $(tail -2 /tmp/apk.log)"; exit 1; }
+if ! apk add gcc ip-full bash curl tar ca-bundle lua luci-lib-jsonc luci-lib-nixio >/tmp/apk.log 2>&1; then
+	echo "=== apk retry (first errors):"
+	grep -i "error" /tmp/apk.log || tail -5 /tmp/apk.log
+	apk fix >/tmp/apk-fix.log 2>&1 || true
+	apk update >/dev/null 2>&1
+	apk add gcc ip-full bash curl tar ca-bundle lua luci-lib-jsonc luci-lib-nixio >>/tmp/apk.log 2>&1 || \
+		{ ko "apk: $(grep -i 'error' /tmp/apk.log | tail -5)"; exit 1; }
+fi
 # Headers of the very versions installed: the commit is in the package version (2026.02.13~1aa36ee7)
 for p in libubox:ubox ubus:ubus; do
 	n=${p%:*}
