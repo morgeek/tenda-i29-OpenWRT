@@ -3192,7 +3192,6 @@ end
 function O.wifi_reload(what)
 	local old = (what and "/etc/init.d/network reload; " or "") .. "/sbin/wifi reload"
 	old = "[ -x /usr/sbin/i29-wifi-reload ] && exec /usr/sbin/i29-wifi-reload " .. (what or "wifi") .. "; sleep 1; " .. old
-	else old = "sleep 1; " .. old end
 	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(" .. old .. ") >/dev/null 2>&1 </dev/null &' ")
 end
 
