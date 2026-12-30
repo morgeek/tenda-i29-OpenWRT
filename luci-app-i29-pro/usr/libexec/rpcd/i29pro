@@ -5575,9 +5575,7 @@ local methods = {
 				return { ok = false, error = "Invalid bandwidth (htmode) for " .. band }
 			end
 
-			local mn = tonumber(exec_out("uci -q get wireless." .. rname .. ".min_txpower")) or 8
-			local mx = tonumber(exec_out("uci -q get wireless." .. rname .. ".max_txpower")) or (band == "5g" and 16 or 14)
-			mn, mx = 1, (band == "5g") and 23 or 20
+			local mn, mx = 1, (band == "5g") and 23 or 20
 			local txp = math.floor(tonumber(args.txpower) or mx)
 			if txp < mn then txp = mn elseif txp > mx then txp = mx end
 
