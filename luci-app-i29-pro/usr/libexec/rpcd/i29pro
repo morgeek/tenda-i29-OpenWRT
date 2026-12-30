@@ -2232,60 +2232,6 @@ local function read_med_cached()
 	local med = { ppa = owrt_offload(), ports = ports, radios = list_active_radios() }
 	write_cache("/tmp/i29_med.json", med)
 	return med
-
-	local ppa_raw = exec_out("ppacmd status")
-	local lan_en = ppa_raw:find("LAN Acceleration:%s*enabled") ~= nil
-	local sess_raw = fs.readfile("/proc/ppa/api/session") or ""
-	local bhw, bsw, rhw, rsw, smode = 0, 0, 0, 0, 0
-	for line in sess_raw:gmatch("[^\r\n]+") do
-		if line:find("Unicast Routing", 1, true) then
-			smode = 1
-		elseif line:find("Bridging", 1, true) then
-			smode = 2
-		elseif line:match("^%s*%d+%s*|") then
-			local fields = {}
-			for f in (line .. "|"):gmatch("([^|]*)|") do
-				fields[#fields + 1] = f:match("^%s*(.-)%s*$") or ""
-			end
-			if smode == 1 and #fields >= 10 then
-				if fields[9] == "Yes" then rhw = rhw + 1 else rsw = rsw + 1 end
-			elseif smode == 2 and #fields >= 7 then
-				if fields[7] == "Yes" then bhw = bhw + 1 else bsw = bsw + 1 end
-			end
-		end
-	end
-	local mpe_sc = fs.readfile("/proc/ppa/mpe/session_count") or ""
-	local mpe_ac = fs.readfile("/proc/ppa/mpe/accel") or ""
-	local tot_s = bhw + bsw + rhw + rsw
-	local ppa = {
-		lan_enabled    = lan_en,
-		wan_enabled    = ppa_raw:find("WAN Acceleration:%s*enabled") ~= nil,
-		lan_max        = tonumber(ppa_raw:match("LAN max entries:(%d+)")) or 0,
-		lan_collisions = tonumber(ppa_raw:match("LAN max entries:%d+%(Collision:(%d+)%)")) or 0,
-		wan_max        = tonumber(ppa_raw:match("WAN max entries:(%d+)")) or 0,
-		wan_collisions = tonumber(ppa_raw:match("WAN max entries:%d+%(Collision:(%d+)%)")) or 0,
-		bridge_hw      = bhw,
-		bridge_sw      = bsw,
-		route_hw       = rhw,
-		route_sw       = rsw,
-		mpe_ipv4       = tonumber(mpe_sc:match("IPv4 session count%s*=%s*(%d+)")) or 0,
-		mpe_ipv6       = tonumber(mpe_sc:match("IPv6 session count%s*=%s*(%d+)")) or 0,
-		mpe_accel      = (mpe_ac:find("enable", 1, true) ~= nil),
-		hw_ratio_pct   = (tot_s > 0) and math.floor(((bhw + rhw) * 100) / tot_s) or (lan_en and 100 or 0)
-	}
-
-	local ports = {
-		parse_switch_port(1, 15, "eth1", "gswr"),
-		parse_switch_port(0, 5, "eth0_4", "gswl")
-	}
-
-	local med = {
-		ppa    = ppa,
-		ports  = ports,
-		radios = list_active_radios()
-	}
-	write_cache("/tmp/i29_med.json", med)
-	return med
 end
 
 local function read_hw_fast_cached(radios)
@@ -2302,20 +2248,6 @@ local function read_hw_fast_cached(radios)
 		soc_temp_c  = t.soc_c,
 		rf24_temp_c = t.rf24_c,
 		rf5_temp_c  = t.rf5_c,
-		stations    = read_stations(radios)
-	}
-	write_cache("/tmp/i29_hw_fast.json", hw)
-	return hw
-
-	local pvt_raw = exec_out("iw wlan0 iwlwav gPVT")
-	local v_raw, t_c = pvt_raw:match("gPVT:%s*(-?%d+)%s+(-?%d+)")
-	local rf24_c = parse_iwlwav_temp(exec_out("iw wlan0 iwlwav gTemperature"))
-	local rf5_c  = parse_iwlwav_temp(exec_out("iw wlan2 iwlwav gTemperature"))
-	local hw = {
-		temp_c      = tonumber(t_c),
-		raw         = tonumber(v_raw),
-		rf24_temp_c = rf24_c,
-		rf5_temp_c  = rf5_c,
 		stations    = read_stations(radios)
 	}
 	write_cache("/tmp/i29_hw_fast.json", hw)
@@ -4917,23 +4849,6 @@ local methods = {
 				meter_rate_kbps = (st.broadcast or st.multicast) and 10000 or 0,
 				backend         = "nftables"
 			}
-			if bc == 1 or mc == 1 then
-				exec_out("switch_cli dev=1 GSW_QOS_METER_CFG_SET bEnable=1 nMeterId=0 nCbs=65536 nEbs=65536 nRate=10000")
-				exec_out(string.format(
-					"switch_cli dev=1 GSW_QOS_STORM_CFG_SET nMeterId=0 bBroadcast=%d bMulticast=%d bUnknownUnicast=0",
-					bc, mc
-				))
-			else
-				exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_SET nMeterId=0 bBroadcast=0 bMulticast=0 bUnknownUnicast=0")
-				exec_out("switch_cli dev=1 GSW_QOS_METER_CFG_SET bEnable=0 nMeterId=0")
-			end
-			local s_out = exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET")
-			return {
-				ok              = true,
-				broadcast       = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
-				multicast       = (s_out:match("bMulticast:%s*(%u+)") == "TRUE"),
-				meter_rate_kbps = (bc == 1 or mc == 1) and 10000 or 0
-			}
 		end
 	},
 	reclaimApModules = {
@@ -5835,20 +5750,6 @@ local methods = {
 			backup_once("wireless")
 			do_config_guard("arm")
 			return owrt_apply_psk(sec, entries)
-
-			if pfile_uci == target then
-				local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
-				if out:find("OK", 1, true) then
-					return { ok = true, count = #entries, hot_reloaded = true }
-				end
-			end
-
-			backup_once("wireless")
-			do_config_guard("arm")
-			exec_out(string.format("uci set wireless.%s.wpa_psk_file='%s' && uci commit wireless", sec, target))
-			fs.remove("/tmp/i29_med.json")
-			O.wifi_reload()
-			return { ok = true, count = #entries, guard_armed = true }
 		end
 	},
 	setAcmeConfig = {
@@ -6284,35 +6185,6 @@ local methods = {
 			end
 			fs.remove("/tmp/i29_med.json")
 			return { ok = ok, output = ok and "OK" or "FAIL", freq = freq, bw_mhz = bw, center_freq1 = cf1, persisted = persisted }
-
-			local csa_cmd
-			if bw >= 40 then
-				csa_cmd = string.format(
-					"hostapd_cli -i %s chan_switch 5 %d center_freq1=%d bandwidth=%d %s 2>&1",
-					ifn, freq, cf1, bw, mode_flag
-				)
-			else
-				csa_cmd = string.format(
-					"hostapd_cli -i %s chan_switch 5 %d bandwidth=20 %s 2>&1",
-					ifn, freq, mode_flag
-				)
-			end
-			local out = exec_out(csa_cmd):gsub("[%r\n]+$", "")
-			local ok = (out:match("^OK") ~= nil)
-			local persisted = false
-			if ok and args.persist == true then
-				exec_out(string.format("uci set wireless.%s.channel='%d' && uci commit wireless", uci_sec, ch))
-				persisted = true
-			end
-			fs.remove("/tmp/i29_med.json")
-			return {
-				ok           = ok,
-				output       = out,
-				freq         = freq,
-				bw_mhz       = bw,
-				center_freq1 = cf1,
-				persisted    = persisted
-			}
 		end
 	},
 	managePausedMacs = {
@@ -7372,21 +7244,6 @@ methods.getQosConfig = {
 		return {
 			enabled = c.enabled, iface = c.iface, down_kbps = c.down_kbps, up_kbps = 0, ppa_active = false, ppa_note = "",
 			live = c.enabled and O.qos_live(c.iface) or false
-		}
-		local raw = readfile("/etc/i29pro_qos.conf") or ""
-		local en = (raw:match("enabled=(%d)") == "1")
-		local iface = raw:match("iface=([%w%.%-]+)") or "wlan0.1"
-		local down = tonumber(raw:match("down_kbps=(%d+)")) or 0
-		local up = tonumber(raw:match("up_kbps=(%d+)")) or 0
-		local ppa_hook = readfile("/proc/ppa/api/hook") or ""
-		local ppa_active = (ppa_hook:find("hooked", 1, true) ~= nil)
-		return {
-			enabled    = en,
-			iface      = iface,
-			down_kbps  = down,
-			up_kbps    = up,
-			ppa_active = ppa_active,
-			ppa_note   = ppa_active and "Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled." or ""
 		}
 	end
 }
