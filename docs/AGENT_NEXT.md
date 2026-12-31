@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-Updated on 2026-12-31 (T262, the audit; T263, the card of a Wi-Fi network).
+Updated on 2026-12-31 (T262, the audit; T263, the card of a Wi-Fi network; their handoff).
 
 ## In one minute
 
@@ -22,7 +22,12 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 > **Rule reminder:** No `sysupgrade` or parameter change on the live i29 without the maintainer's explicit word for that commit.
 
-1. **T262, the corrections of the audit** (`agent/T262-audit-fixes`, `#261`): to read and merge first. It corrects **D18** ([the defect](STATUS.md#open-defects)) and what the audit found in the driver, the page, the updates and the CI: [the list](../CHANGELOG.md). With it, T263: one card for each Wi-Fi network in `/pro/`.
+1. **`#261` (`agent/T262-audit-fixes`): the corrections of the audit (T262) and one card for each Wi-Fi network in `/pro/` (T263).** To read and merge first. It corrects **D18** ([the defect](STATUS.md#open-defects)) and what the audit found in the driver, the page, the updates and the CI: [the list](../CHANGELOG.md).
+   - On its last commit, `23d752d`, `CI Checks`, `Boot guard` and the simulated Wi-Fi chip are green. The image build (run `52967618871`) was not finished when this was written: look at it first.
+   - **Do not push to that branch before the merge**, not even a page: it cancels the build and starts its two hours and a half again.
+   - Red at *"the main image starts with its own scripts"*? It may be G10 ([the plan](PLAN.md#without-the-router)). The check that failed is written on the page of the run; start the run again before looking for the cause in this code.
+   - The text on GitHub is the one of its first part. The present one is the message of the commit *"docs: handoff of T262 and T263"* on `agent/T262-handoff`, to paste there.
+   - The maintainer, or the agent that they name, merges. Then this page: merge `agent/T262-handoff`, and take this item out.
 2. **One image of `dev` on the i29**, on the maintainer's word, checksum compared before. It ends the state "image of one commit, pages of another". The checks: [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §65.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **Two draft pull requests, to rebase on `dev`:**
