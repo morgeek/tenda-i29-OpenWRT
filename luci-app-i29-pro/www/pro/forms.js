@@ -1,0 +1,685 @@
+(function (w) {
+  'use strict';
+
+  function init(ctx) {
+    var $ = ctx.$;
+    var AB_KEY = ctx.AB_KEY;
+    var applyData = ctx.applyData;
+    var askConfirm = ctx.askConfirm;
+    var callApi = ctx.callApi;
+    var callFast = ctx.callFast;
+    var cap = ctx.cap;
+    var ce = ctx.ce;
+    var clearEl = ctx.clearEl;
+    var computerTz = ctx.computerTz;
+    var copyBox = ctx.copyBox;
+    var getTxBounds = ctx.getTxBounds;
+    var hydrateHistory = ctx.hydrateHistory;
+    var hydrateMacFilterForm = ctx.hydrateMacFilterForm;
+    var hydratePrimarySsidForm = ctx.hydratePrimarySsidForm;
+    var hydrateRadioCfgForm = ctx.hydrateRadioCfgForm;
+    var loadHardwareOverview = ctx.loadHardwareOverview;
+    var loadNetworkAndRoutes = ctx.loadNetworkAndRoutes;
+    var loadRadioAdvanced = ctx.loadRadioAdvanced;
+    var loadRoamEvents = ctx.loadRoamEvents;
+    var loadSystemTab = ctx.loadSystemTab;
+    var makeQrSvg = ctx.makeQrSvg;
+    var radarCheckSec = ctx.radarCheckSec;
+    var radioTopWidth = ctx.radioTopWidth;
+    var refreshAll = ctx.refreshAll;
+    var renderAbTable = ctx.renderAbTable;
+    var renderMultiPsk = ctx.renderMultiPsk;
+    var renderNasBackup = ctx.renderNasBackup;
+    var renderOverview = ctx.renderOverview;
+    var renderPssidWpaWarn = ctx.renderPssidWpaWarn;
+    var renderWalkTest = ctx.renderWalkTest;
+    var saveAbSnap = ctx.saveAbSnap;
+    var state = ctx.state;
+    var stopPolling = ctx.stopPolling;
+    var syncDeviceModeFields = ctx.syncDeviceModeFields;
+    var syncRadioWidths = ctx.syncRadioWidths;
+    var t = ctx.t;
+    var toast = ctx.toast;
+    var txPctToDbm = ctx.txPctToDbm;
+    var ubusRpc = ctx.ubusRpc;
+    var updateTxPowerReadout = ctx.updateTxPowerReadout;
+    var wifiQrUri = ctx.wifiQrUri;
+
+    // Guest SSID
+    function syncGuestIsoForm() {
+      var gi = state.guestIso;
+      if (!gi) return;
+      var gb = ($('guest-band') && $('guest-band').value) || '24g';
+      if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? gi.block_5g : gi.block_24g);
+      if ($('guest-local-only')) $('guest-local-only').checked = !!(gb === '5g' ? gi.local_5g : gi.local_24g);
+      if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
+    }
+    if ($('guest-band')) $('guest-band').addEventListener('change', syncGuestIsoForm);
+    $('guest-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var band = $('guest-band').value, en = $('guest-en').checked;
+      var ssid = $('guest-ssid').value.trim(), key = $('guest-key').value;
+      var iso = $('guest-iso').checked, vlan = Number($('guest-vlan').value) || 0;
+      if (en && (!ssid || key.length < 8)) { toast(t('toast_guest_err'), true); return; }
+      var slot = band === '5g' ? 'radio1_1 (5 GHz)' : 'radio0_1 (2.4 GHz)';
+      var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: band === '5g' ? 'radio1_1' : 'radio0_1' });
+      askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
+        if (!yes) return;
+        callApi('configureGuestSsid', {
+          band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan,
+          block_lan: $('guest-block-lan') ? $('guest-block-lan').checked : false,
+          local_only: $('guest-local-only') ? $('guest-local-only').checked : false,
+          allow_hosts: $('guest-allow-hosts') ? $('guest-allow-hosts').value.trim() : ''
+        }).then(function (r) {
+          toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
+          refreshAll(true);
+        });
+      });
+    });
+
+    // Security, Keys, Password, Tokens, Webhook, Backup, Reboot
+    function guardAction(act) { return callApi('configGuard', { action: act }).then(function () { refreshAll(true); }); }
+    $('guard-arm-btn').addEventListener('click', function () {
+      askConfirm(t('dlg_guard_t'), t('dlg_guard_b'), t('dlg_guard_ok'))
+        .then(function (yes) { if (yes) guardAction('arm').then(function () { toast(t('toast_guard_armed')); }); });
+    });
+    $('guard-confirm-btn').addEventListener('click', function () { guardAction('confirm').then(function () { toast(t('toast_guard_conf')); }); });
+    $('rb-confirm-btn').addEventListener('click', function () { guardAction('confirm').then(function () { toast(t('toast_guard_conf')); }); });
+    var doRb = function () {
+      askConfirm(t('dlg_rb_t'), t('dlg_rb_b'), t('rb_now'))
+        .then(function (yes) { if (yes) guardAction('rollback').then(function () { toast(t('toast_rb_done')); }); });
+    };
+    $('guard-rb-btn').addEventListener('click', doRb); $('rb-now-btn').addEventListener('click', doRb);
+
+    $('ssh-add-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var k = $('ssh-key-in').value.trim(); if (!k) return;
+      callApi('manageSshKey', { action: 'add', key: k }).then(function (r) {
+        if (r.ok) { $('ssh-key-in').value = ''; toast(t('toast_ssh_add')); refreshAll(true); }
+        else toast(r.error || t('toast_ssh_err'), true);
+      });
+    });
+
+    $('pw-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var p1 = $('pw-new').value, p2 = $('pw-conf').value;
+      if (p1.length < 12 || p1 !== p2) { toast(t('toast_pw_match'), true); return; }
+      askConfirm(t('dlg_pw_t'), t('dlg_pw_b'), t('pw_update')).then(function (yes) {
+        if (!yes) return;
+        callApi('setRootPassword', { password: p1 }).then(function (r) {
+          $('pw-new').value = ''; $('pw-conf').value = '';
+          toast(r.ok ? t('toast_pw_ok') : (r.error || t('failed')), !r.ok);
+        });
+      });
+    });
+
+    $('tok-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setMetricsToken', { token: $('tok-input').value.trim() }).then(function (r) {
+        if (r.ok) { $('tok-input').value = ''; toast(t('toast_tok_on')); refreshAll(true); }
+        else toast(r.error || t('toast_tok_err'), true);
+      });
+    });
+    $('tok-clear-btn').addEventListener('click', function () {
+      callApi('setMetricsToken', { token: '' }).then(function (r) { if (r.ok) { toast(t('toast_tok_off')); refreshAll(true); } });
+    });
+
+    $('wh-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setWebhookUrl', { url: $('wh-input').value.trim() }).then(function (r) {
+        if (r.ok) { $('wh-input').value = ''; toast(t('toast_wh_on')); loadSystemTab(); }
+        else toast(r.error || t('toast_wh_err'), true);
+      });
+    });
+    $('wh-clear-btn').addEventListener('click', function () {
+      callApi('setWebhookUrl', { url: '' }).then(function (r) { if (r.ok) { toast(t('toast_wh_off')); loadSystemTab(); } });
+    });
+
+    $('nas-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setNasBackup', { enabled: true, key: $('nas-key-in').value.trim() }).then(function (r) {
+        if (r.ok) { $('nas-key-in').value = ''; renderNasBackup(r); toast(t('toast_nas_on')); }
+        else toast(r.error || t('failed'), true);
+      });
+    });
+    $('nas-off-btn').addEventListener('click', function () {
+      callApi('setNasBackup', { enabled: false }).then(function (r) {
+        if (r.ok) { renderNasBackup(r); toast(t('toast_nas_off')); }
+        else toast(r.error || t('failed'), true);
+      });
+    });
+
+    $('bk-btn').addEventListener('click', function () {
+      $('bk-btn').disabled = true;
+      callApi('createBackup').then(function (r) {
+        if (!r.ok || !r.b64) { toast(r.error || t('toast_bk_err'), true); return; }
+        var bin = atob(r.b64), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var blob = new Blob([arr], { type: 'application/gzip' });
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = r.filename || 'i29-pro-backup.tar.gz'; a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        toast(t('toast_bk_ok', { size: r.size }));
+      }).finally(function () { $('bk-btn').disabled = false; });
+    });
+
+    $('reboot-btn').addEventListener('click', function () {
+      askConfirm(t('dlg_reboot_t'), t('dlg_reboot_b'), t('dlg_reboot_ok')).then(function (yes) {
+        if (!yes) return;
+        callApi('rebootSystem').then(function () { toast(t('toast_reboot')); stopPolling(); });
+      });
+    });
+
+    // DNS, Wi-Fi Tuning, System Settings & Crontab
+    $('dns-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var dns = $('dns-in').value.trim(); if (!dns) return;
+      askConfirm(t('dlg_dns_t'), t('dlg_dns_b', { dns: dns }), t('dlg_dns_ok')).then(function (yes) {
+        if (!yes) return;
+        callApi('setLanDns', { dns: dns }).then(function (r) {
+          toast(r.ok ? t('toast_dns_ok') : (r.error || t('failed')), !r.ok);
+          refreshAll(true); loadNetworkAndRoutes();
+        });
+      });
+    });
+
+    if ($('qvlan-lan0-mode')) {
+      $('qvlan-lan0-mode').addEventListener('change', function () {
+        if ($('qvlan-lan0-vid')) $('qvlan-lan0-vid').disabled = ($('qvlan-lan0-mode').value === 'trunk');
+      });
+    }
+    if ($('qvlan-lan1-mode')) {
+      $('qvlan-lan1-mode').addEventListener('change', function () {
+        if ($('qvlan-lan1-vid')) $('qvlan-lan1-vid').disabled = ($('qvlan-lan1-mode').value === 'trunk');
+      });
+    }
+    if ($('qvlan-form')) {
+      $('qvlan-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var en = !!($('qvlan-en') && $('qvlan-en').checked);
+        var list = ($('qvlan-list') && $('qvlan-list').value.trim()) || '1';
+        var mgr = Number(($('qvlan-mgr') && $('qvlan-mgr').value) || 1);
+        askConfirm(t('dlg_qvlan_t'), t('dlg_qvlan_b', { state: en ? 'ON' : 'OFF', list: list, mgr: mgr }), t('qvlan_apply_btn'))
+          .then(function (yes) {
+            if (!yes) return;
+            callApi('setQvlanConfig', {
+              enabled: en,
+              vlanlist: list,
+              mgr_vlan: mgr,
+              pvid: Number(($('qvlan-pvid') && $('qvlan-pvid').value) || 1),
+              lan0_trunk: !$('qvlan-lan0-mode') || $('qvlan-lan0-mode').value === 'trunk',
+              lan0_vlanid: Number(($('qvlan-lan0-vid') && $('qvlan-lan0-vid').value) || 1),
+              lan1_trunk: !!($('qvlan-lan1-mode') && $('qvlan-lan1-mode').value === 'trunk'),
+              lan1_vlanid: Number(($('qvlan-lan1-vid') && $('qvlan-lan1-vid').value) || 1),
+              ssid_vlans: {
+                radio1_0: Number(($('qvlan-r10') && $('qvlan-r10').value) || 1),
+                radio0_0: Number(($('qvlan-r00') && $('qvlan-r00').value) || 1),
+                radio1_1: Number(($('qvlan-r11') && $('qvlan-r11').value) || 1),
+                radio0_1: Number(($('qvlan-r01') && $('qvlan-r01').value) || 1)
+              }
+            }).then(function (r) {
+              toast(r.ok ? t('toast_qvlan_ok') : (r.error || t('failed')), !r.ok);
+              refreshAll(true);
+            });
+          });
+      });
+    }
+
+    $('wtune-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var dtim = Number($('wtune-dtim').value), bss = $('wtune-bss').checked;
+      var payload = { dtim_period: dtim, bss_transition: bss };
+      if ($('wtune-beacon')) payload.beacon_int = Number($('wtune-beacon').value || 100);
+      if ($('wtune-rts') && cap('rts')) payload.rts_threshold = Number($('wtune-rts').value || 2347);
+      if ($('wtune-frag') && cap('frag')) payload.fragm_threshold = Number($('wtune-frag').value || 2346);
+      if ($('wtune-inact')) payload.max_inactivity = Number($('wtune-inact').value || 900);
+      if ($('wtune-wmm') && cap('wmm_switch')) payload.wmm = $('wtune-wmm').checked;
+      if ($('wtune-uapsd')) payload.uapsd = $('wtune-uapsd').checked;
+      if ($('wtune-pre')) payload.short_preamble = $('wtune-pre').checked;
+      askConfirm(t('dlg_wt_t'), t('dlg_wt_b', { dtim: dtim, bss: bss ? 'ON' : 'OFF' }), t('dlg_apply_wifi'))
+        .then(function (yes) {
+          if (!yes) return;
+          callApi('setWifiTuning', payload).then(function (r) {
+            if (r.ok && payload.rts_threshold !== undefined) {
+              var rtsVal = String(payload.rts_threshold);
+              callApi('setRtsThreshold', { radio: 'radio0', rts: rtsVal }).catch(function () {});
+              callApi('setRtsThreshold', { radio: 'radio1', rts: rtsVal }).catch(function () {});
+            }
+            toast(r.ok ? t('toast_wt_ok') : (r.error || t('failed')), !r.ok);
+            refreshAll(true);
+          });
+        });
+    });
+
+    $('sys-tz-btn').addEventListener('click', function () {
+      var z = computerTz();
+      if (!z) { toast(t('tz_no_rule'), true); return; }
+      $('sys-tz').value = z;
+      $('sys-tz').focus();   // the status that comes every few seconds leaves the form alone
+      toast(t('tz_filled'));
+    });
+
+    $('sys-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var sysPayload = {
+        hostname: $('sys-host').value.trim(),
+        timezone: $('sys-tz').value.trim(),
+        log_size: Number($('sys-logsz').value),
+        log_ip: $('sys-logip') ? $('sys-logip').value.trim() : '',
+        log_port: $('sys-logport') ? Number($('sys-logport').value || 514) : 514,
+        log_proto: $('sys-logproto') ? $('sys-logproto').value : 'udp'
+      };
+      if ($('sys-ntp-en')) sysPayload.ntp_enabled = $('sys-ntp-en').checked;
+      if ($('sys-ntp-srv') && $('sys-ntp-srv').value.trim()) sysPayload.ntp_servers = $('sys-ntp-srv').value.trim();
+      callApi('setSystemSettings', sysPayload).then(function (r) {
+        toast(r.ok ? t('toast_sys_ok') : (r.error || t('failed')), !r.ok);
+        loadSystemTab();
+        refreshAll(true);   // the clock of the router may have changed
+      });
+    });
+
+    if ($('sys-time-now-btn') && $('sys-manual-time')) {
+      $('sys-time-now-btn').addEventListener('click', function () {
+        var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+        $('sys-manual-time').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+          p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+      });
+    }
+    if ($('sys-time-form') && $('sys-manual-time')) {
+      $('sys-time-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var dt = $('sys-manual-time').value.trim();
+        if (!dt) return;
+        callApi('setSystemTime', { datetime: dt }).then(function (r) {
+          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) refreshAll(true);
+        });
+      });
+    }
+
+    $('cron-save-btn').addEventListener('click', function () {
+      var content = $('cron-edit').value;
+      askConfirm(t('dlg_cron_t'), t('dlg_cron_b'), t('save_cron'))
+        .then(function (yes) {
+          if (!yes) return;
+          callApi('saveCrontab', { content: content }).then(function (r) {
+            toast(r.ok ? t('toast_cron_ok') : (r.error || t('failed')), !r.ok);
+            loadSystemTab();
+          });
+        });
+    });
+
+    document.querySelectorAll('[data-hrange]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var lim = Number(btn.dataset.hrange) || 120;
+        state.histRange = lim;
+        document.querySelectorAll('[data-hrange]').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        ubusRpc(state.sid, 'i29prod', 'getHistory', { limit: lim }).then(function (res) {
+          if (res && res.data) { hydrateHistory(res.data, true); if (state.lastData) renderOverview(state.lastData); }
+        }).catch(function () {});
+      });
+    });
+
+    if ($('storm-form')) {
+      $('storm-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        callApi('setStormControl', { broadcast: $('storm-bc').checked, multicast: $('storm-mc').checked }).then(function (r) {
+          toast(r.ok ? t('toast_storm_ok') : t('failed'), !r.ok);
+          loadHardwareOverview();
+        });
+      });
+    }
+    if ($('btn-mode-form')) {
+      $('btn-mode-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        callApi('setButtonAction', { mode: $('btn-mode-sel').value }).then(function (r) {
+          toast(r.ok ? t('toast_btn_ok') : (r.error || t('failed')), !r.ok);
+          loadHardwareOverview();
+        });
+      });
+    }
+    if ($('apmod-reclaim-btn')) {
+      $('apmod-reclaim-btn').addEventListener('click', function () {
+        $('apmod-reclaim-btn').disabled = true;
+        callApi('reclaimApModules', { persist: !!($('apmod-persist') && $('apmod-persist').checked) }).then(function (r) {
+          toast(r.ok ? t('toast_apmod_ok', { mem: Math.round((r.mem_avail_kb || 0) / 1024) }) : t('failed'), !r.ok);
+          loadHardwareOverview(); refreshAll(false);
+        }).catch(function () { $('apmod-reclaim-btn').disabled = false; });
+      });
+    }
+
+    if ($('roam-refresh-btn')) $('roam-refresh-btn').addEventListener('click', loadRoamEvents);
+    if ($('ab-save-a')) $('ab-save-a').addEventListener('click', function () { saveAbSnap('A'); });
+    if ($('ab-save-b')) $('ab-save-b').addEventListener('click', function () { saveAbSnap('B'); });
+    if ($('ab-clear')) $('ab-clear').addEventListener('click', function () {
+      try { localStorage.removeItem(AB_KEY); } catch (e) {}
+      renderAbTable();
+      toast(t('toast_ab_cleared'));
+    });
+
+    if ($('wt-open-btn')) {
+      $('wt-open-btn').addEventListener('click', function () {
+        var dlg = $('walktest-dialog'); if (!dlg) return;
+        state.wtHist = [];
+        if (state.lastData) renderWalkTest(state.lastData);
+        dlg.showModal();
+        if (state.wtTimer) clearInterval(state.wtTimer);
+        state.wtTimer = setInterval(function () {
+          if (!dlg.open) { clearInterval(state.wtTimer); state.wtTimer = null; return; }
+          callFast().then(applyData).catch(function () {});
+        }, 1000);
+      });
+    }
+    if ($('walktest-dialog')) {
+      $('walktest-dialog').addEventListener('close', function () {
+        if (state.wtTimer) { clearInterval(state.wtTimer); state.wtTimer = null; }
+      });
+    }
+    if ($('wt-client-sel')) {
+      $('wt-client-sel').addEventListener('change', function (e) {
+        state.wtMac = e.target.value; state.wtHist = [];
+        if (state.lastData) renderWalkTest(state.lastData);
+      });
+    }
+    if ($('wt-reset-btn')) {
+      $('wt-reset-btn').addEventListener('click', function () {
+        state.wtHist = [];
+        if (state.lastData) renderWalkTest(state.lastData);
+      });
+    }
+
+    if ($('guest-qr-btn')) {
+      $('guest-qr-btn').addEventListener('click', function () {
+        var ssid = $('guest-ssid').value.trim(), key = $('guest-key').value;
+        if (!ssid) { toast(t('guest_qr_need_ssid'), true); return; }
+        var uri = wifiQrUri(ssid, key), svg = makeQrSvg(uri);
+        if (!svg) return;
+        clearEl($('guest-qr-svg'));
+        $('guest-qr-svg').appendChild(svg);
+        $('guest-qr-ssid').textContent = 'SSID: ' + ssid;
+        $('guest-qr-txt').textContent = uri;
+        $('guest-qr-box').hidden = false;
+      });
+    }
+    if ($('guest-qr-copy')) {
+      $('guest-qr-copy').addEventListener('click', function () { copyBox('guest-qr-txt', t('toast_qr_copied')); });
+    }
+    if ($('guest-qr-hide')) {
+      $('guest-qr-hide').addEventListener('click', function () { $('guest-qr-box').hidden = true; });
+    }
+
+    if ($('pssid-band')) $('pssid-band').addEventListener('change', function () { hydratePrimarySsidForm(state.lastData, true); });
+    ['pssid-ssid', 'pssid-enc', 'pssid-en'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener(id === 'pssid-ssid' ? 'input' : 'change', function () { renderPssidWpaWarn(state.lastData); });
+    });
+    if ($('pssid-wpa-match-btn')) {
+      $('pssid-wpa-match-btn').addEventListener('click', function () {
+        var target = this.dataset.targetEnc;
+        if (target && $('pssid-enc') && $('pssid-enc').querySelector('option[value="' + target + '"]')) {
+          $('pssid-enc').value = target;
+          renderPssidWpaWarn(state.lastData);
+        }
+      });
+    }
+    if ($('rcfg-band')) $('rcfg-band').addEventListener('change', function () { hydrateRadioCfgForm(state.lastData, true); });
+    if ($('rcfg-ch')) $('rcfg-ch').addEventListener('change', syncRadioWidths);
+    if ($('rcfg-txp')) $('rcfg-txp').addEventListener('input', function () { updateTxPowerReadout(); });
+    document.querySelectorAll('.txp-preset').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!$('rcfg-txp')) return;
+        var pct = Number(btn.dataset.pct) || 100;
+        $('rcfg-txp').value = String(pct);
+        updateTxPowerReadout(pct);
+      });
+    });
+    if ($('macf-sec')) $('macf-sec').addEventListener('change', function () { hydrateMacFilterForm(state.lastData, true); });
+    if ($('mpsk-sec')) $('mpsk-sec').addEventListener('change', function () { renderMultiPsk(state.lastData); });
+    if ($('mpsk-form')) {
+      $('mpsk-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var sec = $('mpsk-sec').value;
+        var lbl = ($('mpsk-label').value || '').trim();
+        var mac = ($('mpsk-mac').value || '').trim();
+        var key = $('mpsk-key').value || '';
+        if (key.length < 8 || key.length > 63) { toast(t('toast_pssid_err'), true); return; }
+        callApi('manageMultiPsk', { section: sec, action: 'add', label: lbl, mac: mac, key: key }).then(function (r) {
+          toast(r.ok ? t(r.hot_reloaded ? 'toast_mpsk_hot' : 'toast_mpsk_guard') : (r.error || t('failed')), !r.ok);
+          if (r.ok) { $('mpsk-label').value = ''; $('mpsk-mac').value = ''; $('mpsk-key').value = ''; refreshAll(true); }
+        });
+      });
+    }
+    if ($('mpsk-clear-btn')) {
+      $('mpsk-clear-btn').addEventListener('click', function () {
+        var sec = $('mpsk-sec').value;
+        askConfirm(t('dlg_mpsk_clr_t'), t('dlg_mpsk_clr_b', { sec: sec }), t('mpsk_clear_btn')).then(function (yes) {
+          if (!yes) return;
+          callApi('manageMultiPsk', { section: sec, action: 'clear' }).then(function (r) {
+            toast(r.ok ? t('toast_mpsk_clr') : (r.error || t('failed')), !r.ok);
+            if (r.ok) refreshAll(true);
+          });
+        });
+      });
+    }
+    if ($('pssid-eye') && $('pssid-key')) {
+      $('pssid-eye').addEventListener('click', function () {
+        var show = ($('pssid-key').type === 'password');
+        $('pssid-key').type = show ? 'text' : 'password';
+        $('pssid-eye').setAttribute('aria-pressed', show ? 'true' : 'false');
+        $('pssid-eye').textContent = t(show ? 'hide_pw' : 'show_pw');
+      });
+    }
+    if ($('primary-ssid-form')) {
+      $('primary-ssid-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var band = $('pssid-band').value, ssid = $('pssid-ssid').value.trim();
+        var enc = $('pssid-enc').value, key = $('pssid-key').value;
+        if (!ssid || (key && (key.length < 8 || key.length > 63))) { toast(t('toast_pssid_err'), true); return; }
+        askConfirm(t('dlg_pssid_t'), t('dlg_pssid_b', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ssid: ssid, enc: enc }), t('dlg_apply_wifi')).then(function (yes) {
+          if (!yes) return;
+          callApi('setPrimarySsid', {
+            band: band, ssid: ssid, encryption: enc, key: key,
+            maxassoc: Number($('pssid-max').value) || Number($('pssid-max').max) || 64,
+            disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked,
+            ft: $('pssid-ft') ? $('pssid-ft').checked : false,
+            mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : ''
+          }).then(function (r) {
+            toast(r.ok ? t('toast_pssid_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { $('pssid-key').value = ''; refreshAll(true); }
+          });
+        });
+      });
+    }
+    if ($('radio-cfg-form')) {
+      $('radio-cfg-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var band = $('rcfg-band').value, ch = $('rcfg-ch').value, ht = $('rcfg-ht').value;
+        var pct = Math.max(10, Math.min(100, Math.round(Number($('rcfg-txp').value) || 100)));
+        var b = getTxBounds(), txp = txPctToDbm(pct, b.mn, b.mx);
+        var withTx = cap('tx_scale');   // 6.12: the power has one control, the limit card, and a channel change leaves it alone
+        var txLbl = withTx ? pct + '% (' + txp + ' dBm)' : t('unchanged_lbl');
+        var cty = ($('rcfg-country').value || 'FR').trim().toUpperCase();
+        var body = t('dlg_rcfg_b', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ch: ch, ht: ht, txp: txLbl, country: cty });
+        var width = ht === 'auto' ? Math.min(80, radioTopWidth(Number(ch))) : Number(ht.replace(/\D/g, ''));
+        var radar = (!cap('acs') && band === '5g') ? radarCheckSec(Number(ch), width) : 0;
+        if (radar) body += ' ' + t('dlg_rcfg_radar', { min: radar / 60 });
+        askConfirm(t('dlg_rcfg_t'), body, t('dlg_apply_wifi')).then(function (yes) {
+          if (!yes) return;
+          var rq = { band: band, channel: ch, htmode: ht, country: cty };
+          if (withTx) rq.txpower = txp;
+          callApi('setRadioConfig', rq).then(function (r) {
+            toast(r.ok ? t('toast_rcfg_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) refreshAll(true);
+          });
+        });
+      });
+    }
+    if ($('wav-adv-refresh')) $('wav-adv-refresh').addEventListener('click', loadRadioAdvanced);
+    if ($('rcfg-csa-btn')) {
+      $('rcfg-csa-btn').addEventListener('click', function () {
+        var band = $('rcfg-band').value, rawCh = $('rcfg-ch').value, ch = Number(rawCh);
+        if (!rawCh || rawCh === 'auto' || !(ch > 0)) { toast(t('toast_csa_need_ch'), true); return; }
+        var bLbl = band === '5g' ? '5 GHz' : '2.4 GHz';
+        askConfirm(t('dlg_csa_t'), t('dlg_csa_b', { band: bLbl, ch: ch }), t('csa_btn')).then(function (yes) {
+          if (!yes) return;
+          callApi('csaSwitchChannel', { band: band, channel: ch, persist: true }).then(function (r) {
+            toast(r.ok ? t('toast_csa_ok', { freq: r.freq || '', bw: r.bw_mhz || '' }) : (r.error || r.output || t('failed')), !r.ok);
+            if (r.ok) { loadRadioAdvanced(); refreshAll(true); }
+          });
+        });
+      });
+    }
+    if ($('macf-form')) {
+      $('macf-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var sec = $('macf-sec').value, mode = $('macf-mode').value, macs = $('macf-macs').value.trim();
+        var cnt = macs ? macs.split(/[\s,;]+/).filter(Boolean).length : 0;
+        askConfirm(t('dlg_macf_t'), t('dlg_macf_b', { sec: sec, mode: mode, n: cnt }), t('dlg_apply_wifi')).then(function (yes) {
+          if (!yes) return;
+          callApi('setMacFilter', { section: sec, mode: mode, macs: macs }).then(function (r) {
+            toast(r.ok ? t('toast_macf_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) refreshAll(true);
+          });
+        });
+      });
+    }
+    function loadDhcpLeases() {
+      var box = $('dhcp-leases-list');
+      if (!box) return;
+      callApi('getDhcpLeases').then(function (r) {
+        if (!r || !r.ok) return;
+        clearEl(box);
+        (r.static || []).forEach(function (l) {
+          var b = ce('span', 'badge badge-neutral mono', (l.name ? l.name + ' ' : '') + l.ip + ' (' + l.mac + ') ');
+          var del = ce('button', 'btn btn-xs', '×');
+          del.type = 'button';
+          del.addEventListener('click', function () {
+            callApi('manageDhcpLease', { action: 'delete', section: l.section }).then(function (res) {
+              toast(res.ok ? t('toast_lease_ok') : (res.error || t('failed')), !res.ok);
+              if (res.ok) loadDhcpLeases();
+            });
+          });
+          b.appendChild(del);
+          box.appendChild(b);
+        });
+      }).catch(function () {});
+    }
+    if ($('dhcp-leases-refresh')) $('dhcp-leases-refresh').addEventListener('click', loadDhcpLeases);
+    if ($('dhcp-lease-form')) {
+      $('dhcp-lease-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        callApi('manageDhcpLease', {
+          action: 'add',
+          name: $('lease-name').value.trim(),
+          mac: $('lease-mac').value.trim(),
+          ip: $('lease-ip').value.trim()
+        }).then(function (r) {
+          toast(r.ok ? t('toast_lease_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) { $('lease-name').value = ''; $('lease-mac').value = ''; $('lease-ip').value = ''; loadDhcpLeases(); }
+        });
+      });
+    }
+    if ($('dm-mode')) $('dm-mode').addEventListener('change', syncDeviceModeFields);
+    if ($('dm-ap-proto')) $('dm-ap-proto').addEventListener('change', syncDeviceModeFields);
+    if ($('dm-wan-proto')) $('dm-wan-proto').addEventListener('change', syncDeviceModeFields);
+    if ($('dm-wan-vlan')) $('dm-wan-vlan').addEventListener('input', syncDeviceModeFields);
+    if ($('dm-lan-vlan')) $('dm-lan-vlan').addEventListener('input', syncDeviceModeFields);
+    if ($('mode-cfg-form')) {
+      ['input', 'change'].forEach(function (ev) {
+        $('mode-cfg-form').addEventListener(ev, function () { state.dmDirty = true; });
+      });
+      $('mode-cfg-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var mode = $('dm-mode').value;
+        var payload = (mode === 'router')
+          ? {
+            mode: 'router',
+            wan_proto: $('dm-wan-proto').value,
+            wan_vlan: Number($('dm-wan-vlan').value) || 0,
+            lan_vlan: Number($('dm-lan-vlan').value) || 0,
+            wan_ip: $('dm-wan-ip').value.trim(),
+            wan_mask: $('dm-wan-mask').value.trim(),
+            wan_gw: $('dm-wan-gw').value.trim(),
+            wan_dns: $('dm-wan-dns').value.trim(),
+            pppoe_user: $('dm-pppoe-user') ? $('dm-pppoe-user').value.trim() : '',
+            pppoe_pass: $('dm-pppoe-pass') ? $('dm-pppoe-pass').value : '',
+            lan_ip: $('dm-lan-ip').value.trim() || '192.168.10.1',
+            lan_mask: $('dm-lan-mask').value.trim() || '255.255.255.0',
+            dhcp_start: Number($('dm-dhcp-start').value) || 100,
+            dhcp_limit: Number($('dm-dhcp-limit').value) || 150
+          }
+          : {
+            mode: 'ap',
+            lan_proto: $('dm-ap-proto').value,
+            lan_ip: $('dm-ap-ip').value.trim(),
+            lan_mask: $('dm-ap-mask').value.trim() || '255.255.255.0',
+            lan_gw: $('dm-ap-gw').value.trim(),
+            lan_dns: $('dm-ap-dns').value.trim()
+          };
+        var msg = (mode === 'router')
+          ? t('dlg_dm_rt_b', { ip: payload.lan_ip })
+          : t('dlg_dm_ap_b', { ip: payload.lan_proto === 'dhcp' ? 'DHCP' : payload.lan_ip });
+        askConfirm(t('dlg_dm_t'), msg, t('apply_guard')).then(function (yes) {
+          if (!yes) return;
+          callApi('setDeviceMode', payload).then(function (r) {
+            toast(r.ok ? t('toast_dm_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { state.dmDirty = false; refreshAll(true); loadNetworkAndRoutes(); }
+          });
+        });
+      });
+    }
+    if ($('lan-proto')) {
+      $('lan-proto').addEventListener('change', function () {
+        var isDhcp = ($('lan-proto').value === 'dhcp');
+        $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
+      });
+    }
+    if ($('lan-cfg-form')) {
+      $('lan-cfg-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var proto = $('lan-proto').value, ip = $('lan-ip').value.trim();
+        askConfirm(t('dlg_lancfg_t'), t('dlg_lancfg_b', { proto: proto, ip: proto === 'dhcp' ? 'DHCP' : ip }), t('apply')).then(function (yes) {
+          if (!yes) return;
+          callApi('setLanConfig', {
+            proto: proto, ipaddr: ip, netmask: $('lan-mask').value.trim(),
+            gateway: $('lan-gw').value.trim(), dns: $('lan-dns').value.trim()
+          }).then(function (r) {
+            toast(r.ok ? t('toast_lancfg_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
+          });
+        });
+      });
+    }
+    if ($('ipv6-mode')) {
+      $('ipv6-mode').addEventListener('change', function () {
+        var m = $('ipv6-mode').value;
+        var isSt = (m === 'static');
+        $('ipv6-addr').disabled = !isSt;
+        $('ipv6-gw').disabled = !isSt;
+        $('ipv6-ra').disabled = (m === 'disabled');
+      });
+    }
+    if ($('ipv6-cfg-form')) {
+      $('ipv6-cfg-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var mode = $('ipv6-mode').value;
+        var addr = $('ipv6-addr').value.trim();
+        var gw = $('ipv6-gw').value.trim();
+        var ra = $('ipv6-ra').checked;
+        askConfirm(t('dlg_ipv6_t'), t('dlg_ipv6_b', { mode: mode }), t('apply')).then(function (yes) {
+          if (!yes) return;
+          callApi('setIpv6Config', { mode: mode, ip6addr: addr, ip6gw: gw, accept_ra: ra }).then(function (r) {
+            toast(r.ok ? t('toast_ipv6_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
+          });
+        });
+      });
+    }
+
+
+    return {
+      syncGuestIsoForm: syncGuestIsoForm
+    };
+  }
+
+  w.I29_FORMS = { init: init };
+})(window);
