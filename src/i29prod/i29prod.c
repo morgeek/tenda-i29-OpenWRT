@@ -429,6 +429,7 @@ struct i29_state {
 	bool th_cpu_throttled;
 	time_t cfg_last_save;
 	pid_t bg_child_pid;
+	time_t bg_child_since;	/* mono_sec() of its start */
 };
 
 static struct i29_state g;
@@ -2791,10 +2792,24 @@ static const char *thermal_guard_decide(const char *cur_state,
 }
 
 #ifndef I29PROD_UNIT_TEST
+#ifndef BG_CHILD_MAX_S
+#define BG_CHILD_MAX_S 180
+#endif
+
+/* One program at a time (i29-thermal --once, i29-cfgbackup save). uloop reaps every child itself at SIGCHLD, so that an end
+ * is seen here as "no such child" most of the time. One that hangs would keep the place for ever, and with it the action on
+ * the radios when it is hot and the copy of the settings: it is stopped, with what it started. */
 static void bg_reap(void)
 {
-	if (g.bg_child_pid > 0 && waitpid(g.bg_child_pid, NULL, WNOHANG) > 0)
+	pid_t w;
+
+	if (g.bg_child_pid <= 0)
+		return;
+	w = waitpid(g.bg_child_pid, NULL, WNOHANG);
+	if (w > 0 || (w < 0 && errno == ECHILD))
 		g.bg_child_pid = 0;
+	else if (mono_sec() - g.bg_child_since > BG_CHILD_MAX_S)
+		kill(-g.bg_child_pid, SIGKILL);	/* reaped at the next turn */
 }
 
 static bool bg_spawn(const char *path, char *const argv[])
@@ -2810,6 +2825,7 @@ static bool bg_spawn(const char *path, char *const argv[])
 	if (pid == 0) {
 		int fd = open("/dev/null", O_RDWR);
 
+		setpgid(0, 0);
 		if (fd >= 0) {
 			dup2(fd, STDIN_FILENO);
 			dup2(fd, STDOUT_FILENO);
@@ -2821,6 +2837,7 @@ static bool bg_spawn(const char *path, char *const argv[])
 		_exit(127);
 	}
 	g.bg_child_pid = pid;
+	g.bg_child_since = mono_sec();
 	return true;
 }
 

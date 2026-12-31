@@ -103,4 +103,25 @@ guard; [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" = "Wi-Fi: 2.4 GHz without phy0
 sleep 12; ubus call i29prod getFast | grep -q "2.4 GHz without phy0-ap1" && ok "among the health alerts of i29prod" || ko "health: $(ubus call i29prod getFast | jsonfilter -e '@.health')"
 ip link set xphy0ap1 up; sleep 1; guard; [ ! -e /tmp/i29_wifi.alert ] && ok "gone when the network is back" || ko "alert stays: $(cat /tmp/i29_wifi.alert)"
 
+echo "=== the programs that i29prod starts (the action on the radios when it is hot, the copy of the settings)"
+# The copy of the settings is the one that runs without a radio. Same source, with short delays.
+cp -r "$SRC/src/i29prod" /tmp/quick
+sed -i -e 's/^\(#define CFG_\(FIRST\|PERIOD\)_SEC\)[[:space:]].*/\1 1/' -e 's/^\(#define \(MED\|SLOW\)_\(TICK\|IDLE\)_MS\)[[:space:]].*/\1 2000/' /tmp/quick/i29prod.c
+[ "$(grep -cE '^#define (CFG_[A-Z]*_SEC 1|(MED|SLOW)_[A-Z]*_MS 2000)$' /tmp/quick/i29prod.c)" = 5 ] || ko "the delays that this test makes shorter are gone"
+gcc -std=gnu99 -Os -w -DBG_CHILD_MAX_S=3 -I/h -I/h/ubus -c -o /tmp/i29prod2.o /tmp/quick/i29prod.c 2>/tmp/cc.log &&
+	gcc -std=gnu99 -Os -w -D_GNU_SOURCE -DUBUS_MAX_MSGLEN=1048576 -DUBUS_UNIX_SOCKET='"/var/run/ubus/ubus.sock"' -I/h -I/h/ubus -o /tmp/i29prod2 /tmp/i29prod2.o /h/ubus/libubus*.c \
+	/h/libubox/blob.c /h/libubox/blobmsg.c /h/libubox/uloop.c /h/libubox/usock.c /h/libubox/utils.c /h/libubox/avl.c /h/libubox/avl-cmp.c 2>>/tmp/cc.log || ko "build with short delays: $(head -5 /tmp/cc.log)"
+kill "$(pidof i29prod)"; sleep 1
+runs() { cat /tmp/ran 2>/dev/null | wc -l; }
+helper() { printf '#!/bin/sh\necho $$ >> /tmp/ran\n%s\n' "$1" > /tmp/helper; chmod 755 /tmp/helper; rm -f /tmp/ran; mv /tmp/helper /usr/sbin/i29-cfgbackup; }
+until_runs() { i=0; while [ $i -lt 30 ] && [ "$(runs)" -lt "$1" ]; do sleep 1; i=$((i + 1)); done; [ "$(runs)" -ge "$1" ]; }
+helper 'exit 0'
+/tmp/i29prod2 > /tmp/i29prod2.log 2>&1 & P2=$!
+until_runs 3 && ok "one that has ended is started again ($(runs) times in $i s)" || ko "started $(runs) time(s) in $i s, then never again"
+helper 'sleep 500 & echo $! >> /tmp/ran.sub; wait'
+until_runs 2 && ok "one that hangs is stopped, and started again after $i s" || ko "still waiting for the first one after $i s"
+kill -0 "$(head -1 /tmp/ran)" 2>/dev/null && ko "the first one still runs" || ok "the first one is gone"
+kill -0 "$(head -1 /tmp/ran.sub)" 2>/dev/null && ko "what it had started still runs" || ok "with what it had started"
+kill $P2 2>/dev/null
+
 [ "$fail" = 0 ] && echo "i29prod on OpenWrt 25.12 PASSED" || { echo "i29prod on OpenWrt 25.12 FAILED"; exit 1; }
