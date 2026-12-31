@@ -138,7 +138,7 @@ echo 0x3 > "$SYS/sys/class/net/br-lan/brif/phy1-ap0/port_no"
 # struct __fdb_entry x3, big-endian: a client on LAN0 (age 12.00 s), a Wi-Fi client, a local entry.
 printf '\x02\x00\x00\x00\x00\x21\x01\x00\x00\x00\x04\xb0\x00\x00\x00\x00' > "$SYS/sys/class/net/br-lan/brforward"
 printf '\x02\x00\x00\x00\x00\x11\x03\x00\x00\x00\x00\x64\x00\x00\x00\x00' >> "$SYS/sys/class/net/br-lan/brforward"
-printf '\x58\xd9\xd5\xae\x1a\x20\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00' >> "$SYS/sys/class/net/br-lan/brforward"
+printf '\x58\xd9\xd5\x00\x00\x20\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00' >> "$SYS/sys/class/net/br-lan/brforward"
 cat > "$SYS/proc/net/nf_conntrack" <<'EOF'
 ipv4     2 tcp      6 431999 ESTABLISHED src=192.168.1.20 dst=1.1.1.1 sport=1 dport=443 [OFFLOAD] mark=0 zone=0 use=3
 ipv4     2 tcp      6 431999 ESTABLISHED src=192.168.1.21 dst=1.1.1.1 sport=2 dport=443 [HW_OFFLOAD] mark=0 zone=0 use=3
