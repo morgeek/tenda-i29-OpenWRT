@@ -237,6 +237,7 @@
       var lr = d.last_reset || {};
       var lrTxt = lr.reason === 'watchdog' ? ' · reset: watchdog' : (lr.reason === 'normal' ? ' · reset: normal' : '');
       if (lr.boot_mode && lr.boot_mode !== 'main') lrTxt += ' (' + lr.boot_mode + (lr.boot_why ? '/' + lr.boot_why : '') + ')';
+      if (sys.commit) { $('fw-commit').textContent = t('fw_commit', { c: sys.commit.slice(0, 7) }); $('fw-commit').hidden = false; }
       $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' }) + lrTxt;
 
       var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);

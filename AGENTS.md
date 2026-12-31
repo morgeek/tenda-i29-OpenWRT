@@ -10,7 +10,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 
 1. **No proprietary firmware and no personal data in Git.** The repository is public.
    - **NEVER** commit original or rebuilt `.bin` firmware files, `.cfg` router config backups, SPI MTD dumps, private keys, or personal passwords. Keep all `.bin`/`.cfg` files outside the repo.
-   - The firmware files of Tenda, Intel and MaxLinear never go into Git or a published artifact, but for the microcode of the sockets in the images and the source archive of a release ([decision](docs/PLAN.md#decisions-in-force)); nor their message tables or disassembly listings: names, offsets, checksums and your own description only.
+   - The firmware files of Tenda, Intel and MaxLinear never go into Git or a published artifact, but for the microcode of the sockets in the images and the source archive of a release, and the modified images already published in the releases `v1.0.0` and `v3.0.0` ([decisions](docs/PLAN.md#decisions-in-force)); nor their message tables or disassembly listings: names, offsets, checksums and your own description only.
    - Never commit data that identifies one router or person: a MAC address in any form (also Wi-Fi BSSIDs and IPv6 link-local addresses), serial number, PIN, U-Boot environment (`mtd2`/`mtd3`), names of clients or networks. In fixtures use the made-up `58:d9:d5:00:00:NN`.
    - Tenda's U-Boot is no longer in the tree (maintainer, 2026-12-22). The tests that run it in an emulator need `python3 tools/uboot_dump.py` first ([`dumps/README.md`](dumps/README.md)). Never flash it back.
    - Only open-source scripts, documentation and our own code belong in Git.
@@ -28,7 +28,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 
 ## 2. Branches
 
-- **Four permanent branches** (maintainer, 2026-12-23): `main` = code that ran on the i29; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` after a trial on the i29, on the maintainer's word.
+- **Four permanent branches** (maintainer, 2026-12-23 and 31): `main` = the code of the next release, every check of the CI green, tried on the i29 at the release; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` once the CI is green, on the maintainer's word.
 - **Any other branch is temporary:** one per pull request, deleted at the merge. Releases are tagged `vX.Y.Z`, and the `round612` CI gate upgrades from and back to `dev-latest` (the latest green kernel build on `dev`). A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
 - **Linux 6.12 only.** The maintainer stopped all work on the 4.9 system on 2026-12-21.
 
@@ -63,18 +63,18 @@ Run what applies to the files you touched, on Linux or in a container, and give 
 
 | You touched | Run |
 |---|---|
-| `rpcd` plugin (Lua 5.1) | `luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro && lua5.1 tests/test_rpcd.lua`, and `luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined` on it; then the `tests/integration/*612_it.sh` that name the method |
+| `rpcd` plugin (Lua 5.1) | `luac5.1 -p` on `luci-app-i29-pro/usr/libexec/rpcd/i29pro` and on each `usr/libexec/i29pro/*.lua`, `lua5.1 tests/test_rpcd.lua`, `lua5.1 tests/test_rpcd_mqtt.lua`, and `luacheck --globals arg --ignore 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined` on the same files; then the `tests/integration/*612_it.sh` that name the method |
 | Installer, settings guard | `sh tests/integration/run_in_docker.sh`, with `--with-guard` for the guard |
 | `i29prod` | `cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/t && /tmp/t` |
 | `i29acme` | `cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/a && /tmp/a` |
 | Shell (POSIX, BusyBox `ash` on the router) | `sh -n FILE` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 FILE` |
-| `/pro/` | `node --check luci-app-i29-pro/www/pro/app.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
+| `/pro/` | `node --check` on each `luci-app-i29-pro/www/pro/*.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
 | Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`, after `python3 tools/uboot_dump.py` |
 | Packet path, Wi-Fi driver | `research/kernel-6.12/datapath/test/run.sh`, `offload/test/run.sh`, `wave600-gen6b/mock/run.sh`, in the container of `wave600-gen6b/mock/Dockerfile` |
 | Documents | `python3 tests/test_docs.py`: links, one line for each piece of work, no order of work and no "image on the i29" outside their page |
 | A whole image: upgrade, way back, settings | `tests/vm/i29_vm.py`, `tests/vm/i29_upgrade_paths.py`, with the image of the CI |
 
-Line endings are LF everywhere. With GCC 12 or older on WSL2 and recent systems, the address sanitizer can hang at the start at 100 % CPU: use GCC 13 or newer, or `setarch "$(uname -m)" -R /tmp/t`, always under `timeout 120`.
+Line endings are LF everywhere. With GCC 12 or older on WSL2 and recent systems, the address sanitizer can hang at the start at 100 % CPU: use GCC 13 or newer, or `setarch "$(uname -m)" -R /tmp/t`, always under `timeout 120`. The kernel of WSL2 has no `bridge` family in `nftables`: `guests612_it.sh` and `settings612_it.sh` fail there on that alone; the kernel of the CI has it.
 
 ## 5. Name, and work offered to OpenWrt
 
@@ -93,7 +93,7 @@ Facts with their source: [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md), authoritative
 - **The kernel fits in 2 MiB** (2,097,152 bytes, kernel and device tree, LZMA uImage): U-Boot reads no more for a start in Tenda's layout. The CI refuses more. The installed system starts through the boot guard, which reads up to 4 MiB ([`layout.h`](research/kernel-6.12/antibrick/layout.h)). An image tried from RAM is loaded at `0x84000000`.
 - **The image** is built by the CI from the community port `mordesku/openwrt-tp-link-ax50` at `04bbf10`, with our patches. An image straight from the CI has no Wi-Fi firmware: complete it with `tools/i29_wifi_fw.py`.
 - **Time** comes from the GPTC timers at 200 MHz; the clock of the processor may change.
-- **The i29 is a bridge:** every frame goes through the processors. The hardware table for routed traffic (PAE) does not help.
+- **The i29 is a bridge.** Between the cables the switch carries the frames by itself (`right_auto`, on by default); it steps aside for VLAN filtering and for rules on the bridge. The rest, and all of the Wi-Fi, goes through the processors. The hardware table for routed traffic (PAE) does not help.
 - **Tenda's 4.9 system** has its own rules (kernel byte for byte, image format, services that must stay): [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) §2 to §5, and `AGENTS.md` on the branch `legacy`.
 
 ## 7. If the i29 no longer answers

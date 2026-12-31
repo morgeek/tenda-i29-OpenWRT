@@ -179,7 +179,7 @@ if listing is not None:
     check("i29_wifi_after \"$1\" && return 0" in text(files[3]), "sysupgrade refuses an image that would leave the i29 without Wi-Fi")
     check("tenda,i29-guard)" in text(files[4]), "Wi-Fi calibration read from the 'calibration' partition")
     # The Pro stack: package i29-pro (pro/stage.sh) and the files/ of the image
-    for f in ("/usr/libexec/rpcd/i29pro", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
+    for f in ("/usr/libexec/rpcd/i29pro", "/usr/share/i29-pro/commit", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
               "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
               "/usr/sbin/i29-thermal", "/usr/sbin/i29-wifi-schedule", "/etc/hotplug.d/ntp/30-i29-wifi-schedule", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/etc/uci-defaults/96-i29-guest-isolation", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)

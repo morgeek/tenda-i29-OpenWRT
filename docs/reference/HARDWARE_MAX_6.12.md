@@ -5,7 +5,7 @@
 **Do not leave level 3 on** (2026-12-24): after 11 h 24 with it the network stopped, and only a restart helped. It is the first suspect, not proven ([analysis](NETWORK_STOP_2026-12-23.md), D14).
 The i29 runs at level 0. A short test stays possible, with somebody near it.
 
-**Tried since** (2026-12-25, §45, §46): the cables without the processor, 929 to 941 Mb/s ([T71](HW_BRIDGE_OFFLOAD_6.12.md)), and [`shortcut`](#between-two-cables-past-the-network-stack) 1, 583 to 654. Both are off at the start.
+**Tried since** (2026-12-25, §45, §46): the cables without the processor, 929 to 941 Mb/s ([T71](HW_BRIDGE_OFFLOAD_6.12.md)), and [`shortcut`](#between-two-cables-past-the-network-stack) 1, 583 to 654. The first one is on by default since image 18.3, the second stays off.
 
 The sections from "Budget per frame" to "Several CPUs receive" were written on 2026-12-22, without the router and before any measure; notes say what the i29 has answered since. Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
@@ -20,7 +20,7 @@ in the upload test and 77 to 91 % in the download test (measured). There are thr
 3. **Share the work between the CPUs**, [connection by connection](#several-cpus-receive-connection-by-connection). In simulation `cpu0` then spends about **2,000 cycles per
    frame instead of up to 42,000**.
 
-The patches are in [`research/kernel-6.12/datapath/`](../../research/kernel-6.12/datapath/README.md). Those that change the way of a frame are off by default, except `0018` and `0019`, always on. The first one measures, because nothing told what `cpu0` spends its time on.
+The patches are in [`research/kernel-6.12/datapath/`](../../research/kernel-6.12/datapath/README.md). Those that change the way of a frame are off in the driver, except `0018` and `0019`; the image switches on the ones whose trial has passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune`). The first one measures, because nothing told what `cpu0` spends its time on.
 
 **If you have the router:** what is left to try, in what order, is in [the plan](../PLAN.md#what-is-left).
 
@@ -107,7 +107,7 @@ others are copied, nothing is lost and the other connections go on. The Wi-Fi dr
 
 ## Between two cables: past the network stack
 
-Patch `0022` (T152). Simulated only, and off at the start: the file `shortcut`.
+Patch `0022` (T152): the file `shortcut`. Some minutes on the i29 (§45). Off at the start.
 
 **Why.** At level 3 nothing is copied any more, and the CPU that forwards is still full: 57, 3, 98 and 6 % for one connection (measured, §34). What a data frame with its half ACK costs there
 (simulated, 15,800 cycles):
@@ -159,7 +159,7 @@ How to try it: [step 8](#test-on-the-i29).
 
 ## A copy that does not read what it overwrites
 
-Patch `0024` (T172). Simulated only, and off at the start: `copy_prepare`.
+Patch `0024` (T172): `copy_prepare`. On by default (2) since image 18.3: +8.4 %, 100 MB without a damaged byte (§55).
 
 The processor works on lines of 32 bytes. To write one, it first reads it from the memory into its cache, even if it is about to replace all of it. In a copy of a frame, half of what is read is read for nothing.
 The instruction `pref` 30 says it beforehand: the line enters the cache without being read. Linux copies whole pages that way on this processor.
@@ -368,7 +368,7 @@ T162. On image 14, `losses` says `gswipr_p15 out=0` and `ethtool -S lan0` shows 
   ([readings of 2026-12-16](../../tests/fixtures/stock-2026-12-16/README.md)).
 - **Where they are counted:** in the table of the redirected frames, and the vendor counts this port with that table alone. It does not trust one reading of it: it reads each counter 20 times.
 - **From patch `0021` on**, `out` of `gswipr_p15` and `gswip_tx_redirect` of `ethtool -S lan0` come from that table, by the median of 15 readings. `gswip_tx_redirect_drop` is what the port dropped; `tx_drop` may count the same frames.
-- **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](../guides/I29_TRIALS.md#with-image-15-or-16) says it in a minute.
+- **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut) says it in a minute.
 - `frame_losses.sh` no longer calls these frames lost on image 13 or 14: it says that the image does not count them.
 - **When the network stops:** `out` in two readings of `losses`, 10 s apart, tells whether `lan0` still sends. In `switches`, `in` and `out` of a port never counted anything: they are what the port holds at that moment. Their names are now `holds_in` and `holds_out`.
 
@@ -476,12 +476,12 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0024` copy | [A copy that does not read what it overwrites](#a-copy-that-does-not-read-what-it-overwrites) | `copy_prepare` |
 | `0025` frames in the chip | [How many frames the Wi-Fi chip may hold to send](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss), and their return when it restarts | `tx_frames` of the Wi-Fi driver, from the next start of the chip |
 
-`0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
+`0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts the defaults of the image back.
 
 **Corrected on 2026-12-22 (evening):** in the first versions of `0009`, each CPU used its own return port **even with everything off**. An audit found it. `dev` has the corrected one.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
-The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0024` not yet, and the detour `0006` has never been switched on.
+The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0024` since image 16 (§55), the others of the folder since image 18. The detour `0006` has never been switched on.
 
 ## Test on the i29
 
@@ -608,7 +608,7 @@ Only then try mode 2 (`net_bench.sh -c "base trust"`) and compare `rx_stack`.
 **7. `lan0` detour.** Only with T71, and on a test image with `lantiq,gswr-wan-eqm-route = <8 1 5 0 2>` in the datapath node. The CPU's own frames to `lan0` use
 the same queue, so test the plain bridge first. The file `wan_detour` shows the counters; `redir_rx_drop` and `redir_tx_drop` must stay at 0.
 
-**8. The shortcut between two cables**, on an image that holds patch `0022` (E68 of [the trials](../guides/I29_TRIALS.md#with-image-15-or-16)). `iperf3` runs between the two PCs. All other switches off.
+**8. The shortcut between two cables**, on an image that holds patch `0022` (E68 of [the trials](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut)). `iperf3` runs between the two PCs. All other switches off.
 
 <!-- run.sh: start -->
 ```sh
@@ -631,7 +631,7 @@ cat $d/shortcut
 
 Then the gain, with one connection and with eight: `sh /tmp/net_bench.sh -c "base cut"`. `us0` must fall by half. Mode 2 is `cutall`: a short test only, like `resend`, with somebody beside the i29 (D14).
 
-**9. The copy that does not read what it overwrites**, on an image that holds patch `0024` (E78 of [the trials](../guides/I29_TRIALS.md#with-image-15-or-16)). `iperf3` runs between the two PCs. All other switches off.
+**9. The copy that does not read what it overwrites**, on an image that holds patch `0024` (E78 of [the trials](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut)). `iperf3` runs between the two PCs. All other switches off.
 
 <!-- run.sh: start -->
 ```sh

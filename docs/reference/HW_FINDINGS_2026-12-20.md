@@ -760,7 +760,7 @@ Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and 
 
 ### 30.9 The line masks checked over the wire: no loss, both directions faster (20:29 to 20:42 local)
 
-Checks 1 to 4 and 6 of `docs/reference/PACKET_STEERING_6.12.md` (PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
+Checks 1 to 4 and 6 of [`PACKET_STEERING_6.12.md`](../history/PACKET_STEERING_6.12.md) (PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
 
 | Check | `0/e/e` (now) | `2/c/c` (line) |
 |---|---|---|
@@ -1340,7 +1340,7 @@ frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_
 - **The signal that the driver gives looks frozen, and `usteer` decides on it.** The phone's was -79 and -73 in all of 37 readings over 12 minutes, while its `inactive time` moved between 0.1 and 19 s, so frames did arrive. Six readings of all 17 devices, 5 s apart, gave the same value for 15 of them, and 1 dB of difference for the two others. Most values were within 1 dB of those of 07:50, 25 minutes before. Devices that do not move also have a steady signal, but not to the decibel.
 - **Confirmed in the code of `dev` (2026-12-25, not on the i29): received data never refreshes it.** `wave600_dma.c` writes the signal of a client only when it sends a management frame or a frame of the key handshake. The path of ordinary data updates `last_rx` and the counters, not the signal: this is why `inactive time` moved and the signal did not. The periodic reading that refreshes it on the AX50 (`PHY_STATUS`) does not exist for the firmware of the i29: its buffer is never allocated. In image 14 and 15 `stats_period` changes nothing to it: it brings the transmit rate and the retries only. **So a client keeps the signal of its last management frame, possibly for hours, and no threshold can be judged before this is corrected.**
 - **The average could hardly go down** (read in the code, repeated on the simulated firmware). It was kept in whole dB and rounded towards zero: a signal up to 7 dB weaker did not change it, one a dB stronger raised it at once. The -79 and -73 of the phone fit: one more frame at -79 leaves -73. `usteer` reads the average only, so it compared its thresholds with a value up to 7 dB too high.
-- **Both are corrected in `0053` and `0054`** ([README](../../research/kernel-6.12/wave600-gen6b/README.md)), for the image after the 15th: W19 in the [plan](../PLAN.md#stage-2-image-16).
+- **Both are corrected in `0053` and `0054`** ([README](../../research/kernel-6.12/wave600-gen6b/README.md)), for the image after the 15th: W19 in the [plan](../PLAN.md).
 
 ### Silent devices (E75, W16)
 

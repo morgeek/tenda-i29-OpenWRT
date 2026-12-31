@@ -57,7 +57,7 @@ async function main() {
   const httpErrs = [];
 
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
     const page = await ctx.newPage();
 
     page.on('console', (m) => { if (m.type() === 'error') consoleErrs.push(m.text()); });
@@ -149,6 +149,16 @@ async function main() {
     const cmdOpenAfterEsc = await page.locator('#cmdk-dialog').evaluate((el) => el.open);
     assert.equal(cmdOpenAfterEsc, false, '#cmdk-dialog did not close on Escape');
 
+    // Ctrl+K opens the palette, and nothing else: an old prompt() came up over it until T262
+    let dialogs = 0;
+    const onDialog = (d) => { dialogs += 1; d.dismiss(); };
+    page.on('dialog', onDialog);
+    await page.keyboard.press('Control+k');
+    await page.waitForSelector('#cmdk-dialog[open]');
+    await page.keyboard.press('Escape');
+    page.off('dialog', onDialog);
+    assert.equal(dialogs, 0, 'Ctrl+K opened a dialog of the browser');
+
     // 3. Kiosk Mode toggle on & off
     // 7. Browser alerts button is present (kiosk mode removed in v6.16)
     assert.equal(await page.locator('#kiosk-btn').count(), 0, 'Kiosk button should be removed');
@@ -224,9 +234,8 @@ async function main() {
     // 5. Wi-Fi view: topbar single-line, 4 accessible sub-tabs (keyboard ArrowRight), Radios/SSIDs, RF & Steering, VLAN/MAC/Access, Multi-AP Fleet + FR translation
     await page.click('.nav-btn[data-tab="wifi"]');
     await page.waitForSelector('#wsub-panel-ssids:not([hidden])');
-    await page.waitForSelector('#primary-ssid-form');
     await page.waitForSelector('#radio-cfg-form');
-    assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_6');
+    assert(!(await page.isVisible('#net-card')), 'the list first: the card of a network opens with "Edit"');
     assert.equal(await page.inputValue('#rcfg-ch'), '36');
     await page.locator('#radios-grid .badge', { hasText: 'RF A' }).first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#txlim-badges', { hasText: 'Live 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -242,6 +251,127 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
+    // A network switched off and on again: a success looks like one
+    const iot = page.locator('#ssid-tbody tr[data-section="radio0_1"]');
+    assert.match(await iot.innerText(), /Guest \/ IoT 2\.4 GHz/, 'a network has a name, not only a section');
+    await iot.locator('[data-act="toggle"]').click();
+    await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" disabled' }).waitFor({ state: 'visible', timeout: 5000 });
+    await iot.locator('[data-act="toggle"]', { hasText: 'Enable' }).click();
+    await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" enabled' }).waitFor({ state: 'visible', timeout: 5000 });
+    // "Edit" opens the card of that network, with its present settings; saved with one more box, the others stay
+    const guestForm = () => page.evaluate(() => {
+      const v = (id) => document.getElementById(id);
+      return [v('net-band').value, v('guest-ssid').value, v('guest-vlan').value, v('guest-block-lan').checked, v('guest-local-only').checked, v('guest-allow-hosts').value, v('guest-key').placeholder];
+    });
+    const netRow = (sec) => page.locator(`#ssid-tbody tr[data-section="${sec}"]`);
+    const editNet = (sec) => netRow(sec).locator('[data-act="edit"]').click();
+    const applyNet = async (btn) => {
+      await page.click(btn);
+      await page.waitForSelector('#confirm-dialog[open]');
+      const asked = await page.textContent('#confirm-dialog');
+      await page.click('#confirm-ok-btn');
+      return asked;
+    };
+    await page.click('#net-add-btn');
+    let gf = await guestForm();
+    assert.deepEqual([gf[0], gf[1], gf[2], gf[6]], ['5g', '', '0', 'Min 8 chars'], 'no guest network on 5 GHz yet');
+    assert.match(await page.textContent('#net-diff'), /^Guest \/ IoT 5 GHz: this network does not exist yet/);
+    await editNet('radio0_1');
+    assert.equal(await page.textContent('#net-title'), 'Guest / IoT 2.4 GHz \u2022 IoT_Guest');
+    assert(!(await page.isVisible('#primary-ssid-form')) && !(await page.isVisible('#net-diff')), 'only what is about this network');
+    assert.deepEqual(await guestForm(), ['24g', 'IoT_Guest', '10', true, false, '192.168.1.10', 'Keep existing']);
+    await page.check('#guest-local-only');
+    await page.click('#page-title');
+    await page.waitForTimeout(3500);   // one refresh, at least, with the focus elsewhere
+    assert.equal(await page.isChecked('#guest-local-only'), true, 'a refresh does not undo what has just been chosen');
+    await page.click('#guest-qr-btn');
+    await page.locator('#toast-region', { hasText: 'passphrase first' }).waitFor({ state: 'visible', timeout: 5000 });
+    await applyNet('#guest-save-btn');
+    await page.locator('#toast-region .toast-ok', { hasText: 'SSID' }).last().waitFor({ state: 'visible', timeout: 5000 });
+    await page.waitForTimeout(500);
+    assert.deepEqual(await guestForm(), ['24g', 'IoT_Guest', '10', true, true, '192.168.1.10', 'Keep existing'], 'saved without its key: the VLAN and the rest stay');
+    // On both bands: 5 GHz has no guest network, so it takes a passphrase
+    await page.selectOption('#net-band', 'both');
+    await page.click('#guest-save-btn');
+    await page.locator('#toast-region', { hasText: '8-char' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(!(await page.locator('#confirm-dialog').evaluate((el) => el.open)), 'a new network without a passphrase was accepted');
+    // The main network: what is typed stays when the other band is added, and one "Apply" changes both
+    const sent = () => page.evaluate(() => window.netSent.splice(0));
+    const until = async (what, f, arg) => {   // the policy of the page refuses waitForFunction
+      for (let i = 0; i < 50; i += 1) { if (await page.evaluate(f, arg)) return; await page.waitForTimeout(100); }
+      assert.fail(what);
+    };
+    await page.evaluate(() => {
+      window.netSent = []; window.netRefuse = '';
+      const real = window.fetch;
+      window.fetch = (url, opts) => {
+        const q = opts && opts.body ? JSON.parse(opts.body) : {}, m = q.params && q.params[2], a = (q.params && q.params[3]) || {};
+        if (/^(setPrimarySsid|configureGuestSsid|setMacFilter|manageMultiPsk)$/.test(m)) {
+          window.netSent.push([m, a.band || a.section]);
+          if (window.netRefuse === (a.band || a.section)) return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, { ok: false, error: 'refused here' }] }), { status: 200 }));
+        }
+        return real(url, opts);
+      };
+    });
+    await editNet('radio0_0');
+    assert.deepEqual([await page.inputValue('#net-band'), await page.inputValue('#pssid-ssid'), await page.inputValue('#pssid-enc')], ['24g', 'HomeWiFi_6', 'psk2-aes']);
+    await page.fill('#pssid-ssid', 'HomeWiFi_7');
+    await page.selectOption('#net-band', 'both');
+    assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_7', 'choosing both bands undid what was typed');
+    assert.match(await page.textContent('#net-title'), /^Main, Both Bands/);
+    assert.match(await page.textContent('#net-diff'), /not set the same: Encryption, Max Clients\. This card shows 2\.4 GHz/, 'what is about to change on the other band is not said');
+    assert.match(await applyNet('#primary-ssid-form button[type=submit]'), /5 GHz \+ 2\.4 GHz/);
+    for (const sec of ['radio1_0', 'radio0_0']) await netRow(sec).filter({ hasText: 'HomeWiFi_7' }).filter({ hasText: 'WPA2-PSK' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.deepEqual(await sent(), [['setPrimarySsid', '5g'], ['setPrimarySsid', '24g']]);
+    await page.locator('#net-diff').waitFor({ state: 'hidden', timeout: 5000 });
+    // Refused on the second band: said, with what has been done
+    await page.evaluate(() => { window.netRefuse = '24g'; });
+    await page.fill('#pssid-ssid', 'HomeWiFi_6');
+    await applyNet('#primary-ssid-form button[type=submit]');
+    await page.locator('#toast-region', { hasText: 'Applied on Main 5 GHz only. refused here' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_6', 'a refusal lost what was typed');
+    await page.evaluate(() => { window.netRefuse = ''; });
+    await applyNet('#primary-ssid-form button[type=submit]');
+    await netRow('radio0_0').filter({ hasText: 'HomeWiFi_6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await sent();
+    // The devices of a network and their passphrases are in the same card
+    await page.click('#net-mac > summary');
+    await page.selectOption('#macf-mode', 'deny');
+    await page.fill('#macf-macs', '58:d9:d5:00:00:77');
+    assert.match(await applyNet('#macf-form button[type=submit]'), /Main 5 GHz \+ Main 2\.4 GHz/);
+    await until('the filter did not go to both bands', () => window.netSent.length === 2);
+    assert.deepEqual(await sent(), [['setMacFilter', 'radio1_0'], ['setMacFilter', 'radio0_0']]);
+    await page.click('#net-keys > summary');
+    await page.locator('#mpsk-tbody', { hasText: '2.4 GHz: Guest_Tablet' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(await page.isDisabled('#mpsk-add-btn'), 'a key for both bands, and one of them cannot take it');
+    await editNet('radio0_0');
+    assert.equal(await page.inputValue('#macf-macs'), '58:d9:d5:00:00:77');
+    await page.click('#net-keys > summary');
+    await page.fill('#mpsk-label', 'IoT_Sensor');
+    await page.fill('#mpsk-key', 'SensorKey2026!');
+    await page.click('#mpsk-add-btn');
+    await page.locator('#mpsk-tbody', { hasText: 'IoT_Sensor' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor") button').click();
+    await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor")').waitFor({ state: 'detached', timeout: 5000 });
+    assert.deepEqual(await sent(), [['manageMultiPsk', 'radio0_0'], ['manageMultiPsk', 'radio0_0']]);
+    await page.click('#net-close-btn');
+    assert(!(await page.isVisible('#net-card')), 'the card does not close');
+    // "Block" on a device opens the card of its network at the filter. On a list of the allowed ones, it takes the device off it
+    const block = async () => {
+      await page.click('.nav-btn[data-tab="clients"]');
+      await page.locator('#cli-tbody tr button:has-text("Details")').first().click();
+      await page.waitForSelector('#client-dialog[open]');
+      await page.locator('#cd-actions button', { hasText: 'Deny MAC' }).click();
+      await page.waitForSelector('#macf-form', { state: 'visible', timeout: 5000 });
+      return page.evaluate(() => [document.getElementById('macf-mode').value, document.getElementById('macf-macs').value.split('\n').length]);
+    };
+    assert.deepEqual(await block(), ['deny', 2]);
+    await page.selectOption('#macf-mode', 'allow');
+    await applyNet('#macf-form button[type=submit]');
+    await until('the filter was not sent', () => window.netSent.length === 1);
+    await page.waitForTimeout(500);
+    assert.deepEqual(await block(), ['allow', 1], 'blocking one device turned the list of the allowed ones into a list of the blocked ones');
+    await page.click('#net-close-btn');
     const outBox = await page.locator('#logout-btn').boundingBox();
     const pillBox = await page.locator('#live-pill').boundingBox();
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);
@@ -272,12 +402,12 @@ async function main() {
     }
     await page.selectOption('#lang-select', 'en');
 
-    // VLAN, MAC & Access sub-tab
-    await page.click('#wsub-tab-access');
+    // VLAN & Schedule sub-tab, reached from the card of a network
+    await page.click('#wsub-tab-ssids');
+    await editNet('radio1_0');
+    await page.click('#net-more-btn');
     await page.waitForSelector('#wsub-panel-access:not([hidden])');
     await page.waitForSelector('#qvlan-form');
-    await page.waitForSelector('#macf-form');
-    await page.waitForSelector('#mpsk-form');
     await page.waitForSelector('#wsched-form');
     await page.fill('#qvlan-list', '1 10 20');
     await page.fill('#qvlan-lan1-vid', '20');
@@ -285,13 +415,6 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#vlan-summary', { hasText: '1 10 20' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#mpsk-tbody', { hasText: 'Guest_Tablet' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.fill('#mpsk-label', 'IoT_Sensor');
-    await page.fill('#mpsk-key', 'SensorKey2026!');
-    await page.click('#mpsk-add-btn');
-    await page.locator('#mpsk-tbody', { hasText: 'IoT_Sensor' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor") button').click();
-    await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor")').waitFor({ state: 'detached', timeout: 5000 });
 
     // Multi-AP Fleet sub-tab
     await page.click('#wsub-tab-fleet');
@@ -315,8 +438,28 @@ async function main() {
     await page.fill('#fleet-pin', 'sha256//tqxuj+UoLqpUQAUYoGlXVuJNHVTCxGDcWtkFfHAexTM=');
     await page.click('#fleet-add-btn');
     await page.locator('#fleet-tbody', { hasText: 'Garage AP' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#fleet-tbody tr:has-text("Garage AP") button.btn-danger').click();
-    await page.locator('#fleet-tbody tr:has-text("Garage AP")').waitFor({ state: 'detached', timeout: 5000 });
+    const garage = page.locator('#fleet-tbody tr:has-text("Garage AP")');
+    const removeGarage = async (button) => {
+      await garage.locator('button.btn-danger').click();
+      await page.waitForSelector('#confirm-dialog[open]');
+      await page.click(button);
+      await page.waitForSelector('#confirm-dialog:not([open])', { state: 'attached' });
+    };
+    await removeGarage('#confirm-dialog button[value="cancel"]');
+    assert.equal(await garage.count(), 1, 'An access point was removed although the operator said no');
+    // The i29 does not answer an action that has no error handling of its own: the operator is told
+    await page.evaluate(() => {
+      const f = window.fetch;
+      window.fetch = (u, o) => {
+        if (!/manageFleetPeers.*delete/.test(String(o && o.body))) return f(u, o);
+        window.fetch = f;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      };
+    });
+    await removeGarage('#confirm-ok-btn');
+    await page.locator('#toast-region .toast-bad', { hasText: 'No answer from the i29' }).waitFor({ state: 'visible', timeout: 5000 });
+    await removeGarage('#confirm-ok-btn');
+    await garage.waitFor({ state: 'detached', timeout: 5000 });
     // A peer stored before key pinning: never polled until the operator enters its fingerprint
     const attic = page.locator('#fleet-tbody tr:has-text("Attic AP")');
     await attic.locator('.badge-warn').waitFor({ state: 'visible', timeout: 5000 });
@@ -436,7 +579,7 @@ async function main() {
     await page.locator('#health-alerts-detail .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
     const alertCnt = await page.locator('#health-alerts-detail .alert-item').count();
     assert(alertCnt >= 2, `Expected >= 2 alert explanation cards, got ${alertCnt}`);
-    await page.locator('#health-alerts-detail', { hasText: 'steerd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Band Steering Stopped' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Settings Not Kept' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -451,7 +594,7 @@ async function main() {
     await page.click('#health-explain-btn');
     await page.locator('#health-alerts-detail').waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#lang-select', 'fr');
-    await page.locator('#health-alerts-detail', { hasText: 'Band-Steering (steerd) arrêté' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Aiguillage de bande arrêté' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#lang-select', 'en');
     await page.locator('#health-alerts-detail .alert-item button:has-text("Admin & Security")').click();
     await page.locator('#ndr-tbody .ndr-ev-exp').waitFor({ state: 'visible', timeout: 5000 });
@@ -566,7 +709,7 @@ async function main() {
     await o.waitForSelector('#app-shell:not([hidden])');
     await o.locator('#kpi-link', { hasText: 'LAN0/PoE' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(!(await o.isVisible('#kpi-ppa')), '6.12: the PPA tile is shown');
-    assert.equal(await o.locator('a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: a dead LuCI link is shown');
+    assert.equal(await o.locator('a[href*="cgi-bin/luci"]').count(), 0, 'A link to LuCI, which is not in the image');
     // No page may speak of what only the stock system has, nor give a number the driver does not measure.
     const STOCK_ONLY = /\bPPA\b|EIP-?97|GSWIP|MTLK|iwlwav|steerd|limitTemperature|ap_watchdog|ucloud|Tenda ?UI|\b4\.9\b|SNR|OpenWrt Pro|undefined|NaN|\bnull\b/i;
     const seen = async (where) => {
@@ -583,7 +726,7 @@ async function main() {
     }
     // Never tried on a real i29: said next to the title, and only there
     const untried = (sel) => o.evaluate((s) => getComputedStyle(document.querySelector(s), '::after').content, sel);
-    assert.equal(await untried('h2[data-i18n="guest_title"]'), 'none');
+    assert.equal(await untried('#net-mac > summary'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="fleet_title"]'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
@@ -617,6 +760,11 @@ async function main() {
     await o.click('.nav-btn[data-tab="wifi"]');
     await o.click('#wsub-tab-ssids');
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
+    for (const [sec, mark] of [['radio0_1', 'none'], ['radio1_0', '"not tried on the i29 yet"']]) {
+      await o.locator(`#ssid-tbody tr[data-section="${sec}"] [data-act="edit"]`).click();
+      assert.equal(await untried('#net-title'), mark, `${sec}: tried on the i29 or not`);
+      await seen(`the card of ${sec}`);
+    }
     assert.equal(await o.getAttribute('#pssid-max', 'max'), '64', '6.12: not the number of devices that the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
     // Until W7: no radar channel, no 160 MHz, no other country, and the card says why
@@ -663,13 +811,14 @@ async function main() {
     await steer(true);
     assert.equal(await o.evaluate(() => window.lastSteer && window.lastSteer.en_btm), true, '6.12: a box that nobody sees switches 802.11v off');
     await steer(false);
-    await shown('system', ['#uplink-form', '#btn-mode-form', '#cpu-prof-form'], ['#snmp-form', '#cpu-prof-na', '#apmod-reclaim-btn']);
+    await shown('system', ['#uplink-form', '#btn-mode-form', '#cpu-prof-form'], ['#snmp-form', '#cpu-prof-na']);
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
     await o.check('#up-en');
     await o.click('#uplink-form button[type=submit]');
     await o.locator('#uplink-badges', { hasText: 'Connection up' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(/0123456(?!7)/.test(await o.locator('#fw-commit').innerText()), '6.12: the page does not say which image runs');
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
     await shown('security', ['#sec-subtabs', '#webto-form'], []);
@@ -691,13 +840,37 @@ async function main() {
       document.querySelector('#fw-check-btn').click();
     });
     await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
+    // An upgrade that stops (A50): the banner stays as long as it runs, although the i29 answers; then the page says why
+    await o.click('#fw-check-btn');
+    await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.evaluate(() => {
+      const before = window.fetch;
+      window.fwAsked = 0;
+      window.fetch = (url, opts) => {
+        const q = opts && opts.body && typeof opts.body === 'string' ? JSON.parse(opts.body) : {};
+        if (!q.params || q.params[2] !== 'getFirmwareUpgrade') return before(url, opts);
+        window.fwAsked++;
+        const stopped = window.fwAsked > 2;
+        if (stopped) window.fetch = before;
+        const r = stopped ? { ok: true, running: false, failed: true, code: 3, sysupgrade_msg: 'Failed to write the archive' } : { ok: true, running: true, failed: false };
+        return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, r] }), { status: 200 }));
+      };
+    });
+    await o.click('#fw-flash-btn');
+    await o.waitForSelector('#confirm-dialog[open]');
+    await o.click('#confirm-ok-btn');
+    for (let i = 0; i < 150 && await o.evaluate(() => window.fwAsked) < 2; i++) await o.waitForTimeout(100);   // waitForFunction needs eval, which the page forbids
+    assert.equal(await o.locator('#reconn-banner').isVisible(), true, 'The banner is gone while the upgrade runs');
+    assert.equal(await o.isDisabled('#fw-flash-btn'), true, 'A second upgrade can be asked for while one runs');
+    await o.locator('#fw-check-out', { hasText: /has stopped[\s\S]*Failed to write the archive/ }).waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await o.locator('#reconn-banner').isVisible(), false, 'The page still waits for a restart after the upgrade has stopped');
+    assert.equal(await o.isDisabled('#fw-check-btn'), false, 'No new try after an upgrade that stopped');
     await o.click('.nav-btn[data-tab="security"]');
     await o.click('#ssub-tab-posture');
     await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
     await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
     await o.click('#webto-form button[type=submit]');
     await o.waitForSelector('#login-view:not([hidden])', { timeout: 15000 });
-    assert.equal(await o.locator('#login-view a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: LuCI link on the login page');
     // Sign-in: the page says why it is refused, from what the web server and the router answer
     const refused = async (answers, words) => {
       await o.evaluate((a) => {

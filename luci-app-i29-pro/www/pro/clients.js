@@ -5,7 +5,7 @@
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state, U = ctx.U;
     var cap = ctx.cap, askConfirm = ctx.askConfirm, callApi = ctx.callApi;
     var fmtClientHost = ctx.fmtClientHost, fmtDur = ctx.fmtDur, getSavedNames = ctx.getSavedNames;
-    var hydrateMacFilterForm = ctx.hydrateMacFilterForm, lookupVendor = ctx.lookupVendor;
+    var openNet = ctx.openNet, lookupVendor = ctx.lookupVendor;
     var refreshAll = ctx.refreshAll, renderClientSpark = ctx.renderClientSpark;
     var saveClientName = ctx.saveClientName, staRate = ctx.staRate, staRetries = ctx.staRetries;
     var staTraffic = ctx.staTraffic, toast = ctx.toast;
@@ -248,15 +248,17 @@
       bBlk.addEventListener('click', function () {
         dlg.close();
         var sec = s.ifname === 'wlan2.2' ? 'radio1_1' : (s.ifname === 'wlan0.2' ? 'radio0_1' : (s.ifname && s.ifname.indexOf('wlan2') === 0 ? 'radio1_0' : 'radio0_0'));
-        if ($('macf-sec')) $('macf-sec').value = sec;
-        hydrateMacFilterForm(state.lastData, true);
-        if ($('macf-mode')) $('macf-mode').value = 'deny';
-        var ta = $('macf-macs');
-        if (ta && ta.value.toLowerCase().indexOf(s.mac.toLowerCase()) === -1) {
-          ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + s.mac.toLowerCase();
-        }
+        openNet(sec, 'mac');
+        var ta = $('macf-macs'), mac = s.mac.toLowerCase();
+        var macs = ta.value.toLowerCase().split(/[\s,;]+/).filter(function (m) { return m && m !== mac; });
+        // On a list of the devices that may connect, a blocked one is no longer listed. Turned into a list of the blocked ones,
+        // it would have shut out all the others
+        if ($('macf-mode').value !== 'allow') { $('macf-mode').value = 'deny'; macs.push(mac); }
+        ta.value = macs.join('\n');
+        $('macf-form').dataset.edited = '1';   // not saved yet: the refresh leaves it
         var wb = document.querySelector('.nav-btn[data-tab="wifi"]'); if (wb) wb.click();
-        if ($('macf-form')) $('macf-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $('wsub-tab-ssids').click();
+        $('macf-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
       var bKick = ce('button', 'btn btn-sm btn-danger', t('btn_reconnect')); bKick.type = 'button';
       bKick.addEventListener('click', function () {

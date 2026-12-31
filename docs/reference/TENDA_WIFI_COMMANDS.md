@@ -21,8 +21,8 @@ Task T167, 2026-12-24, without the i29. **None of these commands was sent to it.
 
 | Tenda's line | What it changes | Ours |
 |---|---|---|
-| `s11nProtection 2` | RTS/CTS before all the data of a network | 0, never. `0042` can choose, E74 |
-| `sFastDrop 0` | Some lost frames no longer lower the rate at once | On, as the firmware starts. `0043` can choose, E74 |
+| `s11nProtection 2` | RTS/CTS before all the data of a network | 0, never: no gain next to the i29 (§45). `0042` can choose |
+| `sFastDrop 0` | Some lost frames no longer lower the rate at once | On, as the firmware starts: no gain without it (§45). `0043` can choose |
 | `sScanParamsBG 100 20 1 1 1 200 5000` | A scan with networks on the air stays 200 ms with them between two channels | The same since T168 (`0039`) |
 | `sCcaTh -50 -50 -50 -50 -50` | Sends although it hears others, up to -50 dBm | -62, -62, -72, -72, -69. **Not to copy**, see below |
 | `sBfMode 4` | No beam forming | The same |
@@ -110,7 +110,7 @@ The message, little-endian, 564 bytes:
 | `0x470` `NFRP_CONFIG` | u8 on, u8 threshold | Counts the command, nothing else | - | No |
 | `0x472` `SET_DYNAMIC_MU_TYPE` | above | above | - | No |
 | `0x475` `GET_TWT_PARAMS` | 24 bytes | Reads what a device that wakes up by appointment has agreed | - | To look, once such a device is there |
-| `0x478` `SET_RTS_THRESHOLD` | u16 bytes, u8 network, u8 off, `op`, `st` | Protects the long frames only, with the machine of the protection | - | Only if E74 shows a gain |
+| `0x478` `SET_RTS_THRESHOLD` | u16 bytes, u8 network, u8 off, `op`, `st` | Protects the long frames only, with the machine of the protection | - | **`0060`, `0068`**: the threshold of `iw phy`, off at the start, E86 |
 | `0x479` `SET_RETRY_LIMIT` | `op`, u8 (below 16), `st` | Number of tries for a frame | - | No |
 | `0x47c` `SET_UNSOLICITED` | 16 bytes | Unknown to this firmware | - | No |
 | `0x47d` `MU_OFDMA_BF_CONFIG` | u32 period, `op`, u8 mode, `st` | Beam forming for the groups of Wi-Fi 6 | - | No: beam forming is off |
@@ -223,7 +223,7 @@ A beacon says what the access point can do, and a client may then use it. Compar
 | Sends STBC in Wi-Fi 6 | No, only for a later chip | **Yes** | No | Only says what we send. Taken away to say the same |
 | **Asks for 16 µs of padding behind each Wi-Fi 6 frame** | **Yes** | No: none | Yes | The time that the chip has to read the end of a frame before its answer, which must leave 16 µs later. In Linux, `mt76` asks for the same, `iwlwifi` for 80 and 160 MHz |
 
-**Not known:** whether a client ever used one of these, and what was lost. With image 14 a phone at -77 dBm on 5 GHz still sent 83.0 Mb/s. The trial [E69](../guides/I29_TRIALS.md#with-image-15-or-16) measures it, before and after.
+**Not known:** whether a client ever used one of these, and what was lost. With image 14 a phone at -77 dBm on 5 GHz still sent 83.0 Mb/s. The trial [E69](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut) measures it, before and after.
 
 **Announced by Tenda's, not by ours:** beamforming (line S9 of [the plan](../PLAN.md)), sleep by appointment (TWT), 4x LTF with 0.8 µs, the RU of 242 tones on 2.4 GHz, the sending of STBC in Wi-Fi 4 and 5. A client does without them,
 and nothing is lost for that. Each one needs its messages to the firmware, or a test on the i29, first.

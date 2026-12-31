@@ -35,7 +35,7 @@ A page named in the code or in a patch and not found under `guides/` or `referen
 | [`SIMILAR_PROJECTS.md`](SIMILAR_PROJECTS.md), [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md) | Our port beside the others for the same chip |
 | [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md), [`DTS_REVIEW.md`](DTS_REVIEW.md), [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md) | The work before the first start (K1-K7, S1-S6, N1-N7: scripts still use these names) |
 | [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md), [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md), [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) | The feasibility studies of 2026-12-15 |
-| [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md), [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | What depended on Tenda's system and how it was ported; Tenda's page beside `/pro/` |
+| [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md), [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md), [`PRO_UI_AUDIT_6.12.md`](PRO_UI_AUDIT_6.12.md) | What depended on Tenda's system and how it was ported; Tenda's page beside `/pro/`; what each control of `/pro/` really did on 22 December, and why it was changed |
 | [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md) | Several i29 that know each other by their key: the decisions hold, the function waits for `i29-acme` |
 
 ## Tenda's system and the 4.9 stack

@@ -85,7 +85,12 @@ function M.getModeStatus(ctx)
 	return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
 end
 
-function M.setRtsThreshold(args)
+-- Closed (caps.rts) until trial E86 has passed on the i29. The driver has the command since patch 0060, and since patch 0068
+-- each network that starts gets the value too; both ran on the simulated chip only.
+function M.setRtsThreshold(args, ctx)
+	if not ctx.O.caps().rts then
+		return { ok = false, refused = "rts", error = "An RTS threshold has not been tried on the i29 yet" }
+	end
 	local r = tostring(args.radio or "")
 	if r ~= "radio0" and r ~= "radio1" then
 		return { ok = false, error = "Invalid radio (expected radio0 or radio1)" }

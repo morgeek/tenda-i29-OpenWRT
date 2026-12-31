@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""The health checks of tools/i29-health-guard.sh on the Linux 6.12 image (/etc/i29pro_platform = owrt), and that the
-stock system's path is unchanged. The real script runs with sh in a sandbox: /etc, /tmp, /sys, /proc and /var moved
-into a temporary folder, fake services, fake ps/pidof/wget/logger."""
+"""The health checks of tools/i29-health-guard.sh, on the Linux 6.12 image. The real script runs with sh in a
+sandbox: /etc, /tmp, /sys, /proc and /var moved into a temporary folder, fake services, fake ps/pidof/wget/logger."""
 import json
 import os
 import re
@@ -31,17 +30,18 @@ class Sandbox(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = self.d = self.tmp.name
-        src = open(GUARD, encoding="utf-8").read()
+        with open(GUARD, encoding="utf-8") as f:
+            src = f.read()
         src = re.sub(r"(?<![\w.])/(etc|tmp|sys|proc|var)/", rf"{d}/\1/", src)    # first: {d} itself is under /tmp
         src = src.replace("PATH=/usr/sbin:/usr/bin:/sbin:/bin", f"PATH={d}/bin:/usr/bin:/bin", 1)
         write(os.path.join(d, "guard.sh"), src, 0o755)
-        self.running = {"rpcd", "uhttpd", "dropbear", "i29prod", "i29-thermal", "msgd", "msgagent", "steerd"}
+        self.running = {"rpcd", "uhttpd", "dropbear", "i29prod", "i29-thermal"}
         self.exe("logger", f'echo "$*" >> "{d}/log"')
         self.exe("wget", f'echo "$*" >> "{d}/webhook"')
         self.exe("sync", "true")
         self.exe("pidof", f'grep -qx "$1" "{d}/running"')
         self.exe("ps", f'sed "s/^/ 1 root /" "{d}/running"')
-        for svc in ("rpcd", "uhttpd", "dropbear", "i29prod", "i29-thermal", "msgd", "steerd"):
+        for svc in ("rpcd", "uhttpd", "dropbear", "i29prod", "i29-thermal"):
             write(os.path.join(d, "etc/rc.d/S50" + svc), "")
             write(os.path.join(d, "etc/init.d", svc), f'#!/bin/sh\necho "{svc} $1" >> "{d}/started"\n', 0o755)
         write(os.path.join(d, "etc/i29pro_webhook.url"), "https://example.invalid/hook\n")
@@ -52,14 +52,7 @@ class Sandbox(unittest.TestCase):
         os.makedirs(os.path.join(d, "proc/sys/vm"))
         self.sensor("hwmon0", "wave600", 70)
         self.sensor("hwmon1", "grx500", 80)
-        self.platform("owrt")
-        # Tenda's Wi-Fi as seen on 2026-12-19: wlan0 (2.4 GHz) and wlan2 (5 GHz) up, one hostapd per phy
-        self.uci_disabled = {}
-        for ifn in ("wlan0", "wlan2"):
-            self.iface(ifn, "up")
-        for phy, pid in (("phy0", 3476), ("phy1", 3203)):
-            write(os.path.join(d, "var/run/wifi-%s.pid" % phy), "%d\n" % pid)
-            write(os.path.join(d, "proc/%d/cmdline" % pid), "/usr/sbin/hostapd\0-s\0-B\0")
+        write(os.path.join(d, "etc/i29pro_platform"), "owrt\n")     # read by the reset button
 
     def iface(self, ifn, state):
         write(os.path.join(self.d, "sys/class/net", ifn, "operstate"), state + "\n")
@@ -71,17 +64,9 @@ class Sandbox(unittest.TestCase):
         write(os.path.join(self.d, "sys/class/hwmon", hw, "name"), name + "\n")
         write(os.path.join(self.d, "sys/class/hwmon", hw, "temp1_input"), "%d\n" % (celsius * 1000))
 
-    def platform(self, value):
-        p = os.path.join(self.d, "etc/i29pro_platform")
-        if value:
-            write(p, value + "\n")
-        elif os.path.exists(p):
-            os.remove(p)
-
     def run_guard(self):
         write(os.path.join(self.d, "running"), "\n".join(sorted(self.running)) + "\n")
-        cases = "".join('  "wireless.%s.disabled") echo 1; exit 0 ;;\n' % r for r, v in self.uci_disabled.items() if v)
-        self.exe("uci", 'k="$3"; [ "$2" = get ] || k="$2"\ncase "$k" in\n%s  *) exit 1 ;;\nesac' % cases)
+        self.exe("uci", "exit 1")
         subprocess.run(["sh", os.path.join(self.d, "guard.sh")], check=True, timeout=60, capture_output=True)
         def read(n):
             p = os.path.join(self.d, n)
@@ -128,9 +113,6 @@ class Health612(Sandbox):
         self.assertEqual(alert, "1")
         self.assertIn("Settings in RAM only", hook)
         self.assertEqual(self.run_guard()[:3:2], ("1", hook), "the LED goes on, the message is sent once")
-        self.platform(None)
-        self.assertNotEqual(self.run_guard()[0], "1", "stock: not judged")
-        self.platform("owrt")
         write(mounts, "/dev/mtdblock9 /overlay jffs2 rw 0 0\noverlayfs:/overlay / overlay rw 0 0\n")
         self.assertEqual(self.run_guard()[0], "0")
 
@@ -159,11 +141,6 @@ class Health612(Sandbox):
         hook = self.run_guard()[2]
         self.assertIn("Core service rpcd was restarted", hook)
         self.assertIn("the i29 restarted by itself on 2026-12-25 at 01:10", hook)
-
-    def test_stock_daemons_are_not_looked_for(self):
-        self.running -= {"msgd", "steerd"}
-        alert, started, hook, _ = self.run_guard()
-        self.assertEqual((alert, started), ("0", ""), "msgd and steerd are Tenda's, not on 6.12")
 
     def test_i29_thermal_is_kept_running(self):
         self.running.discard("i29-thermal")
@@ -199,7 +176,7 @@ class Health612(Sandbox):
         self.running -= {"rpcd", "uhttpd"}
         _, started, hook, _ = self.run_guard()
         self.assertIn("uhttpd start", started)
-        self.assertEqual(hook.count("\n"), 1, "two problems, one message: the rate limit of the stock guard")
+        self.assertEqual(hook.count("\n"), 1, "two problems, one message: the rate limit of the guard")
 
     def test_unknown_devices_last_500(self):
         write(os.path.join(self.d, "etc/i29pro_known_macs"), "02:00:00:00:00:01\n")
@@ -222,18 +199,6 @@ class Health612(Sandbox):
             os.utime(p, (time.time() - age,) * 2)
             self.run_guard()
             self.assertEqual(os.path.exists(p), stays, (age, name))
-
-    def test_stock_system_unchanged(self):
-        self.platform(None)
-        self.running -= {"msgd"}
-        alert, started, _, _ = self.run_guard()
-        self.assertEqual(alert, "1")
-        self.assertIn("msgd start", started, "on Tenda's system its daemons are still kept running")
-        self.sensor("hwmon1", "grx500", 116)
-        self.running.add("msgd")
-        os.remove(os.path.join(self.d, "started"))
-        alert, _, _, _ = self.run_guard()
-        self.assertEqual(alert, "0", "no hwmon check on the stock system")
 
 
 class NetWatch(unittest.TestCase):
@@ -633,16 +598,6 @@ class ProSettings612(Sandbox):
         self.assertEqual(len(self.text("ubus").splitlines()), 2, "a refused request does not count: asked again")
         self.assertNotIn("Weak client", self.text("log"))
 
-    def test_stock_does_neither(self):
-        self.platform(None)
-        self.weak(-88)
-        self.exe("ping", f'echo "$*" >> "{self.d}/pings"; exit 1')
-        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\n")
-        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
-        self.led()
-        self.led()
-        self.assertEqual((self.text("ubus"), self.text("pings")), ("", ""))
-
     def button(self, seen, mode=None, action="released", board=None):
         d = self.d
         src = open(BUTTON, encoding="utf-8").read()
@@ -713,51 +668,6 @@ class ProSettings612(Sandbox):
     def test_factory_reset_without_copy(self):
         rc, out, calls = self.factory_reset("yes", copy=False)
         self.assertEqual((out, calls[0]), ("", "factoryreset -y"), "an image without a copy of the settings")
-
-
-class StockWifiBands(Sandbox):
-    """Stock system (no /etc/i29pro_platform): a Wi-Fi band down is detected and warned about, never restarted."""
-
-    def setUp(self):
-        super().setUp()
-        self.platform(None)
-
-    def wifi_alert(self):
-        p = os.path.join(self.d, "tmp/i29_wifi.alert")
-        return open(p, encoding="utf-8").read().strip() if os.path.exists(p) else ""
-
-    def test_bands_up_no_alert(self):
-        alert, started, hook, _ = self.run_guard()
-        self.assertEqual((alert, started, hook, self.wifi_alert()), ("0", "", "", ""))
-
-    def test_band_down_warned_on_second_run_then_cleared(self):
-        self.iface("wlan2", "down")
-        alert, _, hook, _ = self.run_guard()
-        self.assertEqual((alert, hook, self.wifi_alert()), ("0", "", ""), "one run: Tenda may be restarting it")
-        alert, started, hook, log = self.run_guard()
-        self.assertEqual(alert, "1")
-        self.assertEqual(self.wifi_alert(), "Wi-Fi: 5 GHz down (wlan2)")
-        self.assertIn("Wi-Fi: 5 GHz down (wlan2)", hook)
-        self.assertEqual(started, "", "detect and warn only: nothing is restarted")
-        self.iface("wlan2", "up")
-        alert, _, _, log = self.run_guard()
-        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
-        self.assertIn("Wi-Fi back", log)
-
-    def test_hostapd_missing(self):
-        os.remove(os.path.join(self.d, "proc/3203/cmdline"))
-        self.run_guard()
-        alert, _, hook, _ = self.run_guard()
-        self.assertEqual(alert, "1")
-        self.assertEqual(self.wifi_alert(), "Wi-Fi: hostapd 1/2")
-
-    def test_band_switched_off_is_not_an_alert(self):
-        self.uci_disabled["radio1"] = True
-        self.iface("wlan2", "down")
-        os.remove(os.path.join(self.d, "proc/3203/cmdline"))
-        self.run_guard()
-        alert, _, _, _ = self.run_guard()
-        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
 
 
 # "jsonfilter -e EXPR" and "-e NAME=EXPR" for the expressions of the guard, as the one of the image answers them (read on it,

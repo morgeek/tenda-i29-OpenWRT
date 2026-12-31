@@ -25,13 +25,17 @@ function M.configureGuestSsid(args, ctx)
 	end
 
 	local enabled = (args.enabled == true)
+	local set_key = ""
 	if enabled then
 		local ssid = tostring(args.ssid or "")
 		local key  = tostring(args.key or "")
 		if #ssid < 1 or #ssid > 32 or not ssid:match("^[%w%-%._ ]+$") then
 			return { ok = false, error = "Invalid SSID (1-32 chars, alphanumeric/._- space)" }
 		end
-		if #key < 8 or #key > 63 or not key:match("^[^'\r\n%z]+$") then
+		-- No key: the network keeps the one it has, as in setPrimarySsid
+		local kept = key == "" and #(exec_out("uci -q get wireless." .. sec .. ".key") or ""):gsub("%s+$", "") >= 8
+		if not kept then set_key = string.format(" && uci set wireless.%s.key='%s'", sec, key) end
+		if not kept and (#key < 8 or #key > 63 or not key:match("^[^'\r\n%z]+$")) then
 			return { ok = false, error = "Invalid WPA2 key (8-63 chars, no single quote)" }
 		end
 	end
@@ -84,9 +88,9 @@ function M.configureGuestSsid(args, ctx)
 		local bridge = string.format(" && uci set wireless.%s.bridge_isolate='%s'", sec, isolate)
 		local cmd = string.format(
 			"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='" .. O.P.enc_to_system("psk2-aes") .. "' && " ..
-			"uci set wireless.%s.key='%s' && uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
-			sec, tostring(args.ssid), sec, sec, tostring(args.key), sec, isolate, sec
-		) .. bridge
+			"uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
+			sec, tostring(args.ssid), sec, sec, isolate, sec
+		) .. set_key .. bridge
 		if vlanid > 0 then
 			cmd = cmd .. string.format(" && uci set wireless.%s.vlanid='%d'", sec, vlanid)
 		else
@@ -294,8 +298,8 @@ function M.setWifiTuning(args, ctx)
 	end
 	-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
 	-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
-	-- RTS: the wave600 driver has no set_wiphy_params, so hostapd gives up ("Could not set RTS threshold for
-	-- kernel driver") and the band stays down, whatever the value, 2347 included (seen on the i29, 2026-12-22).
+	-- RTS: on the driver before patch 0060 hostapd gave up ("Could not set RTS threshold for kernel driver") and the band
+	-- stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). Since then: see setRtsThreshold.
 	local out = {}
 	for _, c in ipairs(cmds) do
 		if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true) and not c:find("rts_threshold", 1, true)
@@ -470,7 +474,6 @@ function M.manageMultiPsk(args, ctx)
 
 	local w = exec_out("uci show wireless")
 	local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
-	local pfile_uci = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
 	local target = psk_file_path(sec)
 	local entries = O.psk_entries(sec, w, true)
 
@@ -625,11 +628,10 @@ function M.csaSwitchChannel(args, ctx)
 		return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
 	end
 
-	local ri, bw
+	local bw
 	local info = exec_out("iw dev " .. wifi_real(ifn) .. " info 2>/dev/null")
 	bw = tonumber(info:match("width:%s*(%d+)")) or ((band == "5g") and 80 or 20)
 	local cf1 = freq
-	local mode_flag = (band == "5g") and "vht" or "ht"
 	if band == "24g" then
 		bw = 20
 	elseif bw >= 80 then

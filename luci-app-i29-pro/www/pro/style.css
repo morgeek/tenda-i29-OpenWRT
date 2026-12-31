@@ -537,7 +537,7 @@ section > * + * { margin-top: 16px; }
 .card h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; letter-spacing: -0.015em; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .card-head h2 { margin: 0; }
-h2[data-untried]::after {
+:is(h2, summary)[data-untried]::after {
   content: var(--untried, none);
   display: inline-block;
   margin-inline-start: 8px;
@@ -764,6 +764,8 @@ button.badge:hover { border-color: var(--border-strong); background: var(--surfa
   padding: 10px 14px;
   background: var(--surface-2);
 }
+#net-card > .adv-details { margin-top: 12px; }
+#net-title:focus { outline: none; }
 .adv-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); user-select: none; }
 .adv-details[open] > summary { margin-bottom: 10px; color: var(--text); }
 
@@ -953,8 +955,9 @@ tbody tr:last-child td { border-bottom: 0; }
 .name-btn { all: unset; cursor: pointer; font-weight: 600; border-bottom: 1px dashed var(--border-strong); transition: color 0.14s var(--ease), border-color 0.14s var(--ease); }
 .name-btn:hover { color: var(--primary); border-color: var(--primary); }
 
+/* As cards, a table takes the height it needs: no second scroll bar in the page. A query on a container cannot say it of the container */
+@media (width < 470px) { .table-wrapper { max-block-size: none; } }
 @container (width < 440px) {
-  .table-wrapper { max-block-size: none; overflow-x: visible; }
   table, thead, tbody, tr, th, td { display: block; }
   thead { display: none; }
   tbody tr { margin: 10px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; background: var(--surface); box-shadow: var(--shadow-card); }

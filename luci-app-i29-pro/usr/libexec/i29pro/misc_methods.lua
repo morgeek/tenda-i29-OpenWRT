@@ -78,7 +78,7 @@ function M.setRootPassword(args, ctx, h)
 		return { ok = false, error = "Failed to invoke passwd" }
 	end
 	p:write(pw .. "\n" .. pw .. "\n")
-	local ok = p:close()
+	p:close()
 	-- Lua 5.1 does not give passwd's exit code: look at what it wrote
 	if O.no_password() or O.root_hash() == before then
 		return { ok = false, error = "The password was not changed" }
@@ -128,7 +128,6 @@ function M.setBandSteering(args, ctx)
 	local read_steering_cfg = ctx.read_steering_cfg
 	local shq = ctx.shq
 	local en    = (args.enable == true) and 1 or 0
-	local btm   = (args.en_btm == true) and 1 or 0
 	local l5    = math.floor(tonumber(args.lrssi_5) or -85)
 	local l2    = math.floor(tonumber(args.lrssi_2) or -60)
 	local delta = math.floor(tonumber(args.rssi_delta) or 7)
@@ -166,8 +165,20 @@ function M.uploadTlsCert(args, ctx)
 	local cur_k = fs.readfile("/etc/uhttpd.key")
 	if cur_c then writefile_atomic("/etc/uhttpd.crt.bak", cur_c, 644) end
 	if cur_k then writefile_atomic("/etc/uhttpd.key.bak", cur_k, 600) end
-	if not writefile_atomic("/etc/uhttpd.crt", cert .. (cert:sub(-1) == "\n" and "" or "\n"), 644) or
-	   not writefile_atomic("/etc/uhttpd.key", key .. (key:sub(-1) == "\n" and "" or "\n"), 600) then
+	-- Both are written in full before one of them counts. The certificate first, in both steps: a key.new without a crt.new
+	-- says that the power went between the two, and /etc/init.d/i29-cert finishes at the next start
+	local crt, k = "/etc/uhttpd.crt", "/etc/uhttpd.key"
+	fs.remove(k .. ".new")
+	if not writefile_atomic(crt .. ".new", cert .. (cert:sub(-1) == "\n" and "" or "\n"), 644) or
+	   not writefile_atomic(k .. ".new", key .. (key:sub(-1) == "\n" and "" or "\n"), 600) or
+	   not os.rename(crt .. ".new", crt) then
+		fs.remove(k .. ".new")
+		fs.remove(crt .. ".new")
+		return { ok = false, error = "Failed to write /etc/uhttpd.{crt,key}" }
+	end
+	if not os.rename(k .. ".new", k) then
+		if cur_c then writefile_atomic(crt, cur_c, 644) end
+		fs.remove(k .. ".new")
 		return { ok = false, error = "Failed to write /etc/uhttpd.{crt,key}" }
 	end
 	fs.remove("/tmp/i29_slow.json")
@@ -425,7 +436,7 @@ function M.getHealth(ctx)
 	local sv = fs.statvfs("/overlay")
 	local fr = (sv and (sv.frsize or sv.bsize)) or 4096
 	local ov_avl = sv and math.floor((sv.bavail * fr) / 1024) or 0
-	return eval_health(thermal, med.ppa, services, mem_avail, ov_avl, slow.security.cron_clean)
+	return eval_health(thermal, services, mem_avail, ov_avl, slow.security.cron_clean)
 end
 
 function M.setSystemTime(args, ctx)

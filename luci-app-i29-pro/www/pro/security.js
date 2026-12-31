@@ -137,7 +137,7 @@
               asl.appendChild(ce('span', 'badge ' + (ac.status.ok === false ? 'badge-bad' : 'badge-muted'), String(ac.status.stage || '') + ': ' + String(ac.status.message)));
             }
           }
-          var acEditing = $('acme-form').contains(document.activeElement);
+          var acEditing = ctx.editing('acme-form');
           if (!acEditing) {
             if ($('acme-en')) $('acme-en').checked = !!ac.enabled;
             if ($('acme-staging')) $('acme-staging').checked = !!ac.staging;
@@ -158,8 +158,7 @@
           if ($('acme-run-btn')) $('acme-run-btn').disabled = (!ac.binary_present || !!ac.running);
         }
 
-        if (sec.led_schedule && document.activeElement !== $('led-sched-en') &&
-            document.activeElement !== $('led-off-h') && document.activeElement !== $('led-on-h')) {
+        if (sec.led_schedule && !ctx.editing('led-sched-form')) {
           $('led-sched-en').checked = !!sec.led_schedule.enabled;
           $('led-off-h').value = String(sec.led_schedule.off_hour != null ? sec.led_schedule.off_hour : 23);
           $('led-on-h').value = String(sec.led_schedule.on_hour != null ? sec.led_schedule.on_hour : 7);

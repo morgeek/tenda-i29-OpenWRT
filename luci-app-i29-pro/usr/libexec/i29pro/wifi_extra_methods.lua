@@ -305,9 +305,6 @@ function M.setWifiSchedule(args, ctx)
 	if off_h < 0 then off_h = 0 elseif off_h > 23 then off_h = 23 end
 	if on_h < 0 then on_h = 0 elseif on_h > 23 then on_h = 23 end
 
-	local slots = (target == "all")
-		and { "radio0_0", "radio1_0", "radio0_1", "radio1_1" }
-		or  { "radio0_1", "radio1_1" }
 	local function mk_cmd(val)
 		-- It remembers what it switched off, and catches up after a power cut
 		return "/usr/sbin/i29-wifi-schedule " .. (val == 1 and "off " or "on ") .. target

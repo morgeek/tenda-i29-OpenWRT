@@ -1,0 +1,86 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: gen6b: announce as many networks as the radio takes
+
+The firmware of the i29 keeps the last of the 8 VAPs of each radio for its hidden master VAP (0020). The driver still announced
+16 networks on 2.4 GHz and 8 on 5 GHz, and an eighth one took the place of the master VAP. The interface limits given to
+cfg80211 and the check in add_virtual_intf() now have the same number, 7 on gen6b (W25).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index cb589c9..0e74efb 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -229,6 +229,9 @@ struct wave600_radio {
+ 	struct grx500_dcdp_port *dcdp_port;	/* per-radio DirectConnect port (ep 8/9) */
+ 
+ 	struct wiphy *wiphy;
++	/* How many networks it takes, as cfg80211 is told: wave600_announce_vifs() */
++	struct ieee80211_iface_limit if_limit;
++	struct ieee80211_iface_combination if_comb;
+ 	struct wave600_vif vifs[WAVE600_MAX_VIFS];
+ 	u8 num_vifs;
+ 	bool radio_enabled;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 15618f7..7da0813 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1700,6 +1700,20 @@ static const struct ieee80211_iface_combination wave600_if_comb_5g[] = {
+ 	},
+ };
+ 
++/* The gen6b firmware keeps the last VAP of each radio for itself: the hidden master VAP (wave600_vif.c) */
++static void wave600_announce_vifs(struct wave600_radio *radio)
++{
++	radio->if_limit = wave600_if_limits[0];
++	radio->if_comb = radio->radio_idx ? wave600_if_comb_5g[0] : wave600_if_comb_2g[0];
++	if (radio->wdev->gen6b) {
++		radio->if_limit.max = WAVE600_GEN6B_MASTER_VAP;
++		radio->if_comb.max_interfaces = WAVE600_GEN6B_MASTER_VAP;
++	}
++	radio->if_comb.limits = &radio->if_limit;
++	radio->wiphy->iface_combinations = &radio->if_comb;
++	radio->wiphy->n_iface_combinations = 1;
++}
++
+ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ {
+ 	struct wave600_radio *radio = &wdev->radios[radio_idx];
+@@ -1745,11 +1759,9 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 	wiphy->available_antennas_tx = radio->antenna_mask;
+ 	wiphy->available_antennas_rx = radio->antenna_mask;
+ 	strscpy(wiphy->fw_version, wdev->fw_version, sizeof(wiphy->fw_version));
++	wave600_announce_vifs(radio);
+ 
+ 	if (radio_idx == 0) {
+-		wiphy->iface_combinations = wave600_if_comb_2g;
+-		wiphy->n_iface_combinations = ARRAY_SIZE(wave600_if_comb_2g);
+-
+ 		/* 2.4 GHz Band Only */
+ 		wiphy->bands[NL80211_BAND_2GHZ] =
+ 			kzalloc(sizeof(*wiphy->bands[NL80211_BAND_2GHZ]), GFP_KERNEL);
+@@ -1799,9 +1811,6 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 
+ 		ieee80211_set_sband_iftype_data(band, wave600_iftype_data_2g);
+ 	} else {
+-		wiphy->iface_combinations = wave600_if_comb_5g;
+-		wiphy->n_iface_combinations = ARRAY_SIZE(wave600_if_comb_5g);
+-
+ 		/* 5 GHz Band Only */
+ 		wiphy->bands[NL80211_BAND_5GHZ] =
+ 			kzalloc(sizeof(*wiphy->bands[NL80211_BAND_5GHZ]), GFP_KERNEL);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 4ca9e08..e50ccf3 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -416,10 +416,10 @@ struct wireless_dev *wave600_cfg80211_add_virt_intf(struct wiphy *wiphy, const c
+ 	if (type != NL80211_IFTYPE_AP)
+ 		return ERR_PTR(-EOPNOTSUPP);
+ 
+-	for (vap = 1; vap < WAVE600_MAX_VIFS; vap++)
++	for (vap = 1; vap < radio->if_limit.max; vap++)
+ 		if (!radio->vifs[vap].ndev)
+ 			break;
+-	if (vap == WAVE600_MAX_VIFS)
++	if (vap >= radio->if_limit.max)
+ 		return ERR_PTR(-ENOSPC);
+ 
+ 	if (params && is_valid_ether_addr(params->macaddr)) {

@@ -16,14 +16,9 @@
         { pat: 'settings in ram', pfx: 'alt_ram_only', tab: 'system', args: {} },
         { pat: 'settings not put back', pfx: 'alt_restore', tab: 'system', args: {}, acts: ['retry', 'keep'] },
         { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },
-        { pat: 'limittemperature', pfx: 'alt_therm_guard', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
         { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
-        { pat: 'ppa offload', pfx: 'alt_ppa', tab: 'processes', args: {} },
-        { pat: 'ap_watchdog', pfx: 'alt_watchdog', tab: 'system', args: {} },
-        { pat: 'steerd', pfx: 'alt_steerd', tab: 'system', args: {} },
         { pat: 'available ram', pfx: 'alt_ram_low', tab: 'processes', args: { ram: sys.mem_avail_kb != null ? (sys.mem_avail_kb / 1024).toFixed(1) : '?' } },
         { pat: '/overlay space', pfx: 'alt_ov_low', tab: 'system', args: { ov: sys.overlay_avl_kb != null ? sys.overlay_avl_kb : '?' } },
-        { pat: 'ucloud running', pfx: 'alt_ucloud', tab: 'system', args: {} },
         { pat: 'cron entry', pfx: 'alt_cron', tab: 'system', args: {} }
       ];
       (hl.alerts || []).forEach(function (raw) {

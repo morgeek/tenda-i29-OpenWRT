@@ -8,6 +8,110 @@
     var fmtClientHost = ctx.fmtClientHost, normalizePssidEnc = ctx.normalizePssidEnc;
     var findSsidWpaMismatch = ctx.findSsidWpaMismatch, updateTxPowerReadout = ctx.updateTxPowerReadout;
     var syncCsaBtn = ctx.syncCsaBtn, askConfirm = ctx.askConfirm;
+    var editing = ctx.editing, saved = ctx.saved;
+
+    // The same name for a network everywhere on the page; the name of its section is for the logs
+    var NET_KEY = { radio1_0: 'net_r10', radio0_0: 'net_r00', radio1_1: 'net_r11', radio0_1: 'net_r01' };
+    function netName(sec) { return NET_KEY[sec] ? t(NET_KEY[sec]) : sec; }
+
+    // The network card: the main or the guest network, on one band or on both. Its forms write to the networks of netSecs().
+    // "from" is the band whose settings are shown, also when both are chosen.
+    var net = state.net = { guest: false, band: '5g', from: '5g' };
+    var BAND_LBL = { '5g': '5 GHz', '24g': '2.4 GHz' };
+    function secOf(band) { return (band === '5g' ? 'radio1' : 'radio0') + (net.guest ? '_1' : '_0'); }
+    function secBand(sec) { return sec.indexOf('radio1_') === 0 ? '5g' : '24g'; }
+    function netSecs() { return (net.band === 'both' ? ['5g', '24g'] : [net.band]).map(secOf); }
+    function netNames() { return netSecs().map(netName).join(' + '); }
+    function ssidOf(d, sec) { return ((d && d.ssids) || []).filter(function (s) { return s.section === sec; })[0] || null; }
+
+    // The router changes one network for each request. One after the other: its guard keeps the settings from before the
+    // first, and its reload waits for the last. It stops at a refusal, and says what has been done.
+    function eachNet(call) {
+      var done = [];
+      function next(secs) {
+        return call(secs[0]).then(function (r) {
+          if (r.ok) done.push(netName(secs[0]));
+          return r.ok && secs.length > 1 ? next(secs.slice(1)) : r;
+        }).catch(function (e) {
+          if (!done.length) throw e;
+          return { ok: false, error: e.name === 'TypeError' || e.name === 'AbortError' ? t('err_no_answer') : String(e.message || e) };
+        });
+      }
+      return next(netSecs()).then(function (r) {
+        return r.ok || !done.length ? r : Object.assign({}, r, { error: t('net_partly', { done: done.join(', '), err: r.error || t('failed') }) });
+      });
+    }
+
+    // What differs between the bands, in the words of the forms: "both" is about to give it the value on the screen
+    function netDiff(d) {
+      var gi = state.guestIso, m = [secOf('5g'), secOf('24g')], out = [], v;
+      function cmp(label, x, y) { if (String(x) !== String(y)) out.push(label === 'SSID' ? label : t(label)); }
+      if (net.guest) {
+        v = m.map(function (s) { return ssidOf(d, s); });
+        cmp('SSID', v[0].ssid, v[1].ssid);
+        cmp('th_vlan_id', v[0].vlanid || 0, v[1].vlanid || 0);
+        if (gi) { cmp('guest_block_lan', !!gi.block_5g, !!gi.block_24g); cmp('guest_local_only', !!gi.local_5g, !!gi.local_24g); }
+      } else {
+        v = [d.primary_ssids['5g'], d.primary_ssids['24g']];
+        cmp('SSID', v[0].ssid, v[1].ssid);
+        cmp('th_encryption', normalizePssidEnc(v[0].encryption), normalizePssidEnc(v[1].encryption));
+        cmp('max_clients_lbl', v[0].maxassoc, v[1].maxassoc);
+        cmp('hidden_ssid', !!v[0].hidden, !!v[1].hidden);
+        cmp('ft_enable_lbl', !!v[0].ieee80211r, !!v[1].ieee80211r);
+        cmp('ft_md_lbl', v[0].mobility_domain || '', v[1].mobility_domain || '');
+      }
+      cmp('enabled', !!v[0].disabled, !!v[1].disabled);
+      cmp('client_iso', !!v[0].isolate, !!v[1].isolate);
+      v = m.map(function (s) { var f = (d.mac_filter && d.mac_filter[s]) || {}; return (f.mode || 'disabled') + (f.macs || []).slice().sort().join(); });
+      cmp('macf_title', v[0], v[1]);
+      return out;
+    }
+
+    function renderNetCard(d) {
+      if (!d || !d.ssids || !d.primary_ssids) return;
+      var secs = netSecs(), both = secs.length > 1, now = ssidOf(d, secOf(net.from));
+      var missing = net.guest ? secs.filter(function (s) { return !ssidOf(d, s); }) : [];
+      $('net-title').textContent = (both ? t(net.guest ? 'net_guest_both' : 'net_main_both') : netName(secs[0])) + (now ? ' • ' + now.ssid : '');
+      $('net-title').toggleAttribute('data-untried', !net.guest);
+      var ph = missing.length ? 'min_8_chars' : 'keep_existing';   // a new network needs a passphrase, the others keep theirs
+      $('guest-key').dataset.i18nPlaceholder = ph; $('guest-key').placeholder = t(ph);
+      $('net-both-note').hidden = !both;
+      var diff = both && !missing.length && (net.guest || (d.primary_ssids['5g'] && d.primary_ssids['24g'])) ? netDiff(d) : [];
+      $('net-diff').hidden = !missing.length && !diff.length;
+      $('net-diff').textContent = missing.length ? t('net_new', { net: missing.map(netName).join(' + ') })
+        : diff.length ? t('net_diff', { list: diff.join(', '), band: BAND_LBL[net.from] }) : '';
+      $('net-add-btn').hidden = !!(ssidOf(d, 'radio0_1') && ssidOf(d, 'radio1_1'));
+    }
+
+    // keep: what someone is typing stays on the screen, only the bands it is for have changed
+    function showNet(keep) {
+      var d = state.lastData;
+      $('net-band').value = net.band;
+      $('net-main').hidden = net.guest; $('net-guest').hidden = !net.guest;
+      $('guest-qr-box').hidden = true;
+      hydratePrimarySsidForm(d, !keep); hydrateGuestForm(d, !keep); hydrateMacFilterForm(d, !keep);
+      renderMultiPsk(d); renderNetCard(d);
+    }
+    function openNet(sec, part) {
+      net.guest = /_1$/.test(sec); net.band = net.from = secBand(sec);
+      $('net-card').hidden = false;
+      $('net-mac').open = part === 'mac'; $('net-keys').open = false;
+      showNet(false);
+      if (part) return;
+      $('net-card').scrollIntoView({ block: 'start' });
+      $('net-title').focus({ preventScroll: true });   // not a field: a phone would open its keyboard over the card
+    }
+    $('net-band').addEventListener('change', function () {
+      net.band = this.value;
+      if (net.band !== 'both') net.from = net.band;
+      showNet(net.band === 'both');
+    });
+    $('net-close-btn').addEventListener('click', function () {
+      $('net-card').hidden = true;
+      showNet(false);   // what was typed and not applied is forgotten
+    });
+    $('net-add-btn').addEventListener('click', function () { openNet(ssidOf(state.lastData, 'radio0_1') ? 'radio1_1' : 'radio0_1'); });
+    $('net-more-btn').addEventListener('click', function () { $('wsub-tab-access').click(); $('wsub-tab-access').focus(); });
 
     function calcRadioGrade(r) {
       var pen = 0;
@@ -65,7 +169,7 @@
         vs.appendChild(ce('span', 'badge', t('trunk_port') + ' ' + socketText(d.vlan.trunk_port || 'eth1').replace(/^lan/, 'LAN')));
         vs.appendChild(ce('span', 'badge', t('mgmt_vlan') + ' ' + (d.vlan.mgr_vlan || 1)));
         if (d.vlan.vlanlist) vs.appendChild(ce('span', 'badge', t('list_lbl') + ' ' + d.vlan.vlanlist));
-        if ($('qvlan-form') && !$('qvlan-form').contains(document.activeElement)) {
+        if ($('qvlan-form') && !editing('qvlan-form')) {
           if ($('qvlan-en')) $('qvlan-en').checked = !!d.vlan.enabled;
           if ($('qvlan-list')) $('qvlan-list').value = d.vlan.vlanlist || '1';
           if ($('qvlan-mgr')) $('qvlan-mgr').value = String(d.vlan.mgr_vlan || 1);
@@ -91,28 +195,33 @@
       if (d.ssids) {
         var tb = $('ssid-tbody'); clearEl(tb);
         var enabledCount = d.ssids.filter(function (x) { return !x.disabled; }).length;
-        var toggleable = { radio0_0: 1, radio1_0: 1, radio0_1: 1, radio1_1: 1 };
         d.ssids.forEach(function (s) {
-          var tr = ce('tr');
+          var tr = ce('tr'); tr.dataset.section = s.section;
+          var tdN = ce('td'); tdN.dataset.label = t('th_net');
+          var nm = ce('div');
+          nm.appendChild(ce('strong', '', netName(s.section)));
+          nm.appendChild(ce('div', 'muted mono', s.ifname === '-' ? s.section : s.section + ' • ' + s.ifname));
+          tdN.appendChild(nm); tr.appendChild(tdN);
           [
-            [t('th_section'), s.section, false],
-            [t('th_band'), s.band, false],
-            [t('th_interface'), s.ifname, false],
             ['SSID', s.ssid, false],
             [t('th_state'), t(s.disabled ? 'disabled' : 'active'), true],
-            [t('th_encryption'), s.encryption, false],
+            [t('th_encryption'), pssidEncLabel(s.encryption), false],
             [t('th_isolation'), s.isolate ? t('isolated') : 'LAN', false],
             [t('th_vlan_id'), String(s.vlanid || 1), false]
           ].forEach(function (v) {
             var td = ce('td'); td.dataset.label = v[0];
-            if (v[2]) td.appendChild(ce('span', 'badge ' + (s.disabled ? '' : 'badge-neutral'), v[1]));
+            if (v[2]) td.appendChild(ce('span', 'badge ' + (s.disabled ? '' : 'badge-ok'), v[1]));
             else td.textContent = v[1];
             tr.appendChild(td);
           });
           var tdAct = ce('td'); tdAct.dataset.label = t('th_action');
-          if (toggleable[s.section]) {
-            var btn = ce('button', 'btn btn-sm' + (s.disabled ? '' : ' btn-danger'), t(s.disabled ? 'btn_enable' : 'btn_disable'));
-            btn.type = 'button';
+          if (NET_KEY[s.section]) {
+            var acts = ce('div', 'row-gap');
+            var ed = ce('button', 'btn btn-sm btn-primary', t('btn_edit'));
+            ed.type = 'button'; ed.dataset.act = 'edit';
+            ed.addEventListener('click', function () { openNet(s.section); });
+            var btn = ce('button', 'btn btn-sm', t(s.disabled ? 'btn_enable' : 'btn_disable'));
+            btn.type = 'button'; btn.dataset.act = 'toggle';
             btn.addEventListener('click', function () {
               var nextEn = !!s.disabled;
               var ssidName = s.ssid || s.section;
@@ -120,15 +229,15 @@
                 btn.disabled = true;
                 callApi('setSsidEnabled', { section: s.section, enabled: nextEn }).then(function (r) {
                   if (r && r.ok) {
-                    toast(t(nextEn ? 'toast_ssid_on' : 'toast_ssid_off', { ssid: ssidName }), 'ok');
+                    toast(t(nextEn ? 'toast_ssid_on' : 'toast_ssid_off', { ssid: ssidName }), false);
                     refreshAll(true);
                   } else {
                     btn.disabled = false;
-                    toast((r && r.error) || 'Error', 'bad');
+                    toast((r && r.error) || t('failed'), true);
                   }
                 }).catch(function (e) {
                   btn.disabled = false;
-                  toast(String(e && e.message || e), 'bad');
+                  toast(e && (e.name === 'TypeError' || e.name === 'AbortError') ? t('err_no_answer') : String(e && e.message || e), true);
                 });
               }
               var isPrimary = (s.section === 'radio0_0' || s.section === 'radio1_0');
@@ -140,7 +249,7 @@
                 doToggle();
               }
             });
-            tdAct.appendChild(btn);
+            acts.appendChild(ed); acts.appendChild(btn); tdAct.appendChild(acts);
           } else {
             tdAct.textContent = '—';
           }
@@ -154,11 +263,7 @@
         wb.appendChild(ce('span', 'badge', '5G DTIM: ' + wt.dtim_5g));
         wb.appendChild(ce('span', 'badge ' + ((wt.bss_24g || wt.bss_5g) ? 'badge-neutral' : ''), '802.11v: ' + (wt.bss_5g ? 'ON' : 'OFF')));
         wb.appendChild(ce('span', 'badge ' + (wt.pmf_5g ? 'badge-neutral' : ''), '5G PMF: ' + (wt.pmf_5g ? 'Optional' : 'Off')));
-        if (document.activeElement !== $('wtune-dtim') && document.activeElement !== $('wtune-bss') &&
-            document.activeElement !== $('wtune-beacon') && document.activeElement !== $('wtune-rts') &&
-            document.activeElement !== $('wtune-frag') && document.activeElement !== $('wtune-inact') &&
-            document.activeElement !== $('wtune-wmm') && document.activeElement !== $('wtune-uapsd') &&
-            document.activeElement !== $('wtune-pre')) {
+        if (!editing('wtune-form')) {
           $('wtune-dtim').value = String(Math.max(1, Math.min(3, wt.dtim_5g || 1)));
           $('wtune-bss').checked = !!(wt.bss_24g || wt.bss_5g);
           if ($('wtune-beacon')) $('wtune-beacon').value = String(wt.beacon_int || 100);
@@ -186,54 +291,60 @@
           sb2.appendChild(ce('span', 'badge', st.backend === 'usteer' ? '2.4 → 5 GHz: ≥ ' + st.lrssi_2 + ' dBm • 2.4 ↔ 5 GHz: < ' + st.lrssi_5 + ' dBm'
             : '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
         }
-        if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
-        if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
-        if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
-        if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
-        if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
+        if ($('steer-en') && !editing('steer-form')) $('steer-en').checked = !!st.enable;
+        if ($('steer-btm') && !editing('steer-form')) $('steer-btm').checked = !!st.en_btm;
+        if ($('steer-l5') && !editing('steer-form')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
+        if ($('steer-l2') && !editing('steer-form')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
+        if ($('steer-delta') && !editing('steer-form')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
       }
-      if (d.wifi_schedule && $('wsched-en')) {
+      if (d.wifi_schedule && $('wsched-en') && !editing('wsched-form')) {
         var ws = d.wifi_schedule;
-        if (document.activeElement !== $('wsched-en')) $('wsched-en').checked = !!ws.enabled;
-        if (document.activeElement !== $('wsched-target')) $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
-        if (document.activeElement !== $('wsched-off')) $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
-        if (document.activeElement !== $('wsched-on')) $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
+        $('wsched-en').checked = !!ws.enabled;
+        $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
+        $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
+        $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
       }
       hydratePrimarySsidForm(d, false);
+      hydrateGuestForm(d, false);
       hydrateRadioCfgForm(d, false);
       hydrateMacFilterForm(d, false);
       renderMultiPsk(d);
+      renderNetCard(d);
       renderAbTable();
     }
 
     function renderMultiPsk(d) {
-      var secEl = $('mpsk-sec'), stWrap = $('mpsk-status'), tb = $('mpsk-tbody'), addBtn = $('mpsk-add-btn');
-      if (!secEl || !tb) return;
-      var sec = secEl.value || 'radio0_0';
-      var map = (d && d.multi_psk) || {};
-      var slot = map[sec] || { section: sec, enabled: false, supported: false, encryption: '-', entries: [] };
+      var stWrap = $('mpsk-status'), tb = $('mpsk-tbody'), addBtn = $('mpsk-add-btn');
+      if (!tb) return;
+      var map = (d && d.multi_psk) || {}, secs = netSecs(), entries = [];
+      var slots = secs.map(function (sec) { return map[sec] || { enabled: false, supported: false, encryption: '-', entries: [] }; });
+      function onBand(i) { return secs.length > 1 ? BAND_LBL[secBand(secs[i])] + ': ' : ''; }
       if (stWrap) {
         clearEl(stWrap);
-        stWrap.appendChild(ce('span', 'badge ' + (slot.supported ? 'badge-ok' : 'badge-warn'), t(slot.supported ? 'mpsk_supported' : 'mpsk_need_wpa2') + ' (' + (slot.encryption || '-') + ')'));
-        stWrap.appendChild(ce('span', 'badge ' + (slot.enabled ? 'badge-ok' : ''), slot.enabled ? t('mpsk_hot_ready') : t('disabled')));
+        slots.forEach(function (slot, i) {
+          stWrap.appendChild(ce('span', 'badge ' + (slot.supported ? 'badge-ok' : 'badge-warn'), onBand(i) + t(slot.supported ? 'mpsk_supported' : 'mpsk_need_wpa2') + ' (' + (slot.encryption || '-') + ')'));
+          stWrap.appendChild(ce('span', 'badge ' + (slot.enabled ? 'badge-ok' : ''), onBand(i) + (slot.enabled ? t('mpsk_hot_ready') : t('disabled'))));
+        });
       }
-      if (addBtn) addBtn.disabled = !slot.supported;
+      if (addBtn) addBtn.disabled = slots.some(function (slot) { return !slot.supported; });
       clearEl(tb);
-      var entries = slot.entries || [];
+      slots.forEach(function (slot, i) {
+        (slot.entries || []).forEach(function (e) { entries.push(Object.assign({}, e, { sec: secs[i], label: onBand(i) + (e.label || '-') })); });
+      });
       if (!entries.length) {
         var tre = ce('tr'), tde = ce('td', 'muted', t('mpsk_none')); tde.colSpan = 4; tre.appendChild(tde); tb.appendChild(tre);
         return;
       }
       entries.forEach(function (e) {
         var tr = ce('tr');
-        var tdL = ce('td', '', e.label || '-'); tdL.dataset.label = t('mpsk_label');
+        var tdL = ce('td', '', e.label); tdL.dataset.label = t('mpsk_label');
         var isAny = !e.mac || e.mac === '00:00:00:00:00:00';
         var tdM = ce('td', 'mono', isAny ? t('mpsk_any_mac') : e.mac); tdM.dataset.label = t('mpsk_mac_col');
         var tdK = ce('td', 'mono', t('mpsk_chars', { n: e.key_len || 8 })); tdK.dataset.label = t('mpsk_len_col');
         var tdA = ce('td'); tdA.dataset.label = t('th_action');
         var rev = ce('button', 'btn btn-sm btn-danger', t('mpsk_revoke')); rev.type = 'button';
         rev.addEventListener('click', function () {
-          callApi('manageMultiPsk', { section: sec, action: 'delete', id: e.id }).then(function (r) {
+          callApi('manageMultiPsk', { section: e.sec, action: 'delete', id: e.id }).then(function (r) {
             toast(r.ok ? t(r.hot_reloaded ? 'toast_mpsk_hot' : 'toast_mpsk_guard') : (r.error || t('failed')), !r.ok);
             if (r.ok) refreshAll(true);
           });
@@ -262,12 +373,13 @@
         '24g': base['24g'] ? Object.assign({}, base['24g']) : null,
         '5g': base['5g'] ? Object.assign({}, base['5g']) : null
       };
-      var band = $('pssid-band') ? ($('pssid-band').value || '5g') : '5g';
-      if ($('pssid-ssid') && $('pssid-enc') && $('pssid-en') && eff[band]) {
-        eff[band].ssid = $('pssid-ssid').value.trim();
-        eff[band].encryption = $('pssid-enc').value;
-        eff[band].disabled = !$('pssid-en').checked;
-      }
+      var band = net.from;
+      (net.band === 'both' ? ['5g', '24g'] : [band]).forEach(function (b) {   // applied to both, they are the same
+        if (net.guest || !eff[b]) return;
+        eff[b].ssid = $('pssid-ssid').value.trim();
+        eff[b].encryption = $('pssid-enc').value;
+        eff[b].disabled = !$('pssid-en').checked;
+      });
       var m = findSsidWpaMismatch(eff);
       if (!m) { box.hidden = true; return; }
       var other = band === '5g' ? '24g' : '5g';
@@ -285,9 +397,9 @@
     function hydratePrimarySsidForm(d, force) {
       var form = $('primary-ssid-form');
       if (!form || !d || !d.primary_ssids) return;
-      if (!force && form.contains(document.activeElement)) { renderPssidWpaWarn(d); return; }
-      var band = $('pssid-band').value || '5g';
-      var cfg = d.primary_ssids[band]; if (!cfg) { renderPssidWpaWarn(d); return; }
+      if (!force && editing('primary-ssid-form')) { renderPssidWpaWarn(d); return; }
+      saved('primary-ssid-form');
+      var cfg = d.primary_ssids[net.from]; if (!cfg) { renderPssidWpaWarn(d); return; }
       $('pssid-ssid').value = cfg.ssid || '';
       var enc = normalizePssidEnc(cfg.encryption || 'psk2-aes');
       if ($('pssid-enc').querySelector('option[value="' + enc + '"]')) $('pssid-enc').value = enc;
@@ -299,6 +411,22 @@
       if ($('pssid-md')) $('pssid-md').value = cfg.mobility_domain || '';
       if (force) $('pssid-key').value = '';
       renderPssidWpaWarn(d);
+    }
+
+    // The guest network of a band as it is: saved as shown, it changes nothing. Its passphrase is never read back: left empty, it stays.
+    function hydrateGuestForm(d, force) {
+      if (!$('guest-form') || !d || !d.ssids || (!force && editing('guest-form'))) return;
+      saved('guest-form');
+      var is5 = net.from === '5g', cur = ssidOf(d, is5 ? 'radio1_1' : 'radio0_1'), gi = state.guestIso;
+      $('guest-ssid').value = cur ? cur.ssid : '';
+      $('guest-key').value = '';
+      $('guest-vlan').value = String((cur && d.vlan && d.vlan.enabled && cur.vlanid) || 0);
+      $('guest-en').checked = !cur || !cur.disabled;
+      $('guest-iso').checked = !cur || !!cur.isolate;
+      if (!gi) return;
+      $('guest-block-lan').checked = !!(is5 ? gi.block_5g : gi.block_24g);
+      $('guest-local-only').checked = !!(is5 ? gi.local_5g : gi.local_24g);
+      $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
     }
 
     // Same rules as O.radio_plan in the rpcd plugin: widest channel in MHz, and seconds of radar check before the band is back.
@@ -345,7 +473,8 @@
     function hydrateRadioCfgForm(d, force) {
       var form = $('radio-cfg-form');
       if (!form || !d || !d.radio_config) return;
-      if (!force && form.contains(document.activeElement)) return;
+      if (!force && editing('radio-cfg-form')) return;
+      saved('radio-cfg-form');
       var band = $('rcfg-band').value || '5g';
       var cfg = d.radio_config[band]; if (!cfg) return;
       populateRadioSelects(band);
@@ -369,8 +498,9 @@
     function hydrateMacFilterForm(d, force) {
       var form = $('macf-form');
       if (!form || !d || !d.mac_filter) return;
-      if (!force && form.contains(document.activeElement)) return;
-      var sec = $('macf-sec').value || 'radio1_0';
+      if (!force && editing('macf-form')) return;
+      saved('macf-form');
+      var sec = secOf(net.from);
       var cfg = d.mac_filter[sec] || { mode: 'disabled', macs: [] };
       $('macf-mode').value = cfg.mode || 'disabled';
       $('macf-macs').value = (cfg.macs || []).join('\n');
@@ -411,6 +541,13 @@
       syncRadioWidths: syncRadioWidths,
       hydrateRadioCfgForm: hydrateRadioCfgForm,
       hydrateMacFilterForm: hydrateMacFilterForm,
+      hydrateGuestForm: hydrateGuestForm,
+      netName: netName,
+      netNames: netNames,
+      netSecs: netSecs,
+      secBand: secBand,
+      eachNet: eachNet,
+      openNet: openNet,
       renderRoamEvents: renderRoamEvents
     };
   }

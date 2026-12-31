@@ -17,6 +17,9 @@ The count is in the memory of the web server: `/etc/init.d/uhttpd restart` over 
 Together with it, `/pro/` opens over HTTPS: [`files/etc/uci-defaults/93-i29-https`](../files/etc/uci-defaults/93-i29-https) and
 [`files/etc/init.d/i29-https`](../files/etc/init.d/i29-https). The second one replaces a certificate only when
 a web server started beside the real one has refused it too.
+A certificate and its key are two files, and the power can go between them. `i29acme` and `/pro/` write both beside the ones in use, then rename them;
+[`files/etc/init.d/i29-cert`](../files/etc/init.d/i29-cert), just before the web server at each start, finishes a change that was cut in the middle or drops one that had not begun
+(tests: `src/acme/test_i29acme.c` and [`https612_it.sh`](../../../tests/integration/https612_it.sh)).
 
 ## How it was tested
 

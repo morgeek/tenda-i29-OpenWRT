@@ -102,7 +102,6 @@ for try in 1 2 3 4; do
 done
 [ "$ok_apk" = 1 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
-export I29_PLATFORM=owrt
 # What /pro/ writes outside /etc/config is kept: 2FA, webhook, list of the Wi-Fi keys per device
 for f in /etc/i29pro_totp.secret /etc/i29pro_webhook.url /etc/hostapd.psk.radio1_0; do echo x > "$f"; done
 kept=$(sysupgrade -l); miss=
@@ -125,5 +124,23 @@ cp raw.bin /tmp/i29_fw_upload.bin; page checkFirmwareImage '{}'
 case $R in *'"ok":true'*) ok "an image of the CI, on an i29 that has the files: accepted" ;; *) ko "check: $R" ;; esac
 page applyFirmwareUpgrade "{\"confirm\":\"FLASH_FIRMWARE\",\"sha256\":\"$SHA\",\"keep_config\":false}"
 case $R in *no_wifi*) ok "and refused when the page is told to drop the settings" ;; *) ko "apply without settings: $R" ;; esac
+
+echo "=== an upgrade that stops after it was accepted (A50)"
+real=$(command -v sysupgrade); mv "$real" "$real.real"
+printf '#!/bin/sh\ncase " $* " in *" -T "*) exec %s.real "$@" ;; esac\necho "Failed to write the archive"; exit 3\n' "$real" > "$real"; chmod +x "$real"
+stops() {
+	cp marked.bin /tmp/i29_fw_upload.bin; SHA=$(sha256sum marked.bin | cut -d ' ' -f 1)
+	page applyFirmwareUpgrade "{\"confirm\":\"FLASH_FIRMWARE\",\"sha256\":\"$SHA\",\"keep_config\":true}"
+	case $R in *'"ok":true'*) ;; *) ko "$1: not started: $R"; return ;; esac
+	page getFirmwareUpgrade '{}'
+	case $R in *'"running":true'*) ok "$1: it runs" ;; *) ko "$1: $R" ;; esac
+	i=0; while [ -e /tmp/i29_fw_upgrading ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+	page getFirmwareUpgrade '{}'
+	case $R in *'"running":true'*) ko "$1: still running" ;; *'Failed to write the archive'*) ok "$1: it has stopped, and why" ;; *) ko "$1: $R" ;; esac
+	[ ! -e /tmp/i29_fw_apply.bin ] && ok "$1: the image is no longer in memory" || ko "$1: $(ls -l /tmp/i29_fw_apply.bin)"
+}
+stops "the first time"
+stops "tried again"
+mv "$real.real" "$real"
 
 [ "$fail" = 0 ] && echo "images without Wi-Fi PASSED" || { echo "images without Wi-Fi FAILED"; exit 1; }

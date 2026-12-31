@@ -48,7 +48,7 @@ blueprint:
       selector: {number: {min: 4, max: 40, unit_of_measurement: MiB}}
     overlay_min:
       name: Flash libre minimale (KiB)
-      description: Réserve gardée par overlay_guard = 256 KiB.
+      description: 256 KiB par défaut.
       default: 256
       selector: {number: {min: 64, max: 1024, unit_of_measurement: KiB}}
     notify:

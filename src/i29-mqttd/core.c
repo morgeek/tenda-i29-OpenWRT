@@ -779,10 +779,13 @@ static void do_clients(const struct mq_cfg *c, struct mq_state *s, json_object *
 
 	for (int i = 0; i < s->n_clients; i++) {
 		struct mq_client *cl = &s->clients[i];
-		bool home = cl->present || (cl->last_seen && now - cl->last_seen < c->consider_home);
-		bool changed = home != cl->home;
 		bool is_tracked = tracked(c, cl->mac);
+		bool home, changed;
 
+		if (cl->last_seen > now)	/* the clock went back: count from here, or a device that left stays home for hours */
+			cl->last_seen = now;
+		home = cl->present || (cl->last_seen && now - cl->last_seen < c->consider_home);
+		changed = home != cl->home;
 		cl->home = home;
 		if (changed && s->primed) {
 			if (home) {
@@ -1214,6 +1217,11 @@ int mq_command(const struct mq_cfg *c, struct mq_state *s, json_object *ha, cons
 		}
 	}
 
+	/* A time in the future: the clock went back since. It would refuse every command until it is there again */
+	if (s->last_cmd > now)
+		s->last_cmd = 0;
+	if (s->last_reboot_cmd > now)
+		s->last_reboot_cmd = now;
 	if (s->last_cmd && now - s->last_cmd < 1) {
 		*err = "rate";
 		s->refused++;

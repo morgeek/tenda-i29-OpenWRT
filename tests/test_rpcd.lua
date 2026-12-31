@@ -153,6 +153,7 @@ assert(mod.totp_fail_count("4 1000", 1100) == 4)
 assert(mod.totp_fail_count("5 1000", 1300) == 5, "Lockout must hold for 300 s")
 assert(mod.totp_fail_count("5 1000", 1301) == 0, "Lockout must expire after 300 s")
 assert(mod.totp_fail_count("garbage", 1000) == 0)
+assert(mod.totp_fail_count("5 9000", 1000) == 0, "The clock went back: no lock until it is there again")
 
 -- 2. Config Diff secret redaction tests
 local secrets = {
@@ -177,6 +178,12 @@ assert(mod.valid_peer_host("192.168.1.7") and not mod.valid_peer_host("192.168.0
 assert(mod.valid_rfc1918_ip("10.0.0.1") and mod.valid_rfc1918_ip("172.16.5.2"))
 assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.1"))
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
+assert(not mod.valid_ipv4("010.1.1.1") and not mod.valid_ipv4("192.168.1.0000000007"), "One address, one spelling: 010 is 8 for some programs")
+assert(mod.valid_ipv6_cidr("fd00::1/64") and not mod.valid_ipv6_cidr("fd00::1 /64") and not mod.valid_ipv6_cidr("fd00::1\nx/64"))
+do
+	local r = mod.methods.setRtsThreshold.call({ radio = "radio0", rts = "500" })
+	assert(r.ok == false and r.refused == "rts", "Closed until trial E86 has passed on the i29")
+end
 -- traceroute ends before rpcd stops the call, 30 s, and loses the whole answer: hops x questions x seconds
 do
 	local f = assert(io.open("luci-app-i29-pro/usr/libexec/i29pro/system_methods.lua"))
@@ -408,7 +415,11 @@ do
 	local board, files, test_rc, ran, uci_type = "tenda,i29-guard", {}, 0, {}, {}
 	local test_msg, test_cmd = "Image check failed.", nil
 	local SHA_A, SHA_B = string.rep("a", 64), string.rep("b", 64)
-	fs_stub.readfile = function(p) if p == "/tmp/sysinfo/board_name" then return board .. "\n" end return nil end
+	local upgrade_log
+	fs_stub.readfile = function(p)
+		if p == "/tmp/sysinfo/board_name" then return board .. "\n" end
+		return p == "/tmp/i29_upgrade.log" and upgrade_log or nil
+	end
 	fs_stub.stat = function(p) local f = files[p] return f and { type = "reg", size = f.size } or nil end
 	fs_stub.remove = function(p) files[p] = nil return true end
 	os.rename = function(a, b) if not files[a] then return nil end files[b] = files[a] files[a] = nil return true end
@@ -426,7 +437,7 @@ do
 		return { read = function() return out end, close = function() end }
 	end
 	local check, apply = mod.methods.checkFirmwareImage.call, mod.methods.applyFirmwareUpgrade.call
-	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) and not c:find("logger ", 1, true) then return c end end end
+	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) and not c:find("^logger ") then return c end end end
 
 	files[UP] = { size = 8 * 1048576, sha = SHA_A }
 	board = "tenda,i29"
@@ -451,6 +462,22 @@ do
 	assert(flashed():find("sysupgrade " .. AP, 1, true), "sysupgrade did not get the image set aside: " .. tostring(flashed()))
 	assert(not flashed():find("-n", 1, true), "settings dropped without being asked")
 	assert(not test_cmd:find("-n", 1, true), "checked as if the settings were dropped")
+
+	-- What the page asks afterwards: it runs, it has stopped (and why), or there was none since the start
+	local state = mod.methods.getFirmwareUpgrade.call
+	files["/tmp/i29_fw_upgrading"], upgrade_log = { size = 0 }, "an older one\ni29rc=1\n"
+	r = state({})
+	assert(r.running == true and r.failed == false, "an upgrade that runs was called stopped")
+	files["/tmp/i29_fw_upgrading"] = nil
+	r = state({})
+	assert(r.running == false and r.failed == true and r.code == 1 and r.sysupgrade_msg == "an older one", "an upgrade that stopped is not told")
+	for _, text in ipairs({ "", "Commencing upgrade.\n" }) do
+		upgrade_log = text
+		r = state({})
+		assert(r.running == false and r.failed == false and r.sysupgrade_msg == nil, "a failure without one")
+	end
+	upgrade_log = nil
+	assert(state({}).failed == false, "a failure without an upgrade")
 
 	-- An image without the i29's Wi-Fi firmware (U6): platform.sh refuses it, the page gets a reason that it can translate
 	ran, files[UP], test_rc = {}, { size = 8 * 1048576, sha = SHA_A }, 1
@@ -478,6 +505,38 @@ do
 	assert((okc and res.ok) or (not okc and tostring(res):find("Config Guard", 1, true)),
 		"a port forward was refused by the type check: " .. tostring(okc and res.error or res))
 	fs_stub.readfile, fs_stub.stat, fs_stub.remove, io.popen, io.open, os.rename, os.execute = unpack(saved)
+end
+
+-- The journal (S18): each line in memory, the flash only for a change, or once an hour for what a program repeats
+do
+	local A, now, disk, flash = dofile("luci-app-i29-pro/usr/libexec/i29pro/audit.lua"), 1000000, {}, 0
+	local real_time = os.time
+	os.time = function() return now end
+	local ctx = {
+		fs = { readfile = function(p) return disk[p] and disk[p].text end, stat = function(p) return disk[p] end },
+		json = { stringify = function(t) return t.action .. " " .. t.detail end },
+		writefile_atomic = function(p, text) disk[p] = { text = text, mtime = now } if p == A.COPY then flash = flash + 1 end return true end
+	}
+	A.write_log(ctx, "setLed", "ok")
+	assert(flash == 1 and disk[A.COPY].text == "setLed ok\n", "a change is not in the flash at once")
+	for i = 1, 500 do now = now + 7 A.write_log(ctx, "haCommand", tostring(i), true) end -- 3500 s
+	assert(flash == 1, "a program that repeats itself writes the flash: " .. flash)
+	local _, lines = A.read_log(ctx.fs):gsub("\n", "")
+	assert(lines == 100 and A.read_log(ctx.fs):find("haCommand 500\n$"), "the journal does not hold the last 100 lines")
+	now = now + 100
+	A.write_log(ctx, "haCommand", "late", true)
+	assert(flash == 2 and disk[A.COPY].text == disk[A.LOG].text, "no copy after an hour")
+	now = now + 1
+	A.write_log(ctx, "setLed", "ok")
+	assert(flash == 3, "a change waits for the hour")
+	now = now - 86400 -- the clock goes back: written, and then it counts from there
+	A.write_log(ctx, "haCommand", "back", true)
+	A.write_log(ctx, "haCommand", "again", true)
+	assert(flash == 4, "copies after the clock went back: " .. flash)
+	disk[A.LOG] = nil -- a restart
+	A.write_log(ctx, "haCommand", "restarted", true)
+	assert(A.read_log(ctx.fs):find("setLed ok\nhaCommand back\nhaCommand restarted\n$"), "the journal does not go on after a restart")
+	os.time = real_time
 end
 
 print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key, firmware and port-forward guards).")

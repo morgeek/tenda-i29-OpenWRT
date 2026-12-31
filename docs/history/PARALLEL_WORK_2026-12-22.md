@@ -33,7 +33,7 @@ Tried with git on `173ba38`: every open branch merges without bringing back a re
 | T110-full-audit | `AGENTS.md` |
 | T103, T110-trial-merge | `port/apply.sh` and `port/openwrt-update.sh`: keep the version of T103, which has all 17 packages |
 | T116-lan0-drops-reading | `docs/history/STABILITY_STATUS.md` |
-| T69-pro-ui-followup | `docs/history/AGENT_TASKBOARD.md`, `docs/reference/PRO_UI_AUDIT_6.12.md` |
+| T69-pro-ui-followup | `docs/history/AGENT_TASKBOARD.md`, `docs/history/PRO_UI_AUDIT_6.12.md` |
 
 ## Branches deleted on 2026-12-22
 

@@ -118,7 +118,6 @@ function M.setIpv6Config(args, ctx)
 
 	local addr = tostring(args.ip6addr or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	local gw   = tostring(args.ip6gw or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local ra   = (args.accept_ra == true)
 
 	if mode == "static" then
 		if not O.V.valid_ipv6_cidr(addr) then

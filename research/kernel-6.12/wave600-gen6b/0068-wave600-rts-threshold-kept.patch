@@ -1,0 +1,98 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: gen6b: keep the RTS threshold
+
+0060 gave the threshold to the networks on the air at that moment only. One that started later, and all of them after a restart
+of the firmware, went without, while cfg80211 still showed the value. Each network now gets it when it starts and when it is
+put back. Without a threshold, which is how the i29 starts, nothing is sent (W25).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 7da0813..3eff192 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -67,6 +67,36 @@ static void wave600_reg_notifier(struct wiphy *wiphy, struct regulatory_request
+ 
+ 
+ 
++/* The RTS threshold of the radio, as cfg80211 has it (iw phy, or "rts" of the settings), to the firmware for one network */
++static int wave600_send_rts(struct wave600_vif *vif)
++{
++	struct wave600_radio *radio = vif->radio;
++	u32 threshold = radio->wiphy->rts_threshold;
++	struct wave600_umi_rts_threshold req = { }, cfm = { };
++	int ret;
++
++	req.vap_id = vif->vap_id;
++	req.disable = threshold == (u32)-1;
++	req.threshold = cpu_to_le16(req.disable ? 2347 : threshold);
++	ret = wave600_ipc_cmd_radio(radio->wdev, radio->radio_idx, WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ,
++				    WAVE600_MC_MAN_SET_RTS_THRESHOLD_CFM, &req, sizeof(req), &cfm, sizeof(cfm),
++				    1000, vif->vap_id);
++	return ret ? ret : cfm.status ? -EIO : 0;
++}
++
++/* A network starts, or comes back after a restart of the firmware, which knows no threshold. Without one nothing is sent */
++static void wave600_vif_start_rts(struct wave600_vif *vif)
++{
++	int ret;
++
++	if (!vif->radio->wdev->gen6b || vif->radio->wiphy->rts_threshold == (u32)-1)
++		return;
++	ret = wave600_send_rts(vif);
++	if (ret)
++		dev_warn(vif->radio->wdev->dev, "Radio %u VAP %u: RTS threshold not set: %d\n",
++			 vif->radio->radio_idx, vif->vap_id, ret);
++}
++
+ /*
+  * Radio-wide part of the AP bring-up, for the first AP only: switch the radio on
+  * and tune it to the channel in radio->ap.
+@@ -286,6 +316,7 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	if (ret)
+ 		dev_warn(wdev->dev, "Radio %u start_ap: TS_VAP_CONFIGURE failed: %d\n",
+ 			 radio->radio_idx, ret);
++	wave600_vif_start_rts(vif);
+ 
+ 	/* An interface that comes back: hostapd has given its group key before the AP (see add_key) */
+ 	wave600_send_group_keys(vif);
+@@ -359,6 +390,7 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ 		return ret;
+ 
+ 	wave600_send_ts_vap_configure(vif, 1, 1, 64);
++	wave600_vif_start_rts(vif);
+ 
+ 	wave600_send_group_keys(vif);
+ 
+@@ -1342,31 +1374,12 @@ static int wave600_cfg80211_set_wiphy_params(struct wiphy *wiphy, u32 changed)
+ 	    (wiphy->rts_threshold < 1 || wiphy->rts_threshold > 2347))
+ 		return -EINVAL;
+ 
++	/* The networks that come later get it when they start: wave600_vif_start_rts() */
+ 	for (i = 0; i < WAVE600_MAX_VIFS; i++) {
+-		struct wave600_vif *vif = &radio->vifs[i];
+-		struct wave600_umi_rts_threshold req = { }, cfm = { };
+-		int err;
++		int err = READ_ONCE(radio->vifs[i].vap_added) ? wave600_send_rts(&radio->vifs[i]) : 0;
+ 
+-		if (!READ_ONCE(vif->vap_added))
+-			continue;
+-		req.vap_id = vif->vap_id;
+-		req.get_set_operation = 0;	/* set */
+-		if (wiphy->rts_threshold == (u32)-1) {
+-			req.disable = 1;
+-			req.threshold = cpu_to_le16(2347);
+-		} else {
+-			req.disable = 0;
+-			req.threshold = cpu_to_le16((u16)wiphy->rts_threshold);
+-		}
+-		err = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-					    WAVE600_UM_MAN_SET_RTS_THRESHOLD_REQ,
+-					    WAVE600_MC_MAN_SET_RTS_THRESHOLD_CFM,
+-					    &req, sizeof(req), &cfm, sizeof(cfm),
+-					    1000, vif->vap_id);
+ 		if (err)
+ 			ret = err;
+-		else if (cfm.status)
+-			ret = -EIO;
+ 	}
+ 	return ret;
+ }
