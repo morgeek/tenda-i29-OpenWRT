@@ -57,7 +57,7 @@ async function main() {
   const httpErrs = [];
 
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
     const page = await ctx.newPage();
 
     page.on('console', (m) => { if (m.type() === 'error') consoleErrs.push(m.text()); });
@@ -148,6 +148,16 @@ async function main() {
     await page.keyboard.press('Escape');
     const cmdOpenAfterEsc = await page.locator('#cmdk-dialog').evaluate((el) => el.open);
     assert.equal(cmdOpenAfterEsc, false, '#cmdk-dialog did not close on Escape');
+
+    // Ctrl+K opens the palette, and nothing else: an old prompt() came up over it until T262
+    let dialogs = 0;
+    const onDialog = (d) => { dialogs += 1; d.dismiss(); };
+    page.on('dialog', onDialog);
+    await page.keyboard.press('Control+k');
+    await page.waitForSelector('#cmdk-dialog[open]');
+    await page.keyboard.press('Escape');
+    page.off('dialog', onDialog);
+    assert.equal(dialogs, 0, 'Ctrl+K opened a dialog of the browser');
 
     // 3. Kiosk Mode toggle on & off
     // 7. Browser alerts button is present (kiosk mode removed in v6.16)
@@ -242,6 +252,12 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
+    // A network switched off and on again: a success looks like one
+    const iot = page.locator('#ssid-tbody tr:has-text("radio0_1") button');
+    await iot.click();
+    await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" disabled' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#ssid-tbody tr:has-text("radio0_1") button:not(.btn-danger)').click();
+    await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" enabled' }).waitFor({ state: 'visible', timeout: 5000 });
     const outBox = await page.locator('#logout-btn').boundingBox();
     const pillBox = await page.locator('#live-pill').boundingBox();
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);
@@ -315,8 +331,28 @@ async function main() {
     await page.fill('#fleet-pin', 'sha256//tqxuj+UoLqpUQAUYoGlXVuJNHVTCxGDcWtkFfHAexTM=');
     await page.click('#fleet-add-btn');
     await page.locator('#fleet-tbody', { hasText: 'Garage AP' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#fleet-tbody tr:has-text("Garage AP") button.btn-danger').click();
-    await page.locator('#fleet-tbody tr:has-text("Garage AP")').waitFor({ state: 'detached', timeout: 5000 });
+    const garage = page.locator('#fleet-tbody tr:has-text("Garage AP")');
+    const removeGarage = async (button) => {
+      await garage.locator('button.btn-danger').click();
+      await page.waitForSelector('#confirm-dialog[open]');
+      await page.click(button);
+      await page.waitForSelector('#confirm-dialog:not([open])', { state: 'attached' });
+    };
+    await removeGarage('#confirm-dialog button[value="cancel"]');
+    assert.equal(await garage.count(), 1, 'An access point was removed although the operator said no');
+    // The i29 does not answer an action that has no error handling of its own: the operator is told
+    await page.evaluate(() => {
+      const f = window.fetch;
+      window.fetch = (u, o) => {
+        if (!/manageFleetPeers.*delete/.test(String(o && o.body))) return f(u, o);
+        window.fetch = f;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      };
+    });
+    await removeGarage('#confirm-ok-btn');
+    await page.locator('#toast-region .toast-bad', { hasText: 'No answer from the i29' }).waitFor({ state: 'visible', timeout: 5000 });
+    await removeGarage('#confirm-ok-btn');
+    await garage.waitFor({ state: 'detached', timeout: 5000 });
     // A peer stored before key pinning: never polled until the operator enters its fingerprint
     const attic = page.locator('#fleet-tbody tr:has-text("Attic AP")');
     await attic.locator('.badge-warn').waitFor({ state: 'visible', timeout: 5000 });

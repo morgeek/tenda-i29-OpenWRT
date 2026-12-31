@@ -120,15 +120,15 @@
                 btn.disabled = true;
                 callApi('setSsidEnabled', { section: s.section, enabled: nextEn }).then(function (r) {
                   if (r && r.ok) {
-                    toast(t(nextEn ? 'toast_ssid_on' : 'toast_ssid_off', { ssid: ssidName }), 'ok');
+                    toast(t(nextEn ? 'toast_ssid_on' : 'toast_ssid_off', { ssid: ssidName }), false);
                     refreshAll(true);
                   } else {
                     btn.disabled = false;
-                    toast((r && r.error) || 'Error', 'bad');
+                    toast((r && r.error) || t('failed'), true);
                   }
                 }).catch(function (e) {
                   btn.disabled = false;
-                  toast(String(e && e.message || e), 'bad');
+                  toast(e && (e.name === 'TypeError' || e.name === 'AbortError') ? t('err_no_answer') : String(e && e.message || e), true);
                 });
               }
               var isPrimary = (s.section === 'radio0_0' || s.section === 'radio1_0');

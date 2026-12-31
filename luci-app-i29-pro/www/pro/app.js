@@ -274,7 +274,7 @@
     var span = ce('span', '', msg);
     var close = ce('button', 'btn btn-sm', '×');
     close.type = 'button';
-    close.setAttribute('aria-label', 'Dismiss notification');
+    close.setAttribute('aria-label', t('close'));
     close.addEventListener('click', function () { el.remove(); });
     el.appendChild(span); el.appendChild(close); reg.appendChild(el);
     setTimeout(function () { if (el.parentNode) el.remove(); }, Math.max(4500, String(msg).length * 60)); // time to read it
@@ -411,8 +411,9 @@
     $('login-pass').focus();
   }
 
+  var RPC_TIMEOUT_MS = 75000;   // longer than the web server waits for an answer itself (60 s)
   function callApi(method, params, timeoutMs) {
-    return ubusRpc(state.sid, 'i29pro', method, params, timeoutMs).then(function (res) {
+    return ubusRpc(state.sid, 'i29pro', method, params, timeoutMs || RPC_TIMEOUT_MS).then(function (res) {
       // Backend refuses admin methods for sessions that did not pass 2FA (e.g. 2FA was
       // enabled from another browser): force a fresh login with the TOTP code.
       if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
@@ -427,10 +428,21 @@
       if (e.message === 'SESSION_EXPIRED') logout(t('err_session'));
       else if (e.message === 'TOTP_REQUIRED') logout(t('err_totp_required'));
       else if (e.message === 'PASSWORD_REQUIRED') logout(t('err_no_password'));
-      else $('live-pill').classList.add('is-err');
+      else {
+        $('live-pill').classList.add('is-err');
+        e.rpc = method;
+      }
       throw e;
     });
   }
+  // An action whose caller does not handle the failure itself: never end without a word
+  window.addEventListener('unhandledrejection', function (ev) {
+    var e = ev.reason;
+    if (!e || !e.rpc || !state.sid) return;
+    ev.preventDefault();
+    if (/^get/.test(e.rpc)) return;   // a reading: the state of the link shows it, and the next one follows
+    toast(e.name === 'TypeError' || e.name === 'AbortError' ? t('err_no_answer') : t('failed') + ': ' + e.message, true);
+  });
 
   function callHealth() {
     if (!state.useC) return callApi('getHealth');
@@ -803,9 +815,12 @@
         });
         var bDel = ce('button', 'btn btn-sm btn-danger', t('remove')); bDel.type = 'button';
         bDel.addEventListener('click', function () {
-          callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
-            toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
-            if (r.ok) { loadFleet(true); loadAuditLog(); }
+          askConfirm(t('dlg_fleetdel_t'), t('dlg_fleetdel_b', { name: p.name }), t('remove')).then(function (yes) {
+            if (!yes) return;
+            callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
+              toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+              if (r.ok) { loadFleet(true); loadAuditLog(); }
+            });
           });
         });
         tdAc.appendChild(bPin);
@@ -1308,17 +1323,6 @@
   }
   window.addEventListener('hashchange', syncFromHash);
   syncFromHash();
-  document.addEventListener('keydown', function (e) {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      var choice = prompt('Jump to (' + ALL_TABS.join(', ') + '):', state.tab);
-      if (choice) {
-        var q = choice.trim().toLowerCase();
-        var hit = ALL_TABS.find(function (id) { return id === q || id.indexOf(q) === 0; });
-        if (hit) activateTab(hit);
-      }
-    }
-  });
 
   // Topbar, Language & Auth
   if ($('lang-select')) $('lang-select').addEventListener('change', function (e) { syncLang(e.target.value); });
