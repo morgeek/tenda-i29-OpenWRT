@@ -639,7 +639,7 @@
       ids_approve_one: 'Approuver',
       rf_rec_ch: 'Recommandé : Ch {ch}',
       rf_rec_bw: 'Largeur : {bw}',
-      rf_autochannel_lbl: 'Canal auto de nuit (02h–05h)',
+      rf_autochannel_lbl: 'Chaque nuit à 3 h, prendre un meilleur canal s’il y en a un (coupure de quelques secondes)',
       steer_title: 'Aiguillage de bande & roaming',
       steer_desc_ow: 'Invite un appareil sur la bande qui lui convient mieux (802.11v). C’est l’appareil qui décide. Les deux bandes doivent porter le même nom de réseau.',
       steer_l5_ow: 'Trop faible, sur l’une ou l’autre bande : sous (dBm)',

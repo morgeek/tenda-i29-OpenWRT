@@ -639,7 +639,7 @@
       ids_approve_one: 'Approve',
       rf_rec_ch: 'Recommended: Ch {ch}',
       rf_rec_bw: 'Width: {bw}',
-      rf_autochannel_lbl: 'Night auto-channel (02:00–05:00)',
+      rf_autochannel_lbl: 'Each night at 3:00, take a better channel if there is one (a cut of some seconds)',
       steer_title: 'Band Steering & Roaming',
       steer_desc_ow: 'Invites a device to the band that suits it better (802.11v). The device decides. Both bands need the same network name.',
       steer_l5_ow: 'Weak on either band: below (dBm)',

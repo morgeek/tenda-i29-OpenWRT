@@ -68,7 +68,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 | Function of Tenda's system | Ours | Line |
 |---|---|---|
-| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden, never run | F4, W24 |
+| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden: it has chosen on the simulated system, never on the i29 | F4, W24 |
 | Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). `/pro/` refuses both until channel 52 has passed | W7 |
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
 | 127 clients per band (64 for each network at the start) | 64 at the start, 127 by a choice in `/pro/` (`0072`): on simulated radios only | W8 |

@@ -1,58 +1,53 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# i29-auto-channel (F4, opt-in): selects the least-busy non-DFS channel at night
-# using cfg80211 dump_survey data (`iw dev <if> survey dump`, populated by F11/0059).
+# i29-auto-channel (F4): looks for a better channel once a night, and takes it when it is much better. Off until somebody switches it
+# on (/etc/i29pro_autochannel.conf, enable=1). cron runs it at 3:00.
+#   i29-auto-channel --once       the run of cron: between start_hour and end_hour, once the time is known
+#   i29-auto-channel --now        now, on or off
+#   i29-auto-channel --dry-run    now, on or off: says what it would do, and changes nothing
 #
-# Config: /etc/i29pro_autochannel.conf (disabled by default; missing file = no-op)
-#   enable=0
-#   start_hour=2
-#   end_hour=5
-#   min_gain_pct=15
-#   max_clients=0
-#   chans_2g="1 6 11"
-#   chans_5g="36 40 44 48"
-#   if_2g="phy0-ap0"
-#   if_5g="phy1-ap0"
+# The driver knows the load of another channel from a scan only (0x040C, patch 0059), and only that of a tenth of a second. So: several
+# scans, and their average. The devices stay connected meanwhile (E73). The mark of a channel is its load in per cent, plus 5 for each
+# network of somebody else that overlaps it, heard at -85 dBm or more, 30 at most: at night the air is quiet, and the neighbours come
+# back in the evening. A change costs the devices of the band some seconds: not for less than min_gain_pct, and not while somebody uses it.
 #
-# Flags:
-#   --once      run one evaluation pass
-#   --dry-run   print decisions without modifying UCI or reloading Wi-Fi
-#   -h|--help   show usage
+# The rest of the file, with what it is without them:
+#   start_hour=2 end_hour=5 min_gain_pct=15 chans_2g="1 6 11" chans_5g="36 40 44 48"
 set -u
+PATH=$PATH:/usr/sbin:/usr/bin:/sbin:/bin
 
 CONF=${I29_AC_CONF:-/etc/i29pro_autochannel.conf}
 TIME_KNOWN=${I29_AC_TIME_KNOWN:-/tmp/i29_time_known}
-DRY_RUN=0
+ARMED=${I29_AC_ARMED:-/etc/i29_rollback/armed}
+NET=${I29_AC_NET:-/sys/class/net}
+SCANS=${I29_AC_SCANS:-5}
+PAUSE=${I29_AC_PAUSE:-15}
+BUSY_KB=128	# a second, 1 Mb/s
 
+MODE=once
 for arg in "$@"; do
 	case "$arg" in
 		--once) ;;
-		--dry-run) DRY_RUN=1 ;;
-		-h|--help) echo "usage: i29-auto-channel [--once] [--dry-run]"; exit 0 ;;
+		--now) [ "$MODE" = dry ] || MODE=now ;;
+		--dry-run) MODE=dry ;;
+		-h|--help) echo "usage: i29-auto-channel [--once | --now | --dry-run]"; exit 0 ;;
 		*) echo "i29-auto-channel: unknown option: $arg" >&2; exit 2 ;;
 	esac
 done
-
-[ -r "$CONF" ] || { echo "disabled (no $CONF)"; exit 0; }
 
 enable=0
 start_hour=2
 end_hour=5
 min_gain_pct=15
-max_clients=0
 chans_2g="1 6 11"
 chans_5g="36 40 44 48"
-if_2g="phy0-ap0"
-if_5g="phy1-ap0"
+if [ -r "$CONF" ]; then
+	# shellcheck disable=SC1090
+	. "$CONF" 2>/dev/null || { echo "bad config: $CONF" >&2; exit 1; }
+fi
 
-# shellcheck disable=SC1090
-. "$CONF" 2>/dev/null || { echo "bad config: $CONF" >&2; exit 1; }
+say() { echo "$*"; [ "$MODE" = dry ] || logger -t i29-auto-channel "$*"; }
 
-[ "$enable" = "1" ] || { echo "disabled"; exit 0; }
-[ -e "$TIME_KNOWN" ] || { echo "skip: clock not synced ($TIME_KNOWN missing)"; exit 0; }
-
-hour=${I29_AC_HOUR:-$(date +%H | sed 's/^0//')}
-[ -n "$hour" ] || hour=0
 in_window() {
 	if [ "$start_hour" -le "$end_hour" ]; then
 		[ "$hour" -ge "$start_hour" ] && [ "$hour" -lt "$end_hour" ]
@@ -60,149 +55,112 @@ in_window() {
 		[ "$hour" -ge "$start_hour" ] || [ "$hour" -lt "$end_hour" ]
 	fi
 }
-in_window || { echo "skip: hour $hour outside window ${start_hour}-${end_hour}"; exit 0; }
-
-freq_to_chan() {
-	f=$1
-	if [ "$f" -ge 2412 ] && [ "$f" -le 2472 ]; then
-		echo $(((f - 2407) / 5))
-	elif [ "$f" -eq 2484 ]; then
-		echo 14
-	elif [ "$f" -ge 5180 ] && [ "$f" -le 5825 ]; then
-		echo $(((f - 5000) / 5))
-	else
-		echo 0
-	fi
-}
-
-# Parse `iw dev <if> survey dump` into "<chan> <busy_pct> <noise_dbm> <in_use>"
-parse_survey() {
-	awk '
-	function emit() {
-		if (freq > 0 && active > 0) {
-			pct = int((busy * 100) / active)
-			if (pct > 100) pct = 100
-			printf "%d %d %d %d\n", freq, pct, noise, inuse
-		}
-	}
-	/^Survey data/ { emit(); freq = 0; active = 0; busy = 0; noise = -100; inuse = 0; next }
-	/frequency:/ {
-		for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { freq = $i + 0; break }
-		if ($0 ~ /\[in use\]/) inuse = 1
-		next
-	}
-	/noise:/ {
-		for (i = 1; i <= NF; i++) if ($i ~ /^-[0-9]+$/) { noise = $i + 0; break }
-		next
-	}
-	/channel active time:/ {
-		for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { active = $i + 0; break }
-		next
-	}
-	/channel busy time:/ {
-		for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { busy = $i + 0; break }
-		next
-	}
-	END { emit() }
-	'
-}
-
-allowed_chan() {
-	c=$1
-	list=$2
-	for a in $list; do
-		[ "$c" = "$a" ] && return 0
-	done
-	return 1
-}
-
-same_80mhz_block() {
-	c1=$1
-	c2=$2
-	b1=$(( (c1 - 36) / 16 ))
-	b2=$(( (c2 - 36) / 16 ))
-	[ "$c1" -ge 36 ] && [ "$c2" -ge 36 ] && [ "$b1" -eq "$b2" ]
-}
-
-client_count() {
-	iw dev "$1" station dump 2>/dev/null | grep -c '^Station ' || true
-}
-
-changed=0
-eval_radio() {
-	radio=$1
-	iface=$2
-	allowed=$3
-	htmode=$(uci -q get "wireless.$radio.htmode" 2>/dev/null || echo "")
-
-	cnt=$(client_count "$iface")
-	if [ "$cnt" -gt "$max_clients" ]; then
-		echo "$radio: skip ($cnt clients > max_clients=$max_clients)"
-		return 0
-	fi
-
-	survey=$(iw dev "$iface" survey dump 2>/dev/null | parse_survey)
-	[ -n "$survey" ] || { echo "$radio: skip (empty survey on $iface)"; return 0; }
-
-	cur_ch=""
-	cur_pct=""
-	best_ch=""
-	best_pct=999
-	best_noise=999
-
-	while read -r freq pct noise inuse; do
-		ch=$(freq_to_chan "$freq")
-		[ "$ch" -gt 0 ] || continue
-		if [ "$inuse" = "1" ]; then
-			cur_ch=$ch
-			cur_pct=$pct
-		fi
-		allowed_chan "$ch" "$allowed" || continue
-		if [ "$pct" -lt "$best_pct" ] || { [ "$pct" -eq "$best_pct" ] && [ "$noise" -lt "$best_noise" ]; }; then
-			best_ch=$ch
-			best_pct=$pct
-			best_noise=$noise
-		fi
-	done <<EOF
-$survey
-EOF
-
-	[ -n "$best_ch" ] || { echo "$radio: skip (no allowed candidate in survey)"; return 0; }
-	if [ -z "$cur_ch" ]; then
-		echo "$radio: skip (current channel not in survey)"
-		return 0
-	fi
-	if [ "$best_ch" = "$cur_ch" ]; then
-		echo "$radio: keep ch=$cur_ch (busy=${cur_pct}%)"
-		return 0
-	fi
-	case "$htmode" in
-		*80|*160)
-			if [ "$radio" = "radio1" ] && same_80mhz_block "$cur_ch" "$best_ch"; then
-				echo "$radio: keep ch=$cur_ch (same $htmode block as ch=$best_ch)"
-				return 0
-			fi ;;
-	esac
-	gain=$((cur_pct - best_pct))
-	if [ "$gain" -lt "$min_gain_pct" ]; then
-		echo "$radio: keep ch=$cur_ch (busy=${cur_pct}%, best=$best_ch busy=${best_pct}%, gain=${gain}% < ${min_gain_pct}%)"
-		return 0
-	fi
-
-	echo "$radio: switch $cur_ch -> $best_ch (busy ${cur_pct}% -> ${best_pct}%, gain=${gain}%)"
-	if [ "$DRY_RUN" = "1" ]; then
-		return 0
-	fi
-	uci set "wireless.$radio.channel=$best_ch" && uci commit wireless && changed=1
-	command -v logger >/dev/null 2>&1 && logger -t i29-auto-channel "$radio: channel $cur_ch -> $best_ch (busy ${cur_pct}% -> ${best_pct}%)"
-}
-
-eval_radio radio0 "$if_2g" "$chans_2g"
-eval_radio radio1 "$if_5g" "$chans_5g"
-
-if [ "$changed" = "1" ] && [ "$DRY_RUN" = "0" ]; then
-	if command -v i29-wifi-reload >/dev/null 2>&1; then
-		i29-wifi-reload
-	fi
+if [ "$MODE" = once ]; then
+	[ "$enable" = 1 ] || { echo "disabled"; exit 0; }
+	[ -e "$TIME_KNOWN" ] || { echo "skip: clock not synced ($TIME_KNOWN missing)"; exit 0; }
+	hour=${I29_AC_HOUR:-$(date +%H)}; hour=${hour#0}
+	in_window || { echo "skip: hour $hour outside window ${start_hour}-${end_hour}"; exit 0; }
 fi
+# A setting of /pro/ that nobody has confirmed yet may be taken back, and this one with it
+[ ! -e "$ARMED" ] || { say "skip: a setting waits to be confirmed on /pro/"; exit 0; }
+
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 1' HUP INT TERM
+
+channel_of() { iw dev "$1" info 2>/dev/null | sed -n 's/^[[:space:]]*channel \([0-9]*\) .*/\1/p'; }
+# What every network of a radio has carried, in kB
+carried() { cat "$NET/${1%%-*}"-ap*/statistics/[rt]x_bytes 2>/dev/null | awk '{ s += $1 } END { printf "%.0f\n", s / 1024 }'; }
+seconds() { cut -d. -f1 /proc/uptime; }
+
+# The marks: "channel mark load networks", the best first. $1 = the channel in use, $2 = the ones to compare it with
+marks() {
+	awk -v use="$1" -v list="$1 $2" -v need="$(((SCANS + 1) / 2))" '
+		function chan(f) { return f == 2484 ? 14 : f < 5000 ? (f - 2407) / 5 : (f - 5000) / 5 }
+		function near(a, b) { return a < 36 || b < 36 ? (a < 36 && b < 36 && a - b < 4 && b - a < 4) : int((a - 36) / 16) == int((b - 36) / 16) }
+		FNR == 1 { file = FILENAME; sub(/.*\//, "", file) }
+		file == "own" && $1 == "addr" { own[$2] = 1 }
+		file == "loads" && /^Survey data/ { f = active = 0 }
+		file == "loads" && $1 == "frequency:" { f = chan($2) }
+		file == "loads" && /channel active time:/ { active = $4 }
+		file == "loads" && /channel busy time:/ && f && active > 0 { p = $4 * 100 / active; sum[f] += p > 100 ? 100 : p; n[f]++ }
+		file == "nets" && /^BSS [0-9a-f]/ { bss = substr($2, 1, 17) }
+		file == "nets" && $1 == "freq:" { at[bss] = chan($2) }
+		file == "nets" && $1 == "signal:" && (!(bss in best) || $2 + 0 > best[bss]) { best[bss] = $2 + 0 }
+		END {
+			m = split(list, c, " ")
+			for (i = 1; i <= m; i++) {
+				if (n[c[i]] < need) continue
+				nets = 0
+				for (b in best) if (!(b in own) && best[b] >= -85 && near(at[b], c[i])) nets++
+				load = int(sum[c[i]] / n[c[i]] + 0.5)
+				print c[i], load + (nets > 6 ? 30 : nets * 5), load, nets
+			}
+		}' "$TMP/own" "$TMP/loads" "$TMP/nets" | sort -n -k 2,2 -k 3,3
+}
+
+changed=""
+eval_radio() { # $1 = radio, $2 = its first network, $3 = its channels
+	cur=$(channel_of "$2")
+	[ -n "$cur" ] || { say "$1: not on the air"; return 0; }
+	others=""
+	wide=0; case "$(uci -q get "wireless.$1.htmode")" in *80|*160) wide=1 ;; esac
+	for c in $3; do
+		[ "$c" != "$cur" ] || continue
+		# The networks take the whole block of 80 MHz: another number in it changes nothing
+		[ "$wide" = 1 ] && [ "$cur" -ge 36 ] && [ $(((c - 36) / 16)) -eq $(((cur - 36) / 16)) ] && continue
+		others="$others $c"
+	done
+	[ -n "$others" ] || { say "$1: stays on $cur, there is no other block of channels"; return 0; }
+
+	iw dev > "$TMP/own" 2>/dev/null
+	: > "$TMP/loads"; : > "$TMP/nets"
+	b0=$(carried "$2") t0=$(seconds) i=0
+	while [ "$i" -lt "$SCANS" ]; do
+		[ "$i" = 0 ] || sleep "$PAUSE"
+		i=$((i + 1))
+		# A scan that failed leaves the loads of the one before
+		iw dev "$2" scan ap-force >> "$TMP/nets" 2>/dev/null || continue
+		iw dev "$2" survey dump >> "$TMP/loads" 2>/dev/null
+	done
+	rate=$((($(carried "$2") - b0) / ($(seconds) - t0 + 1)))
+	[ "$rate" -lt "$BUSY_KB" ] || { say "$1: stays on $cur, somebody uses it ($rate kB/s)"; return 0; }
+
+	marks "$cur" "$others" > "$TMP/marks"
+	read -r c_ch c_mark c_load c_nets <<EOF
+$(grep "^$cur " "$TMP/marks")
+EOF
+	read -r b_ch b_mark b_load b_nets <<EOF
+$(grep -v "^$cur " "$TMP/marks" | head -n 1)
+EOF
+	[ -n "$c_ch" ] && [ -n "$b_ch" ] || { say "$1: stays on $cur, the driver gave no load to compare"; return 0; }
+	what="$cur: load $c_load %, $c_nets other networks; $b_ch: load $b_load %, $b_nets"
+	if [ $((c_mark - b_mark)) -lt "$min_gain_pct" ]; then
+		say "$1: stays on $cur ($what)"
+		return 0
+	fi
+	say "$1: switch $cur -> $b_ch ($what)"
+	[ "$MODE" != dry ] || return 0
+	uci set "wireless.$1.channel=$b_ch" && changed="$changed $1:$2:$cur:$b_ch"
+}
+
+eval_radio radio0 phy0-ap0 "$chans_2g"
+eval_radio radio1 phy1-ap0 "$chans_5g"
+[ -n "$changed" ] || exit 0
+
+uci commit wireless
+i29-wifi-reload
+# The networks must be there on the new channel, or they go back to the former one
+back=""
+for x in $changed; do
+	IFS=: read -r radio iface old new <<EOF
+$x
+EOF
+	i=0
+	while [ "$(channel_of "$iface")" != "$new" ] && [ "$i" -lt 30 ]; do sleep 1; i=$((i + 1)); done
+	[ "$(channel_of "$iface")" != "$new" ] || continue
+	say "$radio: did not start on $new, back to $old"
+	uci set "wireless.$radio.channel=$old" && back=1
+done
+[ -z "$back" ] || { uci commit wireless; i29-wifi-reload; }
 exit 0

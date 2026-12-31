@@ -21,11 +21,12 @@ end
 
 function M.setAutoChannel(args)
 	local en = (args.enabled == true or args.enabled == 1 or args.enabled == "1")
-	local f = io.open("/etc/i29pro_autochannel.conf", "w")
+	local f = io.open("/etc/i29pro_autochannel.conf", "r")
+	local rest = f and f:read("*a") or ""	-- hours and channels that somebody has written there stay
+	if f then f:close() end
+	f = io.open("/etc/i29pro_autochannel.conf", "w")
 	if not f then return { ok = false, error = "cannot write /etc/i29pro_autochannel.conf" } end
-	f:write("enable=" .. (en and "1" or "0") .. "\n" ..
-		"start_hour=2\nend_hour=5\nmin_gain_pct=15\nmax_clients=0\n" ..
-		"chans_2g=\"1 6 11\"\nchans_5g=\"36 40 44 48\"\n")
+	f:write("enable=" .. (en and "1" or "0") .. "\n" .. (rest:gsub("enable=[^\n]*\n?", "")))
 	f:close()
 	return { ok = true, enabled = en }
 end

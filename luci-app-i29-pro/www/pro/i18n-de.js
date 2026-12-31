@@ -639,7 +639,7 @@
       ids_approve_one: 'Freigeben',
       rf_rec_ch: 'Empfohlen: Ch {ch}',
       rf_rec_bw: 'Breite: {bw}',
-      rf_autochannel_lbl: 'Nacht-Autokanal (02:00–05:00)',
+      rf_autochannel_lbl: 'Jede Nacht um 3 Uhr einen besseren Kanal nehmen, wenn es einen gibt (einige Sekunden Unterbrechung)',
       steer_title: 'Band-Steering & Roaming',
       steer_desc_ow: 'Lädt ein Gerät auf das besser passende Band ein (802.11v). Das Gerät entscheidet. Beide Bänder brauchen denselben Netzwerknamen.',
       steer_l5_ow: 'Zu schwach, auf beiden Bändern: unter (dBm)',

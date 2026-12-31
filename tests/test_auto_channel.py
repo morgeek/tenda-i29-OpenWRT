@@ -1,190 +1,193 @@
 #!/usr/bin/env python3
-"""Unit tests for research/kernel-6.12/files/usr/sbin/i29-auto-channel (F4 / T249)."""
+"""research/kernel-6.12/files/usr/sbin/i29-auto-channel (F4): the real program, with a made-up iw that knows the load of a channel from a
+scan only, as the driver does."""
+import json
 import os
-import stat
 import subprocess
 import tempfile
 import unittest
 
-SCRIPT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "research", "kernel-6.12", "files", "usr", "sbin", "i29-auto-channel")
-)
+SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "research", "kernel-6.12", "files", "usr", "sbin", "i29-auto-channel"))
 
-SURVEY_2G = """\
-Survey data from phy0-ap0
-\tfrequency:\t\t\t2412 MHz [in use]
-\tnoise:\t\t\t\t-85 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t62 ms
-Survey data from phy0-ap0
-\tfrequency:\t\t\t2437 MHz
-\tnoise:\t\t\t\t-92 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t14 ms
-Survey data from phy0-ap0
-\tfrequency:\t\t\t2422 MHz
-\tnoise:\t\t\t\t-99 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t2 ms
-Survey data from phy0-ap0
-\tfrequency:\t\t\t2462 MHz
-\tnoise:\t\t\t\t-88 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t14 ms
+# iw as the i29 answers. air.json: for each network, its channel, the loads of each scan in turn, the networks heard in all of them
+IW = """#!/usr/bin/env python3
+import json, os, sys
+D = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+air, a = json.load(open(D + "/air.json")), sys.argv[1:]
+FREQ = {**{c: 2407 + 5 * c for c in range(1, 14)}, **{c: 5000 + 5 * c for c in range(36, 145, 4)}}
+if a == ["dev"]:
+    for name in air:
+        print("phy#0\\n\\tInterface %s\\n\\t\\taddr 58:d9:d5:00:00:01" % name)
+    sys.exit()
+name = a[1]
+if name not in air:
+    sys.exit("No such device")
+me, seen = air[name], D + "/scans." + name
+n = int(open(seen).read()) if os.path.exists(seen) else 0
+if a[2:] == ["info"]:
+    c = open(D + "/chan." + name).read() if os.path.exists(D + "/chan." + name) else me["channel"]
+    print("Interface %s\\n\\ttype AP\\n\\tchannel %s (%d MHz), width: 20 MHz, center1: 1 MHz" % (name, c, FREQ[int(c)]))
+elif a[2:] == ["scan", "ap-force"]:
+    open(seen, "w").write(str(n + 1))
+    if n in me.get("fails", []):
+        sys.exit("command failed: Resource busy (-16)")
+    for i, (c, dbm) in enumerate(me["nets"]):
+        print("BSS 02:00:00:00:00:%02x(on %s)\\n\\tfreq: %d.0\\n\\tsignal: %d.00 dBm\\n\\tSSID: x\\n\\tBSS Load:\\n\\t\\t * station count: 3" % (i, name, FREQ[c], dbm))
+    print("BSS 58:d9:d5:00:00:01(on %s)\\n\\tfreq: %d.0\\n\\tsignal: -20.00 dBm" % (name, FREQ[me["channel"]]))
+elif a[2:] == ["survey", "dump"]:
+    for c, loads in me["loads"].items():
+        if n or int(c) == me["channel"]:
+            print("Survey data from %s\\n\\tfrequency:\\t\\t\\t%d MHz%s\\n\\tnoise:\\t\\t\\t\\t-90 dBm\\n\\tchannel active time:\\t\\t100 ms\\n\\tchannel busy time:\\t\\t%d ms"
+                  % (name, FREQ[int(c)], " [in use]" if int(c) == me["channel"] else "", loads[(n - 1) % len(loads)]))
 """
-
-SURVEY_5G_DFS = """\
-Survey data from phy1-ap0
-\tfrequency:\t\t\t5180 MHz [in use]
-\tnoise:\t\t\t\t-90 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t25 ms
-Survey data from phy1-ap0
-\tfrequency:\t\t\t5260 MHz
-\tnoise:\t\t\t\t-95 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t1 ms
-Survey data from phy1-ap0
-\tfrequency:\t\t\t5200 MHz
-\tnoise:\t\t\t\t-91 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t18 ms
+UCI = """#!/bin/sh
+D=${0%/bin/uci}
+case "$*" in
+	"-q get wireless.radio1.htmode") cat "$D/ht5" ;;
+	"-q get "*) echo HE20 ;;
+	*) echo "$*" >> "$D/uci" ;;
+esac
 """
-
-
-def _write_exec(path, body):
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(body)
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+# The networks start again on the channel of the settings, unless the radio refuses it
+RELOAD = """#!/bin/sh
+D=${0%/bin/i29-wifi-reload}
+echo reload >> "$D/reloads"
+for r in "0 phy0-ap0" "1 phy1-ap0"; do
+	c=$(sed -n "s/^set wireless.radio${r%% *}.channel=//p" "$D/uci" | tail -n 1)
+	[ -z "$c" ] || [ "$c" = "$(cat "$D/refused" 2>/dev/null)" ] || printf %s "$c" > "$D/chan.${r#* }"
+done
+"""
 
 
 class TestAutoChannel(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.bin = os.path.join(self.tmp.name, "bin")
-        os.makedirs(self.bin)
-        self.conf = os.path.join(self.tmp.name, "ac.conf")
-        self.tk = os.path.join(self.tmp.name, "time_known")
-        self.uci_log = os.path.join(self.tmp.name, "uci.log")
-        self.reload_log = os.path.join(self.tmp.name, "reload.log")
-        with open(self.tk, "w", encoding="utf-8") as f:
-            f.write("1\n")
-        _write_exec(os.path.join(self.bin, "uci"), f"""#!/bin/sh
-if [ "$1" = "-q" ] && [ "$2" = "get" ]; then
-  case "$3" in
-    wireless.radio1.htmode) echo "HE80" ;;
-    *) echo "HE20" ;;
-  esac
-else
-  echo "$*" >> "{self.uci_log}"
-fi
-""")
-        _write_exec(os.path.join(self.bin, "i29-wifi-reload"), f"""#!/bin/sh
-echo "reload" >> "{self.reload_log}"
-""")
+        self.addCleanup(self.tmp.cleanup)
+        self.d = self.tmp.name
+        for name, body in {"iw": IW, "uci": UCI, "i29-wifi-reload": RELOAD, "logger": '#!/bin/sh\necho "$*" >> "${0%/bin/logger}/log"\n',
+                           "sleep": '#!/bin/sh\nD=${0%/bin/sleep}; echo "$1" >> "$D/slept"\n[ ! -e "$D/traffic" ] || cat "$D/traffic" > "$D/net/phy0-ap1/statistics/tx_bytes"\n'}.items():
+            self.put("bin/" + name, body)
+            os.chmod(os.path.join(self.d, "bin", name), 0o755)
+        self.put("time_known", "")
+        self.put("conf", "enable=1\n")
+        self.put("ht5", "HE80\n")
+        for n in ("phy0-ap0", "phy0-ap1", "phy1-ap0"):
+            for k in ("rx_bytes", "tx_bytes"):
+                self.put("net/%s/statistics/%s" % (n, k), "5000000000\n")
+        self.air = {"phy0-ap0": {"channel": 1, "loads": {1: [62], 3: [2], 6: [30], 11: [14]}, "nets": []},
+                    "phy1-ap0": {"channel": 36, "loads": {36: [40], 44: [5], 52: [1]}, "nets": []}}
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def put(self, rel, text):
+        path = os.path.join(self.d, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
 
-    def _run(self, survey_2g=SURVEY_2G, survey_5g=SURVEY_5G_DFS, sta_2g=0, sta_5g=0,
-             conf_text="enable=1\nstart_hour=2\nend_hour=5\nmin_gain_pct=15\nmax_clients=0\n",
-             hour="3", time_known=True, args=("--once",)):
-        if conf_text is not None:
-            with open(self.conf, "w", encoding="utf-8") as f:
-                f.write(conf_text)
-        elif os.path.exists(self.conf):
-            os.remove(self.conf)
-        if time_known:
-            with open(self.tk, "w", encoding="utf-8") as f:
-                f.write("1\n")
-        elif os.path.exists(self.tk):
-            os.remove(self.tk)
-        s2 = os.path.join(self.tmp.name, "s2")
-        s5 = os.path.join(self.tmp.name, "s5")
-        with open(s2, "w", encoding="utf-8") as f:
-            f.write(survey_2g)
-        with open(s5, "w", encoding="utf-8") as f:
-            f.write(survey_5g)
-        _write_exec(os.path.join(self.bin, "iw"), f"""#!/bin/sh
-if [ "$3" = "survey" ]; then
-  [ "$2" = "phy0-ap0" ] && cat "{s2}" || cat "{s5}"
-elif [ "$3" = "station" ]; then
-  n=$([ "$2" = "phy0-ap0" ] && echo {sta_2g} || echo {sta_5g})
-  i=0; while [ "$i" -lt "$n" ]; do echo "Station aa:bb:cc:dd:ee:0$i"; i=$((i+1)); done
-fi
-""")
-        env = dict(os.environ)
-        env["PATH"] = self.bin + ":" + env["PATH"]
-        env["I29_AC_CONF"] = self.conf
-        env["I29_AC_TIME_KNOWN"] = self.tk
-        env["I29_AC_HOUR"] = hour
-        return subprocess.run(["sh", SCRIPT, *args], env=env, text=True, capture_output=True)
-
-    def _log(self, path):
+    def text(self, rel):
+        path = os.path.join(self.d, rel)
         if not os.path.exists(path):
             return ""
         with open(path, encoding="utf-8") as f:
             return f.read()
 
-    def test_missing_or_disabled_conf(self):
-        r = self._run(conf_text=None)
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("disabled", r.stdout)
-        r = self._run(conf_text="enable=0\n")
-        self.assertEqual(r.returncode, 0)
-        self.assertEqual(self._log(self.uci_log), "")
+    def run_it(self, *args, hour="3"):
+        self.put("air.json", json.dumps(self.air))
+        env = dict(os.environ, PATH=self.d + "/bin:" + os.environ["PATH"], I29_AC_CONF=self.d + "/conf", I29_AC_TIME_KNOWN=self.d + "/time_known",
+                   I29_AC_ARMED=self.d + "/armed", I29_AC_NET=self.d + "/net", I29_AC_HOUR=hour)
+        r = subprocess.run(["sh", SCRIPT, *(args or ("--once",))], env=env, text=True, capture_output=True, timeout=60)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
 
-    def test_clock_and_window_guards(self):
-        r = self._run(time_known=False)
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("clock not synced", r.stdout)
-        r = self._run(hour="14")
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("outside window", r.stdout)
-        self.assertEqual(self._log(self.uci_log), "")
+    def untouched(self):
+        self.assertEqual((self.text("uci"), self.text("reloads")), ("", ""))
 
-    def test_picks_clean_non_overlapping_and_ignores_dfs_and_hysteresis(self):
-        # 2.4G: ch 3 (2422) is 2% but NOT in {1,6,11}; ch 6 (14%, -92 dBm) beats ch 11 (14%, -88 dBm) on noise!
-        # 5G: ch 52 (5260) is DFS (ignored); ch 40 (18%) only saves 7% < min_gain_pct=15 -> keep ch 36!
-        r = self._run()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("radio0: switch 1 -> 6", r.stdout)
-        self.assertIn("radio1: keep ch=36", r.stdout)
-        self.assertIn("set wireless.radio0.channel=6", self._log(self.uci_log))
-        self.assertNotIn("radio1.channel", self._log(self.uci_log))
-        self.assertEqual(self._log(self.reload_log).strip(), "reload")
+    def test_off_wrong_hour_no_time(self):
+        for change in (lambda: self.put("conf", "enable=0\n"), lambda: os.remove(self.d + "/conf")):
+            change()
+            self.assertEqual(self.run_it(), "disabled\n")
+        self.put("conf", "enable=1\n")
+        self.assertIn("outside window", self.run_it(hour="14"))
+        self.assertIn("outside window", self.run_it(hour="08"))
+        os.remove(self.d + "/time_known")
+        self.assertIn("clock not synced", self.run_it())
+        self.assertEqual(self.text("scans.phy0-ap0"), "", "no scan either")
+        self.untouched()
 
-    def test_client_guard_skips_busy_radio(self):
-        r = self._run(sta_2g=2, sta_5g=0)
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("radio0: skip (2 clients > max_clients=0)", r.stdout)
-        self.assertEqual(self._log(self.uci_log), "")
+    def test_a_better_channel_is_taken(self):
+        out = self.run_it()
+        self.assertIn("radio0: switch 1 -> 11 (1: load 62 %, 0 other networks; 11: load 14 %, 0)", out)      # not 3, that overlaps
+        self.assertIn("radio1: stays on 36, there is no other block of channels", out)
+        self.assertEqual(self.text("uci").splitlines(), ["set wireless.radio0.channel=11", "commit wireless"])
+        self.assertEqual(self.text("reloads"), "reload\n")
+        self.assertEqual((self.text("scans.phy0-ap0"), self.text("scans.phy1-ap0")), ("5", ""), "the band without a choice is not scanned")
+        self.assertIn("switch 1 -> 11", self.text("log"))
 
-    def test_dry_run_makes_no_changes(self):
-        r = self._run(args=("--once", "--dry-run"))
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("radio0: switch 1 -> 6", r.stdout)
-        self.assertEqual(self._log(self.uci_log), "")
-        self.assertEqual(self._log(self.reload_log), "")
+    def test_the_average_of_several_scans(self):
+        self.air["phy0-ap0"]["loads"] = {1: [90, 10, 10, 10, 10], 6: [45, 45, 45, 45, 45], 11: [0, 50, 50, 50, 50]}
+        self.assertIn("stays on 1 (1: load 26 %, 0 other networks; 11: load 40 %, 0)", self.run_it())
+        self.untouched()
 
-    def test_5ghz_he80_skips_intrablock_switch(self):
-        # ch 44 is in the same 80 MHz block (36..48) as ch 36: even with 30% gain, skip bounce!
-        s5 = """\
-Survey data from phy1-ap0
-\tfrequency:\t\t\t5180 MHz [in use]
-\tnoise:\t\t\t\t-90 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t40 ms
-Survey data from phy1-ap0
-\tfrequency:\t\t\t5220 MHz
-\tnoise:\t\t\t\t-92 dBm
-\tchannel active time:\t\t100 ms
-\tchannel busy time:\t\t5 ms
-"""
-        r = self._run(survey_5g=s5)
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("radio1: keep ch=36 (same HE80 block as ch=44)", r.stdout)
-        self.assertNotIn("radio1.channel", self._log(self.uci_log))
+    def test_a_small_gain_is_not_worth_a_cut(self):
+        self.air["phy0-ap0"]["loads"] = {1: [20], 6: [6], 11: [9]}
+        self.assertIn("stays on 1", self.run_it())
+        self.put("conf", "enable=1\nmin_gain_pct=14\n")
+        self.assertIn("switch 1 -> 6", self.run_it())
+
+    def test_the_neighbours_count(self):
+        me = self.air["phy0-ap0"]
+        me["loads"] = {1: [4], 6: [3], 11: [2]}
+        me["nets"] = [(1, -60), (2, -70), (4, -85), (5, -50), (7, -86), (11, -90)]     # 5 overlaps 6 only, and 4 both; the last two are too far
+        self.assertIn("switch 1 -> 11 (1: load 4 %, 3 other networks; 11: load 2 %, 0)", self.run_it())
+
+    def test_a_neighbour_everywhere_is_no_reason(self):
+        me = self.air["phy0-ap0"]
+        me["loads"] = {1: [4], 6: [3], 11: [2]}
+        me["nets"] = [(1, -60)] * 12 + [(6, -60)] * 7 + [(11, -60)] * 8
+        self.assertIn("stays on 1", self.run_it(), "30 at most")
+
+    def test_scans_that_fail(self):
+        self.air["phy0-ap0"]["fails"] = [0, 3]
+        self.assertIn("switch 1 -> 11", self.run_it())
+        for f in ("uci", "reloads", "scans.phy0-ap0", "chan.phy0-ap0"):
+            os.remove(os.path.join(self.d, f))
+        self.air["phy0-ap0"]["fails"] = [0, 1, 3]
+        self.assertIn("the driver gave no load to compare", self.run_it())
+        self.untouched()
+
+    def test_not_while_somebody_uses_it(self):
+        self.put("traffic", str(5000000000 + 600 * 1024 * 1024))      # another network of the same radio
+        self.assertIn("radio0: stays on 1, somebody uses it", self.run_it())
+        self.untouched()
+
+    def test_dry_run_and_now(self):
+        os.remove(self.d + "/conf")
+        self.assertIn("switch 1 -> 11", self.run_it("--dry-run", hour="14"))
+        self.assertEqual(self.text("log"), "")
+        self.untouched()
+        os.remove(self.d + "/scans.phy0-ap0")
+        self.assertIn("switch 1 -> 11", self.run_it("--now", hour="14"))
+        self.assertEqual(self.text("reloads"), "reload\n")
+
+    def test_a_setting_not_confirmed_yet(self):
+        self.put("armed", "")
+        self.assertIn("waits to be confirmed", self.run_it())
+        self.untouched()
+
+    def test_back_when_the_radio_does_not_start_there(self):
+        self.put("refused", "11")
+        self.assertIn("radio0: did not start on 11, back to 1", self.run_it())
+        self.assertEqual([x for x in self.text("uci").splitlines() if x.startswith("set")], ["set wireless.radio0.channel=11", "set wireless.radio0.channel=1"])
+        self.assertEqual(self.text("reloads"), "reload\nreload\n")
+
+    def test_the_wifi_is_off(self):
+        self.air = {}
+        self.assertEqual(self.run_it(), "radio0: not on the air\nradio1: not on the air\n")
+        self.untouched()
+
+    def test_5ghz_at_20_mhz_has_a_choice(self):
+        self.put("ht5", "HE20\n")
+        self.air["phy0-ap0"]["loads"] = {1: [0], 6: [0], 11: [0]}
+        self.assertIn("radio1: switch 36 -> 44", self.run_it())       # 52 has nothing to do with it: a radar channel
 
 
 if __name__ == "__main__":

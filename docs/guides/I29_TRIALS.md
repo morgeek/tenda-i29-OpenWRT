@@ -58,7 +58,8 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | A new password | Nothing | E35 |
 | Read-only account, address of the i29 and its gateway, IPv6, a certificate of one's own, 802.11k neighbours typed by hand | Nothing | By hand (U1, U4) |
 | *Connection Watch* that acts | Off. It has warned on the i29 (HWF, E34), it has never had to act | E95 |
-| Night auto-channel (hidden), 802.11r | They are there, off. Nothing | None yet (F4, F1) |
+| Automatic channel at night (hidden) | Off. Nothing: until T265 it could not work | E96 |
+| 802.11r | It is there, off. Nothing | None yet (F1) |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
 | Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
@@ -256,6 +257,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E93** | Seven networks on 2.4 GHz and four on 5 GHz, below | The Wi-Fi, some seconds at the first one | W31 |
 | **E94** | Speed limits, below. An image with `kmod-nft-netdev` | The guest network only; the Wi-Fi, some seconds at one restart | W32 |
 | **E95** | *Connection Watch* that acts, below | The Wi-Fi, two or three minutes; then one restart of the i29 | F8 |
+| **E96** | The automatic channel at night, below | 2.4 GHz, some seconds when its channel changes | F4 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -441,6 +443,20 @@ ip addr del 192.0.2.1/32 dev lo                            # it restarts within 
 
 After it, the Wi-Fi is on and the alert is there. A quarter of an hour later `uptime` still counts from that start: one restart, not two. **Way back:** *System*, *Connection Watch*, the address of the box, *Alert only*, `Apply`; `rm -f /etc/i29_uplink_reboots`.
 
+**E96.** By hand first, in the day, then three nights by itself:
+
+```sh
+iw dev phy0-ap0 survey dump | grep -c frequency            # 1 after a start: only the channel in use has a load
+time i29-auto-channel --dry-run                            # a minute and a half: the loads, and what it would do
+iw dev phy0-ap0 survey dump | grep -c frequency            # 11 or more: the scans have measured the others
+i29-auto-channel --now                                     # "stays", or "switch": 2.4 GHz is then cut for some seconds
+iw dev phy0-ap0 info | grep channel                        # what it said
+echo enable=1 > /etc/i29pro_autochannel.conf               # /pro/ shows the box from now on, to switch it off
+logread -e i29-auto-channel                                # in the morning: a line for each band
+```
+
+If it stays on its channel, the busiest of 1, 6 and 11 is set in */pro/* first, and it must leave it. No device is lost during the scans. After a change, the load that it gives the next night for the new channel is under the one that it gave for the former. In three nights it changes once at most, and does not come back. 5 GHz at 80 MHz has one block of channels without the radar channels: it stays. **Way back:** the box off.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -573,5 +589,5 @@ U-APSD and RADIUS have no trial yet (W11).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
-- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
+- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

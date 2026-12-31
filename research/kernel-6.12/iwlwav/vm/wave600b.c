@@ -897,6 +897,17 @@ static void fw_request(WaveState *s, uint32_t desc)
     case UM_MAN_PVT_READ_REQ:
         stl_le_p(p + 4, 62);                 /* degrees */
         break;
+    case UM_MAN_GET_CHANNEL_LOAD_REQ: {      /* per cent, of the channel where the radio is now. WAVE_LOAD="11:60,6:40": 0 elsewhere */
+        unsigned load = 0;
+
+        for (const char *e = getenv("WAVE_LOAD"); e && *e; e = strchr(e, ',') ? strchr(e, ',') + 1 : NULL) {
+            if (atoi(e) == s->chan[radio & 1].primary && strchr(e, ':')) {
+                load = atoi(strchr(e, ':') + 1);
+            }
+        }
+        stl_le_p(p, load);
+        break;
+    }
     case UM_MAN_POLL_CLIENT_REQ:             /* one bit for each station, which the question clears */
         p[2] = lduw_le_p(p) == s->sta_sid && s->heard;
         p[3] = 0;

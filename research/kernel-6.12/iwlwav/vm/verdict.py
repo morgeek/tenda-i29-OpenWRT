@@ -73,6 +73,11 @@ def verdict(console, wave, name=""):
         faults.append("thermal guard: %d radio(s) not back to all antennas when cool" % m.get("antennes_restees", -1))
     if "=== THERMAL" in console and not name.endswith("B") and m.get("antennes", 0) < 2:
         faults.append("thermal guard: %d of 2 radios on one antenna when hot" % m.get("antennes", 0))
+    # The channel at night (F4) needs the load of each channel, which only our driver gives (patch 0059)
+    if "=== CHANNEL" in console and not name.endswith("B"):
+        got = tuple(m.get(k) for k in ("canal_avant", "canal_apres", "canal_ensuite", "canal_reglage", "reseaux_24"))
+        if got != (11, 1, 1, 1, 2):
+            faults.append("the channel at night: before, after, the next time, in the settings, networks: %s" % (got,))
     # Beacon protection off on the WPA3 network with our driver (plan A, wifi-scripts/i29.uc), which has no beacon key;
     # MaxLinear's (plan B) keeps OpenWrt's default
     if "beacon_prot_on" in m and not name.endswith("B") and (m["beacon_prot_on"] > 0 or m.get("beacon_prot_off", 0) < 1):

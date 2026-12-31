@@ -71,7 +71,7 @@ ln -s ../init.d/zz-wifi-scenario "$root/etc/rc.d/S99zz-wifi-scenario"
 rm -rf "${root:?}"
 
 echo "plan $plan: starting the virtual machine ($(date -u +%H:%M:%S))"
-WAVE_LOG=$out/wave.log WAVE_FW=$fw WAVE_STA="$stations" \
+WAVE_LOG=$out/wave.log WAVE_FW=$fw WAVE_STA="$stations" WAVE_LOAD="11:60,6:40,1:5" \
 	timeout "${TIMEOUT:-1500}" "$vm/qemu-system-mips" -M malta -cpu 24KEc -m 128 -nographic -vga none -no-reboot \
 	-kernel "$vm/malta-wifi.elf" -initrd "$out/initrd.gz" \
 	-append "console=ttyS0 rdinit=/sbin/init ethaddr=50:2b:73:00:00:f8" \

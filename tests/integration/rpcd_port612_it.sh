@@ -500,6 +500,8 @@ echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d
 night() { rm -f /tmp/i29_*.json; t getStatus '{}'; echo "$R" | lua5.1 -e 'print(require("cjson").decode(io.read("*a")).caps.night_channel)'; }
 rm -f /etc/i29pro_autochannel.conf; a=$(night); t setAutoChannel '{"enabled":true}'; b=$(night); t setAutoChannel '{"enabled":false}'; c=$(night)
 [ "$a $b $c" = "false true false" ] && echo "  ok   automatic channel at night: shown only where it is on" || { echo "  FAIL automatic channel at night: '$a $b $c'"; fail=1; }
+printf 'enable=1\nstart_hour=4\nchans_2g="1 6 11 13"\n' > /etc/i29pro_autochannel.conf; t setAutoChannel '{"enabled":false}'
+[ "$(cat /etc/i29pro_autochannel.conf)" = "$(printf 'enable=0\nstart_hour=4\nchans_2g="1 6 11 13"')" ] && echo "  ok   automatic channel at night: its other settings stay" || { echo "  FAIL $(cat /etc/i29pro_autochannel.conf)"; fail=1; }
 printf '#!/bin/sh\necho "ping: bad address" >&2; exit 1\n' > /usr/sbin/ping; chmod 755 /usr/sbin/ping
 t runDiag '{"tool":"ping","target":"nowhere.invalid"}'; want "diagnostics: the error is shown" 'bad address'
 
