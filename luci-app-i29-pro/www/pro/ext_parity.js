@@ -177,10 +177,43 @@
       return l.join('\n');
     }
     function setFwBusy(busy) {
-      ['fw-upload-btn', 'fw-check-btn', 'fw-flash-btn', 'fw-file-in'].forEach(function (id) {
+      ['fw-upload-btn', 'fw-check-btn', 'fw-flash-btn', 'fw-file-in', 'fw-save-btn', 'fw-save-first'].forEach(function (id) {
         if ($(id)) $(id).disabled = !!busy;
       });
     }
+    // The system that runs, as a file on this computer: the way back from the next update (T260). Gives the name of the file, or null
+    function saveSystem(updating) {
+      var out = $('fw-save-out'), name = 'i29-pro.bin', sha = '';
+      out.hidden = false;
+      out.textContent = t('fw_save_wait');
+      setFwBusy(true);
+      return fetch('/cgi-bin/fw-download', { method: 'POST', headers: { 'Authorization': 'Bearer ' + (state.sid || '') } }).then(function (resp) {
+        if (!resp.ok) return resp.json().catch(function () { return {}; }).then(function (r) { throw new Error(r.error || 'HTTP ' + resp.status); });
+        sha = resp.headers.get('X-Image-Sha256') || '';
+        name = (/filename="([\w.-]+)"/.exec(resp.headers.get('Content-Disposition') || '') || [0, name])[1];
+        return resp.blob();
+      }).then(function (file) {
+        if (!window.crypto || !crypto.subtle) return file;   // plain HTTP: the browser still refuses a file that was cut
+        return file.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (d) {
+          var got = Array.from(new Uint8Array(d)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+          if (got !== sha) throw new Error(t('fw_save_differs'));
+          return file;
+        });
+      }).then(function (file) {
+        var a = document.createElement('a'), url = URL.createObjectURL(file);
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        out.textContent = [t('fw_save_ok', { name: name }), t('fw_res_size', { mb: (file.size / 1048576).toFixed(1) }), 'SHA-256: ' + sha, t('fw_save_back')].join('\n');
+        state.fwSaved = name;
+        return name;
+      }).catch(function (e) {
+        out.textContent = t('fw_save_fail') + ' ' + ((e && e.message) || '') + (updating ? '\n' + t('fw_save_skip') : '');
+        toast(t('fw_save_fail'), true);
+        return null;
+      }).then(function (saved) { setFwBusy(false); return saved; });
+    }
+    if ($('fw-save-btn')) $('fw-save-btn').addEventListener('click', function () { saveSystem(false); });
     // The i29 goes on answering for a moment, then restarts. If it still answers and nothing runs any more, sysupgrade has stopped
     function watchUpgrade() {
       if (!state.fwFlashing) return;
@@ -230,9 +263,13 @@
     if ($('fw-flash-btn')) {
       $('fw-flash-btn').addEventListener('click', function () {
         if (!state.fwSha) { toast(t('fw_check_first'), true); return; }
+        if ($('fw-save-first').checked && !state.fwSaved) saveSystem(true).then(function (name) { if (name) askFlash(); });
+        else askFlash();
+      });
+      var askFlash = function () {
         var alerts = (state.lastData && state.lastData.health && state.lastData.health.alerts) || [];
         var hurt = alerts.some(function (a) { return /rescue system/i.test(a); });
-        askConfirm(t('ext_fw_flash'), (hurt ? t('alt_rescue_w') + ' ' : '') + t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
+        askConfirm(t('ext_fw_flash'), (hurt ? t('alt_rescue_w') + ' ' : '') + t(state.fwSaved ? 'fw_flash_saved' : 'fw_flash_unsaved', { name: state.fwSaved }) + ' ' + t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
           if (!yes) return;
           setFwBusy(true);
           callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {
@@ -242,6 +279,7 @@
               toast(fwError(r || {}), true);
               return;
             }
+            state.fwSaved = null;   // another system runs after this
             toast(t('ok'), false);
             // Show live reconnect banner immediately while sysupgrade flashes and reboots.
             state.fwFlashing = true;
@@ -252,7 +290,7 @@
             setTimeout(watchUpgrade, 3000);
           }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
         });
-      });
+      };
     }
     if ($('ext-reset-btn')) {
       $('ext-reset-btn').addEventListener('click', function () {

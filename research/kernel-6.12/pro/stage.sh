@@ -22,6 +22,7 @@ put 755 etc/init.d/i29prod
 put 755 www/cgi-bin/metrics
 put 755 www/cgi-bin/status.json
 put 755 www/cgi-bin/fw-upload
+put 755 www/cgi-bin/fw-download
 # The LED rules of the stock system (white solid = all good, white blinking = no internet, blue = slow cable or alert,
 # "find me" from /pro/) and its health checks, 6.12 versions where /etc/i29pro_platform says "owrt": --led every minute
 # and the checks every 5 minutes from cron (94-i29-health), --locate from i29pro.

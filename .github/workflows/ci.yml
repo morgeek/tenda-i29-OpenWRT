@@ -47,6 +47,8 @@ jobs:
           sh -n tools/nas/i29-nas-pull.sh
           sh -n luci-app-i29-pro/www/cgi-bin/metrics
           sh -n luci-app-i29-pro/www/cgi-bin/status.json
+          sh -n luci-app-i29-pro/www/cgi-bin/fw-upload
+          sh -n luci-app-i29-pro/www/cgi-bin/fw-download
           sh -n luci-app-i29-pro/etc/init.d/i29prod
           sh -n luci-app-i29-pro/etc/init.d/i29-rollback
 
@@ -144,6 +146,8 @@ jobs:
             luci-app-i29-pro/usr/libexec/i29-cfgexport tools/nas/i29-nas-pull.sh \
             luci-app-i29-pro/www/cgi-bin/metrics \
             luci-app-i29-pro/www/cgi-bin/status.json \
+            luci-app-i29-pro/www/cgi-bin/fw-upload \
+            luci-app-i29-pro/www/cgi-bin/fw-download \
             luci-app-i29-pro/etc/init.d/i29prod \
             luci-app-i29-pro/etc/init.d/i29-rollback \
             research/kernel-6.12/files/usr/sbin/i29-thermal \

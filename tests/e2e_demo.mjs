@@ -849,10 +849,47 @@ async function main() {
     await hurt.click('.nav-btn[data-tab="system"]');
     await hurt.click('#fw-check-btn');
     await hurt.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    // The present system as a file, before the update (T260): what goes wrong stops the update, and nothing is said to be saved
+    const saveAnswers = (status, body, headers) => hurt.evaluate(([status, body, headers]) => {
+      const before = window.fetch;
+      window.fetch = (url, opts) => {
+        if (url !== '/cgi-bin/fw-download') return before(url, opts);
+        window.fetch = before;
+        window.saveAsked = opts.method + ' ' + opts.headers.Authorization.slice(0, 7);
+        return Promise.resolve(new Response(body, { status, headers }));
+      };
+    }, [status, body, headers]);
+    let files = 0;
+    hurt.on('download', () => { files++; });
+    for (const [status, body, headers, words] of [
+      [409, '{"ok":false,"error":"Another download of the system is already running"}', {}, /could not be saved\. Another download[\s\S]*has not started/],
+      [504, '<h1>Gateway Timeout</h1>', {}, /could not be saved\. HTTP 504\n[\s\S]*has not started/],
+      [200, 'cut', { 'Content-Disposition': 'attachment; filename="i29-pro-0123456.bin"', 'X-Image-Sha256': '0'.repeat(64) }, /is not the one that the i29 sent[\s\S]*has not started/]]) {
+      await saveAnswers(status, body, headers);
+      await hurt.click('#fw-flash-btn');
+      await hurt.locator('#fw-save-out', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await hurt.evaluate(() => window.saveAsked), 'POST Bearer ', 'The system is not asked for with the session');
+      await hurt.waitForTimeout(200);
+      assert.equal(await hurt.evaluate(() => document.querySelector('#confirm-dialog').open), false, 'The update goes on although the present system was not saved');
+      assert.equal(await hurt.isDisabled('#fw-flash-btn'), false, 'No new try after a system that was not saved');
+    }
+    assert.equal(files, 0, 'A file that is not the system of the i29 was given to the user');
+    await hurt.uncheck('#fw-save-first');
     await hurt.click('#fw-flash-btn');
     await hurt.waitForSelector('#confirm-dialog[open]');
+    assert(/is not saved\. Write this image/.test(await hurt.textContent('#confirm-body')), 'The question before an update does not say that the present system is not saved');
+    await hurt.keyboard.press('Escape');
+    await hurt.check('#fw-save-first');
+    const [first] = await Promise.all([hurt.waitForEvent('download', { timeout: 5000 }), hurt.click('#fw-flash-btn')]);
+    assert.equal(first.suggestedFilename(), 'i29-pro-0123456.bin', 'The present system is not saved before the update');
+    await hurt.waitForSelector('#confirm-dialog[open]');
+    assert(/saved in i29-pro-0123456\.bin.*Write this image/.test(await hurt.textContent('#confirm-body')), 'The question before an update does not name the file');
     assert(/^The small system that starts when an update has failed can no longer be read/.test(await hurt.textContent('#confirm-body')), 'Nothing said of the damaged rescue system before an update');
     await hurt.close();
+    const [saved] = await Promise.all([o.waitForEvent('download', { timeout: 5000 }), o.click('#fw-save-btn')]);
+    assert.equal(fs.readFileSync(await saved.path(), 'utf8'), 'i29 Pro demo: no system here\n', 'The file saved is not the one that was sent');
+    await o.locator('#fw-save-out', { hasText: /saved in i29-pro-0123456\.bin[\s\S]*SHA-256: [0-9a-f]{64}[\s\S]*i29-flash/ }).waitFor({ state: 'visible', timeout: 5000 });
+    o.on('download', () => pageErrs.push('owrt: the present system is saved twice'));
     // An upgrade that stops (A50): the banner stays as long as it runs, although the i29 answers; then the page says why
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });

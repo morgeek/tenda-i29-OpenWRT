@@ -634,6 +634,10 @@
         headers: { 'Content-Type': 'application/json' }
       }));
     }
+    if (url === '/cgi-bin/fw-download') return Promise.resolve(new Response('i29 Pro demo: no system here\n', {
+      status: 200,
+      headers: { 'Content-Disposition': 'attachment; filename="i29-pro-0123456.bin"', 'X-Image-Sha256': '9eb9d3257adc7f9fd997dc673d92c56f2d0d0b05dd993f559cebc30d114c5640' }
+    }));
     return origFetch(url, opts);
   };
 })();

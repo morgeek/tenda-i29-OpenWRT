@@ -168,9 +168,27 @@ driver under the guard, and the button.
 **Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard. The button reads 0 when pressed (2026-12-18, on Tenda's system); held at
 power-on, it is not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](../history/ANTIBRICK_READONLY_2026-12-16.md).
 
-## The way back to the image before: what it costs (T260)
+## The way back to the image before (T260)
 
-Today it is done by hand: put the former image back with `/pro/` (*System*, *Maintenance*), or with `i29-flash` in the rescue system if the new one does not start. The CI goes to a new image and back on a virtual machine at each build. Whoever updates must have kept the file. What it would take to do better, with an image of 6.75 MB (its Wi-Fi files included):
+**From the image with T260 on, the i29 gives the system that it has as a file, before each update.** In `/pro/`, *System*, *Maintenance*:
+
+- **Flash Firmware** saves it on your computer first, then asks its question, with the name of the file. The box *Save the present system first* is ticked at the start. No file: the update does not begin.
+- **Save the present system** does it at any time.
+
+To go back:
+
+- **The new system starts:** choose that file in the same place, as any image.
+- **It does not start:** the rescue system comes by itself after three failed starts. [Put the file back from there](FIRST_FLASH_6.12.md#from-the-rescue-system), with that file in place of `main-i29.bin` and the SHA-256 that `/pro/` showed.
+
+What the file is:
+
+- **The image that was installed, byte for byte**, with the same SHA-256. The kernel and the root file system stay in the flash as they were installed. What followed them in the image is erased at the first start, and [`fw-download`](../../luci-app-i29-pro/www/cgi-bin/fw-download) makes it again. It only reads, and keeps nothing in memory.
+- **No setting is in it**, nor the Wi-Fi files when they are in `/overlay` only: the rescue system erases `/overlay`, so complete the file first with [`tools/i29_wifi_fw.py`](I29_TRIALS.md#to-install-an-image).
+- When the Wi-Fi files came with the image, they are in the file: for its owner, never to be published.
+
+**Proven on a computer, not on the i29:** the file of an image of the CI (6,553,871 bytes), with the BusyBox of OpenWrt 25.12.7; the checks of `/pro/`, `sysupgrade` and `i29-flash` on made-up images; the web server and the session of OpenWrt; the page in a browser. The step on the virtual machine compares the file with the image at each build, from this change on. The time that it takes on the i29 is not measured: the web server gives up after 60 s.
+
+What else was looked at, with an image of 6.75 MB:
 
 | Idea | Cost | Verdict |
 |---|---|---|
@@ -178,9 +196,6 @@ Today it is done by hand: put the former image back with `/pro/` (*System*, *Mai
 | The former image in `/overlay` | 6.75 MB, for 5.1 MB free. An image does not get smaller: 98 % of its size after `zlib` | Does not fit |
 | Only what differs between the two | Fits, but the rescue system must know how to put it together | Not for units already installed: their rescue system does not change |
 | The former image in memory | Lost at the restart, which is when it is needed | Useless |
-| **The i29 gives its present system as a file, before the update** | No flash. 6.75 MB to download, and as much memory for a moment, of about 20 MB free. One method in the plugin, one button in the four languages, one test on the virtual machine | **Possible, and recommended** |
-
-For the last one: the kernel and the root file system stay in the flash as they were installed, nothing writes them. What follows them in the image (the mark of an empty `/overlay`, then the metadata that `sysupgrade` asks for) is erased at the first start and must be made again: `fwtool` is there. The file holds the Wi-Fi files of the i29: for its owner, never to be published.
 
 ## What is left
 
