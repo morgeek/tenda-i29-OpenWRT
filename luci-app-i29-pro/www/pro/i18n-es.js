@@ -456,7 +456,6 @@
       refused_radar: 'No aplicado: los canales 52 a 140 y 160 MHz pueden detener el Wi-Fi del i29. Elija el canal 36, 40, 44 o 48, y 80 MHz como máximo.',
       refused_country: 'No aplicado: cambiar de país con el Wi-Fi en marcha puede detenerlo.',
       refused_busy: 'No aplicado: se está guardando otro cambio. Vuelva a intentarlo en un momento.',
-      refused_rts: 'No aplicado: todavía no se ha probado un umbral RTS en el i29.',
       err_totp_clock: 'El router no conoce la hora y por eso rechaza incluso el código correcto. La pide a Internet: compruebe la conexión, espere un minuto y use un código nuevo. Sin Internet, ajuste la hora por SSH, por ejemplo: date -s "2027-01-31 18:05:00", y use un código nuevo.',
       totp_clock_setup: 'El router aún no conoce la hora: la 2FA rechazaría todos los códigos. Dele acceso a Internet, espere un minuto e inténtelo de nuevo.',
       err_totp_broken: 'La clave 2FA guardada en el router está dañada: nadie puede iniciar sesión. Reparación por SSH: rm /etc/i29pro_totp.secret (la 2FA queda desactivada) y actívela de nuevo.',

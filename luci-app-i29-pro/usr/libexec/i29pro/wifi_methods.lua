@@ -267,8 +267,6 @@ function M.setWifiTuning(args, ctx)
 	if args.rts_threshold ~= nil then
 		local rt = math.floor(tonumber(args.rts_threshold) or 2347)
 		if rt < 256 then rt = 256 elseif rt > 2347 then rt = 2347 end
-		cmds[#cmds + 1] = string.format("uci set wireless.radio0.rts_threshold='%d'", rt)
-		cmds[#cmds + 1] = string.format("uci set wireless.radio1.rts_threshold='%d'", rt)
 		res.rts_threshold = rt
 	end
 	if args.short_preamble ~= nil then
@@ -298,11 +296,12 @@ function M.setWifiTuning(args, ctx)
 	end
 	-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
 	-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
-	-- RTS: on the driver before patch 0060 hostapd gave up ("Could not set RTS threshold for kernel driver") and the band
-	-- stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). Since then: see setRtsThreshold.
+	-- RTS: never rts_threshold, which goes to hostapd: on the driver before patch 0060 it gave up ("Could not set RTS threshold
+	-- for kernel driver") and the band stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). "rts" goes
+	-- to the driver through iw. 2347 is no threshold; the option is then taken away, and wifi-scripts/i29.uc tells the driver.
 	local out = {}
 	for _, c in ipairs(cmds) do
-		if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true) and not c:find("rts_threshold", 1, true)
+		if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true)
 			and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
 	end
 	if res.short_preamble ~= nil then
@@ -313,7 +312,15 @@ function M.setWifiTuning(args, ctx)
 	for _, o in ipairs({ "radio0.fragm_threshold", "radio1.fragm_threshold", "radio0.rts_threshold", "radio1.rts_threshold", "radio0.short_preamble", "radio1.short_preamble", "radio0_0.wmm", "radio1_0.wmm" }) do
 		out[#out + 1] = "{ uci -q delete wireless." .. o .. " || true; }"
 	end
-	res.fragm_threshold, res.rts_threshold, res.wmm = nil, nil, nil
+	res.fragm_threshold, res.wmm = nil, nil
+	if not O.caps().rts then res.rts_threshold = nil end
+	for _, r in ipairs({ "radio0", "radio1" }) do
+		if res.rts_threshold == 2347 then
+			out[#out + 1] = "{ uci -q delete wireless." .. r .. ".rts || true; }"
+		elseif res.rts_threshold then
+			out[#out + 1] = string.format("uci set wireless.%s.rts='%d'", r, res.rts_threshold)
+		end
+	end
 	cmds = out
 	cmds[#cmds + 1] = "uci commit wireless"
 	os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_tune.bak 2>/dev/null || true")

@@ -314,7 +314,17 @@ t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; w
 
 t setWifiTuning '{"dtim_period":3,"bss_transition":true,"beacon_int":100,"fragm_threshold":1000,"rts_threshold":2347,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'
 ran "tuning: the preamble goes to the SSID" "uci set wireless.radio1_0.short_preamble=1"; notran "tuning: no option OpenWrt ignores" "fragm_threshold=1000"; notran "tuning: WMM cannot be turned off" "wmm=0"
-notran "tuning: no RTS threshold, the driver refuses it and the band stays down" "rts_threshold=2347"; ran "tuning: a saved RTS threshold is removed" "uci -q delete wireless.radio1.rts_threshold"
+notran "tuning: rts_threshold is hostapd's, which gave up with it" "rts_threshold=2347"; ran "tuning: a saved one is removed" "uci -q delete wireless.radio1.rts_threshold"
+# Closed until its trial on the i29 (E86), then opened there by a line of a file
+W='"dtim_period":3,"bss_transition":true'
+rm -f /etc/i29pro_trials.conf
+t setWifiTuning "{$W,\"rts_threshold\":500}"; want "RTS threshold: the rest is applied" '"ok":true'; notran "RTS threshold closed: not written" "radio1.rts=500"
+for no in "" "rts2" "#rts"; do printf '%s\n' "$no" > /etc/i29pro_trials.conf; t getStatus '{}'; want "caps: closed with \"$no\" in the file" '"rts":false'; done
+printf 'other\nrts\n' > /etc/i29pro_trials.conf; t getStatus '{}'; want "caps: opened by its name" '"rts":true'; want "no threshold in the driver: 2347" '"rts_threshold":2347'
+t setWifiTuning "{$W,\"rts_threshold\":500}"; ran "RTS threshold: 2.4 GHz" "uci set wireless.radio0.rts=500"; ran "RTS threshold: 5 GHz" "uci set wireless.radio1.rts=500"; notran "RTS threshold: nothing for hostapd" "rts_threshold=500"
+t setWifiTuning "{$W,\"rts_threshold\":2347}"; ran "RTS threshold: 2347 takes it away" "uci -q delete wireless.radio1.rts"; notran "RTS threshold: 2347 is not written" "rts=2347"
+t setWifiTuning "{$W}"; notran "RTS threshold: a request without it leaves it alone" "radio1.rts "; notran "the same, 2.4 GHz" "radio0.rts "
+rm -f /etc/i29pro_trials.conf
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
 t setRadioConfig '{"band":"5g","channel":"auto","htmode":"VHT80","country":"FR"}'; want "radio: no automatic channel, the driver has no survey and the band stays down" '"ok":false'; notran "radio: refused before any write" "wireless.radio1.channel=auto"
 t setRadioConfig '{"band":"5g","channel":"132","htmode":"VHT80","country":"FR"}'; want "radio: 80 MHz refused on channel 132" '"ok":false'

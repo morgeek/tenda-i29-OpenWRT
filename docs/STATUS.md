@@ -85,7 +85,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). Wanted after the release: W12, F12 | — |
 | WMM, U-APSD, WPA2 and WPA3 with a RADIUS server | In `/pro/`, without a trial | W11 |
 | A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
-| RTS threshold | In the driver and in `/pro/`, closed until its trial | W25 |
+| RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
 | Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |

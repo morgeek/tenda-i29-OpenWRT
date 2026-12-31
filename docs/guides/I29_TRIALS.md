@@ -12,8 +12,9 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
-7. No address, network name or key in what is published.
+6. **What is in the image but closed** is opened on the i29 itself, by its name on a line of `/etc/i29pro_trials.conf`: `echo rts >> /etc/i29pro_trials.conf`, then load `/pro/` again. An upgrade keeps the file; without it, all is closed again. The names: `rts` (E86).
+7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
+8. No address, network name or key in what is published.
 
 **To hold a device on 2.4 GHz:** both bands have the same name, and `usteer` invites to 5 GHz a device heard at -60 dBm or better. Stop `usteer`, and refuse this one device on 5 GHz for 33 minutes: `ubus call hostapd.phy1-ap0 del_client`, with `ban_time` 2000000
 (milliseconds; **2400000 is ignored without an error**, check with `list_bans`). Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
@@ -327,7 +328,9 @@ iw phy phy1 set rts off                                    # the way back
 dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as at the start
 ```
 
-Off, 500, off: three times `iperf3 -c SERVER -R -t 20` on the phone each time, then the same on 2.4 GHz (`phy0`). It must not be slower at 2 m by more than a tenth, and every device stays connected. Then `caps.rts` can be true in `rpcd/i29pro`, and `/pro/` offers the setting, empty at the start. A gain is not needed for that: Tenda's page has the setting.
+Off, 500, off: three times `iperf3 -c SERVER -R -t 20` on the phone each time, then the same on 2.4 GHz (`phy0`). It must not be slower at 2 m by more than a tenth, and every device stays connected. A gain is not needed: Tenda's system has the setting.
+
+Then the field of `/pro/`, which keeps the value through a restart. `echo rts >> /etc/i29pro_trials.conf`, load the page again, *Wi-Fi*, *RTS Threshold* 500, *Apply*, *Confirm*: the third line above gives 500 for `phy0` and `phy1`. Then 2347, *Apply*, *Confirm*: it gives nothing again. When both parts have passed, `caps.rts` is true for all in `rpcd/i29pro`.
 
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 

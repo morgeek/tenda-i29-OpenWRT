@@ -218,7 +218,6 @@
     if (obj === 'i29pro' && method === 'setAutoChannel') return { ok: true, enabled: !!args.enabled };
     if (obj === 'i29pro' && method === 'getTrafficSummary') return { ok: true, flows: 24, total_bytes: 5842000, categories: [{ name: 'HTTPS/QUIC', flows: 14, bytes: 4120000 }, { name: 'MQTT/IoT', flows: 2, bytes: 1480000 }, { name: 'DNS', flows: 6, bytes: 182000 }, { name: 'NTP', flows: 2, bytes: 60000 }], clients: [{ ip: '192.168.1.10', flows: 12, bytes: 3900000 }] };
     if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: devMode.mode || 'ap', sta_supported: false, wpa_supplicant: false };
-    if (obj === 'i29pro' && method === 'setRtsThreshold') return { ok: true, radio: args.radio || 'radio0', rts: String(args.rts || 'off') };
     if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };
     if (obj === 'i29pro' && method === 'manageDhcpLease') return { ok: true, action: args.action || 'add' };
     if (obj === 'i29pro' && method === 'scanRf') {

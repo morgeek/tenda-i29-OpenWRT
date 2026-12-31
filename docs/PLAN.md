@@ -124,7 +124,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What is left | Done when |
 |---|---|---|---|
-| W25 | P1 | **The RTS threshold.** The driver keeps it since `0068`, `/pro/` has its field, closed (`caps.rts` in `rpcd/i29pro`) | E86, then open |
+| W25 | P1 | **The RTS threshold.** The driver keeps it since `0068`, `/pro/` has its field, closed until the trial; a line in `/etc/i29pro_trials.conf` opens it on one i29, without another image | E86, then open for all |
 | F9 | P1 | **The network mode**: 802.11b, g, n and ax on 2.4 GHz, a, n, ac and ax on 5 GHz, and WMM off, which is the same as neither n, ac nor ax. The driver tells the chip Wi-Fi 4, 5 and 6 whatever `hostapd` asks: a patch (`0071`). OpenWrt refuses the devices of 802.11b, Tenda's system takes them. **The time between two keys of a network** (`wpa_group_rekey`): no field in `/pro/`. What Tenda's pages hide or show without an effect is not due: [the comparison](STATUS.md#compared-with-tendas-system) | On the simulated radios, then a line in `I29_TRIALS.md` |
 | W31 | P1 | **More networks for each band.** Tenda's page has 7 on 2.4 GHz and 4 on 5 GHz, `/pro/` has 2 and 2: the usual one and the guests. The driver takes 7 for each radio. The word of 2026-12-31 on parity comes after the one of 2026-12-23, which did not need them | On the simulated radios, the memory with all of them written down, then a line in `I29_TRIALS.md` |
 | W32 | P1 | **Limits of speed for each device and each network, both ways.** Ours is for a whole band, towards the devices only (`cake`) | On the virtual machine, then a line in `I29_TRIALS.md` |

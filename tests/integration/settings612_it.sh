@@ -169,8 +169,28 @@ call setWifiTuning '{"dtim_period":2,"bss_transition":false,"beacon_int":200,"rt
 ap radio1_0 "every tuning field reaches hostapd" preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
 # Beacon, an option of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads it on the wifi-device
 for r in radio0 radio1; do
-	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 " ] && ok "$r: beacon set where OpenWrt reads it, no RTS threshold (refused by the driver)" || ko "$r: $(uci show wireless.$r)"
+	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 " ] && ok "$r: beacon set where OpenWrt reads it, no rts_threshold, which hostapd refused once" || ko "$r: $(uci show wireless.$r)"
+	[ -z "$(uci -q get wireless.$r.rts)" ] && ok "$r: the RTS threshold is closed (E86)" || ko "$r: $(uci show wireless.$r)"
 done
+echo rts > /etc/i29pro_trials.conf
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":500}'; good "RTS threshold, opened for its trial"; confirm
+[ "$(uci -q get wireless.radio0.rts) $(uci -q get wireless.radio1.rts)" = "500 500" ] && ok "rts on both radios" || ko "$(uci show wireless | grep rts)"
+ap radio1_0 "OpenWrt's schema takes it" dtim_period=2
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":2347}'; good "no threshold any more"
+uci show wireless | grep -q '\.rts' && ko "$(uci show wireless | grep rts)" || ok "the option is gone"
+call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
+[ "$(uci -q get wireless.radio1.rts)" = 500 ] && ok "the Config Guard puts the threshold back" || ko "$(uci show wireless.radio1)"
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":2347}'; confirm
+rm /etc/i29pro_trials.conf
+# OpenWrt gives a threshold to the driver and never takes it back: wifi-scripts/i29.uc does, before the radio starts
+mkdir -p /tmp/iw; cp "$SRC/research/kernel-6.12/wifi-scripts/i29.uc" /usr/share/ucode/wifi/
+printf '#!/bin/sh\n[ "$*" = "phy phy1 info" ] && cat /tmp/iw/info\n' > /tmp/iw/iw; chmod 755 /tmp/iw/iw
+radio() { PATH=/tmp/iw:$PATH ucode -e "import * as i29 from 'wifi.i29'; let d = { phy: 'phy1', config: $1, interfaces: {} }; i29.prepare(d); print(d.config.rts ?? 'nothing');"; }
+printf 'Wiphy phy1\n\tmax # scan SSIDs: 4\n\tFragmentation threshold: 1000\n' > /tmp/iw/info
+[ "$(radio "{}")" = nothing ] && ok "a driver without a threshold is not told anything" || ko "$(radio "{}")"
+printf '\tRTS threshold: 500\n' >> /tmp/iw/info
+[ "$(radio "{}")" = off ] && ok "a driver that still has one drops it" || ko "$(radio "{}")"
+[ "$(radio "{ rts: 300 }")" = 300 ] && ok "the one of the settings goes first" || ko "$(radio "{ rts: 300 }")"
 uci show wireless | grep -qE 'fragm_threshold|\.wmm=|radio[01]\.short_preamble' && ko "options that OpenWrt ignores: $(uci show wireless | grep -E 'fragm|wmm|preamble')" || ok "no option that OpenWrt ignores is written"
 call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; good "setRadiusSsid"; confirm
 ap radio1_0 "WPA-Enterprise" auth_server_addr=192.168.77.9 auth_server_port=1812 auth_server_shared_secret=radius-secret

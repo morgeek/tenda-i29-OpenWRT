@@ -236,11 +236,6 @@
         .then(function (yes) {
           if (!yes) return;
           callApi('setWifiTuning', payload).then(function (r) {
-            if (r.ok && payload.rts_threshold !== undefined) {
-              var rtsVal = String(payload.rts_threshold);
-              callApi('setRtsThreshold', { radio: 'radio0', rts: rtsVal }).catch(function () {});
-              callApi('setRtsThreshold', { radio: 'radio1', rts: rtsVal }).catch(function () {});
-            }
             if (r.ok) saved('wtune-form');
             toast(r.ok ? t('toast_wt_ok') : (r.error || t('failed')), !r.ok);
             refreshAll(true);

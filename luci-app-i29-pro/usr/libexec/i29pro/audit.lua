@@ -5,7 +5,7 @@ local M = {}
 -- Methods that change something: written in the audit log
 M.AUD = {
 	setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-	setTxPowerLimit=1, setCpuProfile=1, setRtsThreshold=1, manageDhcpLease=1,
+	setTxPowerLimit=1, setCpuProfile=1, manageDhcpLease=1,
 	managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 	setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 	setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,

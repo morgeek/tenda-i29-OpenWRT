@@ -759,6 +759,12 @@ function O.may_call(sid, method)
 		method .. "\"}' 2>/dev/null"):find('"access": true', 1, true) ~= nil
 end
 
+-- What is in the image but closed until its trial has passed on the i29 (docs/guides/I29_TRIALS.md). To try it there, its name on
+-- a line of this file, which stays through an upgrade: no image has to be built for a trial.
+function O.on_trial(name)
+	return ("\n" .. (readfile("/etc/i29pro_trials.conf") or "") .. "\n"):gsub("%s+", "\n"):find("\n" .. name .. "\n", 1, true) ~= nil
+end
+
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	return {
@@ -766,7 +772,7 @@ function O.caps()
 		ppa          = false,
 		wmm_switch   = false,
 		frag         = false,
-		rts          = false, -- see setRtsThreshold
+		rts          = O.on_trial("rts"), -- E86. The driver has it since patch 0060, each network that starts since 0068
 		btm_switch   = false, -- without 802.11v usteer has nothing to do, see owrt_steering_cmds
 		acs          = false, -- see O.radio_plan
 		radar        = false, -- channels 52 to 140 and 160 MHz, see O.radio_refused
@@ -1907,8 +1913,8 @@ function O.wifi_tuning()
 			local here = false
 			for k, v in (fs.readfile("/var/run/hostapd-" .. phy .. ".conf") or ""):gmatch("([%w_]+)=([^\n]*)") do
 				if k == "interface" or k == "bss" then here = (v == ifn) end
-				if k == "interface" and here then for _, g in ipairs({ "beacon_int", "rts_threshold" }) do c[g] = c["_" .. g] end end
-				if k == "beacon_int" or k == "rts_threshold" then c["_" .. k] = v end
+				if k == "interface" and here then c.beacon_int = c._beacon_int end
+				if k == "beacon_int" then c._beacon_int = v end
 				if here then c[k] = v end
 			end
 		end
@@ -1916,7 +1922,8 @@ function O.wifi_tuning()
 	end
 	local a, b = main_bss("wlan0.1"), main_bss("wlan2.1")
 	local n = function(v, d) return tonumber(v) or d end
-	local rts = n(b.rts_threshold or a.rts_threshold, -1)
+	-- hostapd does not have the RTS threshold: the driver says it, and says nothing without one
+	local rts = O.phy_info("5g"):match("RTS threshold: (%d+)") or O.phy_info("24g"):match("RTS threshold: (%d+)")
 	return {
 		dtim_24g        = n(a.dtim_period, 2),
 		dtim_5g         = n(b.dtim_period, 2),
@@ -1925,7 +1932,7 @@ function O.wifi_tuning()
 		pmf_24g         = n(a.ieee80211w, 0),
 		pmf_5g          = n(b.ieee80211w, 0),
 		beacon_int      = n(b.beacon_int or a.beacon_int, 100),
-		rts_threshold   = (rts < 0) and 2347 or rts,
+		rts_threshold   = n(rts, 2347),
 		short_preamble  = (a.preamble == "1"),
 		max_inactivity  = n(b.ap_max_inactivity or a.ap_max_inactivity, 300),
 		uapsd           = (b.uapsd_advertisement_enabled == "1"),
@@ -3529,13 +3536,6 @@ methods.getTrafficSummary = {
 methods.getModeStatus = {
 	call = function()
 		return O.load_mod("rf_dhcp_methods").getModeStatus({ fs = fs, O = O, exec_out = exec_out })
-	end
-}
-
-methods.setRtsThreshold = {
-	args = { radio = "string", rts = "string" },
-	call = function(args)
-		return O.load_mod("rf_dhcp_methods").setRtsThreshold(args, { O = O })
 	end
 }
 

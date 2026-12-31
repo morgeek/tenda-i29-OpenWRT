@@ -456,7 +456,6 @@
       refused_radar: 'Non appliqué : les canaux 52 à 140 et le 160 MHz peuvent arrêter le Wi-Fi de l’i29. Choisissez le canal 36, 40, 44 ou 48, et 80 MHz au plus.',
       refused_country: 'Non appliqué : changer de pays pendant que le Wi-Fi fonctionne peut l’arrêter.',
       refused_busy: 'Non appliqué : une autre modification est en cours d’enregistrement. Réessayez dans un instant.',
-      refused_rts: 'Non appliqué : un seuil RTS n’a pas encore été essayé sur l’i29.',
       err_totp_clock: 'La borne ne connaît pas l\'heure et refuse donc même le bon code. Elle la demande à Internet : vérifiez sa connexion, attendez une minute, puis utilisez un nouveau code. Sans Internet, réglez l\'heure en SSH, par exemple : date -s "2027-01-31 18:05:00", puis utilisez un nouveau code.',
       totp_clock_setup: 'La borne ne connaît pas encore l\'heure : la 2FA refuserait tous les codes. Donnez-lui un accès à Internet, attendez une minute, puis réessayez.',
       err_totp_broken: 'La clé 2FA enregistrée sur la borne est abîmée : personne ne peut se connecter. À réparer en SSH : rm /etc/i29pro_totp.secret (la 2FA est alors coupée), puis activez-la de nouveau.',

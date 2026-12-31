@@ -40,7 +40,7 @@
 					"factoryReset", "setQosConfig", "checkFirmwareImage", "applyFirmwareUpgrade",
 					"setUplinkWatchdog", "setWebTimeout", "setRadiusSsid",
 					"setLoadBalance", "setSnmpConfig", "setStaBridge", "setSettingsCopy", "setSystemTime",
-					"setRtsThreshold", "manageDhcpLease", "setAutoChannel"
+					"manageDhcpLease", "setAutoChannel"
 				]
 			}
 		}

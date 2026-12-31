@@ -456,7 +456,6 @@
       refused_radar: 'Nicht übernommen: Die Kanäle 52 bis 140 und 160 MHz können das WLAN des i29 anhalten. Kanal 36, 40, 44 oder 48 und höchstens 80 MHz wählen.',
       refused_country: 'Nicht übernommen: Ein Wechsel des Landes bei laufendem WLAN kann es anhalten.',
       refused_busy: 'Nicht übernommen: Eine andere Änderung wird gerade gespeichert. Gleich noch einmal versuchen.',
-      refused_rts: 'Nicht übernommen: Ein RTS-Schwellenwert wurde auf dem i29 noch nicht erprobt.',
       err_totp_clock: 'Der Router kennt die Uhrzeit nicht und lehnt daher auch den richtigen Code ab. Er holt sie aus dem Internet: Verbindung prüfen, eine Minute warten, dann einen neuen Code verwenden. Ohne Internet die Uhrzeit per SSH stellen, zum Beispiel: date -s "2027-01-31 18:05:00", dann einen neuen Code verwenden.',
       totp_clock_setup: 'Der Router kennt die Uhrzeit noch nicht: 2FA würde jeden Code ablehnen. Internetzugang herstellen, eine Minute warten, dann erneut versuchen.',
       err_totp_broken: 'Der auf dem Router gespeicherte 2FA-Schlüssel ist beschädigt, niemand kann sich anmelden. Reparatur per SSH: rm /etc/i29pro_totp.secret (2FA ist dann aus), danach 2FA neu einrichten.',
