@@ -7,7 +7,7 @@
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB flash, 128 MiB RAM) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
 > [!WARNING]
-> **This is a test version.** It runs daily as the maintainer's main AP (17 devices on 2.4 GHz, up to 7 on 5 GHz). It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published (`v5.0.0` holds source only).
+> **This is a test version.** It runs daily as the maintainer's main AP (about 17 devices: up to 15 on 2.4 GHz and 7 on 5 GHz). It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published (`v5.0.0` holds source only).
 
 ## State
 
@@ -28,7 +28,7 @@ Tenda Stock (`4.9`) vs i29 Pro (`6.12.122`). Full measurements, dates and logs: 
 | **DFS radar channels (52–144) & country changes** | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
 | **Router Mode & Wi-Fi Client Mode** | AP mode is the production target today; experimental Router Mode and Client Mode come after the `v6` release |
 
-**In progress:** `v6` validation (`EQM8/TMU q28` WAN egress buffering from upstream `alpha-7`), 72 h stability soak, and preparing the first complete binary release.
+**In progress:** one image of the current code on the i29, its long runs, then the first complete binary release (`v6.0.0`).
 
 ## Architecture
 

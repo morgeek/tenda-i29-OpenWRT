@@ -24,7 +24,7 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Function | Seen on the i29 until now | Trial |
 |---|---|---|
 | **Wi-Fi** | | |
-| Guest network, isolation of the guests | **Passed live** on `v1.0.0-rc1` (`2026-12-28`, `0062`): phone joined `phy0-ap1` (`.152`, Internet OK) and `block_lan=true` blocked router/LAN (`11` pkts + `5` IPv6 dropped by `nftables`). `local_only=true` queued in `PR #188` | E21, E22, E45 **PASS** |
+| Guest network, isolation of the guests | **Passed live** on `d29ba5c` (`2026-12-28`, `0062`): phone joined `phy0-ap1` (`.152`, Internet OK) and `block_lan=true` blocked router/LAN (`11` pkts + `5` IPv6 dropped by `nftables`). `local_only=true`: in the image since `v6`, its rules seen on a virtual machine only | E21, E22, E45 **PASS** |
 | New name or passphrase of a main network | On the air, nobody joined with it | E37 |
 | Several passwords for one network | API + `hostapd.psk.radio0_1` written/cleared (§53); nobody joined with one | E23 |
 | Disconnect a device, pause it, MAC filter | `kickStation` (`wlan2.1`) and `managePausedMacs` (`12` pkt dropped, `right_auto` stepped aside and returned) passed (§52); MAC filter left | E24 |
@@ -32,7 +32,7 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | Wi-Fi schedule | Its command, not its hour | E26; with a power cut E49 |
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
-| Radio scan while the networks are on the air | **Passed live** on `v1.0.0-rc1` (`2026-12-28`): `12` clients on 2.4 GHz + `3` on 5 GHz stayed connected, `0` `rx_unknown_sender`. During a call: nothing | E73 **PASS** |
+| Radio scan while the networks are on the air | **Passed live** on `d29ba5c` (`2026-12-28`): `12` clients on 2.4 GHz + `3` on 5 GHz stayed connected, `0` `rx_unknown_sender`. During a call: nothing | E73 **PASS** |
 | New country with the networks on the air | `DE` and `FR` applied, a scan cut short recovered (§52) | E66, part 3 is left |
 | Radar channels (52 to 144) | Nothing. Up to T169 our driver never asked the firmware to report radars: **closed on every image without it** | E66, part 3 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (§44) | E67 |

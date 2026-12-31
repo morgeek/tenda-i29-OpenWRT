@@ -193,7 +193,7 @@ chmod 600 /etc/i29pro_webhook.url
 | Processor temperature | above 105 °C for 3 min (Tenda caps the CPU at 115 °C) |
 | Either radio | above 95 °C for 3 min (same as `i29-health-guard.sh`) |
 | Free memory | below 12 MiB for 10 min (in normal use: 21-25 MB measured on 6.12, 26-34 MiB on 4.9) |
-| Free `/overlay` | below 256 KiB (the reserve kept by `overlay_guard.sh`) |
+| Free `/overlay` | below 256 KiB |
 | Health problem / thermal power limit | on for 5 min / on |
 | Offline | 5 min unavailable, then a "back online" message (not sent when Home Assistant itself restarts) |
 

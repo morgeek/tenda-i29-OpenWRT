@@ -1,16 +1,16 @@
 # The plan
 
-The goal, the order, and **the only list of open work**. State: 2026-12-28. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
+The goal, the order, and **the only list of open work**. State: 2026-12-31. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
 
 ## The goal
 
 One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install. The i29 is an access point; a router mode may come after the release (F12).
 
-**Eight objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. The first seven are for image 17, the eighth comes after it. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it.
+**Eight objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. The first seven are for the release `v6.0.0`, the eighth comes after it. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it.
 
 | # | Objective | Reached when | Today | Lines |
 |---|---|---|---|---|
-| **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). 24 h on image 15 without one, `right_auto` on for 20 h of them (§50). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
+| **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). 24 h on image 15 without one, `right_auto` on for 20 h of them (§50). `v6.2`: 1 d 19 h without a restart. The stop of 2026-12-23 never came back (D14, closed by the maintainer) | S4, N1, W13, W1, W2 |
 | **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, A43 |
 | **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | **Done & default (`right_auto=on` via `i29-net-tune`, §55): `min 850.7 / avg 931.1 / max 956.4 Mb/s`, `0 s < 800`, UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss).** | Done |
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | High-throughput Wi-Fi 6 on 5 GHz and 2.4 GHz without drops | **Done (accepted by maintainer, 2026-12-29):** `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y`: **`LAN0 → 5 GHz HE80` `461.3 Mb/s`**, phone **`515.9 Mbps` DL / `319.0 Mbps` UL / `12 ms`** (`0.004 %` loss); `HE160` opt-in (`1,297 Mb/s` PHY); `2.4 GHz HE20` `66.4 Mb/s` | Done |
@@ -21,29 +21,29 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 
 ## The order
 
-**Before everything: a defect seen on the i29, then D14.** What is new stops with image 16: image 17 must be near a production image (maintainer, 2026-12-25).
+**Before everything: a defect seen on the i29.** Then one image that holds all of `dev`, and its long runs. What is new waits for the release (maintainer, 2026-12-25). The numbers of images stop at 18.3: since then an image is named by its version and its commit.
 
 | Stage | What it is | It ends when |
 |---|---|---|
-| **1. Image 15** (`0a441b0`), done | `24 h 03` clean (§50), `E43` both bands (§51), safe live trials (§52), `E11`/`E12`/`E21`/`E23`/`E28` (§53) | **Done** — kept as rollback image |
+| **1. Image 15** (`0a441b0`), done | `24 h 03` clean (§50), `E43` both bands (§51), safe live trials (§52), `E11`/`E12`/`E21`/`E23`/`E28` (§53) | **Done** |
 | **2. [Image 16](#stage-2-image-16)** (`68f444a`), on the i29 on 2026-12-26 from 10:23 to about 16:20 | Linux `6.12.122`, `right_auto` with turns, `64` clients, `copy_prepare=2`, `stats_period=2`, boot guard, reproducible build (§54–§56) | Its readings are done (§55, §57). Its 24 h (`E80`) and its night (`E81`) were cut short by E82: they are done on image 17 |
-| **3. `v5.0.0` / `v1.0.0-rc1`** (`d29ba5c`), on the i29 from 2026-12-28, 03:26, until `v6.2` | `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `right_auto=on`, `0062` multi-SSID (`D16` fixed), `UI v5` (`11 → 7` tabs), `IoT local_only`, `T257` observability, Stealth LED | **Done**, kept as the way back |
-| **4. `v6` & release**, `v6.2` (`3af49a5`) on the i29 since 2026-12-29 | `EQM8 / TMU q28`, isolation on the Wi-Fi interface, RF Advisor, Eco at night (`#189` to `#195`); then `/pro/` in modules and two readings in C (`#196` to `#210`), not tried on the i29 yet | `72 h`, one image of `dev` on the i29, [release criteria](STATUS.md#release-criteria) + maintainer sign-off |
+| **3. `d29ba5c`** (31 commits before the tag `v5.0.0`), on the i29 from 2026-12-28, 03:26, until `v6.2` | `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive=Y`, `right_auto=on`, `0062` multi-SSID (`D16` fixed), `UI v5` (`11 → 7` tabs), `IoT local_only`, `T257` observability, Stealth LED | **Done** |
+| **4. `v6` & release**, `v6.2` (`3af49a5`) on the i29 since 2026-12-29 | `EQM8 / TMU q28`, isolation on the Wi-Fi interface, RF Advisor, Eco at night (`#189` to `#195`); then `/pro/` and `rpcd` in modules and two readings in C (`#196` to `#260`): the pages and the Lua run on the i29, put in by hand, the C does not yet | `72 h`, one image of `dev` on the i29, [release criteria](STATUS.md#release-criteria) + maintainer sign-off |
 
-### Defaults of image 18, and UI v5
+### Defaults since image 18, and UI v5
 
-Written by the agent that has the router. T257 to T260 come before UI v5: [the order the maintainer accepted](#image-183).
+All of it is in `v6.2`, on the i29. Kept here for its reasons.
 
 - **Defaults baked into `i29-net-tune` (`HWF §64`):** `tmu_q35=2048` and `tmu_q36=2048` (`0` `tx_congestion_drop` over `2.8 GB`, `461.3 Mb/s` local / `515.9 Mbps` phone).
 - **Observability without UART:** `rpcd/i29pro` exposes `getStatus().last_reset` (`reason`, `raw`, `boot_mode`, `boot_why` from `grx500-wdt` + `/proc/cmdline`).
 - **Radio presets & `HE160` opt-in:** *Portée & Stabilité* (`HE80`, `23 dBm`, default), *Débit max* (`HE160`, DFS `60 s` / `20 dBm` ETSI tooltip), *Eco nuit* (`i29-cpu-schedule`).
 - **UI v5 (`11 → 7` tabs, approved by maintainer 2026-12-27):** `Vue d'ensemble` · `Clients` · `Wi-Fi` (*Réseaux* / *Radio & RF* / *Roaming & Perf* / *Accès*, incl. RADIUS/Client Limit/Client Bridge) · `Réseau` (*Mode & WAN* / *LAN, DNS & VLAN* / *Pare-feu* / *Routage & Flux*) · `Diagnostic` (*Tests* / *Journaux* / *Processus*) · `Système` (*Matériel* / *Maintenance* / ***Home Assistant***) · `Sécurité` (incl. Auto Sign-Out) + `Cmd+K` quick jump + `#tab/subtab` deep URLs + collapsible expert cards.
 - **Physical LEDs:** white (`green_led` `sysfs`) and blue (`red_led` `sysfs`), already labeled *White/Blue* in `/pro/` (`i18n.js`).
-- **Still open for `v1.0.0` (all flashable via `sysupgrade`, no UART needed):** **IoT Local-Only toggle** (**implemented in `rpcd/i29pro` + `/pro/` UI** via `local_only` / `local_if` in `table bridge i29_guest_iso` allowing ARP/DHCP/RFC1918/multicast/link-local while blocking public Internet destinations), **`T257` buffer-loss observability** (implemented in `rpcd/i29pro` + `i29-health-guard.sh` + `/pro/`), **UI v5** (`11 → 7` tabs, `Cmd+K`, `#tab/subtab`), **Experimental Router Mode in Setup Wizard (`#wizard-open-btn`)** (opt-in experimental badge + 60s guard, queued for post-`v5.0.0` — do not deploy yet on live i29), `72 h–7 d` soak with `tx_frames=2048` + `q35/q36=2048`, live `F12` Router Mode bench (deferred), clean `no_cache=true` reproducible `v1.0.0` build + tag. (`D16` confirmed fixed by `0062` on `v1.0.0-rc1`: `.152` + Internet on `phy0-ap1`, no `0063` needed.)
+- **Left of it:** the 72 h with `tx_frames=2048` and `q35/q36=2048` (R5), and the router mode of the setup page (F12), after the release.
 
 - **An acceleration is on by default once its trial has passed,** one at a time, never before.
 - Nothing restarts, reloads or cuts the Wi-Fi during a watch.
-- `main` tracks the latest tested `dev` merge; `round612` tests upgrade/rollback against `dev-latest`.
+- `main` follows `dev` when its CI is green. The gate `round612` upgrades from the latest green build of `dev` and goes back to it, not from the image that the i29 has.
 
 ## What is left
 
@@ -62,8 +62,8 @@ In this order.
 |---|---|---|---|
 | N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43). **Image 15 reached `24 h 01` with `0` crashes and `0` kernel warnings** (`right_auto=on` ~20 h, §51); run cleanly with all switches off on image 16/17 (E2) | E2 |
 | W13 | P0 | **D15:** the i29 no longer announces what stopped the firmware (`0036`, read in §44). Left: a video call during an upload, on each band | E67 |
-| S4 | P0 | **D14, the network stop:** at level 0 nothing piles up in the switch over 24 h (§43). Left: a day at `short_path` 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
-| S13, W3 | P1 | **D13, slow downloads on both bands:** E4 (§48) and **E43 on both bands** (§51) are done: `too_old` inside the chip is `67–92 %` of `lost` and `Δmpdu÷Δppdu = 9.8–11.5` (`numOfAllocatedTxHds=32`). Next: E82 (`tx_frames`, image 16) and E4 with BBR | E4, E43 |
+| S4 | P2 | **D14, the network stop:** closed by the maintainer (2026-12-29): seen once, at `short_path` 3, which stays off. Left only if somebody wants `short_path` back: a day at 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
+| S13, W3 | P2 | **D13, slow downloads on both bands:** closed (2026-12-29) with `tx_frames=2048` and the longer queues (§63, §64). Left, by curiosity: E4 with BBR | E4, E43 |
 | W15 | P2 | The phone far away: the "before" is in §44, the "after" is missing | E69 |
 
 ### Stage 1b: each function once, on image 15 or 16
@@ -97,7 +97,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 |---|---|---|---|
 | T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The readings are done, no warning (§55). Left: 24 h | E80 |
 | S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). 85 s TCP without a dip (`min 850.7`, `avg 931.1 Mb/s`, `0 s < 800`) + UDP `600 Mb/s` `262,604/262,604` (`0.000 %` loss, §55). Left: a night. Then on by default | E81 |
-| W21 | P1 | **Full speed on both bands:** with `tx_frames` (`0025`), a restart of the Wi-Fi chip froze the i29 twice (§54, §59), at step 4, where the buffers go back. T219, in `dev`, returns them by a port of the processor: not tried. Left before E82: the 41 buffers lost at the second restart (**T228**). `tx_frames` stays at 0 | E82 |
+| W21 | P1 | **Full speed on both bands:** `tx_frames=2048` is the default since image 18.3, and a restart of the Wi-Fi chip no longer freezes the i29 (§63). Left: the buffers that some restarts lose (**T257**) | E82 |
 | W19 | P1 | **Initial reading passed (§55):** `stats_period=2` updates live RSSI every `2 s`, `0` errors. In **PR 134 (T199)**, after a night. The count of failed frames that comes with it is wrong (W23): `/pro/` hides it in its list, not in the page of one device | E79 |
 | W8, A8 | P1 | **Verified (§55):** `64` clients/band reported on both radios, `mgmt full=0 lost=0 unknown=0`. Left: night soak | E77 |
 | A43, A44 | P1 | **Verified (§55):** `i29-confirm: boot confirmed`, `0` unconfirmed, `copy 32` | E83 |
@@ -125,32 +125,29 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 
 ### Without the router
 
-For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
-
-Written on 2026-12-26 after the readings of the first candidate of image 17. **They are prepared in draft pull requests and not merged before image 17 has passed**, but for T228 and T230: each new image starts the long runs again.
+For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)). The lines W25 to G10 come from the audit of 2026-12-31 (T262).
 
 | ID | Prio | What is left | Done when |
 |---|---|---|---|
-| T228 | P0 | **The 41 buffers lost at the second restart of E82** (W21). T224 (PR 159) counts what the switch refuses, and shows that the place in the ring is read right. `-71` comes from step 3: too many frames counted as out, or one of the ring that is in the list of the free ones already ([where to begin](AGENT_NEXT.md#your-next-task)) | The fake firmware provokes `-71` in the same way, the cause is written, no buffer is lost in 100 restarts there |
-| T230 | P1 | **The night of image 17 in one script** (E81), run on the i29 and outliving the SSH session: it puts the seven switches of T199 on, writes the lines of `run_log.sh`, puts everything back at the first `APP_FATAL`, `RECOVERY`, kernel warning, or a network that no longer passes anything for 60 s (D14: with both links up), and in the morning. Before the switches, a minute of `rx_csum` in mode 1, the only one that counts `missed` and `false_alarm` (HWF §61, **T235**, merged PR 168): one of them, and there is no night. **Running on `d143147` since 09:11 Paris (2026-12-27, `good=24,867 bad=0`).** Never `tx_frames`, `short_path` or `shortcut`; no restart of the i29 by itself | Running |
-| W23 | P2 | **The failed frames of a device are wrong with `stats_period`:** `tx_failed` (`0029`) adds the frames that grew too old in the chip, thousands an hour for a device that does nothing. **Written:** `0057`, T225, PR 161, in `image17-rc2` | A device that does nothing keeps 0 on the i29 |
-| T232 | P2 | **Two bands with one name and different kinds of WPA:** a Wi-Fi 6 client is cut when it changes band ([T231](reference/HARDWARE_MAX_6.12.md)). `/pro/` warns on the page of the networks (noting legacy 2.4 GHz IoT devices), and proposes matching modes. **Draft PR 171** (CI green, for image 18) | Merged after image 17 |
-| W24 | P2 | **A scan finds one network only.** Read on 2026-12-26 (T226, PR 162): the answers to our probes come in, no beacon does. Next, T229: what Intel's driver sends at the start of a scan and ours does not. Without neighbours, no automatic channel (F4) and no channel load of use (F11) | The simulated radio has three neighbours, and the scan gives three |
-| T240 | P0 | **D16 diagnostics (`datapath/0028`, PR 172):** promote `dev_dbg_ratelimited` on `rx_unknown_sender` to `dev_warn_ratelimited` printing full `pmac[0..7]` plus `dw0`/`dw1` (no `dynamic_debug` in the trimmed kernel). Keeps isolation untouched | Live capture of `pmac[4..5]` on `radio0` with `phy0-ap1` |
+| T228 | P0 | **The buffers lost at some restarts of the Wi-Fi chip.** `-71` comes from step 3: too many frames counted as out, or one of the ring that is in the list of the free ones already. The rest of the line: [T257](#image-183) | See T257 |
+| G10 | P1 | **The start of an image on the virtual machine fails from time to time in the CI** ("the main image starts with its own scripts"): red on `main`, green on `dev` with the same code. A gate that fails without a cause is no longer read. Then: the commit written in the image, so that the i29 says what it runs (the page, the packages, `i29prod` and the cache of the page have four versions today, and none is the commit) | The cause is written, 20 starts in a row pass. `/pro/` and `getStatus` show the commit |
+| W25 | P1 | **The RTS threshold is lost** (`0060`, F9): the driver gives it to the networks on the air at that moment only, not to the ones that come later nor after a restart of the chip. `/pro/` hides it and `rpcd` refuses it (T262) until then | The simulator reads the value back after a reload and after a restart; then `caps.rts` is true |
+| W26 | P2 | **Three faults of the Wi-Fi driver found by reading,** none seen: it announces 8 networks for each radio and takes 7; an answer of the firmware that comes after its time limit can close the next command; a DMA mapping that fails while the receive ring is filled frees a buffer twice | Each one provoked in the simulator first, then corrected. "Not a bug", with its reason, counts too |
+| S18 | P2 | **Each command from Home Assistant writes the journal of `/pro/` on the flash.** An automation that acts every minute would wear it | The journal is in memory, and copied from time to time |
+| A48 | P2 | `i29-acme` puts the certificate and its key in place by two renames: a power cut between them leaves a pair that does not match, and `uhttpd` does not start with it | A cut between the two, in a test, leaves a page that answers |
+| A49 | P3 | `tools/deploy_ui.sh` writes over the page in place: a connection that drops leaves half a file on the i29. And `i29-mqttd` has no fuzz target for what comes from the broker | A copy beside, then a rename; a target in the CI |
+| W23 | P2 | **The failed frames of a device are wrong with `stats_period`:** `tx_failed` (`0029`) adds the frames that grew too old in the chip, thousands an hour for a device that does nothing. **Corrected** by `0057` (T225), in the image since `d143147` | A device that does nothing keeps 0 on the i29 |
+| W24 | P2 | **A scan finds one network only.** The answers to our probes come in, no beacon does (T226). `0058` waits longer on each channel and adds `scan_param_d4`, off: what the i29 finds with it is not read | Three neighbours in a scan of the i29. Without them, no automatic channel (F4) |
 
 ### Image 18 backlog
 
-Prioritized from `image17-rc2` live testing (2026-12-27: `5 GHz` speedtest `234.2 / 49.2 Mbps` / `19 ms`, `D16` multi-SSID trial, hardware/RSS telemetry). **Nothing here enters image 17.**
+What is left of the list of 2026-12-27. D16, E82, D13 and S17 are done (§63, §64), `/pro/` warns about two kinds of WPA (T232), and `uhttpd` serves it compressed with its security headers.
 
 | # | ID | Prio | What | Target |
 |---|---|---|---|---|
-| 1 | **D16**, T240 | P0 | Capture exact `pmac[4..5]` + `dw0`/`dw1` via **`datapath/0028` (PR 172)** — primary suspect from stock `dmesg_60s.txt`: missing `ep_bit` (`0x0800`) on `radio0` (`wlan0.1 subifid=2048` vs `wlan2.1 subifid=0`) → fix `0002` `wave600_vif_rx_match()` + extend `mock/` with `radio0` `sid=128..191`/`ep=8` → re-enable `phy0-ap1` and run `E45` | Multi-SSID works on both bands without weakening guest isolation |
-| 2 | **E82**, **D13**, T237, T228 | P0/P1 | Merge **`datapath/0027` (PR 169)** quiescing `UMT` + `DQM4` before stopping the chip; resolve `-71` (`T228`, 100 clean restarts in `mock/`); then live `tx_frames` ladder `32 → 256 → 2048` with `J1` connected (stock allocates `2048` DMA1-Tx buffers, `tx_ring_size=4096`; `too_old` was `87.3 %` of `lost` on `sid 2`) | Wi-Fi 6 download closes gap toward `550 Mb/s` without freeze or lost buffers |
-| 3 | **S17** (`umt_sw`) | P1 | Switch to **hardware UMT (`mcpy`, as stock)** or adaptive polling in `grx500-umt.c` (full file is in the OpenWrt kernel tree, only diff hunks in repo): `CPU2` ran `9,313,832` `IRQ 19` (`23.7×` CPUs `0/1/3`) with `96.3 %` empty `5 kHz` polls (`ticks=9,300,253`, `writes=348,123`), matching **`247` `softnet_stat` drops** on `CPU2` (`0` on `0/1/3`) during the `5 GHz` speedtest | `0` `softnet_stat` drops on `CPU2`, lower idle IRQ load |
-| 4 | **F2**, **W5**, **W6** | P1 | `FID-per-VLAN` support in `right_auto` + `table netdev i29_guest_iso` so guest/IoT VLANs stay offloaded and isolated without disabling `right_auto` | Isolated IoT VLAN at full wire rate |
-| 5 | **W24**, **F11**, **F4** | P2 | `0058` scan neighbour beacons (`PR 162`; stock scan uses only `0x403`/`0x40b` `216 B`/`0x40c` + stops stat timers), `0059` `dump_survey` exposing already-live `fw_stats` noise/util (`cmd 0x40c`: `radio0` `-82 dBm / 7 %`, `radio1` `-90 dBm / 1 %`), automatic channel at night | `iw survey dump` populated, 3+ neighbours in scan, auto-channel works |
-| 6 | RAM & C consolidation | P2 | **Live audit (2026-12-29, `v6.2`):** `MemAvailable=28.6 MiB` (`29,248 kB`), `wpa_supplicant` is already **not running** (`0 kB`), and `i29-thermal` / `i29-cfgbackup` / `i29-health-guard.sh` are **cron-only** (not resident RAM). Active resident daemons: `i29-mqttd` (`1.75 MiB`, used for HA), `i29prod` (`1.56 MiB`), `odhcp6c` (`1.09 MiB`, active on `lan6` ULA `fd0a::/64`). Focus shifts to moving hot read-only `rpcd/i29pro` Lua endpoints (`getHealth` in `v6.4`, `getTrafficSummary` in `v6.7`) into `i29prod` (C) to eliminate Lua fork spikes and lower RPC latency | Lower RPC latency & zero unnecessary Lua forks in `i29pro` |
-| 7 | **T232**, UX, hardening, Eco | P2 | Merge **PR 171 (`T232`, draft)** WPA mismatch warning + 1-click align; enable `uhttpd` gzip serving + security headers (`CSP`/`XFO`/`HSTS`); scheduled Eco `cpufreq` (`150–800 MHz` with throughput guard); maintainer's `/pro/` visual tweaks from live phone review | Smaller `/pro/` loads, hardened headers, stable Eco schedule |
+| 1 | **F2**, **W5**, **W6** | P1 | A table of addresses for each VLAN in `right_auto`: today it steps aside for tagged networks. The filter on the Wi-Fi interface does not disturb it since `v6.2` | An isolated VLAN at the speed of the cable |
+| 2 | **F11**, **F4** | P2 | `0059` gives the load and the noise of the channel (`iw survey dump`, read on the i29 in §63). Left: the automatic channel at night, after W24 | It chooses a better channel than the one it leaves |
+| 3 | Readings in C | P2 | The readings that `/pro/` asks for all the time, moved from `rpcd/i29pro` to `i29prod`: `getHealth` and `getTrafficSummary` are | Fewer starts of Lua, shorter answers |
 
 ### Image 18.3
 
@@ -218,5 +215,8 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **`main` holds a test version**, not a release. The first release waits for the release criteria and for the maintainer.
 - **An agent installs an image only with the maintainer's explicit word for that commit** (via `sysupgrade` / `/pro/` once CI is green; `J1` is no longer required on a guarded 6.12 i29).
 - **The firmware files of Tenda, Intel and MaxLinear are never published, but one** (A13, 2026-12-25): Intel's microcode of the two sockets, `phy11g_ip_BE.bin`, stays in the images, in the rescue system and in the source archive of a release; without it no socket works. [`tools/make_release.py`](../tools/make_release.py) knows it by its checksum and refuses any other. It is not in Git. The Wi-Fi files: each i29 gets its own with `tools/i29_wifi_fw.py`.
+- **One exception, the releases `v1.0.0` and `v3.0.0`** (maintainer, 2026-12-31): the modified images of Tenda's system stay published there. `v1.0.0` opens the way to the first installation. No other release takes such a file.
+- **No image is kept as a way back** (maintainer, 2026-12-31). An older one is built again from its commit.
+- **Cutting the guests off from the LAN is an option**, switched on or off by the person who runs the i29 (maintainer, 2026-12-31). Off is not a defect.
 - **The repository is public**, and its history is not rewritten.
 - **`flow_offloading_hw` stays off**: it takes routed traffic only, and the i29 is a bridge.

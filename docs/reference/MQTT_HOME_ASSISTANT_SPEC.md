@@ -223,26 +223,11 @@ What the code does where the first draft was vague or different:
 - Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
 - **Identity**: `i29_<address of br-lan>`, never a made-up one. At boot the daemon waits, looking once per second, until `br-lan` has a carrier and an address; `/pro/` shows "waiting for the address of br-lan" meanwhile. Events of that moment are dropped.
 - **Removal (SIGUSR1)** also covers the clients announced by an earlier run: the daemon first reads its own retained topics `i29/<id>/client/+` (its login may not read `homeassistant/`), which adds about 1 to 2 s. Without a broker link nothing is removed, and the log says so.
-- The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
+- Each connection is blocking, 3 s at most (T262; before, as long as the kernel waits: two minutes for a machine that is off, and `/pro/` waited too). Then again after 2, 4, 8 s and so on.
 
-## 14. On the stock Tenda system (maintainer decision, 2026-12-18)
+## 14. On Tenda's 4.9 system
 
-*(This section is about Tenda's 4.9 system, legacy since 2026-12-21. Its scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy).)* The maintainer chose to run the link on it too (Tenda's 4.9 kernel with the Pro stack), so that Home
-Assistant gets the router before the 6.12 image boots. Same source, same `/pro/` page and rpcd methods (they already
-handle both systems):
-
-- `tools/build_mqttd_stock.sh` builds **one static binary** with the OpenWrt 19.07.1 SDK (musl 1.1.24, zero MIPS16,
-  checked on every symbol of libc too): libmosquitto 2.0.23 without TLS or threads, json-c, libubox, libubus and libuci are
-  linked in, so it needs no library of the router. CI job `build-i29-mqttd-stock`, artifact `i29-mqttd-stock-mips_mips32`.
-- `config_backup` has no backend on the stock system (`i29-cfgbackup` is 6.12 only): the command answers
-  `{"ok": false, "error": "no settings backup on this image"}`.
-- **Part of the Pro stack** (maintainer, 2026-12-18): `i29-mqttd_<ver>_mips_mips32.ipk` (binary + init script, no config
-  file so that an upgrade never erases the user's settings) is built with the Pro packages and goes into the upgrade
-  bundle; `deploy_pro_stack.sh` installs `bin/i29-mqttd` when present, and `overlay_guard.sh` counts it. MIPS build of
-  2026-12-18: 277,036 B uncompressed, static, no MIPS16.
-- While the serial console does not work, the link runs **in RAM only** (`tools/ram_trial.sh` block 7,
-  [NO_UART_TESTS.md test 8](../history/NO_UART_TESTS.md#test-8-mqtt-link-to-home-assistant-in-ram)); a restart removes it.
-
+Retired with that system on 2026-12-21. Its static build, its package and its scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy).
 
 ## 15. Wi-Fi health of each device (maintainer request, 2026-12-19)
 

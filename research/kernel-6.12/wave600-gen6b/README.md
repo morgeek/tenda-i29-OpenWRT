@@ -1,9 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0056`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0062`)
 
-**State (2026-12-24):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs on the bench i29 since 2026-12-20, on both
-bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0043` are for the next one, `0044` to `0056` for the one after it.
-2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash for 12 h 44, then 13 h 49, since `0019`
-with `0020`; then one of another kind after 6 h 44 on image 14, corrected by `0036` ([HW_FINDINGS §20-42](../../../docs/reference/HW_FINDINGS_2026-12-20.md)).
+**State (2026-12-31):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0062`
+([which image](../../../docs/STATUS.md#what-runs)). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
 Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/reference/WIFI_6.12_PARITY.md`](../../../docs/history/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
@@ -62,19 +60,25 @@ where the board has answered them.
 | `0054` | **The average signal of a client can go down.** In whole dB and rounded towards zero, it ignored a signal up to 7 dB weaker and rose at once with a stronger one. `usteer` decides on this average alone. No switch: it is a wrong calculation. **Applies after `0053`** | Our own code. Fake firmware: 40 frames at -60 dBm, then 40 at -65. The driver before stays at -60. **Not on the board**: E79 |
 | `0055` | **A change of a beacon is no longer lost or late** (T197). Behind `0049`, a change that waited for another network was forgotten when that network went away, could come after a newer one, and was thrown away if the firmware crashed at that moment. No switch: a correction. **Applies after `0054`** | Our own code. Fake firmware: the three cases; the driver before fails them. **Not on the board**, where nobody has seen the fault |
 | `0056` | **A firmware that does not answer the question of `0044` is asked once, not again** (T197). Two requests in a row without an answer restart it: two phones that sleep would have been enough. **Applies after `0055`** | Intel's driver, read again: same message, same layout. Fake firmware that keeps the question: the driver before restarts it. **Not on the board**: E76 says whether the real one answers |
+| `0057` | **The failed frames of a client no longer count the ones that grew too old in the chip** (T225): group frames copied for each client gave thousands an hour to a device that did nothing. The header of `fw_stats` has one name for each column. **Applies after `0056`** | Fake firmware. In the images since `d143147`; that an idle device keeps 0 on the i29 is not read yet (W23) |
+| `0058` | A scan listens 110 ms on each channel, more than one interval of the beacons, in place of 100. `scan_param_d4` (0): the one byte of the request that Intel's driver sets for a scan and ours does not (T226, T247) | Read in Intel's driver, simulated. What the i29 finds with it: not read (W24) |
+| `0059` | `dump_survey`: the load and the noise of the channel, from the question `0x040C` (F11) | **On the i29**: `iw survey dump` answers ([§63](../../../docs/reference/HW_FINDINGS_2026-12-20.md)) |
+| `0060` | `set_wiphy_params`: the RTS threshold, `0x0478` (F9). Given to the networks on the air at that moment only: lost at the next reload, so `/pro/` does not offer it (W25) | Fake firmware |
+| `0061` | The message `0x047A`, which this firmware does not have, is no longer sent: one warning less at each start | **On the i29** ([§63](../../../docs/reference/HW_FINDINGS_2026-12-20.md)) |
+| `0062` | **A second network on 2.4 GHz** (D16): with more than one network, the frames of that band come with one bit more (`0x0800`) in their source, and all were dropped | **On the i29** since `d29ba5c`, a phone on the second network |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
 Patches that need each other (`0019` with `0020`, `0018` with `0026`) cannot be separated by mistake: [`check_pairs.sh`](check_pairs.sh), called by `../port/apply.sh`, stops the build. A patch that renames the mark it looks for must correct it.
 
-## Open defects (state checked 2026-12-24)
+## Defects of the driver, open and closed (state checked 2026-12-31)
 
 - **Broadcast and multicast to Wi-Fi clients: works on the board with `0012`** (image `c234dd0`, 2026-12-22): ARP on both bands, mDNS and IPv6 neighbour discovery through LAN1; the A/B proof with its first version ([§24](../../../docs/reference/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)). To check: SSDP, a printed page, DHCP renewal. A multicast stream above `dc_mcast_rate` (IPTV) depends on the group path (`0010`), which did not deliver ARP on the board; why is not known. Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
-- **Firmware asserts** 244/2/34 (every 208 s with the interferer detection on, none with `interferer_detect=0`), 2302/0/71 (Wi-Fi reload) and 137/5/33 (`wifi down`), recovered by `0009` in about 4 s. One cause, read in the firmware and simulated: the driver never creates the hidden "master VAP". Fix: `0019` **only with `0020`**, on the i29 since 2026-12-22: 12 h 44 without an assert, then 13 h 49 on image 13 ([review](../../../docs/history/WIFI_VAP_RULES_REVIEW_0019.md)). Left: the 24 h runs. `0015` is withdrawn: never install it.
-- **Firmware assert** 170/18/4 (D15), once on image 14, 2026-12-24: corrected by `0036`, not on the board.
-- **5 GHz deaf after some reloads** (D11): after a reload crossed by an assert 2302, the band sends beacons but receives nothing until a restart ([§29](../../../docs/reference/HW_FINDINGS_2026-12-20.md)). Not explained.
+- **Firmware asserts** 244/2/34 (every 208 s with the interferer detection on, none with `interferer_detect=0`), 2302/0/71 (Wi-Fi reload) and 137/5/33 (`wifi down`), recovered by `0009` in about 4 s. One cause, read in the firmware and simulated: the driver never creates the hidden "master VAP". Fix: `0019` **only with `0020`**, on the i29 since 2026-12-22: 12 h 44 without an assert, then 13 h 49 on image 13 ([review](../../../docs/history/WIFI_VAP_RULES_REVIEW_0019.md)). 24 h without one on image 15 (§51). `0015` is withdrawn: never install it.
+- **Firmware assert** 170/18/4 (D15), once on image 14, 2026-12-24: corrected by `0036`, on the board since image 15 and not seen again.
+- **5 GHz deaf after some reloads** (D11): after a reload crossed by an assert 2302, the band sends beacons but receives nothing until a restart ([§29](../../../docs/reference/HW_FINDINGS_2026-12-20.md)). Closed by `0018` with `0026`: 13 restarts in a row, ten of them during a reload, nothing lost (§53).
 - The intermittent **`NULL pointer dereference` in `wave600_dma_poll()`** seen in CI: **fixed in code and mock CI by `0011`**, which is on the board; the case itself was not provoked there.
-- `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes): corrected by `0027`, in image 13, to check there.
+- `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes): corrected by `0027`, read on both bands of the i29 (§51).
 
 Target: the community `wave600_wifi` driver of the OpenWrt xrx500 / Linux 6.12 port
 (`target/linux/lantiq/files/drivers/net/wireless/intel/wave600`, pinned port commit in
