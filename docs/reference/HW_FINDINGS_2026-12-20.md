@@ -1838,7 +1838,7 @@ Second batch of live trials, run with the Mac connected to another AP on the LAN
 
 **Do not run E82, and do not write to `tx_frames`, until this is explained.** The second restart of the Wi-Fi chip by hand with `tx_frames` set stopped the processors too: the watchdog restarted the i29.
 
-The console was recorded. The installation and the trial were not made from the serial line; who asked for them, and the exact commands, are not known here.
+The console was recorded. The installation and the trial were not made from the serial line; both were the maintainer's choice (said on 2026-12-31), the exact commands are not known here.
 
 | Clock of the i29 | What the console says |
 |---|---|
@@ -2158,7 +2158,7 @@ All tests performed live in RAM on `image18.1` (`7055aec`) with `J1` passive UAR
 
 ## 65. The images from 27 to 31 December: `db6d62e` (18.3), `d29ba5c`, `v6.2` (`3af49a5`)
 
-Written on 2026-12-31 from what [`STATUS.md`](../STATUS.md) said on those days (its former versions: `5cca7a5`, `10a1b79`, `df1b33e`, `d3b771d`, `7115c42`, `8cb229f`). **No raw reading was kept for this section**, and nobody wrote on whose word the first two images were installed.
+Written on 2026-12-31 from what [`STATUS.md`](../STATUS.md) said on those days (its former versions: `5cca7a5`, `10a1b79`, `df1b33e`, `d3b771d`, `7115c42`, `8cb229f`). **No raw reading was kept for this section.** The maintainer chose these installations (said on 2026-12-31).
 
 | Image | On the i29 | Read there |
 |---|---|---|

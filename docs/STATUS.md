@@ -68,10 +68,10 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 | Function of Tenda's system | Ours | Line |
 |---|---|---|
-| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, never run | F4, W24 |
+| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden, never run | F4, W24 |
 | Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). `/pro/` refuses both until channel 52 has passed | W7 |
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
-| 127 clients per band | 64 | W8 |
+| 127 clients per band | 64, accepted by the maintainer for `v6.0.0` | W8 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
 | Client mode: joins another access point | None | W12 |
 | SNMP | Not in the image | F7 |
@@ -80,7 +80,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Read-only account | In the image, nobody has signed in with it | U1 |
 | Network mode (b/g/n/ax), MU-MIMO, OFDMA, air time | No control. Air time and MU-MIMO were [never on](reference/TENDA_WIFI_COMMANDS.md#in-short) in Tenda's own files | F9 |
 | WMM, U-APSD | In `/pro/`, without a trial | W11 |
-| Change of channel without a cut | Refused: the driver does not offer it | W28 |
+| Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 

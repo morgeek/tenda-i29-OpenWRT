@@ -52,10 +52,10 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | **`/pro/` and links** | | |
 | A new password | Nothing | E35 |
 | Read-only account, address of the i29 and its gateway, IPv6, a certificate of one's own, 802.11k neighbours typed by hand | Nothing | By hand (U1, U4) |
-| Night auto-channel, *Connection Watch* that acts, 802.11r | They are there, off. Nothing | None yet (F4, F8, F1) |
+| Night auto-channel (hidden), *Connection Watch* that acts, 802.11r | They are there, off. Nothing | None yet (F4, F8, F1) |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
-| Several i29 together (fleet) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
+| Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
 
