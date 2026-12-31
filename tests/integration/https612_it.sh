@@ -1,6 +1,7 @@
 #!/bin/sh
 # /pro/ over HTTPS on the Linux 6.12 image: files/etc/uci-defaults/93-i29-https (the redirect) and files/etc/init.d/i29-https
-# (a certificate that cannot be used must not close the page), with the real uhttpd, px5g, uclient-fetch and procd.
+# (a certificate that cannot be used must not close the page), files/etc/init.d/i29-cert (the power goes while a new one is put
+# in place), with the real uhttpd, px5g, uclient-fetch and procd.
 # Needs OpenWrt started by its own init, without network, and about 90 s:
 #   C=$(docker run -d --network none -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 /sbin/init)
 #   docker exec "$C" sh /src/tests/integration/https612_it.sh; docker rm -f "$C"
@@ -79,5 +80,18 @@ mv /usr/sbin/px5g /tmp/; rm -f $CRT $KEY; restart; check
 raw "GET /" "\r\n" | grep -q "^HTTP/1.0 200" && ok "no certificate and no way to make one: the page over HTTP, no redirect" || ko "no certificate: $(raw "GET /" "\r\n" | head -n 3)"
 mv /tmp/px5g /usr/sbin/; restart
 up https && ok "back to HTTPS as soon as one can be made" || ko "HTTPS does not come back"
+
+echo "=== the power went while a new certificate was put in place (A48)"
+before() { ( . "$F/init.d/i29-cert"; start ); }
+grep -q '^START=49$' "$F/init.d/i29-cert" && grep -q '^START=50$' /etc/init.d/uhttpd && ok "looked at just before the web server starts" || ko "order: $(grep -h ^START "$F/init.d/i29-cert" /etc/init.d/uhttpd)"
+cp $CRT /tmp/old.crt; cp $KEY /tmp/old.key
+px5g selfsigned -days 2 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -keyout /tmp/new.key -out /tmp/new.crt -subj /CN=new
+pair() { cmp -s $CRT "/tmp/$1.crt" && cmp -s $KEY "/tmp/$1.key" && [ ! -e $CRT.new ] && [ ! -e $KEY.new ]; }
+before; pair old && ok "nothing under way: nothing changes" || ko "$(ls -l /etc/uhttpd.*)"
+cp /tmp/new.crt $CRT.new; before; pair old && ok "before the key was written: the pair in use stays" || ko "$(ls -l /etc/uhttpd.*)"
+cp /tmp/new.crt $CRT.new; cp /tmp/new.key $KEY.new; before; pair old && ok "before the first of the two changed: the same" || ko "$(ls -l /etc/uhttpd.*)"
+cp /tmp/new.crt $CRT; cp /tmp/new.key $KEY.new; chmod 600 $KEY.new; before; pair new && ok "between the two: the change is finished" || ko "$(ls -l /etc/uhttpd.*)"
+is "$(ls -l $KEY | cut -c1-10)" "-rw-------" "and the key can be read by root only"
+restart; up https && ok "HTTPS answers with the new pair" || ko "HTTPS does not come back"
 
 [ "$fail" = 0 ] && echo "/pro/ over HTTPS PASSED" || { echo "/pro/ over HTTPS FAILED"; exit 1; }

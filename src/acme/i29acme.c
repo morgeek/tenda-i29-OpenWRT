@@ -51,8 +51,10 @@
 #define ACME_LAST_STAT_PATH  "/etc/i29acme/last_status.json"
 #define ACME_TMP_STAT_PATH   "/tmp/i29acme.status"
 #define ACME_PID_PATH        "/var/run/i29acme.pid"
+#ifndef UHTTPD_CERT_PATH	/* the unit test has its own */
 #define UHTTPD_CERT_PATH     "/etc/uhttpd.crt"
 #define UHTTPD_KEY_PATH      "/etc/uhttpd.key"
+#endif
 
 #define ACME_MAX_SAN         32
 
@@ -1118,6 +1120,106 @@ static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 	return 0;
 }
 
+/* Flush a directory entry update (rename) to flash. Best effort. */
+static void fsync_parent_dir(const char *path)
+{
+	char dir[512];
+	char *slash;
+	int dfd;
+
+	snprintf(dir, sizeof(dir), "%s", path);
+	slash = strrchr(dir, '/');
+	if (!slash)
+		return;
+	if (slash == dir)
+		slash[1] = '\0';
+	else
+		*slash = '\0';
+	dfd = open(dir, O_RDONLY);
+	if (dfd >= 0) {
+		fsync(dfd);
+		close(dfd);
+	}
+}
+
+/* Create `path` fresh (never following a planted file/symlink), write, fsync. */
+static int write_file_synced(const char *path, const char *content, size_t len, mode_t mode)
+{
+	int fd;
+	size_t off = 0;
+
+	unlink(path);
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
+	if (fd < 0)
+		return -1;
+	if (fchmod(fd, mode) != 0) {
+		close(fd);
+		unlink(path);
+		return -1;
+	}
+	while (off < len) {
+		ssize_t n = write(fd, content + off, len - off);
+		if (n <= 0) {
+			close(fd);
+			unlink(path);
+			return -1;
+		}
+		off += (size_t)n;
+	}
+	if (fsync(fd) != 0 || close(fd) != 0) {
+		unlink(path);
+		return -1;
+	}
+	return 0;
+}
+
+/*
+ * Install a matching key/cert pair for uhttpd. Both files are fully written and
+ * fsync'ed as *.new before anything live is touched, the previous pair is kept
+ * as *.bak (key 0600), then cert and key are renamed back-to-back. If the second
+ * rename fails, the previous certificate is put back so uhttpd never ends up
+ * with a mismatched pair.
+ *
+ * The certificate goes first, in both steps: a key.new without a crt.new says that the
+ * power went between the two renames, and the i29-cert service finishes at the next start.
+ */
+static int install_cert_pair(const char *key_pem, size_t key_len,
+                             const char *crt_pem, size_t crt_len)
+{
+	const char *key_new = UHTTPD_KEY_PATH ".new", *crt_new = UHTTPD_CERT_PATH ".new";
+	const char *key_bak = UHTTPD_KEY_PATH ".bak", *crt_bak = UHTTPD_CERT_PATH ".bak";
+
+	unlink(key_new);
+	if (write_file_synced(crt_new, crt_pem, crt_len, 0644) != 0 ||
+	    write_file_synced(key_new, key_pem, key_len, 0600) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	/* Keep the previous pair (best effort) for manual recovery. */
+	unlink(key_bak);
+	unlink(crt_bak);
+	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
+		chmod(key_bak, 0600);
+	link(UHTTPD_CERT_PATH, crt_bak);
+
+	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	if (rename(key_new, UHTTPD_KEY_PATH) != 0) {
+		/* Roll the certificate back to the one matching the still-live key. */
+		if (access(crt_bak, F_OK) == 0)
+			rename(crt_bak, UHTTPD_CERT_PATH);
+		unlink(key_new);
+		fsync_parent_dir(UHTTPD_CERT_PATH);
+		return -1;
+	}
+	fsync_parent_dir(UHTTPD_CERT_PATH);
+	return 0;
+}
+
 /* -------------------------------------------------------------------------
  * Live Router Runtime (#ifndef I29ACME_UNIT_TEST)
  * ------------------------------------------------------------------------- */
@@ -1479,59 +1581,6 @@ static int http_req(const char *method, const char *url,
 	return 0;
 }
 
-/* Flush a directory entry update (rename) to flash. Best effort. */
-static void fsync_parent_dir(const char *path)
-{
-	char dir[512];
-	char *slash;
-	int dfd;
-
-	snprintf(dir, sizeof(dir), "%s", path);
-	slash = strrchr(dir, '/');
-	if (!slash)
-		return;
-	if (slash == dir)
-		slash[1] = '\0';
-	else
-		*slash = '\0';
-	dfd = open(dir, O_RDONLY);
-	if (dfd >= 0) {
-		fsync(dfd);
-		close(dfd);
-	}
-}
-
-/* Create `path` fresh (never following a planted file/symlink), write, fsync. */
-static int write_file_synced(const char *path, const char *content, size_t len, mode_t mode)
-{
-	int fd;
-	size_t off = 0;
-
-	unlink(path);
-	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
-	if (fd < 0)
-		return -1;
-	if (fchmod(fd, mode) != 0) {
-		close(fd);
-		unlink(path);
-		return -1;
-	}
-	while (off < len) {
-		ssize_t n = write(fd, content + off, len - off);
-		if (n <= 0) {
-			close(fd);
-			unlink(path);
-			return -1;
-		}
-		off += (size_t)n;
-	}
-	if (fsync(fd) != 0 || close(fd) != 0) {
-		unlink(path);
-		return -1;
-	}
-	return 0;
-}
-
 static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
 {
 	char tmp[512];
@@ -1579,49 +1628,6 @@ static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
 	}
 	mbedtls_x509_crt_free(&crt);
 	return rc;
-}
-
-/*
- * Install a matching key/cert pair for uhttpd. Both files are fully written and
- * fsync'ed as *.new before anything live is touched, the previous pair is kept
- * as *.bak (key 0600), then cert and key are renamed back-to-back. If the second
- * rename fails, the previous certificate is put back so uhttpd never ends up
- * with a mismatched pair.
- */
-static int install_cert_pair(const char *key_pem, size_t key_len,
-                             const char *crt_pem, size_t crt_len)
-{
-	const char *key_new = UHTTPD_KEY_PATH ".new", *crt_new = UHTTPD_CERT_PATH ".new";
-	const char *key_bak = UHTTPD_KEY_PATH ".bak", *crt_bak = UHTTPD_CERT_PATH ".bak";
-
-	if (write_file_synced(key_new, key_pem, key_len, 0600) != 0 ||
-	    write_file_synced(crt_new, crt_pem, crt_len, 0644) != 0) {
-		unlink(key_new);
-		unlink(crt_new);
-		return -1;
-	}
-	/* Keep the previous pair (best effort) for manual recovery. */
-	unlink(key_bak);
-	unlink(crt_bak);
-	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
-		chmod(key_bak, 0600);
-	link(UHTTPD_CERT_PATH, crt_bak);
-
-	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
-		unlink(key_new);
-		unlink(crt_new);
-		return -1;
-	}
-	if (rename(key_new, UHTTPD_KEY_PATH) != 0) {
-		/* Roll the certificate back to the one matching the still-live key. */
-		if (access(crt_bak, F_OK) == 0)
-			rename(crt_bak, UHTTPD_CERT_PATH);
-		unlink(key_new);
-		fsync_parent_dir(UHTTPD_CERT_PATH);
-		return -1;
-	}
-	fsync_parent_dir(UHTTPD_CERT_PATH);
-	return 0;
 }
 
 /*

@@ -1,6 +1,18 @@
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* test_cert_pair_power_cut(): its own files, and the program ends just before the n-th fsync or rename */
+#define TEST_DIR "/tmp/i29acme-test"
+#define UHTTPD_CERT_PATH TEST_DIR "/uhttpd.crt"
+#define UHTTPD_KEY_PATH TEST_DIR "/uhttpd.key"
+static int power_cut;
+#define CUT() ((void)(power_cut && !--power_cut ? (_exit(77), 0) : 0))
+#define fsync(fd) (CUT(), fsync(fd))
+#define rename(from, to) (CUT(), rename(from, to))
+
 #include "i29acme.c"
 #include <assert.h>
-#include <stdio.h>
 #include <string.h>
 
 static void test_b64url_encode(void)
@@ -414,6 +426,63 @@ static void test_config_and_jwk(void)
 	assert(strcmp(jwk, "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"XXXX\",\"y\":\"YYYY\"}") == 0);
 }
 
+/* The power goes at the n-th fsync or rename of install_cert_pair(): what is there at the next start? */
+static void put(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "w");
+
+	assert(f && fputs(text, f) >= 0 && fclose(f) == 0);
+}
+
+static int holds(const char *path, const char *text)
+{
+	char got[32] = "";
+	FILE *f = fopen(path, "r");
+
+	if (!f)
+		return text == NULL;
+	if (!fgets(got, sizeof(got), f))
+		got[0] = 0;
+	fclose(f);
+	return text && strcmp(got, text) == 0;
+}
+
+static void test_cert_pair_power_cut(void)
+{
+	/* fsync of crt.new, fsync of key.new, rename of the certificate, rename of the key, then no cut */
+	static const struct { const char *crt_new, *key_new, *crt, *key; } at[] = {
+		{ "new crt", NULL, "old crt", "old key" },
+		{ "new crt", "new key", "old crt", "old key" },
+		{ "new crt", "new key", "old crt", "old key" },
+		{ NULL, "new key", "new crt", "old key" },
+		{ NULL, NULL, "new crt", "new key" },
+	};
+	int n, status;
+
+	mkdir(TEST_DIR, 0700);
+	for (n = 0; n < 5; n++) {
+		put(UHTTPD_CERT_PATH, "old crt");
+		put(UHTTPD_KEY_PATH, "old key");
+		put(UHTTPD_KEY_PATH ".new", "an older one");	/* must not look like the second half of this change */
+		unlink(UHTTPD_CERT_PATH ".new");
+		fflush(NULL);
+		if (fork() == 0) {
+			power_cut = n < 4 ? n + 1 : 0;
+			_exit(install_cert_pair("new key", 7, "new crt", 7) == 0 ? 0 : 1);
+		}
+		wait(&status);
+		assert(WIFEXITED(status) && WEXITSTATUS(status) == (n < 4 ? 77 : 0));
+		assert(holds(UHTTPD_CERT_PATH ".new", at[n].crt_new) && holds(UHTTPD_KEY_PATH ".new", at[n].key_new));
+		assert(holds(UHTTPD_CERT_PATH, at[n].crt) && holds(UHTTPD_KEY_PATH, at[n].key));
+	}
+	unlink(UHTTPD_CERT_PATH);
+	unlink(UHTTPD_CERT_PATH ".bak");
+	unlink(UHTTPD_KEY_PATH);
+	unlink(UHTTPD_KEY_PATH ".bak");
+	assert(rmdir(TEST_DIR) == 0);
+	printf("test_cert_pair_power_cut: PASS\n");
+}
+
 int main(void)
 {
 	test_b64url_encode();
@@ -427,6 +496,7 @@ int main(void)
 	test_csr_subject_selection();
 	test_config_and_jwk();
 	test_spki_pin_helpers();
-	printf("i29acme unit tests PASSED (9/9 suites, ASan/UBSan clean).\n");
+	test_cert_pair_power_cut();
+	printf("i29acme unit tests PASSED (10/10 suites, ASan/UBSan clean).\n");
 	return 0;
 }
