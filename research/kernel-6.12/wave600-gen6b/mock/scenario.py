@@ -71,7 +71,16 @@ def until(done, seconds=20, more=0.0):
     return lines + (log() if more else [])
 
 
+TRIGGERED = "triggering hardware fault recovery"
+crashes = 0  # those that the driver had noticed when the last one was asked for
+
+
 def cmd(text):
+    global crashes
+    if text in ("crash", "hang"):
+        before = sh("dmesg")[1]
+        # One more to wait for, unless the last recovery is still under way: the driver then says nothing new
+        crashes = before.count(TRIGGERED) - (TRIGGERED in before and "RECOVERY COMPLETED" not in before[before.rindex(TRIGGERED):])
     with open(DBG + "cmd", "w") as fh:
         fh.write(text)
 
@@ -1050,11 +1059,12 @@ NAMES = "wlan0", "wlan0-guest", "wlan0-iot"
 
 
 def said():
-    """What the driver said since the last crash."""
+    """What the driver said since the last crash, once it has noticed it: on a busy computer the end of the recovery before was
+    taken for the end of this one, and the clients came back too early."""
     text = sh("dmesg")[1]
-    if "triggering hardware fault recovery" not in text:
+    if text.count(TRIGGERED) <= crashes:
         return ""
-    begin = text.rindex("\n", 0, text.rindex("triggering hardware fault recovery"))
+    begin = text.rindex("\n", 0, text.rindex(TRIGGERED))
     return "\n".join(re.findall(r"wave600_mock: (.*(?:recover|RECOVER).*)", text[begin:]))
 
 

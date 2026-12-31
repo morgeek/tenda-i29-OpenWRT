@@ -13,7 +13,7 @@ import sys
 import time
 
 # The helpers of scenario.py, without its tests
-WANTED = {"GEN6B", "DC", "DBG", "HOME", "GUEST", "IOT", "RSN", "failures", "HEAD", "OTHERS", "FIVE_AX", "BANDS", "NAMES"}
+WANTED = {"GEN6B", "DC", "DBG", "HOME", "GUEST", "IOT", "RSN", "failures", "HEAD", "OTHERS", "FIVE_AX", "BANDS", "NAMES", "TRIGGERED", "crashes"}
 tree = ast.parse(open("/scenario.py").read())
 tree.body = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))
              or isinstance(node, ast.Assign) and {name.id for name in ast.walk(node.targets[0]) if isinstance(name, ast.Name)} <= WANTED]
