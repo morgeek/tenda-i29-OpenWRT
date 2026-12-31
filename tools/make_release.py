@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The folder of a release, for other people: the images, their licences, and their whole source beside them (A16). Publishes nothing.
 
-  make_release.py ARTIFACT BUILD OUTPUT [--draft]
+  make_release.py ARTIFACT BUILD OUTPUT [--wifi FACTORY] [--draft]
 
 ARTIFACT  the unzipped artifact xrx500-6.12-i29-trim-research of a green run: the images that are published
 BUILD     the folder of tools/build_like_ci.py for the same commit: it gives the source and the licences. The main image and the
@@ -11,25 +11,30 @@ OUTPUT    a new folder, outside any git repository:
             i29-pro-COMMIT/                 the images, their checksums, SOURCE.md, LICENSES.md, LICENSE_TEXTS.txt
             i29-pro-COMMIT-source.tar.gz    this repository, the port as it was built, its feeds, every archive that the build used
             SHA256SUMS
+FACTORY   Tenda's official firmware file. With it the folder also has i29-pro-COMMIT.bin: the main image complete with the nine Wi-Fi
+          files of the i29 (tools/i29_wifi_fw.py), and their licence, WIFI_LICENSE.txt. Nothing else of Tenda's goes in
 
 It stops at a file of Tenda, Intel or MaxLinear in an image, a package without licence or without source, and a source that is not
 the one of the images. --draft goes on after the first of the three, and writes in the folder that it must not be published.
 One file of Intel is published, by the maintainer's decision of 2026-12-25 (A13): the microcode of the two sockets, known by its
-checksum. It must be in each image, or the network does not start; LICENSES.md says what it is.
+checksum. It must be in each image, or the network does not start; LICENSES.md says what it is. The nine Wi-Fi files may be published
+too, in that one image (A60, 2026-12-31): they are known by their checksums, and so is their licence.
 Linux, with git, squashfs-tools and zstd.
 """
-import argparse, gzip, io, lzma, os, re, shutil, subprocess, sys, tarfile, tempfile
+import argparse, gzip, hashlib, io, lzma, os, re, shutil, subprocess, sys, tarfile, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(REPO, "tools")]
 import compare_builds                                           # noqa: E402
 import i29_prepare_install as prepare                           # noqa: E402
+import i29_wifi_fw as wifi                                      # noqa: E402
 
 GITHUB = "https://github.com/morgeek/tenda-i29-OpenWRT"
 TARGET = "bin/targets/lantiq/xrx500"
 FIRMWARE = "target/linux/lantiq/xrx500/base-files/lib/firmware"
 MICROCODE = "lantiq/phy11g_ip_BE.bin"
 MICROCODE_SHA = "d8269703afd369c28a6aeeb65d2751334e38e2228816eda0bdb11c2475b0df33"
+WIFI_LICENCE_SHA = "eeb150c6860421c3318e502a096740a314f62865813f9499458aaff85e3140c7"  # lib/firmware/LICENSE of Tenda's system
 CPIO = b"070701"                                                # each file of a file system that starts from RAM
 OURS = {"regulatory.db"}                                        # lib/firmware: what comes from a free project, with its package
 BLOB = re.compile(r"\.(bin|fw|img|hex)$")                       # firmware of other devices in the port: not a source of these images
@@ -178,6 +183,36 @@ def vendor(images, build, tree, sums, given):
     return found, having
 
 
+def unpack(image, tree):
+    """the root file system of an image, as files"""
+    with tempfile.TemporaryDirectory() as t:
+        root = os.path.join(t, "root.sqfs")
+        with open(root, "wb") as fh:
+            fh.write(compare_builds.split(image).get("root filesystem", b""))
+        return subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode in (0, 2)
+
+
+def complete(main_image, tree, factory, listing, licence_sha):
+    """the main image with the nine Wi-Fi files, and their licence. Read again: these nine and nothing else have changed"""
+    files = wifi.firmware(factory, listing)
+    licence = wifi.member(factory, "LICENSE")
+    if licence is None or hashlib.sha256(licence).hexdigest() != licence_sha:
+        die("%s: the licence of the Wi-Fi files is not there, or is not the known one: they are not published without it" % factory)
+    image = wifi.make_image(read(main_image), files)
+
+    def seen(top):
+        return {os.path.relpath(p, top).replace(os.sep, "/"): "-> " + os.readlink(p) if os.path.islink(p) else prepare.digest(p)
+                for p in (os.path.join(w, n) for w, _, names in os.walk(top) for n in names) if os.path.islink(p) or os.path.isfile(p)}
+    with tempfile.TemporaryDirectory() as t:
+        if not unpack(image, os.path.join(t, "root")):
+            die("no root filesystem can be read in the complete image")
+        want = dict(seen(tree), **{"lib/firmware/" + n: hashlib.sha256(d).hexdigest() for n, d in files.items()})
+        got = seen(os.path.join(t, "root"))
+    if got != want:
+        die("the complete image has other changes than the nine files: " + ", ".join(sorted(n for n in set(got) | set(want) if got.get(n) != want.get(n))[:9]))
+    return image, licence
+
+
 def history(port):
     """The one commit that a repository was cloned with, and its folders without what is in the files. OpenWrt reads there the date of
     its packages and the version of base-files, and LuCI the version of its own: without it, an image has other bytes"""
@@ -305,6 +340,9 @@ def main():
     for n in ("artifact", "build", "output"):
         a.add_argument(n)
     a.add_argument("--draft", action="store_true", help="go on with a vendor's file in an image: to try the folder, not to publish it")
+    a.add_argument("--wifi", metavar="FACTORY", help="Tenda's official firmware: also make the image complete with the nine Wi-Fi files, with their licence")
+    a.add_argument("--wifi-list", default=wifi.LIST, help=argparse.SUPPRESS)            # tests
+    a.add_argument("--wifi-licence", default=WIFI_LICENCE_SHA, help=argparse.SUPPRESS)  # tests
     a.add_argument("--microcode", default=MICROCODE_SHA, help=argparse.SUPPRESS)        # tests
     o = a.parse_args()
     out, build = os.path.abspath(o.output), os.path.abspath(o.build)
@@ -328,11 +366,8 @@ def main():
         sums = {line.split()[0] for line in fh if not line.startswith("#")}
     name = "i29-pro-" + commit[:7]
     with tempfile.TemporaryDirectory() as t:
-        root = os.path.join(t, "root.sqfs")
-        with open(root, "wb") as fh:
-            fh.write(compare_builds.split(read(images["main"])).get("root filesystem", b""))
         tree = os.path.join(t, "root")
-        if subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode not in (0, 2):
+        if not unpack(read(images["main"]), tree):
             die("no root filesystem can be read in %s" % images["main"])
         found, having = vendor(images, build, tree, sums, o.microcode)
         for f in found:
@@ -342,6 +377,7 @@ def main():
         for what in ("main", "ram", "rescue", "trial"):
             if what not in having and not found:
                 die("%s: the microcode of the sockets is not in it, or is not the known one: its network would not start" % images[what])
+        whole, wifi_text = complete(images["main"], tree, o.wifi, o.wifi_list, o.wifi_licence) if o.wifi else (None, None)
         rows, texts, wrong = licences(build, installed(text(os.path.join(tree, "lib", "apk", "db", "installed"))), tree)
     if wrong:
         die("the list of the licences is not complete:\n  " + "\n  ".join(wrong))
@@ -354,13 +390,19 @@ def main():
             shutil.copyfile(path, os.path.join(folder, os.path.basename(path)))
             with open(os.path.join(folder, "SHA256SUMS"), "a", encoding="utf-8") as fh:
                 fh.write("%s  %s\n" % (prepare.digest(path), os.path.basename(path)))
+        if whole:
+            for f, d in ((name + ".bin", whole), ("WIFI_LICENSE.txt", wifi_text)):
+                with open(os.path.join(top, f), "wb") as fh:
+                    fh.write(d)
+                with open(os.path.join(top, "SHA256SUMS"), "a", encoding="utf-8") as fh:
+                    fh.write("%s  %s\n" % (hashlib.sha256(d).hexdigest(), f))
         left = source(os.path.join(out, name + "-source.tar.gz"), name + "-source", build, commit, o.microcode)
         warning = "**DRAFT. Never publish this folder:** an image holds a file of a vendor (%s).\n\n" % "; ".join(found) if found else ""
         port = git(os.path.join(build, "port"), "log", "-1", "--format=%H").decode().strip()
         with open(os.path.join(top, "SOURCE.md"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(SOURCE.format(warning=warning, name=name, short=commit[:7], commit=commit, port=port, github=GITHUB, firmware=FIRMWARE, microcode=MICROCODE, left="\n".join("- `port/%s`" % f for f in left)))
+            fh.write(SOURCE.format(warning=warning, name=name, short=commit[:7], commit=commit, port=port, github=GITHUB, firmware=FIRMWARE, microcode=MICROCODE, left="\n".join("- `port/%s`" % f for f in left), whole=WHOLE_SOURCE.format(name=name, image=os.path.basename(images["main"])) if whole else ""))
         with open(os.path.join(top, "LICENSES.md"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(LICENSES.format(warning=warning, name=name, microcode=MICROCODE, sha=o.microcode))
+            fh.write(LICENSES.format(warning=warning, name=name, microcode=MICROCODE, sha=o.microcode, whole=WHOLE_LICENCE.format(name=name) if whole else ""))
             for (project, src), r in sorted(rows.items(), key=lambda x: (x[0][0].lower(), x[0][1])):
                 where = "`%s`" % src if src.startswith(("i29/", "port/")) else "`port/dl/%s`" % src
                 fh.write("| %s | %s | %s | %s | %s |\n" % (project, ", ".join(sorted(r["V"])) or "-", ", ".join(sorted(r["L"])), ", ".join(p for p in r["P"] if p), where))
@@ -393,8 +435,19 @@ The rescue system (`rescue/`) holds Linux, busybox, dropbear and musl of this li
 **One file is not free software, and no licence below covers it:** `lib/firmware/{microcode}`, the microcode of the two network sockets, in the images and in the rescue system
 (SHA-256 `{sha}`). It is Intel's (formerly Lantiq), unchanged, without source: the file that Tenda ships in every i29. Without it no socket works.
 
-| Program | Version | Licence | Packages in the image | Source |
+{whole}| Program | Version | Licence | Packages in the image | Source |
 |---|---|---|---|---|
+"""
+
+WHOLE_LICENCE = """**Nine more files that are not free software are in `{name}.bin` only**, in `lib/firmware/`: the firmware of the i29's Wi-Fi chip, without source, unchanged, as Tenda ships it in
+every i29 (names and SHA-256: `i29/research/kernel-6.12/wave600-gen6b/firmware-i29.sha256` in the source). They are under Intel's licence, [`WIFI_LICENSE.txt`](WIFI_LICENSE.txt), which comes with them: it allows their use on a
+product with an Intel chip only, and forbids to take them apart. **If you do not accept it, do not use `{name}.bin`**: the other images do not have these files.
+
+"""
+
+WHOLE_SOURCE = """`{name}.bin` is the image `{image}` of this folder with the nine Wi-Fi files, added without a new build:
+`python3 tools/i29_wifi_fw.py image FACTORY.bin {image} OUT.bin`, with Tenda's official firmware. Their source is not public.
+
 """
 
 SOURCE = """# Source of {name}
@@ -408,7 +461,7 @@ SOURCE = """# Source of {name}
 | `port/.git/`, `port/feeds/*/.git/` | The date and the lists of files of the commits used, nothing else: OpenWrt dates its packages with them |
 | `port/dl/` | The archives of every program, as their authors published them |
 
-## Build the same image
+{whole}## Build the same image
 
 With the network, on Linux, as an ordinary user, with 25 GB free. The result has the same bytes:
 

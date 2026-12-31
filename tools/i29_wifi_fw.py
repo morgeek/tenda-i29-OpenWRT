@@ -13,12 +13,13 @@ RAM image (the CI no longer builds them since 2026-12-21). The archive also tell
 
 FACTORY is the Tenda firmware file (US_i29V1.0in_V1.0.0.8_ORIG.bin), a dump of its root file system, or a folder with
 the files. The CI images have no Wi-Fi firmware (those made before 2026-12-23 carry the AX50's, which the i29's chip
-refuses: it is taken out). The i29's files belong to the vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
+refuses: it is taken out). The i29's files belong to the vendor, so this runs on your own computer. No rebuild, no root, any file system.
 Needs squashfs-tools 4.6 or later (macOS: brew install squashfs; Debian, Ubuntu: apt install squashfs-tools).
 
 'image' also marks its result: the i29 refuses an upgrade to an image without Wi-Fi firmware (sysupgrade and /pro/).
 
-The results hold vendor files: they are refused inside a git repository. Never publish them.
+The results hold vendor files: they are refused inside a git repository. Do not publish them: the image of a release is made by
+tools/make_release.py --wifi, which puts the licence of these files beside it.
 """
 import argparse
 import hashlib
@@ -79,26 +80,26 @@ def wanted(path):
     return out
 
 
+def member(source, name):
+    """A file of /lib/firmware, or None."""
+    if os.path.isdir(source):
+        path = os.path.join(source, name)
+        return read(path) if os.path.isfile(path) else None
+    with open(source, "rb") as fh:
+        head = fh.read(0x200044)
+    at = next((o for o in (0x200040, 0) if head[o:o + 4] == b"hsqs"), None)
+    if at is None:
+        die("%s: neither the Tenda firmware file nor a root file system dump" % source)
+    path = "/lib/firmware/" + name
+    have = run("unsquashfs", "-o", str(at), "-l", "-d", "", source).decode(errors="replace").splitlines()
+    return run("unsquashfs", "-o", str(at), "-cat", source, path[1:]) if path in have else None
+
+
 def firmware(source, listing):
     """The files, checked one by one."""
-    if os.path.isdir(source):
-        def get(name):
-            path = os.path.join(source, name)
-            return read(path) if os.path.isfile(path) else None
-    else:
-        with open(source, "rb") as fh:
-            head = fh.read(0x200044)
-        at = next((o for o in (0x200040, 0) if head[o:o + 4] == b"hsqs"), None)
-        if at is None:
-            die("%s: neither the Tenda firmware file nor a root file system dump" % source)
-        have = run("unsquashfs", "-o", str(at), "-l", "-d", "", source).decode(errors="replace").splitlines()
-
-        def get(name):
-            path = "/lib/firmware/" + name
-            return run("unsquashfs", "-o", str(at), "-cat", source, path[1:]) if path in have else None
     files = {}
     for name, digest in wanted(listing).items():
-        data = get(name)
+        data = member(source, name)
         if data is None:
             die("%s is missing in %s" % (name, source))
         if hashlib.sha256(data).hexdigest() != digest:

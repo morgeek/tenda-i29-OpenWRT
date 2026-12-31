@@ -267,6 +267,9 @@ python3 tools/make_release.py ARTIFACT /build/one ~/i29-release-to-publish
   are the bytes of the CI, `guard.img` and `i29-install` those of the other build on that PC. OpenWrt takes versions and dates from git, so the archive keeps the one commit of the port and of each feed, without the content of a file.
 - **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**, but for one: the microcode of the
   sockets, `phy11g_ip_BE.bin`, which must be in each image and is published by [the maintainer's decision](../../docs/PLAN.md#decisions-in-force). `LICENSES.md` says that it is not free. `--draft` goes on, and writes in the folder that it must not be published.
+- **`--wifi FACTORY.bin`** (A60) adds one image, `i29-pro-COMMIT.bin`: the main image complete with the nine Wi-Fi files of the i29, taken from Tenda's official firmware, and their licence, `WIFI_LICENSE.txt`, from the same firmware. The ten files are known by their checksums. The result is
+  read again: these nine files and nothing else have changed. The image without them stays beside it, since the source gives that one. It is for the updates (`/pro/`, `sysupgrade`): a reset to the factory settings then keeps the Wi-Fi. The first installation still goes through the guide.
+  Tried on 2026-12-31 with Tenda's files and an image of the CI: nine files more, nothing else changed, the same bytes twice.
 - **Somebody who receives the folder** follows [the guide](../../docs/guides/FIRST_FLASH_6.12.md).
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
