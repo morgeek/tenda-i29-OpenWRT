@@ -1,0 +1,52 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: the chip stops before its memory goes back
+
+When the driver is removed, or when its start fails after the firmware has started, the rings, the receive buffers and the place
+of the statistics were given back first, and the chip was put in reset last. The firmware writes there by itself, on the memory
+of somebody else by then. It is now held in reset first, once the networks are gone (0070).
+
+The port does the same since alpha 10 (f0c88c3, Mateusz Przybylski), for the removal; the start that fails is added here. Its
+change of the switch driver is not taken: ours already gives the ring back after the last use of it.
+Nothing on the i29 removes the driver while it runs. A start that fails can happen.
+Proof: fake firmware (mock/): the memory of a ring that goes back while the firmware runs is a violation; the former driver fails.
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+index 633d6ee..387d6d0 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+@@ -333,12 +333,13 @@ err_dma:
+ 	wave600_pci_quiesce(wdev);
+ 	wave600_recovery_sysfs_remove(wdev);
+ 	wave600_stats_sysfs_remove(wdev);
++	/* The firmware writes to all of this by itself: it stops first */
++	wave600_ipc_cleanup(wdev);
++	wave600_hw_reset(wdev);
+ 	wave600_stats_cleanup(wdev);
+ 	wave600_dma_cleanup(wdev);
+ 	wave600_ipc_fw_logger_cleanup(wdev);
+ 	wave600_cal_cleanup(wdev);
+-	wave600_ipc_cleanup(wdev);
+-	wave600_hw_reset(wdev);
+ 	return ret;
+ err_ipc:
+ 	wave600_pci_quiesce(wdev);
+@@ -361,15 +362,16 @@ static void wave600_pci_remove(struct pci_dev *pdev)
+ 		wave600_recovery_sysfs_remove(wdev);
+ 		wave600_pci_quiesce(wdev);
+ 		wave600_stats_sysfs_remove(wdev);
+-		wave600_stats_cleanup(wdev);
+ 		wave600_dma_stop_netdev(wdev);
+ 		/* A scan or a radar wait still writes to the chip: they end with the networks, before the memory goes */
+ 		wave600_cfg80211_cleanup(wdev);
++		/* The firmware writes to all the rest by itself: it stops first */
++		wave600_ipc_cleanup(wdev);
++		wave600_hw_reset(wdev);
++		wave600_stats_cleanup(wdev);
+ 		wave600_dma_cleanup(wdev);
+ 		wave600_cal_cleanup(wdev);
+ 		wave600_ipc_fw_logger_cleanup(wdev);
+-		wave600_ipc_cleanup(wdev);
+-		wave600_hw_reset(wdev);
+ 	}
+ }
+ 

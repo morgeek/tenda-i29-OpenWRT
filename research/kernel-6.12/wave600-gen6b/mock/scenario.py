@@ -2311,6 +2311,8 @@ sh(f"iw phy {phy} interface add left type __ap && ip link set left up")
 errors = open(DBG + "errors").read().strip()
 rc, out = sh("rmmod wave600_mock")
 check(rc == 0 and "wlan" not in sh("ip link show")[1] and "left" not in sh("ip link show")[1], "module removed", out)
+running = [line for line in sh("dmesg")[1].splitlines() if "VIOLATION the memory of a ring goes back while the firmware runs" in line]
+check(not running, "the chip is stopped before its memory goes back (0073)", running[:1])
 
 print("=== module removal at bad moments")
 sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC}")
@@ -2334,7 +2336,7 @@ check(rc == 0 and not left, "while one band scans and the other listens for rada
 for how, what in ((1, "just after a crash"), (2, "while a recovery waits for its next try")):
     rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_probe={how}")
     time.sleep(7)  # the next try would have come, on memory that is no longer the driver's
-    left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]
+    left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG|VIOLATION the memory", line)]
     check(rc not in (0, 137) and not left and "wlan" not in sh("ip link show")[1], f"a load that fails {what}: nothing of the driver runs afterwards", (rc, out, left[:3]))
 rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_map=3")
 left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]

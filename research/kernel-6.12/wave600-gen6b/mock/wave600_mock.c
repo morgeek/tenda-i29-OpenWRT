@@ -125,6 +125,7 @@ static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
+static bool fw_runs = true;	/* it reads and writes the memory of the driver by itself, until it is held in reset */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
 
 /*
@@ -985,6 +986,8 @@ void mock_ring_back(void)
 	/* A scan goes on until its radio is gone, and the chip reads what waits in the rings */
 	if (mdev && (mdev->radios[0].wiphy || mdev->radios[1].wiphy))
 		violation("the memory of a ring goes back while there is still a radio");
+	if (READ_ONCE(fw_runs))
+		violation("the memory of a ring goes back while the firmware runs");
 }
 
 /*
@@ -1157,7 +1160,7 @@ int wave600_cal_init(struct wave600_dev *wdev) { return 0; }
 void wave600_cal_cleanup(struct wave600_dev *wdev) { }
 void wave600_ipc_cleanup(struct wave600_dev *wdev) { }
 void wave600_ipc_fw_logger_cleanup(struct wave600_dev *wdev) { }
-void wave600_hw_reset(struct wave600_dev *wdev) { }
+void wave600_hw_reset(struct wave600_dev *wdev) { WRITE_ONCE(fw_runs, false); }
 
 /* Another limit for each channel and region (1/8 dBm), and none for the highest channels */
 int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13])
@@ -1192,6 +1195,7 @@ static void mock_cal(struct wave600_cal *cal)
 
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 {
+	WRITE_ONCE(fw_runs, false);
 	mutex_lock(&mock_lock);
 	ml("RESET\n");
 	memset(fw, 0, sizeof(fw));
@@ -1224,6 +1228,7 @@ int wave600_fw_load_and_boot(struct wave600_dev *wdev)
 		return -ETIMEDOUT;
 	}
 	memset_io(wdev->bar0 + WAVE600_SHARED_RAM_BASE + CONTROL, 0, 12);
+	WRITE_ONCE(fw_runs, true);
 	WRITE_ONCE(fw_dead, false);
 	return 0;
 }
@@ -2450,6 +2455,7 @@ static int __init mock_init(void)
 	ret = ret ?: wave600_dma_post_rx_pool(mdev);
 	if (ret) {	/* the driver gives back what it has, as after err_dma of wave600_pci.c */
 		wave600_recovery_cleanup(mdev);
+		wave600_hw_reset(mdev);
 		wave600_dma_cleanup(mdev);
 		mock_free();
 		return ret;

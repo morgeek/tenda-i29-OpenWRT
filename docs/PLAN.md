@@ -134,7 +134,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | W11 | P1 | U-APSD, radio tuning, RADIUS: a trial for each. WMM goes with E91 | On the simulated radios, then a line in `I29_TRIALS.md` |
 | W28 | P2 | A change of channel without a cut (CSA): the driver does not announce it, so `/pro/` refuses it. Needed by the radar channels too, to leave one without losing the devices | The devices follow, on simulated radios, then on the i29 |
 | W8 | P2 | **127 devices per band, as Tenda's system takes.** Written (`0072`, T265): a choice in `/pro/`, *Wi-Fi*, 64 or 127, with what it costs beside it. 64 at the start. On the simulated system with 127 devices on each band: MEMORY | E92, with the memory of the i29 |
-| W30 | P2 | When the driver is removed or fails to start, the Wi-Fi chip still runs while its memory goes. The port now stops the chip first (`f0c88c3`, alpha 10); ours only puts the networks first (`0070`). Nothing on the i29 removes the driver | The simulated chip refuses the old order |
 
 ### After the release
 
