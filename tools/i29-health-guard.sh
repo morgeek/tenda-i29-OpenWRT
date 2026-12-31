@@ -4,8 +4,6 @@
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ALERT=0
-HW_ONLY=0
-[ "${1:-}" = "--hw-only" ] && HW_ONLY=1
 
 # True when something on the internet answers. Uses the pings i29prod already makes every few
 # seconds, and sends its own only when that result is missing, old or negative.
@@ -322,20 +320,13 @@ weak_clients() {
 case "${1:-}" in
 	--led)
 		led_refresh
-		if [ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ]; then
-			uplink_check; weak_clients
-			[ ! -x /usr/sbin/i29-net-watch ] || /usr/sbin/i29-net-watch --check
-		fi
+		uplink_check; weak_clients
+		[ ! -x /usr/sbin/i29-net-watch ] || /usr/sbin/i29-net-watch --check
 		exit 0 ;;
 	--locate) led_locate; exit 0 ;;
 esac
 
-# Linux 6.12 image (research/kernel-6.12/pro/stage.sh marks it "owrt"): the checks of Tenda's system (its daemons,
-# limitTemperature.sh, gPVT, ppacmd, TX limits on wlan0/wlan2) are skipped, and their 6.12 equivalents run instead.
-OWRT=0
-[ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ] && OWRT=1
-
-# Highest temperature in C of the hwmon sensors whose name contains $1 (6.12: wave600 = radios, grx500 = processor)
+# Highest temperature in C of the hwmon sensors whose name contains $1 (wave600 = radios, grx500 = processor)
 hwmon_max() {
 	_max=""
 	for _h in /sys/class/hwmon/hwmon*; do
@@ -348,85 +339,15 @@ hwmon_max() {
 	echo "$_max"
 }
 
-apply_hw_persistence() {
-	# 1c. Re-apply zero-drop nl80211 TX power limits from /etc/i29pro_txlimit (idempotent, zero flash writes)
-	if [ -s /etc/i29pro_txlimit ] && command -v iw >/dev/null 2>&1; then
-		_tx24=""
-		_tx5=""
-		while IFS='=' read -r _k _v; do
-			case "$_k" in
-				tx24) _tx24="$_v" ;;
-				tx5) _tx5="$_v" ;;
-			esac
-		done < /etc/i29pro_txlimit
-		for _pair in "wlan0:${_tx24}" "wlan2:${_tx5}"; do
-			_if="${_pair%%:*}"
-			_lim="${_pair#*:}"
-			case "$_lim" in
-				''|*[!0-9]*) continue ;;
-			esac
-			if [ "$_lim" -ge 8 ] && [ "$_lim" -le 30 ] && [ -e "/sys/class/net/${_if}.1" ]; then
-				_cur=$(awk -F': ' '/Configured limit:/{gsub(/ dBm/,"",$2); printf "%d", ($2 + 0.5)}' "/proc/net/mtlk/${_if}/tx_power" 2>/dev/null || echo 0)
-				if [ "$_cur" != "$_lim" ]; then
-					iw dev "$_if" set txpower limit $((_lim * 100)) >/dev/null 2>&1 || true
-					logger -t i29-health "Applied TX limit ${_lim} dBm on ${_if}"
-				fi
-			fi
-		done
-	fi
-
-	# 1d. Re-apply CPUfreq profile from /etc/i29pro_cpu.profile (performance|balanced|eco)
-	_cp="/sys/devices/system/cpu/cpu0/cpufreq"
-	if [ -s /etc/i29pro_cpu.profile ] && [ -w "${_cp}/scaling_governor" ]; then
-		_prof=$(head -n 1 /etc/i29pro_cpu.profile 2>/dev/null | tr -d ' \t\r\n')
-		_want_gov=""
-		_want_min=""
-		case "$_prof" in
-			performance) _want_gov="performance"; _want_min="800000" ;;
-			balanced)    _want_gov="conservative"; _want_min="600000" ;;
-			eco)         _want_gov="conservative"; _want_min="150000" ;;
-		esac
-		if [ -n "$_want_gov" ]; then
-			_cur_gov=$(cat "${_cp}/scaling_governor" 2>/dev/null || true)
-			_cur_min=$(cat "${_cp}/scaling_min_freq" 2>/dev/null || true)
-			if [ "$_cur_gov" != "$_want_gov" ]; then
-				printf '%s\n' "$_want_gov" > "${_cp}/scaling_governor" 2>/dev/null || true
-			fi
-			if [ -n "$_want_min" ] && [ "$_cur_min" != "$_want_min" ] && [ -w "${_cp}/scaling_min_freq" ]; then
-				printf '%s\n' "$_want_min" > "${_cp}/scaling_min_freq" 2>/dev/null || true
-			fi
-		fi
-	fi
-}
-
-[ "$OWRT" = "1" ] || apply_hw_persistence	# 6.12: i29-cpufreq applies the CPU profile
-[ "$HW_ONLY" = "1" ] && exit 0
-
-# 1. Preserve factory ubusd socket compatibility symlink
-if [ "$OWRT" = "0" ] && [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
-	ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
-	logger -t i29-health "Recreated /var/run/ubus.sock symlink"
-fi
-
-# 1b. Strip re-injected vendor cron entries (iw_scan.sh, ucloud, openlldpd, wifi_cfg, schedulereboot) with zero flash writes in steady state
-VENDOR_CRON_RE='/etc/sh/iw_scan\.sh|check_ucloud_process\.sh|check_openlldp_process\.sh|check_wifi_cfg_process\.sh|/etc/sh/schedulereboot'
-if [ -f /etc/crontabs/root ] && grep -qE "$VENDOR_CRON_RE" /etc/crontabs/root 2>/dev/null; then
-	grep -vE "$VENDOR_CRON_RE" /etc/crontabs/root > /etc/crontabs/root.tmp 2>/dev/null && mv /etc/crontabs/root.tmp /etc/crontabs/root
-	/etc/init.d/cron restart >/dev/null 2>&1 || true
-	logger -t i29-health "Stripped re-injected vendor cron entries"
-fi
-
-# 1b-bis. Make sure the SYSTEM LED is checked every minute (one flash write, only when the line is missing)
+# 1. Make sure the SYSTEM LED is checked every minute (one flash write, only when the line is missing)
 if [ -f /etc/crontabs/root ] && ! grep -qF 'i29-health-guard.sh --led' /etc/crontabs/root 2>/dev/null; then
 	echo '* * * * * /usr/sbin/i29-health-guard.sh --led' >> /etc/crontabs/root
 	/etc/init.d/cron restart >/dev/null 2>&1 || true
 	logger -t i29-health "Added the SYSTEM LED check to cron"
 fi
 
-# 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)
-SERVICES="rpcd uhttpd dropbear i29prod msgd msgagent steerd"
-[ "$OWRT" = "1" ] && SERVICES="rpcd uhttpd dropbear i29prod"
-for svc in $SERVICES; do
+# 2. Self-heal the enabled core services
+for svc in rpcd uhttpd dropbear i29prod; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then
 		if ! pidof "$svc" >/dev/null 2>&1; then
 			logger -t i29-health "Core service $svc not running; restarting"
@@ -437,18 +358,8 @@ for svc in $SERVICES; do
 	fi
 done
 
-# 3. Ensure factory thermal throttle script stays alive
-if [ -x /sbin/limitTemperature.sh ]; then
-	if ! ps w | grep -F "limitTemperature.sh" | grep -v grep >/dev/null 2>&1; then
-		logger -t i29-health "limitTemperature.sh not running; starting"
-		/sbin/limitTemperature.sh >/dev/null 2>&1 </dev/null &
-		send_alert "Thermal guard limitTemperature.sh was restarted"
-		ALERT=1
-	fi
-fi
-
-# 3-bis. 6.12: its thermal guard, i29-thermal (procd service) or native in i29prod (Image 18+)
-if [ "$OWRT" = "1" ] && [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-thermal >/dev/null 2>&1; then
+# 3. The thermal guard, i29-thermal (procd service) or native in i29prod (Image 18+)
+if [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-thermal >/dev/null 2>&1; then
 	if [ -x /usr/sbin/i29prod ] && /usr/sbin/i29prod --has-thermal-guard >/dev/null 2>&1 && pidof i29prod >/dev/null 2>&1; then
 		:
 	elif ! ps w | grep -v grep | grep -q "i29-thermal"; then
@@ -459,78 +370,43 @@ if [ "$OWRT" = "1" ] && [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-the
 	fi
 fi
 
-# 4-bis. 6.12: radio and processor temperatures from hwmon (warn only). 95 C on a radio, as below; 115 C on the
-# processor, the passive trip point of the stock kernel (i29-thermal already slows it down there).
-if [ "$OWRT" = "1" ]; then
-	RT=$(hwmon_max wave600)
-	ST=$(hwmon_max grx500)
-	if [ -n "$RT" ] && [ "$RT" -ge 95 ]; then
-		logger -t i29-health "WARNING: high Wi-Fi radio temperature ${RT}C"
-		send_alert "High Wi-Fi radio temperature: ${RT}C"
-		ALERT=1
+# 4. Radio and processor temperatures from hwmon (warn only). 95 C on a radio; 115 C on the processor, the passive trip point
+# of Tenda's kernel (i29-thermal already slows it down there).
+RT=$(hwmon_max wave600)
+ST=$(hwmon_max grx500)
+if [ -n "$RT" ] && [ "$RT" -ge 95 ]; then
+	logger -t i29-health "WARNING: high Wi-Fi radio temperature ${RT}C"
+	send_alert "High Wi-Fi radio temperature: ${RT}C"
+	ALERT=1
+fi
+if [ -n "$ST" ] && [ "$ST" -ge 115 ]; then
+	logger -t i29-health "WARNING: high processor temperature ${ST}C"
+	send_alert "High processor temperature: ${ST}C"
+	ALERT=1
+fi
+# T257: warn once per new lost-buffer count when Wi-Fi recovery leaves switch buffers unreturned
+_txl=$(sed -n 's/^tx_frames .* lost=\([0-9]*\).*/\1/p' /sys/bus/pci/devices/0000:01:00.0/dc_diag 2>/dev/null)
+if [ -n "$_txl" ] && [ "$_txl" -gt 0 ] 2>/dev/null; then
+	_prev_txl=$(cat /tmp/i29_tx_lost.said 2>/dev/null || echo 0)
+	if [ "$_txl" -gt "${_prev_txl:-0}" ] 2>/dev/null; then
+		echo "$_txl" > /tmp/i29_tx_lost.said
+		logger -t i29-health "WARNING: $_txl switch buffer(s) lost after Wi-Fi recovery (reboot to reclaim)"
+		send_alert "Wi-Fi recovery lost $_txl switch buffer(s) (reboot to reclaim)"
 	fi
-	if [ -n "$ST" ] && [ "$ST" -ge 115 ]; then
-		logger -t i29-health "WARNING: high processor temperature ${ST}C"
-		send_alert "High processor temperature: ${ST}C"
-		ALERT=1
-	fi
-	# T257: warn once per new lost-buffer count when Wi-Fi recovery leaves switch buffers unreturned
-	_txl=$(sed -n 's/^tx_frames .* lost=\([0-9]*\).*/\1/p' /sys/bus/pci/devices/0000:01:00.0/dc_diag 2>/dev/null)
-	if [ -n "$_txl" ] && [ "$_txl" -gt 0 ] 2>/dev/null; then
-		_prev_txl=$(cat /tmp/i29_tx_lost.said 2>/dev/null || echo 0)
-		if [ "$_txl" -gt "${_prev_txl:-0}" ] 2>/dev/null; then
-			echo "$_txl" > /tmp/i29_tx_lost.said
-			logger -t i29-health "WARNING: $_txl switch buffer(s) lost after Wi-Fi recovery (reboot to reclaim)"
-			send_alert "Wi-Fi recovery lost $_txl switch buffer(s) (reboot to reclaim)"
-		fi
-		[ "$_txl" -ge 32 ] && ALERT=1
-	fi
+	[ "$_txl" -ge 32 ] && ALERT=1
 fi
 
-# 4. Radio temperature check (warn only, never force reboot)
-if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
-	TEMP_C=$(iw wlan0 iwlwav gPVT 2>/dev/null | awk -F'[ :]+' '/gPVT/{print $NF; exit}')
-	case "$TEMP_C" in
-		''|*[!0-9-]*) ;;
-		*)
-			if [ "$TEMP_C" -ge 95 ] 2>/dev/null; then
-				logger -t i29-health "WARNING: high Wi-Fi radio temperature ${TEMP_C}C"
-				send_alert "High Wi-Fi radio temperature: ${TEMP_C}C"
-				ALERT=1
-			fi
-			;;
-	esac
-fi
-
-# 4-ter. Each enabled Wi-Fi band keeps its hostapd and its networks up. Detect and warn only, never restart anything: on
-# the stock system Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
-# second restarter could fight them; on 6.12 the driver starts its firmware again. Warned after two runs in a row (about
-# 10 min), so that a restart is not reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add
-# it to the health alerts, so Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+# 4-bis. Each enabled Wi-Fi band keeps its hostapd and its networks up. Detect and warn only, never restart anything: the driver
+# starts its firmware again by itself. Warned after two runs in a row (about 10 min), so that a restart is not reported.
+# /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add it to the health alerts, so Home Assistant sees
+# it through MQTT ("Health problem"). RAM only, no flash write.
 WIFI_MSG=""
 WIFI_JUDGED=0
 WIFI_RUNS=2
-if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wlan2 ]; }; then
-	WIFI_JUDGED=1
-	WIFI_WANT=0
-	for _b in "2.4:radio0:wlan0" "5:radio1:wlan2"; do
-		_ghz=${_b%%:*}; _r=${_b#*:}; _rad=${_r%%:*}; _if=${_r#*:}
-		[ "$(uci -q get wireless.$_rad.disabled 2>/dev/null)" = "1" ] && continue
-		WIFI_WANT=$((WIFI_WANT + 1))
-		[ "$(cat /sys/class/net/$_if/operstate 2>/dev/null)" = "up" ] || WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }$_ghz GHz down ($_if)"
-	done
-	WIFI_HAVE=0
-	for _pf in /var/run/wifi-phy*.pid; do
-		_pid=$(cat "$_pf" 2>/dev/null)
-		case "$_pid" in ''|*[!0-9]*) continue ;; esac
-		grep -qs hostapd "/proc/$_pid/cmdline" && WIFI_HAVE=$((WIFI_HAVE + 1))
-	done
-	[ "$WIFI_HAVE" -lt "$WIFI_WANT" ] && WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }hostapd $WIFI_HAVE/$WIFI_WANT"
-fi
-# 6.12: netifd knows which networks should be there, hostapd and the interface say whether each one is on the air. Not
+# netifd knows which networks should be there, hostapd and the interface say whether each one is on the air. Not
 # judged: a band or a network switched off in the settings, a band stopped by hand ("wifi down"), and everything when netifd
 # does not answer. A band that listens for radar before it may transmit gets four runs: that takes up to 10 min.
-if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
+if command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
 	WIFI_ST=$(ubus -t 10 call network.wireless status 2>/dev/null)
 	for _rad in radio0 radio1; do
 		_up=""; _auto=""; _off=""; _band=""; _nets=""; _bad=""; _good=0
@@ -556,8 +432,8 @@ if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter
 	done
 	[ -z "$WIFI_MSG" ] || pidof hostapd >/dev/null 2>&1 || WIFI_MSG="hostapd stopped, $WIFI_MSG"
 fi
-# 6.12: i29-thermal switched the Wi-Fi off, too hot. Said at once, with the reason.
-if [ "$OWRT" = "1" ] && [ "$(cat /tmp/i29-thermal.state 2>/dev/null)" = "off" ]; then
+# i29-thermal switched the Wi-Fi off, too hot. Said at once, with the reason.
+if [ "$(cat /tmp/i29-thermal.state 2>/dev/null)" = "off" ]; then
 	WIFI_MSG="switched off, too hot"
 	WIFI_JUDGED=1
 	WIFI_RUNS=1
@@ -604,30 +480,17 @@ case "$MEM_AVAIL" in
 		;;
 esac
 
-# 6. Verify Intel PPA LAN/WAN hardware offload remains enabled
-if command -v ppacmd >/dev/null 2>&1; then
-	PPA_OUT=$(ppacmd status 2>/dev/null || true)
-	case "$PPA_OUT" in
-		*"LAN Acceleration: enabled"*"WAN Acceleration: enabled"*) ;;
-		*)
-			logger -t i29-health "WARNING: Intel PPA hardware acceleration disabled"
-			send_alert "Intel PPA hardware acceleration disabled"
-			ALERT=1
-			;;
-	esac
-fi
-
-# 6-bis. 6.12: the hardware offload engine (PAE) that the image loads must be there
-if [ "$OWRT" = "1" ] && grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^grx500_pae " /proc/modules; then
+# 6. The hardware offload engine (PAE) that the image loads must be there
+if grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^grx500_pae " /proc/modules; then
 	logger -t i29-health "WARNING: the hardware offload engine (grx500_pae) is not loaded"
 	send_alert "Hardware offload engine grx500_pae not loaded"
 	ALERT=1
 fi
 
-# 6-ter. 6.12: /overlay could not be mounted. The i29 runs on settings kept in RAM, and loses them at each restart (U11). Said
+# 6-bis. /overlay could not be mounted. The i29 runs on settings kept in RAM, and loses them at each restart (U11). Said
 # once; not in the first minutes of a new system, while its storage is being prepared.
 _up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
-if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/mounts && [ "${_up:-0}" -ge 300 ]; then
+if [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/mounts && [ "${_up:-0}" -ge 300 ]; then
 	if [ ! -e /tmp/i29_ram_only.said ]; then
 		: > /tmp/i29_ram_only.said
 		logger -t i29-health "WARNING: /overlay is not mounted, the settings are lost at the next restart. Restart once; if it comes back: i29-factory-reset yes"
@@ -636,14 +499,14 @@ if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/moun
 	ALERT=1
 fi
 
-# 6-quater. 6.12: the packet hardware carries nothing any more (i29-net-watch, every minute). It may have restarted the i29:
+# 6-ter. The packet hardware carries nothing any more (i29-net-watch, every minute). It may have restarted the i29:
 # said once, afterwards, when a message can leave again
-if [ "$OWRT" = "1" ] && [ -s /tmp/i29-net-watch.stuck ]; then
+if [ -s /tmp/i29-net-watch.stuck ]; then
 	send_alert "$(head -n 1 /tmp/i29-net-watch.stuck)"
 	ALERT=1
 fi
 _back=$(sed -n 's/^Restarted by i29-net-watch on //p' /etc/i29_net_stall.txt 2>/dev/null)
-if [ "$OWRT" = "1" ] && [ -n "$_back" ]; then
+if [ -n "$_back" ]; then
 	logger -t i29-health "WARNING: the network had stopped, i29-net-watch restarted the i29 on $_back. Reading: /etc/i29_net_stall.told"
 	send_once "The network had stopped, the i29 restarted by itself on $_back"
 	mv /etc/i29_net_stall.txt /etc/i29_net_stall.told
@@ -664,8 +527,8 @@ if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/ro
 	case "$CUR_YEAR" in
 		''|*[!0-9]*) CUR_YEAR=1970 ;;
 	esac
-	# 6.12 starts at the date of its newest file: the year says nothing, wait for the network time (hotplug.d/ntp)
-	[ "$OWRT" != "1" ] || [ -e /tmp/i29_time_known ] || CUR_YEAR=1970
+	# The i29 starts at the date of its newest file: the year says nothing, wait for the network time (hotplug.d/ntp)
+	[ -e /tmp/i29_time_known ] || CUR_YEAR=1970
 	if [ "$CUR_YEAR" -ge 2024 ] 2>/dev/null; then
 		HOURS=$(awk '/# BEGIN i29-led-sched/{f=1;next}/# END i29-led-sched/{f=0}f && /^[0-9]+[ \t]+[0-9]+/{print $2}' /etc/crontabs/root 2>/dev/null)
 		OFF_H=$(printf '%s\n' "$HOURS" | sed -n '1p')
@@ -701,9 +564,7 @@ KNOWN_FILE="/etc/i29pro_known_macs"
 IDS_SEEN="/tmp/i29_ids_seen.txt"
 if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 	[ -f "$IDS_SEEN" ] || : > "$IDS_SEEN"
-	IF_RE='/Interface wlan/'
-	[ "$OWRT" = "1" ] && IF_RE='/Interface /'
-	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk "${IF_RE}{print \$2}"); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
+	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk '/Interface /{print $2}'); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
 	for _mac in $CUR_MACS; do
 		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
 			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then
@@ -723,28 +584,9 @@ for _fw in /tmp/i29_fw_upload.bin /tmp/i29_fw_upload.bin.part; do
 	[ $(( $(date +%s) - $(date -r "$_fw" +%s 2>/dev/null || date +%s) )) -lt 1800 ] || rm -f "$_fw"
 done
 
-# 11. Restore L2 ebtables pause rules if /etc/i29pro_paused_macs is populated and chain missing
-PAUSE_FILE="/etc/i29pro_paused_macs"
-if [ -s "$PAUSE_FILE" ] && command -v ebtables >/dev/null 2>&1; then
-	if ! ebtables -t filter -L i29_pause >/dev/null 2>&1; then
-		ebtables -t filter -N i29_pause 2>/dev/null || true
-		ebtables -t filter -F i29_pause 2>/dev/null || true
-		while IFS= read -r _pmac; do
-			case "$_pmac" in
-				??:??:??:??:??:??)
-					ebtables -t filter -A i29_pause -s "$_pmac" -j DROP 2>/dev/null || true
-					ebtables -t filter -A i29_pause -d "$_pmac" -j DROP 2>/dev/null || true
-					;;
-			esac
-		done < "$PAUSE_FILE"
-		ebtables -t filter -L FORWARD 2>/dev/null | grep -q 'i29_pause' || ebtables -t filter -I FORWARD 1 -j i29_pause 2>/dev/null || true
-		logger -t i29-health "Restored L2 i29_pause ebtables rules from $PAUSE_FILE"
-	fi
-fi
-
-# 11-bis. 6.12: rules and limits that live only in memory (paused clients, storm limit, rate limit, 802.11k neighbours)
-if [ "$OWRT" = "1" ] && [ -x /usr/libexec/rpcd/i29pro ] &&
-   { [ -s "$PAUSE_FILE" ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ] || [ -s /etc/i29pro_guest_iso.conf ]; }; then
+# 11. Rules and limits that live only in memory (paused clients, storm limit, rate limit, 802.11k neighbours)
+if [ -x /usr/libexec/rpcd/i29pro ] &&
+   { [ -s /etc/i29pro_paused_macs ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ] || [ -s /etc/i29pro_guest_iso.conf ]; }; then
 	/usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 fi
 
