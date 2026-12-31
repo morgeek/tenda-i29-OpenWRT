@@ -73,7 +73,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
 | 127 clients per band (64 for each network at the start) | 64 at the start, 127 by a choice in `/pro/` (`0072`): on simulated radios only | W8 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
-| Uplink check that restarts the Wi-Fi or the i29 | Written, off by default. It has never had to act | F8 |
+| Uplink check that switches the Wi-Fi off, or restarts the i29 | In `/pro/`, an alert only at the start. It has acted on a virtual machine, never on the i29 | F8 |
 | Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
 | Read-only account | In the image, nobody has signed in with it | U1 |
 | Network mode (b, g, n, ax), devices of 802.11b, time between two keys | In the driver (`0071`) and in `/pro/`. The mode is closed until its trial, the time between two keys is open | F9 |

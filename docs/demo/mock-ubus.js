@@ -560,7 +560,7 @@
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
-    uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
+    uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60, action: 'alert', fails_before_action: 3, wifi_off: false },
     webTimeout: 0,
     steer: false,
     utc: '+0000', tz: 'GMT0',
@@ -574,7 +574,9 @@
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
-    if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), state: a.enabled ? 'up' : undefined }; return { ok: true }; }
+    if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), action: a.action || 'alert', fails_before_action: a.fails_before_action || 3, wifi_off: false, state: a.enabled ? 'up' : undefined };
+      if (a.enabled && a.ip1 === '192.0.2.1') { OW.uplink.state = 'down'; OW.uplink.wifi_off = a.action === 'wifi_off'; } // an address of the documentation: nobody answers
+      return { ok: true }; }
     if (m === 'setWebTimeout') { OW.webTimeout = a.timeout_s; return { ok: true, timeout_s: a.timeout_s }; }
     if (m === 'setLoadBalance') { OW.lb = { enabled: !!a.enabled, max_clients: a.max_clients, kick_below_rssi: a.kick_below_rssi }; return { ok: true }; }
     if (m === 'getQosConfig') return { ok: true, nets: OW.rates };

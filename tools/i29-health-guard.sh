@@ -222,16 +222,49 @@ send_waiting() {
 	logger -t i29-health "Webhook: the alerts that waited have left"
 }
 
-# Uplink watchdog of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one
-# or two targets every interval_s. Default action=alert warns only (log, webhook, health alert, Home Assistant).
-# Optional action=wifi_restart (max 2 per outage, 30 min cooldown) or action=reboot (max 1 per outage, uptime >= 10 min)
-# restores connectivity without looping (F8 / T205).
+# Connection Watch of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one or two targets
+# every interval_s and raises an alert (log, webhook, health alert, Home Assistant) when neither answers. After fails_before_action
+# checks it may also act, as Tenda's uplink check did (F8):
+#   action=wifi_off   no Wi-Fi as long as neither answers: the devices go to another access point. Looked at every minute then, and
+#                     the Wi-Fi is back with the first answer
+#   action=reboot     the i29 restarts, once for one outage, never in its first ten minutes
+# Never before a target has answered since the start, or since the setting was saved: a wrong address must not leave a house without
+# Wi-Fi, nor without the page that corrects it.
+UPLINK_OFF=/tmp/i29_uplink.wifi_off
+
+# One change of the Wi-Fi at a time: the lock of i29-wifi-reload, kept until the radios have settled. Busy: the next minute tries again
+uplink_wifi() {	# $1 = down | up
+	mkdir -p /var/lock
+	exec 8> /var/lock/i29-wifi-reload.lock
+	flock -n 8 || { exec 8>&-; return 1; }
+	if [ "$1" = down ]; then
+		[ -e "$UPLINK_OFF" ] || logger -t i29-health "WARNING: Wi-Fi switched off until one of these answers:" $_ips
+		: > "$UPLINK_OFF"
+		wifi down 8>&- >/dev/null 2>&1
+	else
+		rm -f "$UPLINK_OFF"
+		# Too hot: i29-thermal switches it on when it has cooled down
+		if [ "$(cat /tmp/i29-thermal.state 2>/dev/null)" != off ]; then
+			logger -t i29-health "Wi-Fi switched on again"
+			wifi up 8>&- >/dev/null 2>&1
+			_i=0
+			while sleep 1; _i=$((_i + 1)); [ "$_i" -lt 30 ] && ubus call network.wireless status 2>/dev/null | grep -q '"pending": true'; do :; done
+		fi
+	fi
+	exec 8>&-
+}
+
 uplink_check() {
 	_uc=/etc/i29pro_uplink.conf
-	grep -qs '^enabled=1' "$_uc" || return 0
+	_act=none
+	if grep -qs '^enabled=1' "$_uc"; then
+		_act=$(sed -n 's/^action=\([a-z_]*\)$/\1/p' "$_uc")
+		case "$_act" in wifi_off|reboot) ;; *) _act=alert ;; esac
+	fi
+	# The setting was changed, or saved again, while it held the Wi-Fi off
+	if [ -e "$UPLINK_OFF" ] && { [ "$_act" != wifi_off ] || [ ! -e /tmp/i29_uplink.seen ]; }; then uplink_wifi up || true; fi
+	[ "$_act" != none ] || return 0
 	_iv=$(sed -n 's/^interval_s=\([0-9]*\)$/\1/p' "$_uc"); [ -n "$_iv" ] || _iv=60
-	_act=$(sed -n 's/^action=\([a-z_]*\)$/\1/p' "$_uc")
-	case "$_act" in wifi_restart|reboot) ;; *) _act=alert ;; esac
 	_fa=$(sed -n 's/^fails_before_action=\([0-9]*\)$/\1/p' "$_uc")
 	case "$_fa" in ''|*[!0-9]*) _fa=3 ;; esac
 	[ "$_fa" -ge 2 ] || _fa=2
@@ -239,14 +272,16 @@ uplink_check() {
 	_now=$(date +%s)
 	_last=$(cut -d' ' -f2 /tmp/i29_uplink.state 2>/dev/null); case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
 	# 10 s of slack: cron does not start at the same second every minute
-	[ $((_now - _last + 10)) -ge "$_iv" ] || [ "$_now" -lt "$_last" ] || return 0
+	[ -e "$UPLINK_OFF" ] || [ $((_now - _last + 10)) -ge "$_iv" ] || [ "$_now" -lt "$_last" ] || return 0
 	_ips=$(sed -n 's/^ip[12]=\([0-9.][0-9.]*\)$/\1/p' "$_uc")
 	[ -n "$_ips" ] || return 0
 	for _ip in $_ips; do
 		if ping -c 2 -W 2 "$_ip" >/dev/null 2>&1; then
 			[ -s /tmp/i29_uplink.alert ] && logger -t i29-health "Uplink back: $_ip answers"
-			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert /tmp/i29_uplink.actions /tmp/i29_uplink.last_action /etc/i29_uplink_reboots
+			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert /etc/i29_uplink_reboots
+			: > /tmp/i29_uplink.seen
 			echo "up $_now" > /tmp/i29_uplink.state
+			[ ! -e "$UPLINK_OFF" ] || uplink_wifi up || true
 			return 0
 		fi
 	done
@@ -259,23 +294,21 @@ uplink_check() {
 		logger -t i29-health "WARNING: $_um"
 		send_alert "$_um"
 	fi
-	[ "$_uf" -ge "$_fa" ] || return 0
+	[ "$_uf" -ge "$_fa" ] && [ -e /tmp/i29_uplink.seen ] || return 0
 	case "$_act" in
-		wifi_restart)
-			_ac=$(cat /tmp/i29_uplink.actions 2>/dev/null); case "$_ac" in ''|*[!0-9]*) _ac=0 ;; esac
-			_la=$(cat /tmp/i29_uplink.last_action 2>/dev/null); case "$_la" in ''|*[!0-9]*) _la=0 ;; esac
-			if [ "$_ac" -lt 2 ] && { [ "$_la" -eq 0 ] || [ $((_now - _la)) -ge 1800 ] || [ "$_now" -lt "$_la" ]; }; then
-				echo $((_ac + 1)) > /tmp/i29_uplink.actions
-				echo "$_now" > /tmp/i29_uplink.last_action
-				logger -t i29-health "WARNING: Uplink action wifi_restart ($((_ac + 1))/2)"
-				wifi reload >/dev/null 2>&1 || true
-			fi
+		wifi_off)
+			# Not on the air: off already, by this, by i29-thermal, by the schedule or by its owner. A setting saved meanwhile may have
+			# started it again
+			iw dev 2>/dev/null | grep -q Interface || return 0
+			uplink_wifi down || return 0
+			echo "Wi-Fi off, no answer from" $_ips | cut -c1-60 > /tmp/i29_uplink.alert
 			;;
 		reboot)
 			_up=$(cut -d. -f1 /proc/uptime 2>/dev/null); case "$_up" in ''|*[!0-9]*) _up=0 ;; esac
 			_rb=$(cat /etc/i29_uplink_reboots 2>/dev/null); case "$_rb" in ''|*[!0-9]*) _rb=0 ;; esac
 			if [ "$_up" -ge 600 ] && [ "$_rb" -lt 1 ]; then
-				echo 1 > /etc/i29_uplink_reboots
+				# Not written down: no restart, or there would be one every ten minutes
+				echo 1 > /etc/i29_uplink_reboots && [ -s /etc/i29_uplink_reboots ] || return 0
 				logger -t i29-health "WARNING: Uplink action reboot (1/1)"
 				reboot >/dev/null 2>&1 || true
 			fi

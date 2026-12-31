@@ -57,7 +57,8 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | **`/pro/` and links** | | |
 | A new password | Nothing | E35 |
 | Read-only account, address of the i29 and its gateway, IPv6, a certificate of one's own, 802.11k neighbours typed by hand | Nothing | By hand (U1, U4) |
-| Night auto-channel (hidden), *Connection Watch* that acts, 802.11r | They are there, off. Nothing | None yet (F4, F8, F1) |
+| *Connection Watch* that acts | Off. It has warned on the i29 (HWF, E34), it has never had to act | E95 |
+| Night auto-channel (hidden), 802.11r | They are there, off. Nothing | None yet (F4, F1) |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
 | Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
@@ -254,6 +255,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E92** | 127 devices for each band, below. An image with `0072` | Nothing expected | W8 |
 | **E93** | Seven networks on 2.4 GHz and four on 5 GHz, below | The Wi-Fi, some seconds at the first one | W31 |
 | **E94** | Speed limits, below. An image with `kmod-nft-netdev` | The guest network only; the Wi-Fi, some seconds at one restart | W32 |
+| **E95** | *Connection Watch* that acts, below | The Wi-Fi, two or three minutes; then one restart of the i29 | F8 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -416,6 +418,29 @@ tc qdisc show | grep cake; nft list tables | grep i29_rates   # nothing
 
 Last, what a high limit costs: 300 Mb/s on the main network of 5 GHz, `iperf3` from the cable to a computer on that band, `top` beside it. The speed is the limit, and the processors do not work more than without it by a quarter. **Way back:** 0 everywhere in the card.
 
+**E95.** The address that is watched is one of the i29 itself, given and taken away: no cable is pulled, and the house keeps its network but for the Wi-Fi. From a computer on a cable:
+
+```sh
+W='"enabled":true,"ip1":"192.0.2.1","ip2":"","interval_s":60,"fails_before_action":2'
+ubus call i29pro setUplinkWatchdog "{$W,\"action\":\"wifi_off\"}"      # refused: it does not answer
+ip addr add 192.0.2.1/32 dev lo
+ubus call i29pro setUplinkWatchdog "{$W,\"action\":\"wifi_off\"}"      # "ok": true
+sleep 70; ls /tmp/i29_uplink.seen                          # it has answered
+ip addr del 192.0.2.1/32 dev lo; sleep 180
+iw dev | grep -c Interface                                 # 0: the Wi-Fi is off. /pro/, over the cable, says why
+ip addr add 192.0.2.1/32 dev lo; sleep 90
+iw dev | grep ssid                                         # every network is back, and the devices with them
+```
+
+Then the restart. The i29 has been up for ten minutes at least:
+
+```sh
+ubus call i29pro setUplinkWatchdog "{$W,\"action\":\"reboot\"}"; sleep 70; ls /tmp/i29_uplink.seen
+ip addr del 192.0.2.1/32 dev lo                            # it restarts within three minutes
+```
+
+After it, the Wi-Fi is on and the alert is there. A quarter of an hour later `uptime` still counts from that start: one restart, not two. **Way back:** *System*, *Connection Watch*, the address of the box, *Alert only*, `Apply`; `rm -f /etc/i29_uplink_reboots`.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -544,6 +569,7 @@ U-APSD and RADIUS have no trial yet (W11).
 
 - **On the i29 already:** `first_checks.sh`, `recoveries.sh`, `path_load.sh`, `frame_losses.sh`, the commands of the installation, of E1, E51, E73 and of the first line of E67 (HWF §52 to §64).
 - **On a virtual machine** with OpenWrt 25.12, `/pro/` and simulated radios, a false Wi-Fi chip for the recoveries: `run_log.sh`, `cold_boots.sh`, the commands of E6, E16, E18, E49, E66 (with a radar made up after 40 s on channel 52). For E18, the simulated client was sent away and came back.
+- **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.

@@ -286,6 +286,19 @@ ln -sf /proc/version "$CPU/scaling_governor"	# a file that takes no write
 t setCpuProfile '{"profile":"performance"}'; want "CPU: a refusal by the kernel is reported" 'refused the governor'
 
 t setUplinkWatchdog '{"enabled":true,"ip1":"192.168.1.1","ip2":"","interval_s":10}'; want "uplink watchdog: one check a minute at most" '"interval_s":60'
+# F8: an action only for addresses that answer now; a Wi-Fi that the health guard holds off stays its business
+install -m 755 "$SRC/tests/integration/port612_fake.sh" /usr/sbin/ping; echo 1 > "$OW/$(key 'ping -c 2 -W 2 192.0.2.1').rc"
+t setUplinkWatchdog '{"enabled":true,"ip1":"192.0.2.1","ip2":"","action":"wifi_off"}'; want "watch: no action for an address that does not answer" 'No answer from these addresses now'
+grep -q '^action=alert$' /etc/i29pro_uplink.conf && grep -q '^ip1=192.168.1.1$' /etc/i29pro_uplink.conf && echo "  ok   watch: the former setting stays" || { echo "  FAIL $(cat /etc/i29pro_uplink.conf)"; fail=1; }
+t setUplinkWatchdog '{"enabled":true,"ip1":"192.0.2.1","ip2":"","action":"alert"}'; want "watch: an alert may wait for one that is not there yet" '"ok":true'
+t setUplinkWatchdog '{"enabled":true,"ip1":"192.0.2.1","ip2":"192.0.2.2","action":"wifi_off"}'; want "watch: one that answers is enough" '"action":"wifi_off"'
+t setUplinkWatchdog '{"enabled":true,"ip1":"192.0.2.2","ip2":"","action":"wifi_restart"}'; want "watch: the former action, that did nothing, is refused" 'Invalid action'
+: > /tmp/i29_uplink.wifi_off; : > /tmp/i29_uplink.seen
+t getExtendedStatus '{}'; want "watch: the page is told that the Wi-Fi is off" '"wifi_off":true'
+t setUplinkWatchdog '{"enabled":false,"ip1":"192.0.2.1","ip2":"","action":"wifi_off"}'; want "watch: switched off" '"enabled":false'
+[ -e /tmp/i29_uplink.wifi_off ] && [ ! -e /tmp/i29_uplink.seen ] && echo "  ok   watch: the health guard is left to switch the Wi-Fi on again" || { echo "  FAIL $(ls /tmp/i29_uplink.*)"; fail=1; }
+rm -f /tmp/i29_uplink.wifi_off; sed -i 's/^action=.*/action=wifi_restart/' /etc/i29pro_uplink.conf
+t getExtendedStatus '{}'; want "watch: the former action is an alert only" '"action":"alert"'
 t setWebTimeout '{"timeout_s":3600}'; want "web timeout" '"timeout_s":3600'; notran "web timeout: rpcd's own timeout is never raised" "timeout=3600"
 echo 3600 | answer 'uci -q get rpcd.@rpcd[0].timeout'
 t setWebTimeout '{"timeout_s":0}'; ran "web timeout: a dangerous old value is repaired" "uci set rpcd.@rpcd[0].timeout=30"

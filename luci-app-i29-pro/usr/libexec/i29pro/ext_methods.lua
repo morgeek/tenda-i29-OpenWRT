@@ -553,8 +553,8 @@ function M.setUplinkWatchdog(args, ctx)
 	local ip2 = tostring(args.ip2 or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	local iv = math.floor(tonumber(args.interval_s) or 60)
 	local act = tostring(args.action or "alert")
-	if act ~= "alert" and act ~= "wifi_restart" and act ~= "reboot" then
-		return { ok = false, error = "Invalid action (expected 'alert', 'wifi_restart', or 'reboot')" }
+	if act ~= "alert" and act ~= "wifi_off" and act ~= "reboot" then
+		return { ok = false, error = "Invalid action (expected 'alert', 'wifi_off' or 'reboot')" }
 	end
 	local fa = math.floor(tonumber(args.fails_before_action) or 3)
 	if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
@@ -562,10 +562,18 @@ function M.setUplinkWatchdog(args, ctx)
 	if ip1 ~= "" and not O.V.valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
 	if ip2 ~= "" and not O.V.valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
 	if iv < 60 then iv = 60 elseif iv > 3600 then iv = 3600 end	-- checked from cron, every minute at most
+	if en and act ~= "alert" then	-- F8: an address that never answers would leave the house without Wi-Fi, or restart the i29
+		local some = false
+		for _, ip in ipairs({ ip1, ip2 }) do
+			some = some or (ip ~= "" and ctx.exec_out("ping -c 2 -W 2 '" .. ip .. "' >/dev/null 2>&1 && echo yes"):match("yes") ~= nil)
+		end
+		if not some then return { ok = false, error = "No answer from these addresses now: nothing was changed" } end
+	end
 	writefile_atomic("/etc/i29pro_uplink.conf",
 		string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\naction=%s\nfails_before_action=%d\n",
 			en and 1 or 0, ip1, ip2, iv, act, fa), 600)
-	for _, f in ipairs({ "state", "fails", "alert", "actions", "last_action" }) do fs.remove("/tmp/i29_uplink." .. f) end
+	-- Not "wifi_off": the health guard reads it within the minute, and switches on again the Wi-Fi that it holds off
+	for _, f in ipairs({ "state", "fails", "alert", "seen" }) do fs.remove("/tmp/i29_uplink." .. f) end
 	fs.remove("/etc/i29_uplink_reboots")
 	return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv, action = act, fails_before_action = fa }
 end

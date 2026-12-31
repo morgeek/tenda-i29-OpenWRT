@@ -488,55 +488,116 @@ class ProSettings612(Sandbox):
         self.assertEqual(self.text("tmp/i29_uplink.alert"), "")
         self.assertTrue(self.text("tmp/i29_uplink.state").startswith("up "))
 
-    def test_uplink_wifi_restart_cooldown_and_cap(self):
+    def watch(self, action, answers, more="interval_s=60"):
+        """One pass of the watch, a minute later, with a Wi-Fi that "wifi down" and "wifi up" really stop and start"""
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=1\nip1=192.0.2.1\nip2=\n%s\naction=%s\nfails_before_action=2\n" % (more, action))
+        self.exe("ping", "exit %d" % (0 if answers else 1))
+        self.exe("iw", f'[ ! -e "{self.d}/air" ] || printf "phy#1\\n\\tInterface phy1-ap0\\n"')
+        self.exe("wifi", f'echo "$*" >> "{self.d}/wifi_cmds"; case "$1" in down) rm -f "{self.d}/air" ;; up) : > "{self.d}/air" ;; esac')
         state = os.path.join(self.d, "tmp/i29_uplink.state")
-        write(os.path.join(self.d, "etc/i29pro_uplink.conf"),
-              "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\naction=wifi_restart\nfails_before_action=2\n")
-        self.exe("ping", 'exit 1')
-        self.exe("wifi", f'echo "$*" >> "{self.d}/wifi_cmds"; exit 0')
+        if self.text("tmp/i29_uplink.state"):
+            write(state, "%s %d\n" % (self.text("tmp/i29_uplink.state").split()[0], time.time() - 60))
         self.led()
-        self.assertEqual(self.text("wifi_cmds"), "", "1 fail is below threshold 2")
-        write(state, "down 1000\n")
-        self.led()
-        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 1, "wifi reload runs on 2nd fail")
-        write(state, "down 1000\n")
-        self.led()
-        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 1, "cooldown blocks immediate repeat")
-        write(os.path.join(self.d, "tmp/i29_uplink.last_action"), "1000\n")
-        write(state, "down 1000\n")
-        self.led()
-        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 2, "2nd reload allowed after cooldown")
-        write(os.path.join(self.d, "tmp/i29_uplink.last_action"), "1000\n")
-        write(state, "down 1000\n")
-        self.led()
-        self.assertEqual(len(self.text("wifi_cmds").splitlines()), 2, "capped at 2 reloads per outage")
-        self.exe("ping", 'exit 0')
-        write(state, "down 1000\n")
-        self.led()
-        self.assertEqual(self.text("tmp/i29_uplink.actions"), "", "counter resets when uplink recovers")
+        return self.text("wifi_cmds").split()
+
+    def lose(self, action="wifi_off", **more):
+        """The Wi-Fi is on, an address has answered, then none does, twice"""
+        write(os.path.join(self.d, "air"), "")
+        for answers in (True, False, False):
+            r = self.watch(action, answers, **more)
+        return r
+
+    def test_uplink_wifi_off_then_on(self):
+        write(os.path.join(self.d, "air"), "")
+        self.assertEqual(self.watch("wifi_off", True), [])
+        self.assertEqual(self.watch("wifi_off", False), [], "one check without an answer")
+        self.assertEqual(self.watch("wifi_off", False), ["down"])
+        self.assertEqual(self.text("tmp/i29_uplink.alert"), "Wi-Fi off, no answer from 192.0.2.1")
+        self.assertEqual(len(self.text("webhook").splitlines()), 1)
+        self.assertEqual(self.watch("wifi_off", False), ["down"], "it is off: nothing more to do")
+        write(os.path.join(self.d, "air"), "")
+        self.assertEqual(self.watch("wifi_off", False), ["down"] * 2, "a setting saved meanwhile had started it again")
+        self.assertEqual(self.watch("wifi_off", True), ["down", "down", "up"])
+        self.assertEqual((self.text("tmp/i29_uplink.alert"), os.path.exists(os.path.join(self.d, "tmp/i29_uplink.wifi_off"))), ("", False))
+        self.assertEqual(self.watch("wifi_off", True), ["down", "down", "up"], "once")
+
+    def test_uplink_wifi_off_is_looked_at_every_minute(self):
+        self.lose()
+        self.assertEqual(self.watch("wifi_off", True, "interval_s=3600"), ["down", "up"], "a Wi-Fi that is off does not wait an hour")
+
+    def test_uplink_never_acts_before_an_answer(self):
+        write(os.path.join(self.d, "air"), "")
+        write(os.path.join(self.d, "proc/uptime"), "900.0 800.0\n")
+        self.exe("reboot", f'echo rebooted >> "{self.d}/reboots"')
+        for action in ("wifi_off", "reboot"):
+            for _ in range(4):
+                self.assertEqual(self.watch(action, False), [], "a wrong address: " + action)
+        self.assertEqual((self.text("reboots"), self.text("tmp/i29_uplink.alert")), ("", "Uplink: no answer from 192.0.2.1"))
+
+    def test_uplink_wifi_off_and_the_heat(self):
+        self.assertEqual(self.lose(), ["down"])
+        write(os.path.join(self.d, "tmp/i29-thermal.state"), "off\n")
+        self.assertEqual(self.watch("wifi_off", True), ["down"], "too hot: i29-thermal switches it on later")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "tmp/i29_uplink.wifi_off")))
+
+    def test_uplink_wifi_off_of_its_owner(self):
+        self.assertEqual(self.watch("wifi_off", True), [])
+        for answers in (False, False, False, True):
+            self.assertEqual(self.watch("wifi_off", answers), [], "off before the outage: not ours to switch on")
+
+    def test_uplink_setting_changed_while_the_wifi_is_off(self):
+        for change in ("alert", "saved again", "none"):
+            for f in ("wifi_cmds", "etc/i29pro_uplink.conf"):
+                if self.text(f):
+                    os.remove(os.path.join(self.d, f))
+            self.assertEqual(self.lose(), ["down"], change)
+            if change == "alert":
+                self.watch("alert", False)
+            elif change == "none":
+                write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=0\nip1=192.0.2.1\nip2=\ninterval_s=60\naction=wifi_off\n")
+                self.led()
+            else:
+                os.remove(os.path.join(self.d, "tmp/i29_uplink.seen"))
+                self.watch("wifi_off", False)
+            self.assertEqual(self.text("wifi_cmds").split(), ["down", "up"], change)
+
+    def test_uplink_waits_for_a_reload_under_way(self):
+        self.lose()
+        lock = os.path.join(self.d, "var/lock/i29-wifi-reload.lock")
+        with subprocess.Popen(["flock", lock, "sh", "-c", "echo held; read x"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as held:
+            held.stdout.readline()
+            self.assertEqual(self.watch("wifi_off", True), ["down"], "the lock is held: not now")
+            held.communicate("\n")
+        self.assertEqual(self.watch("wifi_off", True), ["down", "up"], "a minute later")
+        self.assertEqual(subprocess.run(["flock", "-n", lock, "true"]).returncode, 0, "the lock is given back")
 
     def test_uplink_reboot_antiloop(self):
-        state = os.path.join(self.d, "tmp/i29_uplink.state")
-        write(os.path.join(self.d, "etc/i29pro_uplink.conf"),
-              "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\naction=reboot\nfails_before_action=2\n")
-        self.exe("ping", 'exit 1')
         self.exe("reboot", f'echo rebooted >> "{self.d}/reboots"; exit 0')
         write(os.path.join(self.d, "proc/uptime"), "120.0 100.0\n")
-        write(os.path.join(self.d, "tmp/i29_uplink.fails"), "1\n")
-        write(state, "down 1000\n")
-        self.led()
+        self.lose("reboot")
         self.assertEqual(self.text("reboots"), "", "no reboot before 600 s uptime")
         write(os.path.join(self.d, "proc/uptime"), "900.0 800.0\n")
-        write(state, "down 1000\n")
-        self.led()
+        self.watch("reboot", False)
         self.assertEqual(len(self.text("reboots").splitlines()), 1, "one reboot allowed after 600 s uptime")
-        write(state, "down 1000\n")
-        self.led()
+        self.watch("reboot", False)
         self.assertEqual(len(self.text("reboots").splitlines()), 1, "never reboot-loops")
-        self.exe("ping", 'exit 0')
-        write(state, "down 1000\n")
-        self.led()
+        # After that restart the memory is empty, the file in the flash is not; the address answers once, which clears it
+        for f in ("seen", "fails", "alert", "state"):
+            os.remove(os.path.join(self.d, "tmp/i29_uplink." + f))
+        for _ in range(4):
+            self.watch("reboot", False)
+        self.assertEqual(len(self.text("reboots").splitlines()), 1, "nor after the restart")
+        self.watch("reboot", True)
         self.assertEqual(self.text("etc/i29_uplink_reboots"), "", "reboot guard clears when uplink recovers")
+        self.assertEqual(self.text("wifi_cmds"), "", "the Wi-Fi is not touched")
+
+    def test_uplink_no_reboot_that_cannot_be_written_down(self):
+        self.exe("reboot", f'echo rebooted >> "{self.d}/reboots"; exit 0')
+        write(os.path.join(self.d, "proc/uptime"), "900.0 800.0\n")
+        self.lose("alert")
+        os.mkdir(os.path.join(self.d, "etc/i29_uplink_reboots"))    # nothing can be written there, as in a full flash
+        self.watch("reboot", False)
+        self.assertEqual(self.text("reboots"), "")
 
     def weak(self, dbm):
         self.exe("iw", 'case "$*" in dev) printf "phy#1\\n\\tInterface phy1-ap0\\n" ;; *"station dump") '

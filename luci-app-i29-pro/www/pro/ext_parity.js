@@ -75,6 +75,7 @@
           } else {
             ub.appendChild(ce('span', 'badge', t(r.uplink.enabled ? 'ext_up_wait' : 'disabled')));
           }
+          if (r.uplink.wifi_off) ub.appendChild(ce('span', 'badge badge-bad', t('ext_up_off')));
         }
         if (r.web_timeout_s != null && !editing('webto-form')) {
           $('webto-in').value = String(r.web_timeout_s);

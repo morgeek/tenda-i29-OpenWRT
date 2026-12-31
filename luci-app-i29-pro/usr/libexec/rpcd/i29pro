@@ -695,7 +695,7 @@ function O.uplink_conf()
 	local raw = readfile("/etc/i29pro_uplink.conf") or ""
 	local st = readfile("/tmp/i29_uplink.state") or ""
 	local act = raw:match("action=([a-z_]+)") or "alert"
-	if act ~= "wifi_restart" and act ~= "reboot" then act = "alert" end
+	if act ~= "wifi_off" and act ~= "reboot" then act = "alert" end
 	local fa = tonumber(raw:match("fails_before_action=(%d+)")) or 3
 	if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
 	return {
@@ -706,6 +706,7 @@ function O.uplink_conf()
 		action              = act,
 		fails_before_action = fa,
 		state               = st:match("^(%a+)"),
+		wifi_off            = fs.readfile("/tmp/i29_uplink.wifi_off") ~= nil,
 		checked             = tonumber(st:match("^%a+ (%d+)"))
 	}
 end
@@ -3433,7 +3434,7 @@ methods.getFirmwareUpgrade = {
 methods.setUplinkWatchdog = {
 	args = { enabled = "boolean", ip1 = "string", ip2 = "string", interval_s = "number", action = "string", fails_before_action = "number" },
 	call = function(args)
-		return O.load_mod("ext_methods").setUplinkWatchdog(args, { O = O, fs = fs, writefile_atomic = writefile_atomic })
+		return O.load_mod("ext_methods").setUplinkWatchdog(args, { O = O, fs = fs, writefile_atomic = writefile_atomic, exec_out = exec_out })
 	end
 }
 

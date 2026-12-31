@@ -844,6 +844,16 @@ async function main() {
     await o.check('#up-en');
     await o.click('#uplink-form button[type=submit]');
     await o.locator('#uplink-badges', { hasText: 'Connection up' }).waitFor({ state: 'visible', timeout: 5000 });
+    // F8: the action that was chosen is still there when the page has read the settings again, and a Wi-Fi held off is said
+    await o.selectOption('#up-act', 'wifi_off');
+    await o.fill('#up-ip1', '192.0.2.1');
+    await o.click('#uplink-form button[type=submit]');
+    await o.locator('#uplink-badges', { hasText: 'Wi-Fi switched off meanwhile' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await o.inputValue('#up-act'), 'wifi_off', '6.12: the action of the connection watch is lost');
+    await o.selectOption('#up-act', 'alert');
+    await o.fill('#up-ip1', '192.168.1.1');
+    await o.click('#uplink-form button[type=submit]');
+    await o.locator('#uplink-badges', { hasText: 'Wi-Fi switched off meanwhile' }).waitFor({ state: 'detached', timeout: 5000 });
     assert(/0123456(?!7)/.test(await o.locator('#fw-commit').innerText()), '6.12: the page does not say which image runs');
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
