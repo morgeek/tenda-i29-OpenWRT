@@ -22,7 +22,7 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 > **Rule reminder:** No `sysupgrade` or parameter change on the live i29 without the maintainer's explicit word for that commit.
 
-1. **T262, the corrections of the audit** (`agent/T262-audit-fixes`, `#261`): to read and merge first. It corrects **D18** ([the defect](STATUS.md#open-defects)) and what the audit found in the driver, the page, the updates and the CI: [the list](../CHANGELOG.md). Then T263 (`agent/T263-wifi-network-card`), which starts from it: the page only, one card for each Wi-Fi network.
+1. **T262, the corrections of the audit** (`agent/T262-audit-fixes`, `#261`): to read and merge first. It corrects **D18** ([the defect](STATUS.md#open-defects)) and what the audit found in the driver, the page, the updates and the CI: [the list](../CHANGELOG.md). With it, T263: one card for each Wi-Fi network in `/pro/`.
 2. **One image of `dev` on the i29**, on the maintainer's word, checksum compared before. It ends the state "image of one commit, pages of another". The checks: [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §65.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **Two draft pull requests, to rebase on `dev`:**
