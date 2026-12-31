@@ -18,6 +18,7 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -77,6 +78,7 @@ jobs:
           node --check luci-app-i29-pro/www/pro/app.js
           node --check docs/demo/mock-ubus.js
           node --check tests/e2e_demo.mjs
+          node tests/test_wpa_mismatch.mjs
           python3 tools/minify_pro.py --use-esbuild luci-app-i29-pro/www/pro /tmp/pro-min
           node --check /tmp/pro-min/theme-init.js
           node --check /tmp/pro-min/i18n-en.js
@@ -226,6 +228,7 @@ jobs:
 
   e2e-demo:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: validate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,6 +264,7 @@ jobs:
     # i29-mqttd (MQTT 5 to Home Assistant): unit tests of the core under ASan/UBSan, then the daemon against a real
     # Mosquitto broker (login + ACL) and a real ubusd. libubox, ubus and uci of OpenWrt are built from pinned commits.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: validate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -291,6 +295,7 @@ jobs:
 
   integration:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     needs: validate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -299,6 +304,7 @@ jobs:
 
   fuzz-smoke:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: validate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

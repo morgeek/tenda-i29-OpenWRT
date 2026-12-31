@@ -511,11 +511,12 @@ jobs:
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
-      - name: Gate - from the image on the i29 to this one, and back, with an owner's settings (virtual machine)
+      - name: Gate - from the last green image of dev to this one, and back, with an owner's settings (virtual machine)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The image on the i29: newest trial-N-date tag, or latest green kernel build on dev if trial tags were cleaned.
+          # The newest trial-N-date tag, or the latest green kernel build of dev when there is none (since 2026-12-28).
+          # It is not the image that the i29 has: that one is older, and its artifact ends after 30 days.
           R="repos/$GITHUB_REPOSITORY"
           TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1 || true)
           if [ -n "$TAG" ]; then
