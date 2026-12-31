@@ -12,9 +12,10 @@
 #   tmu_q35=2048     TMU CPU egress queue depth (HWF §64: eliminates drops, 461.3 Mb/s 1-stream)
 #   tmu_q36=2048     TMU DirectConnect Wi-Fi queue depth (HWF §64: 0 tx_congestion_drop over 2.8 GB)
 # tx_frames=2048 is set at module load via /etc/modules.conf (38.4 -> 400.7 Mb/s LAN0->5 GHz, E82 57 back / 0 freeze).
+#   max_clients=64   devices of each band: 127 when /etc/i29pro_max_clients says so (/pro/ > Wi-Fi, trial E92)
 # Kept OFF by default: short_path (0, D14), shortcut (0), rx_spread (0), dc_mcast_fair (N).
 # Override any knob in /etc/i29pro_net_tune.conf (key=value), e.g. right_auto=off or stats_period=0.
-# "apply" runs without rc.common (tests); I29_SYSROOT prefixes /sys, I29_NET_TUNE replaces the config file.
+# "apply" runs without rc.common (tests); I29_SYSROOT prefixes /sys, I29_NET_TUNE and I29_MAX_CLIENTS replace the files of /etc.
 START=99
 
 apply() {
@@ -49,6 +50,10 @@ apply() {
 			esac
 		done < "$cfg"
 	fi
+
+	max_clients=64
+	mc=${I29_MAX_CLIENTS:-/etc/i29pro_max_clients}
+	[ -r "$mc" ] && [ "$(head -n 1 "$mc")" = 127 ] && max_clients=127
 
 	applied=""
 
@@ -95,6 +100,10 @@ apply() {
 		case "$stats_period" in
 			0|1|2|5|10) echo "$stats_period" > "$wp/stats_period" && applied="$applied stats_period=$stats_period" ;;
 		esac
+	fi
+
+	if [ -w "$wp/max_clients" ]; then
+		echo "$max_clients" > "$wp/max_clients" && applied="$applied max_clients=$max_clients"
 	fi
 
 	up="$sys/sys/module/grx500_umt/parameters"

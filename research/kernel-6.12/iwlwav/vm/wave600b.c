@@ -20,7 +20,7 @@
  *              WAVE_STAYS=1   the station does not leave the last network of the list: it sleeps there, with an empty frame every 2 s,
  *                             which only the chip sees (POLL_CLIENT)
  *              WAVE_ANSWER_MS=n   time that the firmware takes for each request, one after the other (default 0: at once)
- *              WAVE_CROWD=n   n more stations on each radio (at most 100), on its first open network: they come together, ask for
+ *              WAVE_CROWD=n   n more stations on each radio (at most 128), on its first open network: they come together, ask for
  *                             192.168.7.1 (ARP), and stay. One that is sent away comes back
  */
 #include "qemu/osdep.h"
@@ -122,7 +122,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(WaveState, WAVE)
 #define RD_BDINDEX      0x1c
 #define MGMT_RDS        128
 
-#define CROWD_MAX       100
+#define CROWD_MAX       128
 #define I29_SIDS        128     /* station numbers of each radio. The firmware keeps the last one for its log */
 
 enum { C_RX, C_TX, C_MRX, C_MTX, C_MBOX, C_N };
@@ -1406,7 +1406,7 @@ static void crowd_gone(WaveState *s, unsigned radio, int vap)
 /* The next frame of one of them. What the station of WAVE_STA is and where, air_*() take from it: lent for the time of a frame. */
 static void crowd_send(WaveState *s, unsigned radio, unsigned i)
 {
-    const uint8_t *bssid = s->bss[s->crowd[radio].bss - 1].bssid, ip[4] = { 192, 168, 7, 52 + radio * CROWD_MAX + i };
+    const uint8_t *bssid = s->bss[s->crowd[radio].bss - 1].bssid, ip[4] = { 192, 168, 8 + radio, 1 + i };
     int was_radio = s->sta_radio, was_vap = s->sta_vap, was_sid = s->sta_sid;
     bool was_heard = s->heard;
     uint8_t f[256] = { 0 }, mac[6];

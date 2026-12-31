@@ -1,0 +1,133 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: up to 127 clients for each band, for who asks for them
+
+The firmware has 127 numbers for each band, and Intel's driver uses them all. This one stopped at 64 (0048), for two reasons: its
+tables are in one structure, which must stay below 64 KiB, and the clients of a band share the same air. The tables now have a
+place of their own, 14 KiB for each band. The structure of the driver becomes smaller.
+
+The limit is the parameter max_clients: 64 at the start, as before, and 1 to 127 at any time, without a cut of the Wi-Fi. When it
+goes down, those that are there stay; a new one is refused until there is room. "iw phy" says what the chip takes, 127.
+
+Proof: fake firmware (mock/): 127 clients on each band, one more refused, a group frame for the 254 of them, a crash and their
+return, back to 64. Never tried with that many real devices (W8, E92).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 28216b9..ecda017 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -28,7 +28,7 @@ enum wave600_state {
+ 	W600_STATE_RECOVERY,
+ };
+ 
+-#define WAVE600_MAX_STATIONS 64		/* per radio, all SSIDs together (vendor: 127) */
++#define WAVE600_MAX_STATIONS 127	/* per radio, all SSIDs together: the numbers of the firmware (vendor hw_radio_limits_db). See max_clients */
+ #define WAVE600_HEARD_MAX 16		/* per radio: clients about to associate whose signal is kept */
+ #define WAVE600_MAX_VIFS 8		/* per radio (vendor hw_radio_limits_db) */
+ #define WAVE600_GEN6B_MASTER_VAP 7	/* the last one is the hidden master VAP (same table); not for an SSID */
+@@ -258,7 +258,7 @@ struct wave600_radio {
+ 
+ 	/* Station tracking */
+ 	s8 sta_signal;
+-	struct wave600_station stations[WAVE600_MAX_STATIONS];
++	struct wave600_station *stations;	/* WAVE600_MAX_STATIONS of them, apart: struct wave600_dev must stay below 64 KiB */
+ 	u16 sta_end;		/* none is used from this one on: where a search stops */
+ 	unsigned long sta_gone;	/* when the last one left: get_state_synchronize_rcu() */
+ 	/* Signal of the last authentication or association frames, by sender: the firmware wants it with the station */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+index 0a7bf08..633d6ee 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+@@ -11,6 +11,7 @@
+ #include "wave600_dma.h"
+ #include "wave600_cfg80211.h"
+ #include "wave600_recovery.h"
++#include "wave600_sta.h"
+ 
+ static const struct pci_device_id wave600_pci_ids[] = {
+ 	{ PCI_DEVICE(0x8086, 0x09d0) }, /* Intel WAV654 802.11ax */
+@@ -96,6 +97,9 @@ static int wave600_pci_probe(struct pci_dev *pdev, const struct pci_device_id *i
+ 	wdev->bar0_len = pci_resource_len(pdev, 0);
+ 
+ 	pci_set_drvdata(pdev, wdev);
++	ret = wave600_sta_init(wdev);
++	if (ret)
++		return ret;
+ 	wave600_recovery_init(wdev);
+ 	/* Now, not at the end: a recovery starts the telemetry, and it may come before the end of the probe */
+ 	INIT_DELAYED_WORK(&wdev->diag_work, wave600_pci_diag_work);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 1dbec84..e497dab 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -243,7 +243,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 				wdev->recovery_sta_vap[i][n] = r->stations[s].vif->vap_id;
+ 			}
+ 		}
+-		memset(r->stations, 0, sizeof(r->stations));
++		memset(r->stations, 0, WAVE600_MAX_STATIONS * sizeof(*r->stations));
+ 		r->sta_end = 0;
+ 		r->num_stations = 0;
+ 		for (s = 0; s < WAVE600_MAX_VIFS; s++) {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 1c5fb84..16cc031 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -106,10 +106,32 @@ static s8 wave600_heard_signal(struct wave600_radio *radio, const u8 *mac)
+ 	return signal;
+ }
+ 
++/*
++ * The firmware has 127 numbers for each band. All its clients share the same air, and a group frame is copied once for each of
++ * them, so fewer unless somebody asks for more (W8).
++ */
++static uint max_clients = 64;
++module_param(max_clients, uint, 0644);
++MODULE_PARM_DESC(max_clients, "Most clients of each band, all its SSIDs together: 1 to 127. Those that are there stay when it goes down (default 64)");
++
++int wave600_sta_init(struct wave600_dev *wdev)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(wdev->radios); i++) {
++		wdev->radios[i].stations = devm_kcalloc(wdev->dev, WAVE600_MAX_STATIONS, sizeof(struct wave600_station), GFP_KERNEL);
++		if (!wdev->radios[i].stations)
++			return -ENOMEM;
++	}
++	return 0;
++}
++
+ static struct wave600_station *wave600_free_sta_entry(struct wave600_radio *radio)
+ {
+ 	int i;
+ 
++	if (radio->num_stations >= clamp(READ_ONCE(max_clients), 1U, (uint)WAVE600_MAX_STATIONS))
++		return NULL;
+ 	for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
+ 		if (!radio->stations[i].valid)
+ 			return &radio->stations[i];
+@@ -281,7 +303,7 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	sta = wave600_free_sta_entry(radio);
+ 	if (!sta) {
+ 		dev_warn_ratelimited(wdev->dev, "Radio %u: %d stations already, %pM refused\n",
+-				     radio->radio_idx, WAVE600_MAX_STATIONS, mac);
++				     radio->radio_idx, radio->num_stations, mac);
+ 		return -ENOSPC;
+ 	}
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
+index 4a8ab69..61b475b 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.h
+@@ -13,10 +13,12 @@ struct station_del_parameters;
+ struct station_info;
+ struct station_parameters;
+ struct wiphy;
++struct wave600_dev;
+ struct wave600_radio;
+ struct wave600_station;
+ struct wave600_vif;
+ 
++int wave600_sta_init(struct wave600_dev *wdev);
+ int wave600_vif_find_sid(struct wave600_vif *vif, const u8 *mac);
+ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *mac);
+ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *mac);

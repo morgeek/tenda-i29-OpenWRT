@@ -903,6 +903,28 @@
                 </div>
               </form>
             </article>
+            <article class="card" data-cap-only="more_clients">
+              <h2 data-untried data-i18n="maxsta_title">Devices for Each Band</h2>
+              <p class="muted" data-i18n="maxsta_desc">How many devices each band takes, all its networks together. It changes at once, without a cut of the Wi-Fi.</p>
+              <form id="maxsta-form" class="guest-grid">
+                <label class="field"><span data-i18n="maxsta_lbl">Devices, at most</span>
+                  <select id="maxsta-sel">
+                    <option value="64" data-i18n="maxsta_64">64 (recommended for a home)</option>
+                    <option value="127" data-i18n="maxsta_127">127 (the most the Wi-Fi chip takes)</option>
+                  </select>
+                </label>
+                <div id="maxsta-more" class="muted" hidden>
+                  <p data-i18n="maxsta_more">With 127:</p>
+                  <ul>
+                    <li data-i18n="maxsta_c1">All share the same air. This setting makes room for more devices, not for more speed.</li>
+                    <li data-i18n="maxsta_c2">What the network sends to everyone goes out once for each device: more of the air is used, for all of them.</li>
+                    <li data-i18n="maxsta_c3">More memory is used when they are all there.</li>
+                    <li data-i18n="maxsta_c4">Tried on a simulated chip only, never with that many real devices.</li>
+                  </ul>
+                </div>
+                <div class="row-gap"><button type="submit" class="btn btn-primary" data-i18n="maxsta_btn">Apply</button></div>
+              </form>
+            </article>
             <article class="card">
               <h2 data-untried data-i18n="steer_title">Band Steering &amp; Roaming</h2>
               <p class="muted" data-i18n="steer_desc">Tune 5 GHz / 2.4 GHz RSSI roaming thresholds on band steering.</p>

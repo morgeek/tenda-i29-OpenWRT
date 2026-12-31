@@ -704,8 +704,11 @@ function O.web_timeout()
 	return tonumber(readfile("/etc/i29pro_webtimeout") or "") or 0
 end
 
--- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, patch 0048; tests/test_wave600_pairs.py compares them).
-O.MAX_STA = 64
+-- Devices of a band that the wave600 driver accepts: 64, or 127 for who asks for them (patch 0072; tests/test_wave600_pairs.py
+-- compares both numbers). A driver without that choice takes 64.
+O.FEW_STA, O.MOST_STA = 64, 127
+O.MAX_STA_KNOB = SYSROOT .. "/sys/module/wave600_wifi/parameters/max_clients"
+O.MAX_STA = tonumber(readfile(O.MAX_STA_KNOB) or "") or O.FEW_STA
 
 -- What this image can really do. /pro/ hides the rest, and the methods refuse it: nothing may answer
 -- "OK" without an effect. Stock: nil, everything is offered as before.
@@ -799,7 +802,8 @@ function O.caps()
 		qos          = O.has_cmd("tc"),
 		button_reboot = true,
 		wifi_added   = O.wifi_files_added(), -- the page says it before a factory reset
-		max_clients  = O.MAX_STA
+		max_clients  = O.MAX_STA,
+		more_clients = readfile(O.MAX_STA_KNOB) ~= nil
 	}
 end
 
@@ -3209,6 +3213,12 @@ local methods = {
 		args = { tx24 = "number", tx5 = "number", apply_now = "boolean" },
 		call = function(args)
 			return O.load_mod("misc_methods").setTxPowerLimit(args, { O = O, fs = fs, radio_set_txpower = radio_set_txpower, read_tx_limit = read_tx_limit, writefile_atomic = writefile_atomic })
+		end
+	},
+	setMaxClients = {
+		args = { max_clients = "number" },
+		call = function(args)
+			return O.load_mod("wifi_methods").setMaxClients(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, shq = shq, writefile_atomic = writefile_atomic, writefile_direct = writefile_direct })
 		end
 	},
 	setCpuProfile = {

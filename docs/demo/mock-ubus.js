@@ -548,7 +548,7 @@
     caps: {
       router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
-      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
+      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
@@ -573,6 +573,7 @@
     if (m === 'getExtendedStatus') return { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
+    if (m === 'setMaxClients') { OW.caps.max_clients = a.max_clients; return { ok: true, max_clients: a.max_clients }; }
     if (m === 'setBandSteering') { OW.steer = !!a.enable; window.lastSteer = a; }
     if (m === 'restoreBackup') return { ok: true, entries: 12, guard_armed: true, replaced: [{ radio: 'radio1', option: 'channel', from: '100', to: '36' }] };
     if (m === 'setSystemSettings') { OW.tz = a.timezone; OW.utc = a.timezone === 'GMT0' ? '+0000' : '-0330'; return { ok: true }; }

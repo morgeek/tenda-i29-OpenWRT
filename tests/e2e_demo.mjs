@@ -886,6 +886,24 @@ async function main() {
     await opened.click('#wsub-tab-rf');
     assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts'), 'WMM and the RTS threshold: still closed');
     await opened.close();
+    // 64 or 127 devices for each band: what 127 costs is read before the choice, and said again in the question
+    const crowd = await oCtx.newPage();
+    crowd.on('pageerror', (x) => pageErrs.push('owrt, devices: ' + x.message));
+    await crowd.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+    await crowd.click('.nav-btn[data-tab="wifi"]');
+    await crowd.click('#wsub-tab-rf');
+    assert.deepEqual([await crowd.inputValue('#maxsta-sel'), await crowd.isVisible('#maxsta-more')], ['64', false], '64 devices is not what the page starts with');
+    await crowd.selectOption('#maxsta-sel', '127');
+    assert.equal(await crowd.locator('#maxsta-more li:visible').count(), 4, 'what 127 devices cost is not shown');
+    await crowd.click('#maxsta-form button[type=submit]');
+    assert.match(await crowd.textContent('#confirm-body'), /127.*slower.*memory/s, 'the question does not say what it costs');
+    await crowd.click('#confirm-ok-btn');
+    await crowd.locator('.toast', { hasText: '127' }).first().waitFor({ timeout: 5000 });
+    assert.equal(await crowd.getAttribute('#pssid-max', 'max'), '127', 'a network cannot have more than 64 yet');
+    await crowd.click('#wsub-tab-ssids');
+    await crowd.click('#wsub-tab-rf');
+    assert.equal(await crowd.inputValue('#maxsta-sel'), '127', 'the choice is not the one shown');
+    await crowd.close();
     // The rescue system in the flash is damaged (T260): the question before an update says it first
     const hurt = await oCtx.newPage();
     hurt.on('pageerror', (x) => pageErrs.push('owrt, alerts: ' + x.message));

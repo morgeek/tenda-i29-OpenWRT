@@ -70,7 +70,7 @@ channel; typed on this system, trial [E66](../../../docs/guides/I29_TRIALS.md#on
 
 **A crowd can come** (T170): `WAVE_CROWD=n` adds n clients on each band, on its first open network. They come within seconds, each asks for the address of the i29 (ARP), and they stay; one that is sent away comes back seven seconds later, and all of them when the network does. The simulated firmware of the i29
 now gives its station numbers as the real one, 127 for each band, and a number used before it is given or after it is taken back is a `BAD`, as is a frame for one client under the number of another. `wave.log` says `crowd: radio 0: 64 of 65 in 'Maison', 1 refused`.
-`CROWD=1 sh run.sh …` plays `vm/crowd.sh` in place of `vm/scenario.sh`: 65 clients on each band, twenty sent away, three stops of the Wi-Fi, and the commands of trial E77. About five minutes; not in the CI yet.
+`CROWD=1 sh run.sh …` plays `vm/crowd.sh` in place of `vm/scenario.sh`: 65 clients on each band, twenty sent away, three stops of the Wi-Fi, and the commands of trial E77. About five minutes; not in the CI yet. `CROWD=127` does it with 128 clients on each band and the limit at 127 (`0072`): one of them is refused.
 
 **The simulated chip keeps the beacon on the air until the next one is due** (T173): it reads the old buffer again when it leaves it, and says `BEACON_TEMPLATE_WAS_SET` then. A buffer that has changed meanwhile is a `BAD`, as is a second change of the same band before that message.
 

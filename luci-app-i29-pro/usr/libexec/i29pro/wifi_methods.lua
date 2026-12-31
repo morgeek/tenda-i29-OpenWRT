@@ -241,6 +241,40 @@ function M.scanRf(args, ctx)
 	return { ok = true, band = band, ifname = ifn, aps = aps, channels = channels, evil_twins = evil_twins }
 end
 
+-- How many devices each band takes, all its networks together. At once and without a cut of the Wi-Fi: the driver looks at it for
+-- each new device. i29-net-tune says it again at each start. A network that had the former top as a limit of its own loses it, or
+-- it would stay at 64: that one cuts the Wi-Fi, with the usual way back.
+function M.setMaxClients(args, ctx)
+	local O, fs = ctx.O, ctx.fs
+	local n = tonumber(args.max_clients)
+	if n ~= O.FEW_STA and n ~= O.MOST_STA then
+		return { ok = false, error = string.format("Invalid max_clients (%d or %d)", O.FEW_STA, O.MOST_STA) }
+	end
+	if not fs.stat(O.MAX_STA_KNOB) then
+		return { ok = false, error = "This Wi-Fi driver cannot change it: nothing was changed" }
+	end
+	if not ctx.writefile_atomic("/etc/i29pro_max_clients", n .. "\n", 644) then
+		return { ok = false, error = "Failed to write /etc/i29pro_max_clients" }
+	end
+	ctx.writefile_direct(O.MAX_STA_KNOB, n .. "\n")
+	local took = tonumber(fs.readfile(O.MAX_STA_KNOB) or "")
+	if took ~= n then return { ok = false, error = "The Wi-Fi driver refused it (still " .. tostring(took) .. ")" } end
+	local cmds = {}
+	if n == O.MOST_STA then
+		for sec in ctx.exec_out("uci show wireless"):gmatch("wireless%.([%w_]+)%.maxassoc='?" .. O.FEW_STA .. "'?%f[^%d']") do
+			cmds[#cmds + 1] = "uci -q delete wireless." .. sec .. ".maxassoc"
+		end
+	end
+	if #cmds > 0 then
+		ctx.backup_once("wireless")
+		ctx.do_config_guard("arm")
+		ctx.exec_out("sh -c " .. ctx.shq(table.concat(cmds, " && ") .. " && uci commit wireless"))
+		O.wifi_reload()
+	end
+	fs.remove("/tmp/i29_slow.json")
+	return { ok = true, max_clients = n, guard_armed = (#cmds > 0) or nil }
+end
+
 function M.setWifiTuning(args, ctx)
 	local O = ctx.O
 	local do_config_guard = ctx.do_config_guard
@@ -388,7 +422,7 @@ function M.setPrimarySsid(args, ctx)
 	end
 
 	local top = O.MAX_STA
-	local maxa = math.floor(tonumber(args.maxassoc) or math.min(64, top))
+	local maxa = math.floor(tonumber(args.maxassoc) or top)
 	if maxa < 1 then maxa = 1 elseif maxa > top then maxa = top end
 	local hid = (args.hidden == true) and "1" or "0"
 	local iso = (args.isolate == true) and "1" or "0"
@@ -415,7 +449,8 @@ function M.setPrimarySsid(args, ctx)
 		string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval),
 		string.format("uci set wireless.%s.hidden='%s'", sec, hid),
 		string.format("uci set wireless.%s.isolate='%s'", sec, iso),
-		string.format("uci set wireless.%s.maxassoc='%d'", sec, maxa),
+		-- the top is that of the band: no limit of its own, which would stay when the band takes more (setMaxClients)
+		string.format(maxa < top and "uci set wireless.%s.maxassoc='%d'" or "{ uci -q delete wireless.%s.maxassoc || true; }", sec, maxa),
 		string.format("uci set wireless.%s.disabled='%s'", sec, dis)
 	}
 	if rekey then cmds[#cmds + 1] = rekey end

@@ -14,7 +14,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 | **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, T260 |
 | **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | **Reached.** `right_auto`, on by default: 931 Mb/s on average, no second under 800, nothing lost at 600 Mb/s in UDP (HWF §55) | Done |
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | High-throughput Wi-Fi 6 on 5 GHz and 2.4 GHz without drops | **Accepted by the maintainer** (2026-12-29). 5 GHz at 80 MHz: 461 Mb/s from the cable, a phone at 516 down and 319 up. 2.4 GHz: 66 Mb/s (HWF §64) | Done |
-| **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | 64 devices per band, transmit power, another country, protection against heat: done (HWF §52, §55). Left: the radar channels, the slow clock for an hour | W7, W14, S11 |
+| **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | 64 devices per band (127 by a choice, E92), transmit power, another country, protection against heat: done (HWF §52, §55). Left: the radar channels, the slow clock for an hour | W7, W14, S11 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Most of it passed on image 15 (HWF §52, §53). Left: what needs a phone, a button or a power cut | U1, U4, W5, W10, B4, A3, S11 |
 | **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of a vendor is in it but [those decided](#decisions-in-force), and somebody else can build the same bytes (R14) | GitHub and a PC build the same bytes. The [guide](guides/FIRST_FLASH_6.12.md) and the [folder to publish](../research/kernel-6.12/README.md#the-folder-of-a-release) are written, tried by nobody else. No download yet | A16, G10, G12 |
 | **8** | **Every function that Tenda's system had, but its cloud and its controller, and the ones wanted from OpenWrt** (maintainer, 2026-12-25): 802.11r, client mode, channel load, RTS threshold; router mode if the memory allows it | Each line of [the comparison](STATUS.md#compared-with-tendas-system) is proven on the i29, or taken out by the maintainer | [Before the release](#what-tendas-system-does-and-ours-does-not-yet) for Tenda's functions, [after it](#after-the-release) for the others | Tenda's: F4, F8, F9, W8, W11, W25, W28, W29, W31, W32. The others: F1, F2, F7, F7b, F12, W12 |
@@ -102,7 +102,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | To decide |
 |---|---|---|
-| A59 | P1 | Two limits accepted for `v6.0.0` on 2026-12-31, before the word on parity. **64 devices per band** (W8): more is wanted if the consequences allow it (maintainer, the same day). They are: the main structure of the driver is almost full (61,280 of 65,536 bytes), so its tables move; about 24 KiB more, and the memory of `hostapd`; a group frame is copied once for each device; all share the same air; and nobody can prove 127 in a house with about 17. Advice: 64 for `v6.0.0`, which is also what Tenda's system gives each network at the start, then W8. **A short cut of the Wi-Fi when the channel changes** (W28): does it still hold? |
+| A59 | P1 | **A short cut of the Wi-Fi when the channel changes** (W28) was accepted for `v6.0.0` on 2026-12-31, before the word on parity: does it still hold? |
 
 | ID | Prio | To do |
 |---|---|---|
@@ -133,7 +133,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | F8 | P1 | *Connection Watch* that acts, as Tenda's uplink check: the Wi-Fi restarted, or the i29, when neither address answers. Written (T205), off by default: the Wi-Fi twice at most for one outage, half an hour apart, or the i29 once. It has never had to act | It acts on a virtual machine, and not in a loop; then a line in `I29_TRIALS.md` |
 | W11 | P1 | U-APSD, radio tuning, RADIUS: a trial for each. WMM goes with E91 | On the simulated radios, then a line in `I29_TRIALS.md` |
 | W28 | P2 | A change of channel without a cut (CSA): the driver does not announce it, so `/pro/` refuses it. Needed by the radar channels too, to leave one without losing the devices | The devices follow, on simulated radios, then on the i29 |
-| W8 | P2 | 127 devices per band, as Tenda's system takes. 64 today | 127 on simulated radios, then the memory measured on the i29 |
+| W8 | P2 | **127 devices per band, as Tenda's system takes.** Written (`0072`, T265): a choice in `/pro/`, *Wi-Fi*, 64 or 127, with what it costs beside it. 64 at the start. On the simulated system with 127 devices on each band: MEMORY | E92, with the memory of the i29 |
 | W30 | P2 | When the driver is removed or fails to start, the Wi-Fi chip still runs while its memory goes. The port now stops the chip first (`f0c88c3`, alpha 10); ours only puts the networks first (`0070`). Nothing on the i29 removes the driver | The simulated chip refuses the old order |
 
 ### After the release
@@ -173,7 +173,8 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **One exception, the releases `v1.0.0` and `v3.0.0`** (maintainer, 2026-12-31): the modified images of Tenda's system stay published there. `v1.0.0` opens the way to the first installation. No other release takes such a file.
 - **No image is kept as a way back** (maintainer, 2026-12-31). An older one is built again from its commit.
 - **Cutting the guests off from the LAN is an option**, switched on or off by the person who runs the i29 (maintainer, 2026-12-31). Off is not a defect.
-- **Limits accepted for `v6.0.0`** (2026-12-31, asked again since: A59): 64 devices per band (W8), and a short cut of the Wi-Fi when the channel changes (W28). Objective 3 is reached as it was measured, without a night of watching.
+- **64 devices per band at the start, 127 for who chooses it in `/pro/`**, where the consequences are written (2026-12-31).
+- **Limit accepted for `v6.0.0`** (2026-12-31, asked again since: A59): a short cut of the Wi-Fi when the channel changes (W28). Objective 3 is reached as it was measured, without a night of watching.
 - **The first installation needs the serial console** (2026-12-31), unless A58 is proven one day.
 - **`v6.2` to `v6.60` are names of trials** (2026-12-31). The first version for others is `v6.0.0`.
 - **Connected objects: the filter of the i29, no VLAN** (2026-12-31). A VLAN would take the cables from 930 to about 400 Mb/s for everybody.

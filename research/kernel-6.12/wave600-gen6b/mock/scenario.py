@@ -1809,7 +1809,7 @@ def listed(radio):
 
 
 begun = violations()
-check("Maximum associated stations in AP mode: 64" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
+check("Maximum associated stations in AP mode: 127" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
 proc = start_hostapd(HEAD, FIVE_AX)
 log()
 begin, number = time.time(), {}
@@ -1876,6 +1876,57 @@ for radio in (0, 1):
     leave_all(radio, sorted(now[radio]))
 check(full == [MANY, MANY] and [reading("sids0"), reading("sids1")] == [0, 0], "half of them leave and return three times, then all leave: every number is given back",
       (full, reading("sids0"), reading("sids1")))
+
+print("=== 127 clients on each band, for who asks for them (0072)")
+MOST = "/sys/module/wave600_mock/parameters/max_clients"
+check(open(MOST).read().strip() == str(MANY), "not asked for: 64")
+with open(MOST, "w") as fh:
+    fh.write("127")
+more = {radio: [f"02:aa:00:0{radio + 1}:01:{n:02x}" for n in range(127)] for radio in (0, 1)}
+begin, taken, refused = time.time(), {}, {}
+for radio in (0, 1):
+    lines = arrive_all(radio, more[radio])
+    sids = set(re.findall(rf"^STA_ADD {radio}\.0 sid=(\d+) ", "\n".join(lines), re.M))
+    taken[radio] = (len(sids), listed(radio) == set(more[radio]), reading(f"sids{radio}"))
+    lines = arrive_all(radio, [LATE])
+    refused[radio] = (answers(lines, LATE), count(lines, "^STA_"), reading(f"sids{radio}"))
+print(f"  ({time.time() - begin:.0f} s for 254 clients)")
+check(taken == {0: (127, True, 127), 1: (127, True, 127)}, "127 clients on each band, each with its own number", taken)
+check(refused == {0: ([17], 0, 127), 1: ([17], 0, 127)}, "one more is told that there is no room, and the firmware hears nothing of it", refused)
+if DC == "1":
+    everyone = {radio: {mac(sta).hex() for sta in more[radio]} for radio in (0, 1)}
+    cmd("queue 0")
+    first = {radio: reached(radio) for radio in (0, 1)}
+    cmd("queue 0")
+    second = {radio: reached(radio) for radio in (1, 0)}
+    cmd("queue -1")
+    check([len(first[0]), len(first[1])] == [127, 17] and all(first[radio] | second[radio] == everyone[radio] for radio in (0, 1)),
+          "a group frame for all of them does not fit in a queue of 144: the next one goes first to those that had none", [len(x) for x in (*first.values(), *second.values())])
+cmd("crash")
+back = wait_said("RECOVERY COMPLETED", 60)
+time.sleep(1)
+check(back is not None and not listed(0) and not listed(1), "a crash with every place taken", (back, said()))
+log()
+for radio in (0, 1):
+    lines = arrive_all(radio, more[radio])
+    check(listed(radio) == set(more[radio]) and reading(f"sids{radio}") == 127, f"{BANDS[radio][0]}: all of them come back", (len(listed(radio)), lines[-5:]))
+with open(MOST, "w") as fh:
+    fh.write(str(MANY))
+lines = leave_all(0, more[0][:10]) + arrive_all(0, [LATE])
+check(answers(lines, LATE) == [17] and len(listed(0)) == 117, "64 again: those that are there stay, a new one is refused", (answers(lines, LATE), len(listed(0))))
+lines = leave_all(0, more[0][10:64]) + arrive_all(0, [LATE])
+check(answers(lines, LATE) == [0] and len(listed(0)) == MANY, "and taken once there are fewer than 64", (answers(lines, LATE), len(listed(0))))
+leave_all(0, sorted(listed(0)))
+leave_all(1, more[1])
+check([reading("sids0"), reading("sids1")] == [0, 0] and violations() == begun, "all leave: every number is given back", (reading("sids0"), reading("sids1"), violations() - begun))
+for wrong, room in (("0", 1), ("500", 127)):
+    with open(MOST, "w") as fh:
+        fh.write(wrong)
+    arrive_all(0, more[0][:3])
+    check(len(listed(0)) == min(room, 3), f"max_clients={wrong} counts as {room}", len(listed(0)))
+    leave_all(0, sorted(listed(0)))
+with open(MOST, "w") as fh:
+    fh.write(str(MANY))
 
 knob("refuse_sta", 1)
 lines = arrive_all(0, [LATE])

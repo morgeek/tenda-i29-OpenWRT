@@ -224,6 +224,21 @@
       });
     }
 
+    var syncMaxSta = function () { $('maxsta-more').hidden = $('maxsta-sel').value !== '127'; };
+    $('maxsta-sel').addEventListener('change', syncMaxSta);
+    $('maxsta-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = Number($('maxsta-sel').value);
+      askConfirm(t('maxsta_title'), t(n > 64 ? 'dlg_maxsta_more' : 'dlg_maxsta_less', { n: n }), t('maxsta_btn')).then(function (yes) {
+        if (!yes) return;
+        callApi('setMaxClients', { max_clients: n }).then(function (r) {
+          if (r.ok) saved('maxsta-form');
+          toast(r.ok ? t('toast_maxsta', { n: r.max_clients }) : (r.error || t('failed')), !r.ok);
+          refreshAll(true);
+        });
+      });
+    });
+
     $('wtune-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var dtim = Number($('wtune-dtim').value), bss = $('wtune-bss').checked;

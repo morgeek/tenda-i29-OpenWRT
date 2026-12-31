@@ -73,6 +73,7 @@
 #include "wave600_dma.h"
 #include "wave600_fw.h"
 #include "wave600_recovery.h"
+#include "wave600_sta.h"
 #include "wave600_umi.h"
 
 static bool gen6b = true;
@@ -2423,6 +2424,9 @@ static int __init mock_init(void)
 	spin_lock_init(&mdev->ipc.lock);
 	mdev->ipc.man_req_num = MOCK_SLOTS;
 	mock_cal(&mdev->cal);
+	ret = wave600_sta_init(mdev);
+	if (ret)
+		return ret;
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
 	ret = wave600_dma_init(mdev);

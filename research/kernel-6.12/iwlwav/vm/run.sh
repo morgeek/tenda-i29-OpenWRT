@@ -8,6 +8,7 @@
 # The root is the port's built root of the i29 (build_dir/.../target-dir-*), not changed but for: no kernel module of
 # the i29's kernel (malta runs its own), the modules of the driver, dummy firmware files (make_firmware.py), the scenario.
 # CROWD=1: crowd.sh in place of scenario.sh, 65 clients on each band where the driver takes 64 (T170, plan A).
+# CROWD=127: the same with 128 clients on each band, where 127 were asked for (W8); needs the i29-net-tune of the same day.
 # I29_OVERLAY=1: also put research/kernel-6.12/files and wifi-scripts on it, for a port built before they were added.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,7 +19,7 @@ vm=$(cd "$2" && pwd)
 plan=$3
 case $plan in A|B) ;; *) echo "plan A or B" >&2; exit 2 ;; esac
 scenario=scenario.sh; stations="Invites;2/Maison:motdepasse;5/Maison:motdepasse;Bureau:motdepasse"
-[ -z "${CROWD:-}" ] || { scenario=crowd.sh; stations=nobody; export WAVE_CROWD=65; }
+case ${CROWD:-} in "") ;; 1|127) scenario=crowd.sh; stations=nobody; export WAVE_CROWD=65 ;; *) echo "CROWD is 1 or 127" >&2; exit 2 ;; esac
 out=$vm/run-$plan
 root=$out/root
 rm -rf "${out:?}" && mkdir -p "$out"
@@ -53,6 +54,7 @@ else
 		"$repo/tools" > "$root/etc/modules.d/60-wave600-wifi"
 	fw=
 fi
+[ "${CROWD:-}" != 127 ] || { export WAVE_CROWD=128; echo 127 > "$root/etc/i29pro_max_clients"; }
 python3 "$here/make_firmware.py" "$root/lib/firmware"
 cp "$here/$scenario" "$root/etc/i29-wifi-scenario.sh"
 printf '#!/bin/sh /etc/rc.common\nSTART=99\nstart() { sh /etc/i29-wifi-scenario.sh > /dev/console 2>&1 & }\n' > "$root/etc/init.d/zz-wifi-scenario"

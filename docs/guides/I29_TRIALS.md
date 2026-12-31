@@ -35,6 +35,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Scan that finds the neighbours | One network only, before the longer wait of `0058` (W24) | E85 |
 | RTS threshold | Nothing. `/pro/` hides it | E86 |
 | Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
+| More than 64 devices on a band | 18 devices in all (HWF §43). The choice of 127 is in `/pro/` | E92 |
 | Radar channels (52 to 140) | The wait of a minute on channel 36 at 160 MHz (HWF §64). Channel 52: nothing. `/pro/` refuses them, and 160 MHz | E66 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (HWF §44) | E67 |
 | Printing | Passed (2026-12-24). A speaker or a television found by a phone, renewal of an address: nothing | E20, E36 |
@@ -248,6 +249,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E88** | The buffers of the Wi-Fi chip with `tx_frames_late`, below. An image with `datapath/0030`. `J1` recorded | The Wi-Fi, for 5 s at each of up to 30 restarts | T257 |
 | **E90** | A VLAN for `LAN1` and for the guest network, below. An image with `datapath/0031` | What is plugged into `LAN1`; cable to cable at about 400 Mb/s while it lasts | W29 |
 | **E91** | The network mode, below. An image with `0071` | The 2.4 GHz band, some seconds at each change | F9 |
+| **E92** | 127 devices for each band, below. An image with `0072` | Nothing expected | W8 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -353,6 +355,19 @@ dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as 
 
 In each mode every device of the band comes back, the phone opens a page, and `iperf3 -c SERVER -t 20` passes both ways: about 20 Mb/s in `bg`, as before in the two others. In `bg`, *Wi-Fi*, *WMM* off, and the same again: that is the only kind of network where it can be off.
 Then 5 GHz in `/pro/`, *Network Mode* `802.11a/n/ac`, and back. A device of 802.11b, if there is one, joins in `bgnax` and is refused in `gnax`. When all has passed, `caps.modes` and `caps.wmm_switch` are true for all in `rpcd/i29pro`.
+
+**E92.** Nobody has 127 devices at home: this trial shows that the choice itself changes nothing for those that are there, and that it lasts.
+
+```sh
+P=/sys/module/wave600_wifi/parameters/max_clients; cat $P                # 64
+iw phy | grep 'Maximum associated'                                       # 127, once for each band: what the chip takes
+for d in $(iw dev | awk '/Interface/ {print $2}'); do echo "$d $(iw dev $d station dump | grep -c ^Station)"; done
+grep MemAvailable /proc/meminfo
+ubus call i29pro setMaxClients '{"max_clients":127}'; cat $P             # 127, and nobody loses the network
+grep MemAvailable /proc/meminfo                                          # the same
+```
+
+Then a day with the choice on: as many devices as before, as fast. After a restart of the i29: `cat $P` still says 127. **Way back:** 64 in `/pro/`, or the same command with 64. With more than 64 devices one day: `MemAvailable`, and `grep ^mgmt $(find /sys -name dc_diag)` as in E77.
 
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
@@ -485,5 +500,5 @@ U-APSD and RADIUS have no trial yet (W11).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
-- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91.
+- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 and E92.
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

@@ -304,6 +304,32 @@ t getExtendedStatus '{}'; want "LAN sockets shown" '"lan_ports":[{'
 
 t setLoadBalance '{"enabled":true,"max_clients":20,"kick_below_rssi":-85}'; ran "client limit: written for hostapd" "wireless.radio1_0.maxassoc=20"
 t setLoadBalance '{"enabled":true,"max_clients":65,"kick_below_rssi":-85}'; want "client limit: the driver's 64 is the top" '1-64'
+# 127 devices for each band (0072 of the driver): written for i29-net-tune, told to the driver at once, no cut of the Wi-Fi
+KNOB=$SYS/sys/module/wave600_wifi/parameters/max_clients
+is() { [ "$2" = "$3" ] && echo "  ok   $1" || { echo "  FAIL $1: $2, not $3"; fail=1; }; }
+t setMaxClients '{"max_clients":127}'; want "127 devices: refused by a driver without the choice" 'cannot change it'
+[ ! -e /etc/i29pro_max_clients ] && echo "  ok   nothing written then" || { echo "  FAIL /etc/i29pro_max_clients written"; fail=1; }
+t getStatus '{}'; want "the page does not show it then" '"more_clients":false'
+mkdir -p "${KNOB%/*}"; echo 64 > "$KNOB"
+t getStatus '{}'; want "shown with this driver" '"more_clients":true'; want "64 at the start" '"max_clients":64'
+for no in 0 32 65 128 100.5; do t setMaxClients "{\"max_clients\":$no}"; want "devices of a band: $no refused" '64 or 127'; done
+is "and the driver keeps 64" "$(cat "$KNOB")" 64
+cp "$OW/uci_show_wireless" /tmp/uci.keep; sed -i '/maxassoc/d' "$OW/uci_show_wireless"
+t setMaxClients '{"max_clients":127}'; want "127 devices" '"max_clients":127'; notran "127 devices: the Wi-Fi goes on" "wifi reload"; notran "127 devices: no setting of a network" "uci commit"
+is "told to the driver" "$(cat "$KNOB")" 127; is "and written for the next start" "$(cat /etc/i29pro_max_clients)" 127
+t setLoadBalance '{"enabled":true,"max_clients":128,"kick_below_rssi":-85}'; want "client limit: 127 is the top now" '1-127'
+printf "wireless.radio0_0.maxassoc='64'\nwireless.radio0_1.maxassoc='20'\nwireless.radio1_0.maxassoc='64'\n" >> "$OW/uci_show_wireless"
+t setMaxClients '{"max_clients":127}'; for s in radio0_0 radio1_0; do ran "a network that had the former top loses it: $s" "uci -q delete wireless.$s.maxassoc"; done; notran "one with a limit of its own keeps it" "radio0_1.maxassoc"; want "that one has the usual way back" '"guard_armed":true'
+t setMaxClients '{"max_clients":64}'; notran "back to 64: the networks are left alone" "maxassoc"; is "back to 64" "$(cat "$KNOB") $(cat /etc/i29pro_max_clients)" "64 64"
+N0='"band":"24g","ssid":"Home","encryption":"psk2-aes","key":"secret-key-1"'
+t setPrimarySsid "{$N0,\"maxassoc\":20}"; ran "a network with its own limit" "uci set wireless.radio0_0.maxassoc=20"
+t setPrimarySsid "{$N0,\"maxassoc\":64}"; ran "the top is no limit of its own" "uci -q delete wireless.radio0_0.maxassoc"; notran "and is not written" "uci set wireless.radio0_0.maxassoc"
+ln -sf /proc/version "$KNOB"; t setMaxClients '{"max_clients":127}'; want "a driver that refuses is reported" 'refused it'; rm "$KNOB"; echo 64 > "$KNOB"
+# what i29-net-tune says to the driver at each start
+tune() { I29_NET_TUNE=/none I29_MAX_CLIENTS=/tmp/most sh "$SRC/research/kernel-6.12/files/etc/init.d/i29-net-tune" apply; is "at the start, $1" "$(cat "$KNOB")" "$2"; }
+echo 127 > /tmp/most; tune "127 was chosen" 127; rm /tmp/most; tune "nothing was chosen" 64
+for no in 0 128 "127;reboot" ""; do echo 1 > "$KNOB"; echo "$no" > /tmp/most; tune "\"$no\" in the file" 64; done
+cp /tmp/uci.keep "$OW/uci_show_wireless"; rm -f "$KNOB" /etc/i29pro_max_clients /tmp/most
 for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
 	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
 done

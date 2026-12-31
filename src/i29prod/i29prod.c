@@ -56,7 +56,7 @@
 #define HIST_CAP              2880
 #define HIST_INTERVAL_SEC     30
 #define MAX_RADIOS            8
-#define MAX_STATIONS          128
+#define MAX_STATIONS          256	/* both bands with 127 each, the most of the Wi-Fi driver */
 #define MAX_PORTS             2
 #define MAX_NETDEVS           5
 #define MAX_HOSTS             256

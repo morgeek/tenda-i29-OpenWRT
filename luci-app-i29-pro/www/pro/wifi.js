@@ -257,6 +257,10 @@
           tb.appendChild(tr);
         });
       }
+      if (d.caps && d.caps.more_clients && !editing('maxsta-form')) {
+        $('maxsta-sel').value = d.caps.max_clients > 64 ? '127' : '64';
+        $('maxsta-more').hidden = $('maxsta-sel').value !== '127';
+      }
       if (d.wifi_tuning) {
         var wt = d.wifi_tuning, wb = $('wtune-badges'); clearEl(wb);
         wb.appendChild(ce('span', 'badge', '2.4G DTIM: ' + wt.dtim_24g));

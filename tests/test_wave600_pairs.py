@@ -66,9 +66,15 @@ expect("0015 in the driver only", ALL, {**ALL, OLD: OLD_TEXT}, "0015 is withdraw
 renamed = {n: b.replace("traffic_on", "tx_on") for n, b in ALL.items()}
 expect("a mark renamed by a later patch does not pass unseen", renamed, renamed, "correct check_pairs.sh")
 driver = [n for name in sorted(ALL) for n in re.findall(r"^\+#define WAVE600_MAX_STATIONS\s+(\d+)", ALL[name], re.M)][-1:]
-page = re.findall(r"^O\.MAX_STA = (\d+)", text(os.path.join(HERE, "luci-app-i29-pro/usr/libexec/rpcd/i29pro")), re.M)
-print("  ok   /pro/ and the driver take the same number of clients" if driver == page else "  FAIL /pro/ takes %s clients, the driver %s" % (page, driver))
-failures += driver != page
+first = [n for name in sorted(ALL) for n in re.findall(r"^\+static uint max_clients = (\d+)", ALL[name], re.M)][-1:]
+page = re.findall(r"^O\.FEW_STA, O\.MOST_STA = (\d+), (\d+)", text(os.path.join(HERE, "luci-app-i29-pro/usr/libexec/rpcd/i29pro")), re.M)
+listed = re.findall(r"^#define MAX_STATIONS\s+(\d+)", text(os.path.join(HERE, "src/i29prod/i29prod.c")), re.M)
+same = page == list(zip(first, driver)) and page
+print("  ok   /pro/ and the driver take the same numbers of clients" if same else "  FAIL /pro/ takes %s clients, the driver %s" % (page, list(zip(first, driver))))
+failures += not same
+room = same and listed and int(listed[0]) >= 2 * int(driver[0])
+print("  ok   i29prod has room for both bands full" if room else "  FAIL i29prod counts %s clients, both bands may have 2 x %s" % (listed, driver))
+failures += not room
 # The build with the simulated chip has no switch driver: a function of it that our patches add needs its stand-in (T187, 2026-12-25)
 KERNEL = os.path.join(HERE, "research/kernel-6.12")
 added = {n for p in glob.glob(KERNEL + "/*/*.patch") for n in re.findall(r"^\+EXPORT_SYMBOL_GPL\((grx500_dcdp_\w+)\)", text(p), re.M)}

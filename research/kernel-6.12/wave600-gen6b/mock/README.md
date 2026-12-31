@@ -56,6 +56,8 @@ makes it refuse that request: the radar channel must not start. After a crash it
 **64 clients on each band (`0046`, `0048`):** the fake firmware has 127 numbers for each band, 0 to 126 and 128 to 254 as the real one, and counts those that it has given (`sids0`, `sids1`). A number taken back before its client, or a message about a client that it does not know, is a
 violation. `refuse_sta` makes it refuse the next `STA_ADD`. 128 clients come at once, one more on each band is told that there is no room, the firmware stops with all of them, they come back, and half of them leave and return three times.
 
+**127 clients on each band (`0072`):** the same with `max_clients` at 127: each client has its number, one more on each band is told that there is no room, a group frame reaches those that had none first when the queue is too short for all, the firmware stops with all of them and they come back. Then 64 again while they are there, until there is room; a value under 1 or over 127.
+
 **Management frames that wait (`0047`):** the fake chip gives a frame back with its number and checks that it is still what it was when it came. The setting `hold` makes it keep those for a client that it knows (1, as for one that sleeps) or all of them (2), or never
 give any back (3).
 
