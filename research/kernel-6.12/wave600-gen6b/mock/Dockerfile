@@ -3,7 +3,8 @@
 FROM alpine:3.20 AS hostapd
 ARG HOSTAP=ca266cc24d8705eb1a2a0857ad326e48b1408b20
 RUN apk add --no-cache git gcc make musl-dev pkgconf linux-headers openssl-dev libnl3-dev
-RUN git clone -q https://w1.fi/hostap.git /hostap && cd /hostap && git checkout -q "$HOSTAP" && cd hostapd \
+# Five tries: the site does not always answer (2026-12-31), and the commit is checked by its number anyway
+RUN for i in 1 2 3 4 5; do git clone -q https://w1.fi/hostap.git /hostap && break; rm -rf /hostap; sleep $((i * 10)); done; cd /hostap && git checkout -q "$HOSTAP" && cd hostapd \
 	&& grep -v '^CONFIG_VLAN_NETLINK' defconfig > .config && printf 'CONFIG_IEEE80211AC=y\nCONFIG_IEEE80211AX=y\nCONFIG_SAE=y\nCONFIG_NO_VLAN=y\nCONFIG_DEBUG_FILE=y\n' >> .config \
 	&& make -s -j"$(nproc)" hostapd hostapd_cli
 
