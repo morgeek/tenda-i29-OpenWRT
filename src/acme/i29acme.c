@@ -1201,7 +1201,8 @@ static int install_cert_pair(const char *key_pem, size_t key_len,
 	unlink(crt_bak);
 	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
 		chmod(key_bak, 0600);
-	link(UHTTPD_CERT_PATH, crt_bak);
+	if (link(UHTTPD_CERT_PATH, crt_bak) != 0 && errno != ENOENT)
+		fprintf(stderr, "i29acme: the former certificate is not kept: %s\n", strerror(errno));
 
 	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
 		unlink(key_new);
