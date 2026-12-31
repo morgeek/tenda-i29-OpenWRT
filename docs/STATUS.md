@@ -71,22 +71,26 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden, never run | F4, W24 |
 | Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). `/pro/` refuses both until channel 52 has passed | W7 |
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
-| 127 clients per band | 64, accepted by the maintainer for `v6.0.0` | W8 |
+| 127 clients per band (64 for each network at the start) | 64, accepted by the maintainer for `v6.0.0` | W8 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
-| Client mode: joins another access point | None | W12 |
-| SNMP | Not in the image | F7b |
 | Uplink check that restarts the Wi-Fi or the i29 | Written, off by default. It has never had to act | F8 |
 | Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
 | Read-only account | In the image, nobody has signed in with it | U1 |
-| Network mode (b/g/n/ax), MU-MIMO, OFDMA, air time | No control. Air time and MU-MIMO were [never on](reference/TENDA_WIFI_COMMANDS.md#in-short) in Tenda's own files | F9 |
-| WMM, U-APSD | In `/pro/`, without a trial | W11 |
-| A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch is written the wrong way: read in the code, corrected by the port on the same chip | W29 |
+| Network mode (b, g, n, ax), devices of 802.11b, time between two keys | No control | F9 |
+| 7 networks on 2.4 GHz, 4 on 5 GHz | 2 on each in `/pro/`; the driver takes 7 | W31 |
+| Limits of speed for each device and each network, both ways | For a whole band, towards the devices | W32 |
+| Devices spread between several access points (off there at the start) | Between the bands of one i29 only | F1 |
+| MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
+| Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |
+| Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). Wanted after the release: W12, F12 | — |
+| WMM, U-APSD, WPA2 and WPA3 with a RADIUS server | In `/pro/`, without a trial | W11 |
+| A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
 | RTS threshold | In the driver and in `/pro/`, closed until its trial | W25 |
 | Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 
-**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
+**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), SNMP (F7b), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
 **Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
 **Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 

@@ -244,6 +244,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E66** | Channel 52, below. `J1` connected | 5 GHz, about three minutes in all | W7 |
 | **E86** | The RTS threshold, below | Nothing expected | W25 |
 | **E88** | The buffers of the Wi-Fi chip with `tx_frames_late`, below. An image with `datapath/0030`. `J1` recorded | The Wi-Fi, for 5 s at each of up to 30 restarts | T257 |
+| **E90** | A VLAN for `LAN1` and for the guest network, below. An image with `datapath/0031` | What is plugged into `LAN1`; cable to cable at about 400 Mb/s while it lasts | W29 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -280,6 +281,16 @@ A device that comes back as weak is left alone (T197): stay at the same place fo
 For the limit, give `max_clients` the number of devices that the band has now: once they are back, one more must be refused. The Wi-Fi restarts at each change of the limit.
 
 **E19.** `/pro/`, *System*, processor profile *Balanced*, then `iperf3 -c SERVER -t 3600` and E2 with `3600 60` in place of `43200`. No fault, no restart, and the temperature lower at rest than before.
+
+**E90.** The house stays on `LAN0/PoE`, without a tag. In `/pro/`, *Wi-Fi*, *Switch VLAN Configuration*: on, allowed VLANs `1 20`, management `1`, *Trunk Untagged PVID* `1`, `LAN0/PoE` *trunk*, `LAN1` *access* in `20`, the guest network of 5 GHz in `20` (*Block Home LAN* off). *Confirm* within the time given: without it, everything goes back by itself.
+
+```sh
+cat /sys/class/net/br-lan/bridge/vlan_filtering            # 1
+ip -4 addr show br-lan.1 | grep -c 'inet '                 # 1: the i29 answers in the VLAN of the house
+```
+
+Nobody gives addresses in VLAN 20: give `10.20.0.2/24` to a computer on `LAN1` and `10.20.0.3/24` to one on the guest network. They must reach each other, and neither must reach a device of the house. Then `LAN1` as *trunk* and the computer with a VLAN interface `20`: the same.
+The way back: the VLANs off, *Confirm*. The computer gets an address of the house again, `right_auto` says `on`, and `iperf3` between the cables is back at about 930 Mb/s.
 
 **E66.** The country and a scan cut short passed (HWF §52). What is left is a radar channel. The new channel is not saved: a restart brings the usual one back.
 

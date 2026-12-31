@@ -26,6 +26,7 @@
 #define grx500_gswip_set_port_learning(...) 0
 #define grx500_gswip_set_stp_state(...) do { } while (0)
 #define grx500_gswip_set_vlan_ctrl(...) 0
+#define grx500_gswip_set_pvid(...) 0
 #define grx500_gswip_pce_read(...) 0
 /* datapath/0015 moved the names of the counters into the driver of the switches, which is not here */
 const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN];
