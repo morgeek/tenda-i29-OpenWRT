@@ -1,0 +1,92 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: U-APSD, for who asks for it
+
+U-APSD is the power saving of WMM: a sleeping client fetches what waits for it with a frame of its own, instead of waiting for the
+beacon. Tenda's system announces it on both bands. This driver never said that the chip can do it, so hostapd left it out of the
+beacons whatever uapsd_advertisement_enabled said, and the fields of STA_ADD that name the client's kinds of traffic stayed empty.
+
+With the parameter uapsd=1, given when the driver is loaded, hostapd announces it on the networks that have it in their settings,
+and the chip is told of each client that asks for it: the same two fields, with the same values, as Intel's driver (core.c). The
+firmware does the rest. Without the parameter nothing changes: cfg80211 keeps the wish of the client to itself.
+
+Proof: fake firmware (mock/): announced and told with the parameter and the setting, neither of them without one of the two. Not
+tried on the i29 (W11, E97).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index ecda017..79da028 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -184,6 +184,7 @@ struct wave600_vif {
+ 	u8 modes;		/* W600_VAP_FLAG_HT, _VHT and _HE: Wi-Fi 4, 5 and 6, as the beacon announces them */
+ 	u8 rates[W600_ALL_RATES];	/* of a network that takes 802.11b, in 500 kb/s. rates_len 0: the usual ones */
+ 	u8 rates_len;
++	bool uapsd;		/* the beacon says that a sleeping client may fetch its frames */
+ 
+ 	/* Group keys preserved across recovery (indices 0..3) */
+ 	struct {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 5ee107c..1180942 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1678,6 +1678,14 @@ static const u32 wave600_cipher_suites[] = {
+ 	WLAN_CIPHER_SUITE_AES_CMAC,
+ };
+ 
++/*
++ * U-APSD, the power saving of WMM: a sleeping client fetches what waits for it with a frame of its own, without waiting for a
++ * beacon. The firmware does it, as with Intel's driver, for the clients that STA_ADD names. hostapd announces it with this flag only.
++ */
++static bool uapsd;
++module_param(uapsd, bool, 0444);
++MODULE_PARM_DESC(uapsd, "Let the networks announce U-APSD, which hostapd's uapsd_advertisement_enabled then turns off for one of them (default off, W11)");
++
+ static const u8 wave600_ext_capa_ap[] = {
+ 	[0] = WLAN_EXT_CAPA1_EXT_CHANNEL_SWITCHING,
+ 	[7] = WLAN_EXT_CAPA8_OPMODE_NOTIF,
+@@ -1758,6 +1766,8 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 
+ 	wiphy->interface_modes = BIT(NL80211_IFTYPE_AP) | BIT(NL80211_IFTYPE_STATION);
+ 	wiphy->flags |= WIPHY_FLAG_REPORTS_OBSS;
++	if (uapsd)
++		wiphy->flags |= WIPHY_FLAG_AP_UAPSD;
+ 	wiphy->features |= NL80211_FEATURE_AP_MODE_CHAN_WIDTH_CHANGE | NL80211_FEATURE_SAE;
+ 	wiphy->extended_capabilities = wave600_ext_capa_ap;
+ 	wiphy->extended_capabilities_mask = wave600_ext_capa_ap;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 16cc031..416cd30 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -343,6 +343,11 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	req.vap_id = vif->vap_id;
+ 	req.aid = cpu_to_le16(params && params->aid ? params->aid : (sid + 1));
+ 	ether_addr_copy(req.addr, mac);
++	/* The kinds of traffic that a sleeping client fetches with a frame of its own, on a network that announces it */
++	if (vif->uapsd && params && (params->sta_modify_mask & STATION_PARAM_APPLY_UAPSD)) {
++		req.uapsd_queues = params->uapsd_queues;
++		req.max_sp = params->max_sp;
++	}
+ 	req.rates_len = rates_len;
+ 	memcpy(req.rates, rates, rates_len);
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 257d6be..6a87068 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -954,12 +954,17 @@ void wave600_vif_modes(struct wave600_vif *vif, const struct cfg80211_ap_setting
+ 	const struct cfg80211_beacon_data *bcn = &settings->beacon;
+ 	const int fixed = offsetof(struct ieee80211_mgmt, u.beacon.variable);
+ 	const struct element *elem[2] = { };
++	const u8 *wmm;
+ 	int i, j, k;
+ 
+ 	vif->modes = (settings->ht_cap ? W600_VAP_FLAG_HT : 0) |
+ 		     (is_5g && settings->vht_cap ? W600_VAP_FLAG_VHT : 0) |
+ 		     (settings->he_cap ? W600_VAP_FLAG_HE : 0);
+ 
++	/* 00:50:f2, type 2, subtype, version, then what the access point says of itself */
++	wmm = cfg80211_find_vendor_ie(WLAN_OUI_MICROSOFT, WLAN_OUI_TYPE_MICROSOFT_WMM, bcn->tail, bcn->tail_len);
++	vif->uapsd = wmm && wmm[1] >= 7 && (wmm[8] & IEEE80211_WMM_IE_AP_QOSINFO_UAPSD);
++
+ 	vif->rates_len = 0;
+ 	if (bcn->head_len > fixed)
+ 		elem[0] = cfg80211_find_elem(WLAN_EID_SUPP_RATES, bcn->head + fixed, bcn->head_len - fixed);

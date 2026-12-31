@@ -555,7 +555,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
+      router_mode: false, ppa: false, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
       snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
     },
@@ -568,8 +568,8 @@
     rates: {},
     cpu: 'default'
   };
-  // &demo_trials=1: what a line in /etc/i29pro_trials.conf opens
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'rts', 'more_networks'].forEach(function (c) { OW.caps[c] = true; });
+  // &demo_trials=1: what a trial opens (a line in /etc/i29pro_trials.conf, a parameter of the driver)
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks'].forEach(function (c) { OW.caps[c] = true; });
   var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
@@ -634,7 +634,11 @@
       var extra = null;
       if (m === 'getExtendedStatus') extra = { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 2048, conntrack: [{ proto: 'tcp', src: '192.168.1.10', dst: '1.1.1.1', dport: '443', state: 'ESTABLISHED' }], mounts: [{ dev: '/dev/mtdblock7', total_kb: 3072, used_kb: 1944, avail_kb: 1128, use_pct: '63%', mount: '/overlay' }], dhcp_pool: { enabled: true, start: 100, limit: 150, leasetime: '12h' }, wan_mac: '', port_forwards: [] };
       else if (m === 'getQosConfig') extra = { ok: true, nets: {} };
-      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
+      else if (m === 'setRadiusSsid') {
+        Object.assign(primarySsids[a.band], { encryption: 'wpa2', auth_server: a.auth_server, auth_port: a.auth_port });
+        extra = { ok: true, band: a.band, demo: true };
+      }
+      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
       else if (m === 'getFirmwareUpgrade') extra = { ok: true, running: false, failed: false };
       else if (m === 'setSettingsCopy') {
         health.alerts = health.alerts.filter(function (x) { return x.indexOf('not put back') === -1; });

@@ -2324,6 +2324,19 @@ check(rc == 0 and "wlan" not in sh("ip link show")[1] and "left" not in sh("ip l
 running = [line for line in sh("dmesg")[1].splitlines() if "VIOLATION the memory of a ring goes back while the firmware runs" in line]
 check(not running, "the chip is stopped before its memory goes back (0073)", running[:1])
 
+print("=== a sleeping client that fetches its frames: U-APSD (0074)")
+ASKS = ie(221, bytes.fromhex("0050f20200012f"))  # for the four kinds of traffic, two frames at a time
+for param, wanted, aired, told in (("", 1, [], ("0", "0")), ("uapsd=1", 0, [], ("0", "0")), ("uapsd=1", 1, ["0", "1"], ("f", "1"))):
+    sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} {param} && ip link set wlan0 address {HOME}")
+    proc = start_hostapd(HEAD + f"wmm_enabled=1\nuapsd_advertisement_enabled={wanted}\n", FIVE_AX + f"wmm_enabled=1\nuapsd_advertisement_enabled={wanted}\n")
+    said_so = re.findall(r"^APSD (\d)\.0 1$", "\n".join(log()), re.M)
+    got = [re.findall(rf"^STA_ADD {radio}\.0 sid=\d+ {sta} flags=\w+ apsd=(\w+)/(\d) ", "\n".join(associate(0, bssid, sta, "Home", False, radio, asks)), re.M)
+           for radio, bssid in ((0, HOME), (1, FIVE)) for sta, asks in ((PHONE, ASKS), (LAPTOP, WIFI6))]
+    check(sorted(said_so) == aired and got == [[told], [("0", "0")]] * 2,
+          f"{param or 'not asked for'}, uapsd_advertisement_enabled={wanted}: {'announced on both bands, and the chip is told of the client that asks for it' if aired else 'neither announced nor told to the chip'}", (said_so, got))
+    stop(proc)
+    sh("rmmod wave600_mock")
+
 print("=== module removal at bad moments")
 sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC}")
 knob("fail_boot", 9)

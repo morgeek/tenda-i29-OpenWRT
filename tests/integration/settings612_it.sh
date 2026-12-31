@@ -170,6 +170,7 @@ call setWifiTuning '{"dtim_period":3,"bss_transition":true}'; good "setWifiTunin
 ap radio1_0 "802.11v and DTIM" bss_transition=1 dtim_period=3
 call setWifiTuning '{"dtim_period":2,"bss_transition":false,"beacon_int":200,"rts_threshold":500,"fragm_threshold":1000,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'; good "setWifiTuning, every field"; confirm
 ap radio1_0 "every tuning field reaches hostapd" preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
+uci set wireless.radio1_0.uapsd=0; ap radio1_0 "U-APSD off, as the page writes it where the driver has it (E97)" uapsd_advertisement_enabled=0; uci revert wireless
 # Beacon, an option of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads it on the wifi-device
 for r in radio0 radio1; do
 	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 " ] && ok "$r: beacon set where OpenWrt reads it, no rts_threshold, which hostapd refused once" || ko "$r: $(uci show wireless.$r)"
@@ -235,8 +236,16 @@ uci show wireless | grep -qE 'fragm_threshold|\.wmm=|radio[01]\.short_preamble' 
 call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; good "setRadiusSsid"; confirm
 ap radio1_0 "WPA-Enterprise" auth_server_addr=192.168.77.9 auth_server_port=1812 auth_server_shared_secret=radius-secret
 grep -q '^wpa_key_mgmt=.*WPA-EAP' /tmp/ap.conf && ok "with EAP" || ko "key management: $(grep key_mgmt /tmp/ap.conf)"
+# The form of the network has no such choice: saved as it was, for another name, it must not put the former passphrase back
+call getStatus '{}'; echo "$R" | grep -q '"auth_server":"192.168.77.9"' && ok "/pro/ shows the server" || ko "no server in the state"; echo "$R" | grep -q radius-secret && ko "the secret is in the state" || ok "without its secret"
+call setPrimarySsid '{"band":"5g","ssid":"Bureau","encryption":"wpa2","key":"","disabled":false}'; good "another name for it"; confirm
+ap radio1_0 "still WPA-Enterprise" ssid2='"Bureau"' auth_server_addr=192.168.77.9 auth_server_shared_secret=radius-secret; grep -q '^wpa_key_mgmt=.*WPA-EAP' /tmp/ap.conf && ok "with EAP" || ko "key management: $(grep key_mgmt /tmp/ap.conf)"
+call setPrimarySsid '{"band":"24g","ssid":"Bureau","encryption":"wpa2","key":"","disabled":false}'; bad "but not for a band without a server" "Unsupported encryption"
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; good "back to a passphrase"; confirm
 ap radio1_0 "WPA2 again" wpa_key_mgmt=WPA-PSK; grep -q auth_server /tmp/ap.conf && ko "RADIUS server left" || ok "no RADIUS left"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk3-aes","key":"secret-key-1","disabled":false}'; confirm
+call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; confirm
+ap radio1_0 "after WPA3 alone: protected frames are no longer wanted from everyone" ieee80211w=1
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk3-aes","key":"secret-key-1","disabled":false}'; confirm
 
 echo "=== MAC filter"

@@ -59,6 +59,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Read-only account, address of the i29 and its gateway, IPv6, a certificate of one's own, 802.11k neighbours typed by hand | Nothing | By hand (U1, U4) |
 | *Connection Watch* that acts | Off. It has warned on the i29 (HWF, E34), it has never had to act | E95 |
 | Automatic channel at night (hidden) | Off. Nothing: until T265 it could not work | E96 |
+| U-APSD (`uapsd` of the driver) | Off. It has never been announced on the i29 | E97 |
 | 802.11r | It is there, off. Nothing | None yet (F1) |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
@@ -258,6 +259,8 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E94** | Speed limits, below. An image with `kmod-nft-netdev` | The guest network only; the Wi-Fi, some seconds at one restart | W32 |
 | **E95** | *Connection Watch* that acts, below | The Wi-Fi, two or three minutes; then one restart of the i29 | F8 |
 | **E96** | The automatic channel at night, below | 2.4 GHz, some seconds when its channel changes | F4 |
+| **E97** | U-APSD and the tuning of the radio, below. An image with `0074` | One restart; the Wi-Fi, some seconds at each change | W11 |
+| **E98** | A network with a RADIUS server, below. A phone | 5 GHz for its usual devices, a quarter of an hour | W11 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -457,6 +460,30 @@ logread -e i29-auto-channel                                # in the morning: a l
 
 If it stays on its channel, the busiest of 1, 6 and 11 is set in */pro/* first, and it must leave it. No device is lost during the scans. After a change, the load that it gives the next night for the new channel is under the one that it gave for the former. In three nights it changes once at most, and does not come back. 5 GHz at 80 MHz has one block of channels without the radar channels: it stays. **Way back:** the box off.
 
+**E97.** With U-APSD a device that sleeps fetches what waits for it by itself, as with Tenda's system. The driver takes its parameter when it is loaded, hence the restart:
+
+```sh
+sed -i 's/^wave600_wifi$/& uapsd=1/' /etc/modules.d/60-wave600-wifi; cat /etc/modules.d/60-wave600-wifi; reboot
+iw phy | grep -c u-APSD                                    # 2, one for each band
+grep uapsd_adv /var/run/hostapd-phy*.conf                  # =1 for each network
+grep -E '^(beacon_int|dtim_period|ap_max_inactivity|preamble)=' /var/run/hostapd-phy*.conf      # the values of before
+```
+
+The devices of the house come back, those on batteries too, and stay for a day: no more of them lost than the day before, no line `recovery`. Then the tuning, in */pro/*, *Wi-Fi*, *RF & Steering*: DTIM 3, station timeout 600, `Apply`, `Confirm`. The last command shows the new values, and a phone that sleeps still answers `ping`, a little later. **Way back:** the values of before in */pro/*; `sed -i 's/ uapsd=1$//' /etc/modules.d/60-wave600-wifi; reboot`.
+
+**E98.** The image holds a RADIUS server, off: the i29 can be its own for the trial, with one made-up user.
+
+```sh
+px5g selfsigned -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 3650 -subj /CN=i29-radius -keyout /etc/radius/key.pem -out /etc/radius/cert.pem
+cp /etc/radius/cert.pem /etc/radius/ca.pem
+sed -i 's/"users": {/&\n\t\t\t"anne": { "password": "secret-of-anne", "methods": [ "MSCHAPV2" ] }/' /etc/radius/users
+uci set radius.@radius[0].disabled=0; uci commit radius; /etc/init.d/radius restart
+netstat -lnu | grep :1812                                  # it listens
+ubus call i29pro setRadiusSsid '{"band":"5g","auth_server":"127.0.0.1","auth_port":1812,"auth_secret":"radius"}'
+```
+
+`Confirm` in */pro/*. On the phone: the network of 5 GHz, *PEAP*, *MSCHAPV2*, `anne`, a wrong password first, which is refused, then `secret-of-anne`. It has the Internet, and */pro/* shows the network as *WPA-Enterprise*. **Way back:** the card of the network, *WPA2-PSK* and the passphrase of before, `Apply`, `Confirm`; then `uci set radius.@radius[0].disabled=1; uci commit radius; /etc/init.d/radius stop; rm /etc/radius/*.pem; cp /rom/etc/radius/users /etc/radius/users`.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -579,15 +606,15 @@ Pressed too late, the main system starts with the button held, and letting it go
 | `tenda_restore.py write`, U-Boot or its environment | Only to save an i29 that does not start any more | — |
 
 Nothing to do by hand for these: they are in the image, and only a rare event shows them. A login frame without its mark (`0023`), a cut beacon (`0024`), a beacon that changes (`0049`), a driver that fails to load (`0030`, `0065`), an answer of the firmware that comes too late (`0067`), a port of the switch removed (`0011`), an update that fails (T262).
-U-APSD and RADIUS have no trial yet (W11).
 
 ## Where these commands were typed
 
 - **On the i29 already:** `first_checks.sh`, `recoveries.sh`, `path_load.sh`, `frame_losses.sh`, the commands of the installation, of E1, E51, E73 and of the first line of E67 (HWF §52 to §64).
 - **On a virtual machine** with OpenWrt 25.12, `/pro/` and simulated radios, a false Wi-Fi chip for the recoveries: `run_log.sh`, `cold_boots.sh`, the commands of E6, E16, E18, E49, E66 (with a radar made up after 40 s on channel 52). For E18, the simulated client was sent away and came back.
+- **On the same machine, with a client on a third simulated radio:** the commands of E98 and the tuning of E97 (`tests/vm/wifi612_vm.py --settings`).
 - **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
-- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
+- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96, and those of E97 for U-APSD, its line written before the start. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

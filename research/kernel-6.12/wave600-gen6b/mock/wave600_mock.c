@@ -155,6 +155,7 @@ static struct {
 		u32 caps;	/* checksum of what the beacon announces */
 		u8 modes;	/* Wi-Fi 4 (1), 5 (2) and 6 (4), in the beacon */
 		bool cck;	/* its rates have one of 802.11b */
+		bool apsd;	/* it says that a sleeping client may fetch its frames (U-APSD) */
 		/* The beacon that it sends, read again for each one, and the one that takes its place: see fw_beacon_time() */
 		struct mock_beacon { const u8 *at; u32 len, sum; } bcn, bcn_new;
 	} vap[16];
@@ -584,8 +585,13 @@ static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *
 	const u8 *ht = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, bcn + 36, len - 36);
 	const u8 *vht = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, bcn + 36, len - 36);
 	const u8 *he = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, bcn + 36, len - 36);
+	const u8 *wmm = cfg80211_find_vendor_ie(WLAN_OUI_MICROSOFT, WLAN_OUI_TYPE_MICROSOFT_WMM, bcn + 36, len - 36);
+	bool apsd = wmm && wmm[1] > 6 && wmm[8] & IEEE80211_WMM_IE_AP_QOSINFO_UAPSD;
 	u32 caps = 0;
 
+	if (apsd != fw[r].vap[vap].apsd)
+		ml("APSD %d.%u %d\n", r, vap, apsd);
+	fw[r].vap[vap].apsd = apsd;
 	fw[r].vap[vap].modes = !!ht | !!vht << 1 | !!he << 2;
 	fw[r].vap[vap].cck = fw_cck(cfg80211_find_ie(WLAN_EID_SUPP_RATES, bcn + 36, len - 36)) ||
 			     fw_cck(cfg80211_find_ie(WLAN_EID_EXT_SUPP_RATES, bcn + 36, len - 36));
@@ -860,7 +866,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		const struct wave600_umi_sta_add *a = (const void *)p;
 		u16 sid = le16_to_cpu(a->sid);
 
-		ml("STA_ADD %d.%u sid=%u %pM flags=%02x rssi=%d\n", r, a->vap_id, sid, a->addr, a->flags, a->rssi);
+		ml("STA_ADD %d.%u sid=%u %pM flags=%02x apsd=%x/%u rssi=%d\n", r, a->vap_id, sid, a->addr, a->flags, a->uapsd_queues, a->max_sp, a->rssi);
+		if ((a->uapsd_queues || a->max_sp) && !fw[r].vap[vap].apsd)
+			violation("STA_ADD sid %u with U-APSD, which the beacon does not announce", sid);
 		/* The firmware takes the first rate from it: 0 is stronger than any real client (patch 0022) */
 		if (a->rssi >= 0)
 			violation("STA_ADD sid %u with a signal of %d dBm: the firmware starts at its fastest rate", sid, a->rssi);

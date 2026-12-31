@@ -42,6 +42,12 @@ wifi up
 wait_nets 2; sleep 10
 n=$(logread | grep -c "AP-ENABLED")
 M1=$(mem MemAvailable) H1=$(size hostapd)
+echo "=== E97, U-APSD"
+cat /sys/module/wave600_wifi/parameters/uapsd
+iw phy | grep u-APSD
+grep uapsd /var/run/hostapd-phy*.conf
+ubus call i29pro getStatus | grep uapsd_switch
+echo "MESURE uapsd=$(iw phy | grep -c u-APSD)$(grep -h '^uapsd_advertisement_enabled=1' /var/run/hostapd-phy*.conf | wc -l)"
 echo "=== E93"
 add 24g 2 2                                                # refused: it waits for its trial
 add 24g 1 3; add 5g 1 4                                    # the guest networks

@@ -83,7 +83,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
 | Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |
 | Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). Wanted after the release: W12, F12 | — |
-| WMM, U-APSD, WPA2 and WPA3 with a RADIUS server | In `/pro/`. WMM is closed until the trial of the network mode, the others have none yet | F9, W11 |
+| WMM, U-APSD, WPA2 with a RADIUS server | WMM is closed in `/pro/` until the trial of the network mode. **U-APSD was a box without an effect:** the driver never said that the chip has it. It does since `0074`, closed until its trial. RADIUS is in `/pro/`, open: joined on simulated radios with the server of the image, never on the i29 | F9, W11 |
 | A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
 | RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
 | Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |

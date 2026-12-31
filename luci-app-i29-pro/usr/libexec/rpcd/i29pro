@@ -789,6 +789,7 @@ function O.caps()
 		router_mode  = O.router_enabled(),
 		ppa          = false,
 		wmm_switch   = O.on_trial("modes"),
+		uapsd_switch = (sysread("/sys/module/wave600_wifi/parameters/uapsd") or ""):find("Y", 1, true) ~= nil, -- E97: hostapd announces it only if the driver says it can
 		frag         = false,
 		modes        = O.on_trial("modes"), -- E91: the network mode and WMM off. The driver follows them since patch 0071
 		more_networks = O.on_trial("networks"), -- E93: up to 7 names on 2.4 GHz and 4 on 5 GHz
@@ -2088,6 +2089,10 @@ local function read_primary_ssids()
 		s.rekey = tonumber(unquote(u:match("wireless%." .. sec .. "%.wpa_group_rekey=([^\n]+)"))) or O.REKEY
 		s.ieee80211r = (unquote(u:match("wireless%." .. sec .. "%.ieee80211r=([^\n]+)")) == "1")
 		s.mobility_domain = unquote(u:match("wireless%." .. sec .. "%.mobility_domain=([^\n]+)"))
+		if s.encryption:match("^wpa") then -- the RADIUS server of setRadiusSsid, without its secret
+			s.auth_server = unquote(u:match("wireless%." .. sec .. "%.auth_server=([^\n]+)"))
+			s.auth_port = tonumber(unquote(u:match("wireless%." .. sec .. "%.auth_port=([^\n]+)"))) or 1812
+		end
 		return s
 	end
 	return {
@@ -3448,7 +3453,7 @@ methods.setWebTimeout = {
 methods.setRadiusSsid = {
 	args = { band = "string", auth_server = "string", auth_port = "number", auth_secret = "string" },
 	call = function(args)
-		return O.load_mod("ext_methods").setRadiusSsid(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out })
+		return O.load_mod("ext_methods").setRadiusSsid(args, { O = O, fs = fs, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out })
 	end
 }
 

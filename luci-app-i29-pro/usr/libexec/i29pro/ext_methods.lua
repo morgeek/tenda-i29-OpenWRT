@@ -613,12 +613,15 @@ function M.setRadiusSsid(args, ctx)
 	end
 	backup_once("wireless")
 	do_config_guard("arm")
+	-- After WPA3 alone, which wants protected management frames: a client of WPA2 may not have them
+	if exec_out("uci -q get wireless." .. sec .. ".ieee80211w"):gsub("%s+", "") == "2" then exec_out("uci set wireless." .. sec .. ".ieee80211w='1'") end
 	exec_out(string.format(
 		"uci set wireless.%s.encryption='wpa2' && uci set wireless.%s.ieee8021x='1' && " ..
 		"uci set wireless.%s.auth_server='%s' && uci set wireless.%s.auth_port='%d' && " ..
 		"uci set wireless.%s.auth_secret='%s' && uci commit wireless",
 		sec, sec, sec, srv, sec, port, sec, secret
 	))
+	ctx.fs.remove("/tmp/i29_slow.json")	-- the page shows it at once
 	O.wifi_reload()
 	return { ok = true, band = band, auth_server = srv, auth_port = port, guard_armed = true }
 end

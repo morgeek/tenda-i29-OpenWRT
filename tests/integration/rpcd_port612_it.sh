@@ -378,6 +378,15 @@ t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; w
 t setWifiTuning '{"dtim_period":3,"bss_transition":true,"beacon_int":100,"fragm_threshold":1000,"rts_threshold":2347,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'
 ran "tuning: the preamble goes to the SSID" "uci set wireless.radio1_0.short_preamble=1"; notran "tuning: no option OpenWrt ignores" "fragm_threshold=1000"; notran "tuning: WMM cannot be turned off" "wmm=0"
 notran "tuning: rts_threshold is hostapd's, which gave up with it" "rts_threshold=2347"; ran "tuning: a saved one is removed" "uci -q delete wireless.radio1.rts_threshold"
+# U-APSD: hostapd announces it only on a driver that says it can (0074), which takes its parameter when it is loaded (E97)
+APSD=$SYS/sys/module/wave600_wifi/parameters/uapsd
+t getStatus '{}'; want "U-APSD: closed with a driver that does not have it" '"uapsd_switch":false'
+t setWifiTuning '{"dtim_period":3,"bss_transition":true,"uapsd":true}'; notran "U-APSD: nothing written then" "radio1_0.uapsd"
+echo N > "$APSD"; t getStatus '{}'; want "U-APSD: closed without its parameter" '"uapsd_switch":false'
+echo Y > "$APSD"; t getStatus '{}'; want "U-APSD: open with it" '"uapsd_switch":true'
+t setWifiTuning '{"dtim_period":3,"bss_transition":true,"uapsd":false}'; ran "U-APSD off, 2.4 GHz" "uci set wireless.radio0_0.uapsd=0"; ran "U-APSD off, 5 GHz" "uci set wireless.radio1_0.uapsd=0"
+t setWifiTuning '{"dtim_period":3,"bss_transition":true}'; notran "U-APSD: a request without it leaves it alone" "radio1_0.uapsd"
+rm "$APSD"
 # Closed until its trial on the i29 (E86), then opened there by a line of a file
 W='"dtim_period":3,"bss_transition":true'
 rm -f /etc/i29pro_trials.conf

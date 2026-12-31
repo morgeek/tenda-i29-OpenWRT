@@ -365,7 +365,7 @@ function M.setWifiTuning(args, ctx)
 			end
 		end
 	end
-	if args.uapsd ~= nil then
+	if args.uapsd ~= nil and O.caps().uapsd_switch then
 		local ua = (args.uapsd == true) and "1" or "0"
 		cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.uapsd='%s'", ua)
 		cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.uapsd='%s'", ua)
@@ -436,13 +436,15 @@ function M.setPrimarySsid(args, ctx)
 		["none"]           = "0"
 	}
 	local wval = ENC_MAP[enc]
-	if not wval then
+	-- What this form does not offer, a RADIUS server (setRadiusSsid), stays when the page sends it back as it was
+	local stays = not wval and enc ~= "" and enc == O.P.enc_for_ui((exec_out("uci -q get wireless." .. sec .. ".encryption"):gsub("%s+$", "")))
+	if not wval and not stays then
 		return { ok = false, error = "Unsupported encryption mode" }
 	end
 
 	local key = tostring(args.key or "")
 	local set_key = false
-	if enc ~= "none" then
+	if enc ~= "none" and not stays then
 		if key ~= "" then
 			if #key < 8 or #key > 63 or key:match("['\r\n%z`$\\]") then
 				return { ok = false, error = "Invalid passphrase (8-63 chars, no quotes or control chars)" }
@@ -480,8 +482,6 @@ function M.setPrimarySsid(args, ctx)
 	ensure_ssid_section(sec)
 	local cmds = {
 		string.format("uci set wireless.%s.ssid='%s'", sec, ssid),
-		string.format("uci set wireless.%s.encryption='%s'", sec, O.P.enc_to_system(enc)),
-		string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval),
 		string.format("uci set wireless.%s.hidden='%s'", sec, hid),
 		string.format("uci set wireless.%s.isolate='%s'", sec, iso),
 		-- the top is that of the band: no limit of its own, which would stay when the band takes more (setMaxClients)
@@ -489,9 +489,13 @@ function M.setPrimarySsid(args, ctx)
 		string.format("uci set wireless.%s.disabled='%s'", sec, dis)
 	}
 	if rekey then cmds[#cmds + 1] = rekey end
-	-- the way back from WPA-Enterprise (setRadiusSsid)
-	for _, o in ipairs({ "ieee8021x", "auth_server", "auth_port", "auth_secret" }) do
-		cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+	if not stays then
+		cmds[#cmds + 1] = string.format("uci set wireless.%s.encryption='%s'", sec, O.P.enc_to_system(enc))
+		cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval)
+		-- the way back from WPA-Enterprise (setRadiusSsid)
+		for _, o in ipairs({ "ieee8021x", "auth_server", "auth_port", "auth_secret" }) do
+			cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+		end
 	end
 	if set_key then
 		cmds[#cmds + 1] = string.format("uci set wireless.%s.key='%s'", sec, key)

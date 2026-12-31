@@ -1603,7 +1603,7 @@
   var extParityMod = window.I29_EXT_PARITY ? window.I29_EXT_PARITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     callApi: callApi, toast: toast, askConfirm: askConfirm,
-    hydrateGuestForm: hydrateGuestForm, hydrateRatesForm: hydrateRatesForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
+    hydrateGuestForm: hydrateGuestForm, hydrateRatesForm: hydrateRatesForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed, refreshAll: refreshAll
   }) : null;
   function syncPortMode() { if (extParityMod) extParityMod.syncPortMode(); }
   function loadExtendedParity() { if (extParityMod) extParityMod.loadExtendedParity(); }

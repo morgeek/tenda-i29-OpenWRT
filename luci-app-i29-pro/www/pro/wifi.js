@@ -405,7 +405,7 @@
       if (n === 'psk3-mixed-aes') return 'WPA2/WPA3-SAE Mixed';
       if (n === 'psk3-aes') return 'WPA3-SAE Only';
       if (n === 'none') return t('enc_open');
-      return String(enc || '');
+      return /^wpa/.test(n) ? t('ext_rad_title') : String(enc || '');
     }
 
     function renderPssidWpaWarn(d) {
@@ -446,7 +446,14 @@
       var cfg = d.primary_ssids[net.from]; if (!cfg) { renderPssidWpaWarn(d); return; }
       $('pssid-ssid').value = cfg.ssid || '';
       var enc = normalizePssidEnc(cfg.encryption || 'psk2-aes');
-      if ($('pssid-enc').querySelector('option[value="' + enc + '"]')) $('pssid-enc').value = enc;
+      // A RADIUS server is set by its own form: this one shows it, and saves it as it was
+      var kept = $('pssid-enc').querySelector('option[data-kept]');
+      if (kept) kept.remove();
+      if (!Array.from($('pssid-enc').options).some(function (o) { return o.value === enc; })) {
+        kept = ce('option', '', pssidEncLabel(enc)); kept.value = enc; kept.setAttribute('data-kept', '');
+        $('pssid-enc').appendChild(kept);
+      }
+      $('pssid-enc').value = enc;
       $('pssid-max').value = String(cfg.maxassoc || (state.lastData.caps && state.lastData.caps.max_clients) || 64);
       $('pssid-en').checked = !cfg.disabled;
       $('pssid-hid').checked = !!cfg.hidden;

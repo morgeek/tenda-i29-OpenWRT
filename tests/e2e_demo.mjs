@@ -372,6 +372,34 @@ async function main() {
     await page.waitForTimeout(500);
     assert.deepEqual(await block(), ['allow', 1], 'blocking one device turned the list of the allowed ones into a list of the blocked ones');
     await page.click('#net-close-btn');
+    // A RADIUS server has a form of its own. That of the network shows it, and does not put the former passphrase back when something else is saved
+    await page.click('#wsub-tab-rf');
+    await page.selectOption('#rad-band', '24g');
+    await page.fill('#rad-srv', '192.0.2.5');
+    await page.fill('#rad-sec', 'radius-secret');
+    await page.click('#radius-form button[type=submit]');
+    await until('the secret of the RADIUS server stays in the form', () => document.querySelector('#rad-sec').value === '');
+    await page.selectOption('#rad-band', '5g');
+    assert.equal(await page.inputValue('#rad-srv'), '', 'a server shown for the band that has none');
+    await page.click('#wsub-tab-ssids');
+    await netRow('radio0_0').filter({ hasText: 'WPA-Enterprise' }).waitFor({ state: 'visible', timeout: 8000 });
+    await page.click('#wsub-tab-rf');
+    await page.selectOption('#rad-band', '24g');
+    assert.equal(await page.inputValue('#rad-srv'), '192.0.2.5', 'the server in use is not shown');
+    await page.click('#wsub-tab-ssids');
+    await editNet('radio0_0');
+    assert.equal(await page.inputValue('#pssid-enc'), 'wpa2', 'a RADIUS network shown with another security');
+    await page.fill('#pssid-ssid', 'HomeWiFi_Work');
+    await applyNet('#primary-ssid-form button[type=submit]');
+    await netRow('radio0_0').filter({ hasText: 'HomeWiFi_Work' }).filter({ hasText: 'WPA-Enterprise' }).waitFor({ state: 'visible', timeout: 8000 });
+    await editNet('radio1_0');
+    assert.equal(await page.locator('#pssid-enc option').count(), 4, 'the RADIUS choice is offered to a network that has none');
+    await editNet('radio0_0');
+    await page.selectOption('#pssid-enc', 'psk2-aes');
+    await page.fill('#pssid-ssid', 'HomeWiFi_6');
+    await applyNet('#primary-ssid-form button[type=submit]');
+    await netRow('radio0_0').filter({ hasText: 'HomeWiFi_6' }).filter({ hasText: 'WPA2-PSK' }).waitFor({ state: 'visible', timeout: 8000 });
+    await page.click('#net-close-btn');
     const outBox = await page.locator('#logout-btn').boundingBox();
     const pillBox = await page.locator('#live-pill').boundingBox();
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);
@@ -817,7 +845,7 @@ async function main() {
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
-    assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')) && !(await o.isVisible('#wtune-uapsd')), '6.12: ignored tuning options offered');
     assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
     assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
     // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
@@ -966,7 +994,7 @@ async function main() {
     assert.equal(await addNet(opened, 'NetE'), 'Network 4, 5 GHz', 'the last one is on 5 GHz');
     assert(!(await opened.isVisible('#net-add-btn')), 'a twelfth network is offered');
     await opened.click('#wsub-tab-rf');
-    assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts'), 'WMM and the RTS threshold: still closed');
+    assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts') && await opened.isVisible('#wtune-uapsd'), 'WMM, U-APSD and the RTS threshold: still closed');
     await opened.close();
     // 64 or 127 devices for each band: what 127 costs is read before the choice, and said again in the question
     const crowd = await oCtx.newPage();

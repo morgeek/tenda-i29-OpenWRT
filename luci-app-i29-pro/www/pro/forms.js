@@ -248,7 +248,7 @@
       if ($('wtune-frag') && cap('frag')) payload.fragm_threshold = Number($('wtune-frag').value || 2346);
       if ($('wtune-inact')) payload.max_inactivity = Number($('wtune-inact').value || 900);
       if ($('wtune-wmm') && cap('wmm_switch')) payload.wmm = $('wtune-wmm').checked;
-      if ($('wtune-uapsd')) payload.uapsd = $('wtune-uapsd').checked;
+      if ($('wtune-uapsd') && cap('uapsd_switch')) payload.uapsd = $('wtune-uapsd').checked;
       if ($('wtune-pre')) payload.short_preamble = $('wtune-pre').checked;
       askConfirm(t('dlg_wt_t'), t('dlg_wt_b', { dtim: dtim, bss: bss ? 'ON' : 'OFF' }), t('dlg_apply_wifi'))
         .then(function (yes) {

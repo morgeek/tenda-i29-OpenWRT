@@ -61,6 +61,8 @@ else
 		"$repo/tools" > "$root/etc/modules.d/60-wave600-wifi"
 	fw=
 fi
+# trial E97, U-APSD: the i29 restarts after this line. Here there is no disk to keep it, so it comes before the start
+[ -z "${NETS:-}" ] || [ "$plan" != A ] || sed -i 's/^wave600_wifi$/& uapsd=1/' "$root/etc/modules.d/60-wave600-wifi"
 [ "${CROWD:-}" != 127 ] || { export WAVE_CROWD=128; echo 127 > "$root/etc/i29pro_max_clients"; }
 python3 "$here/make_firmware.py" "$root/lib/firmware"
 cp "$here/$scenario" "$root/etc/i29-wifi-scenario.sh"

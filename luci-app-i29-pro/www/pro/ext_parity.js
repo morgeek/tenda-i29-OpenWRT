@@ -4,13 +4,21 @@
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
     var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm;
-    var hydrateGuestForm = ctx.hydrateGuestForm, editing = ctx.editing, saved = ctx.saved, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
+    var hydrateGuestForm = ctx.hydrateGuestForm, editing = ctx.editing, saved = ctx.saved, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed, refreshAll = ctx.refreshAll;
 
     function syncPortMode() {
       var p = (state.lanPorts || []).filter(function (x) { return x.iface === $('port-spd-if').value; })[0];
       if (p) $('port-spd-mode').value = p.mode;
     }
     if ($('port-spd-if')) $('port-spd-if').addEventListener('change', syncPortMode);
+
+    // The RADIUS server that the band has now. Its secret is never read back
+    function syncRadius() {
+      var p = ((state.lastData && state.lastData.primary_ssids) || {})[$('rad-band').value] || {};
+      $('rad-srv').value = p.auth_server || '';
+      $('rad-port').value = String(p.auth_port || 1812);
+    }
+    if ($('rad-band')) $('rad-band').addEventListener('change', syncRadius);
 
     function loadExtendedParity() {
       callApi('getExtendedStatus').then(function (r) {
@@ -81,6 +89,7 @@
           $('webto-in').value = String(r.web_timeout_s);
           if (state.lastData && state.lastData.caps) state.idleSec = Number(r.web_timeout_s) || 0;
         }
+        if ($('radius-form') && !editing('radius-form')) syncRadius();
         if (r.load_balance && !editing('lb-form')) {
           $('lb-en').checked = !!r.load_balance.enabled;
           $('lb-max').value = String(r.load_balance.max_clients || 32);
@@ -317,7 +326,7 @@
         e.preventDefault();
         callApi('setRadiusSsid', { band: $('rad-band').value, auth_server: $('rad-srv').value.trim(), auth_port: Number($('rad-port').value || 1812), auth_secret: $('rad-sec').value }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) $('rad-sec').value = '';
+          if (r.ok) { $('rad-sec').value = ''; saved('radius-form'); refreshAll(true); }
         });
       });
     }

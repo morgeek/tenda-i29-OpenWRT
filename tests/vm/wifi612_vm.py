@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """/pro/ and band steering on OpenWrt 25.12 / Linux 6.12 with simulated Wi-Fi radios (mac80211_hwsim), in a virtual machine.
 
-    python3 tests/vm/wifi612_vm.py [--cache DIR]        # needs qemu-system-x86_64, ssh, and internet for the packages
+    python3 tests/vm/wifi612_vm.py [--cache DIR] [--settings]    # needs qemu-system-x86_64, ssh, and internet for the packages
 
 Official 25.12.0 x86-64 image, the packages and files of the i29 image, two radios (2.4 and 5 GHz) and a client on a third
 one. Everything is real but the air: cfg80211 and mac80211, hostapd, netifd, usteer, wpa_supplicant. /pro/ sets the Wi-Fi up
 through the plugin, then the test watches the client move from 2.4 to 5 GHz because usteer asked it to.
+
+--settings, in place of the steering (W11): what the tuning of /pro/ changes in the air, as the client receives it, and a network
+whose clients are known to a RADIUS server, the one that the image holds, with the commands of trial E98.
 
 Does not prove: the wave600 driver. It is FullMAC: whether it hands probe requests and 802.11v frames to hostapd is to be
 seen on the board.
@@ -195,6 +198,7 @@ network={
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "i29-vm-cache"))
+    ap.add_argument("--settings", action="store_true", help="the tuning and RADIUS, not the steering")
     ap.add_argument("--usteerd", help="x86-64 build of research/kernel-6.12/usteer (OpenWrt SDK). Without it, the usteer of "
                     "OpenWrt 25.12 is used, and automatic steering is expected NOT to work: see the patch there")
     args = ap.parse_args()
@@ -222,15 +226,128 @@ def main():
         if args.usteerd:
             with open(args.usteerd, "rb") as fh:
                 vm.ssh("cat > /sbin/usteerd; chmod 755 /sbin/usteerd", input=fh.read())
-        run(vm, bool(args.usteerd))
+        if args.settings:
+            settings(vm)
+        else:
+            run(vm, bool(args.usteerd))
         if failures and os.environ.get("KEEP"):      # debugging: ssh -i KEY -p 2261 root@127.0.0.1
             print("kept, key " + vm.key, flush=True)
             time.sleep(int(os.environ["KEEP"]))
     finally:
         vm.p.kill()
         vm.p.wait()
-    print("\nWi-Fi and steering on virtual radios " + ("PASSED" if not failures else "FAILED (%d)" % len(failures)))
+    print("\nWi-Fi and %s on virtual radios " % ("its settings" if args.settings else "steering") + ("PASSED" if not failures else "FAILED (%d)" % len(failures)))
     sys.exit(1 if failures else 0)
+
+
+ENTERPRISE = """ctrl_interface=/var/run/wpas-client
+country=FR
+network={
+	ssid="%s"
+	key_mgmt=WPA-EAP
+	eap=PEAP
+	identity="anne"
+	password="%s"
+	phase2="auth=MSCHAPV2"
+	ca_cert="/etc/radius/ca.pem"
+	scan_ssid=1
+	freq_list=5180
+}
+"""
+# Trial E98, step 1 (docs/guides/I29_TRIALS.md): the server of the image, on the i29 itself, with one user
+SERVER = r"""
+px5g selfsigned -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 3650 -subj /CN=i29-radius -keyout /etc/radius/key.pem -out /etc/radius/cert.pem
+cp /etc/radius/cert.pem /etc/radius/ca.pem
+sed -i 's/"users": {/&\n\t\t\t"anne": { "password": "secret-of-anne", "methods": [ "MSCHAPV2" ] }/' /etc/radius/users
+uci set radius.@radius[0].disabled=0; uci commit radius; /etc/init.d/radius restart
+"""
+
+
+def seen(vm, dev):
+    """The beacon of an access point, as the client receives it and iw writes it."""
+    for _ in range(8):
+        out = vm.sh("iw dev sta0 scan flush freq 2412 5180 passive 2>&1")
+        mac = vm.sh("cat /sys/class/net/%s/address" % dev)
+        for part in re.split(r"(?m)^BSS ", out):
+            if part.startswith(mac):
+                return part
+        time.sleep(3)
+    return ""
+
+
+def settings(vm):
+    print("=== /pro/ switches the Wi-Fi on", flush=True)
+    for band in ("24g", "5g"):
+        vm.rpc("setPrimarySsid", {"band": band, "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
+        vm.rpc("configGuard", {"action": "confirm"})
+    if not check(vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 90) is not None, "both access points on the air"):
+        return
+    devs = {r["band"]: r.get("dev") or r["ifname"] for r in vm.rpc("getFastStatus").get("radios", [])}
+    two, five = devs.get("2.4 GHz", "phy0-ap0"), devs.get("5 GHz", "phy1-ap0")
+    vm.sh("iw phy phy2 interface add sta0 type managed; ip link set sta0 up; mkdir -p /var/run/wpas-client")
+
+    print("=== the tuning, as the client receives it", flush=True)
+    air = {}
+    for want in ({"dtim_period": 3, "beacon_int": 200, "bss_transition": True, "short_preamble": True, "max_inactivity": 600},
+                 {"dtim_period": 1, "beacon_int": 100, "bss_transition": False, "short_preamble": False, "max_inactivity": 300}):
+        r = vm.rpc("setWifiTuning", want)
+        vm.rpc("configGuard", {"action": "confirm"})
+        text = "beacon_int=%d" % want["beacon_int"]
+        check(r.get("ok") is True and vm.until("grep -h '^beacon_int=' /var/run/hostapd-phy*.conf | sort | uniq -c", r"2 %s$" % text, 60) is not None, "asked for: %s" % want)
+        vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 60)
+        time.sleep(5)
+        for dev in (two, five):
+            air[dev] = seen(vm, dev)
+            dtim = re.search(r"DTIM Period (\d+)", air[dev])
+            got = (dtim and int(dtim[1]), "beacon interval: %d TUs" % want["beacon_int"] in air[dev], "BSS Transition" in air[dev])
+            check(got == (want["dtim_period"], True, want["bss_transition"]), "%s, on the air: DTIM %s, the interval, 802.11v %s" % (dev, got[0], got[2]))
+        check(("ShortPreamble" in air[two]) is want["short_preamble"], "short preamble on 2.4 GHz: %s" % want["short_preamble"])
+        st = vm.rpc("getStatus").get("wifi_tuning", {})
+        check([st.get(k) for k in ("dtim_24g", "dtim_5g", "beacon_int", "bss_5g", "short_preamble", "max_inactivity")]
+              == [want["dtim_period"]] * 2 + [want["beacon_int"], want["bss_transition"], want["short_preamble"], want["max_inactivity"]], "and /pro/ reads it back: %s" % st)
+    check("u-APSD" in air[five], "U-APSD announced, OpenWrt's default on a radio that can")
+    vm.sh("uci set wireless.radio1_0.uapsd=0; uci commit wireless; wifi reload")
+    time.sleep(8)
+    vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 60)
+    check("u-APSD" not in seen(vm, five) and "u-APSD" in seen(vm, two), "and no longer on 5 GHz, with the setting that the page writes")
+
+    print("=== a network with a RADIUS server (E98)", flush=True)
+    print("      " + vm.sh(SERVER.strip()).replace("\n", "\n      "))
+    check(vm.until("netstat -lnu", r":1812 ", 20) is not None, "the server of the image listens")
+    r = vm.rpc("setRadiusSsid", {"band": "5g", "auth_server": "127.0.0.1", "auth_port": 1812, "auth_secret": "radius"})
+    vm.rpc("configGuard", {"action": "confirm"})
+    check(r.get("ok") is True and vm.until("grep -h '^wpa_key_mgmt=' /var/run/hostapd-phy1.conf", "WPA-EAP", 60) is not None, "setRadiusSsid%s" % ("" if r.get("ok") else ": %s" % r))
+    vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 60)
+
+    def client(password, ssid="Maison"):
+        vm.sh("[ -s /tmp/client.pid ] && kill $(cat /tmp/client.pid); sleep 2; rm -f /tmp/client.log")
+        vm.ssh("cat > /tmp/client.conf", input=(ENTERPRISE % (ssid, password)).encode())
+        vm.sh("(wpa_supplicant -i sta0 -c /tmp/client.conf -P /tmp/client.pid >/tmp/client.log 2>&1 </dev/null &)")
+
+    client("not-hers")
+    check(vm.until("cat /tmp/client.log", r"CTRL-EVENT-EAP-FAILURE", 60) is not None and "Connected" not in vm.sh("iw dev sta0 link; wpa_cli -p /var/run/wpas-client -i sta0 status | grep -c COMPLETED | sed 's/1/Connected/'"),
+          "a wrong password: refused")
+    client("secret-of-anne")
+    good = vm.until("wpa_cli -p /var/run/wpas-client -i sta0 status", r"wpa_state=COMPLETED", 60)
+    check(good is not None and "EAP state=SUCCESS" in (good or "") and "freq=5180" in (good or ""), "her name and password: connected on 5 GHz")
+    if not good:
+        print(vm.sh("tail -25 /tmp/client.log; logread | grep -iE 'radius|hostapd' | tail -25"))
+    mac = vm.sh("cat /sys/class/net/sta0/address")
+    det = vm.rpc("getStaDetails", {"ifname": "wlan2.1", "mac": mac})
+    check(det.get("ok") is True and "PSK" not in str(det.get("key_mgmt")), "/pro/ shows it: %s" % det.get("key_mgmt"))
+    p5 = vm.rpc("getStatus").get("primary_ssids", {}).get("5g", {})
+    check((p5.get("encryption"), p5.get("auth_server"), p5.get("auth_port")) == ("wpa2", "127.0.0.1", 1812) and "auth_secret" not in p5, "and the server of the network, without its secret")
+    r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Bureau", "encryption": "wpa2", "key": "", "disabled": False})
+    vm.rpc("configGuard", {"action": "confirm"})
+    client("secret-of-anne", "Bureau")
+    check(r.get("ok") is True and vm.until("wpa_cli -p /var/run/wpas-client -i sta0 status", r"(?s)ssid=Bureau.*COMPLETED", 90) is not None, "renamed by the form of the network: it still asks for her name")
+    r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
+    vm.rpc("configGuard", {"action": "confirm"})
+    vm.sh("kill $(cat /tmp/client.pid); sleep 2")
+    vm.ssh("cat > /tmp/client.conf", input=CLIENT.replace("scan_ssid=1", "scan_ssid=1\n\tfreq_list=5180").encode())
+    vm.sh("(wpa_supplicant -i sta0 -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
+    check(r.get("ok") is True and vm.until("iw dev sta0 link", r"(?s)SSID: Maison.*freq: 5180", 90) is not None and not vm.sh("uci show wireless | grep -E 'auth_|ieee8021x'"),
+          "back to a passphrase: connected, and nothing left of the server")
 
 
 def run(vm, patched):
