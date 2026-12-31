@@ -111,12 +111,8 @@ Evidence: live `/proc/mtd`, `/proc/cmdline`, `/proc/kallsyms`, `/sys/class/mtd/*
 
 `mtdsplit_parse_squashfs` (`0x602f5ce8`) calls `mtd_get_squashfs_len` (`0x602f5914`) only to check that a SquashFS exists. Placement is then computed in `mtdsplit_parse_squashfs.part.0` (`0x602f5b40`) without using that length:
 
-```text
-0x602f5bec  lui   $s0, 0xff70          ; s0 = -0x900000
-0x602f5bf4  addu  $s0, $s1, $s0        ; size   = parent_size - 9 MiB  (0xC00000 - 0x900000 = 0x300000)
-0x602f5c08  lui   $v1, 0xa0            ; offset = 0xA00000 (relative to mtd6)
-0x602f5c0c  sw    $v1, 0x14($s3)       ; part.offset (low word)
-```
+- size = size of `mtd6` less 9 MiB: `0xC00000 - 0x900000 = 0x300000` (`0x602f5bec`);
+- offset = `0xA00000` from the start of `mtd6`, a constant (`0x602f5c08`).
 
 The partition name pointer `0x605f6d34` resolves to `"rootfs_data"`. Result: `mtd6` (`0x300000`) + `0xA00000` = **absolute `0xD00000`**, size **`3 MiB`**. The resulting partition extends `1 MiB` past the end of `mtd6` (`0xEFFFFF`) and is not truncated, which explains the `mtd7`/`mtd8` overlap.
 

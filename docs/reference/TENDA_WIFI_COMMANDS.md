@@ -12,8 +12,8 @@ Task T167, 2026-12-24, without the i29. **None of these commands was sent to it.
 - **Air time shared and several devices at once: there is nothing to catch up.** Tenda's settings say `atf='1'` and `muOperation='1'`, but its scripts write a fixed 0 for the first, and the lines of the second are commented out. By its files, neither was ever on.
 - **The largest difference is the protection (RTS/CTS).** Tenda protects all its data on both bands, our driver never does. It is a field of a message that we already send: parameter `protection`, off (`0042`).
 - **The second one is the "fast drop" of the rates.** Tenda switches it off, ours stays on: parameter `fast_drop`, untouched (`0043`). **Both were tried on 2026-12-25 next to the i29 (E74, [§45](HW_FINDINGS_2026-12-20.md)): no gain.** They are not the cause of the slow 2.4 GHz (D13).
-- Of the 35 commands that our driver did not know, one was missing: the report of radars (`0x444`, corrected by `0041`). `0x438` serves since `0044`. Two may serve later: `0x40c` and `0x445`. The others are tests, a repeater's work, or chips that the i29 does not have.
-- **Never send `0x47a`:** the firmware stops on it. It stops on `0x469` too, with some values.
+- Of the 35 commands that our driver did not know, one was missing: the report of radars (`0x444`, corrected by `0041`). `0x438` serves since `0044`, `0x40c` since `0059`, `0x478` since `0060`. One may serve later: `0x445`. The others are tests, a repeater's work, or chips that the i29 does not have.
+- **Never send `0x47a`:** the firmware stops on it. Since `0061` the driver no longer sends anything under that number. It stops on `0x469` too, with some values.
 
 ## What Tenda changes at the start
 
@@ -49,7 +49,7 @@ What `hostapd` asks for old devices (protection, long slot, long preamble) is lo
 
 - `MU_OPERATION_CONFIG` (`0x44e`: `op`, `enableMuOperation`, `st`) switches the groups of **Wi-Fi 5** (MU-MIMO). They are off when the firmware starts, and only this command switches them on: **off in both systems**. They need beam forming, off as well, and 2.4 GHz has no Wi-Fi 5. No patch.
 - `DYNAMIC_MU_TYPE` (`0x472`: `dlMuType`, `ulMuType`, least and most devices in a group, `cdbConfig`, `op`, `st`) limits the groups of **Wi-Fi 6** (OFDMA). This firmware takes 0 (none) or 1 (OFDMA) down, 0 up, and groups of 4 or 8. Without it all these groups are allowed, four devices at a time, on both bands: **the same in both systems**. Nothing to send.
-- Our driver still sends `HE_MU_OPERATION_CONFIG` at each start. This firmware does not have it, and answers -122: harmless.
+- `HE_MU_OPERATION_CONFIG`, which our driver sent at each start until `0061`, does not exist in this firmware: it answered -122.
 
 ## The share of the air time: `ATF_QUOTAS`, `0x45f`
 
@@ -79,11 +79,11 @@ The message, little-endian, 564 bytes:
 
 | Command | Fields, in order | What the firmware does with it | Tenda | For us |
 |---|---|---|---|---|
-| `0x40c` `GET_CHANNEL_LOAD` | u32 load | Gives the share of the time the channel is busy | Its scan asks on each channel | **Later:** what an automatic choice of the channel needs |
+| `0x40c` `GET_CHANNEL_LOAD` | u32 load | Gives the share of the time the channel is busy | Its scan asks on each channel | **`0059`**: `iw survey dump` ([§63](HW_FINDINGS_2026-12-20.md)). What an automatic choice of the channel needs (F4) |
 | `0x438` `POLL_CLIENT` | u16 device, u8 active, `st` | Says whether that device has been active since the last question (one bit for each, set by the chip itself) | Each time somebody reads a client | **`0044`**, E76 |
 | `0x43c` `SET_MULTICAST_MODE` | `op`, u8 action, u8 network, `st` | Turns the group frames of a network into single ones | 0 | No: our driver makes the copies |
 | `0x43d` `MULTICAST_ACTION` | u16 device, u8 action, u8 group (1 to 31), `st` | A device joins or leaves a group, for `0x43c` | - | No |
-| `0x441` `SET_RFIC_CALIBRATION_DATA` | up to 22 bytes, `st` | Calibration of the radio chip | None: "RFIC calibration data missing" in its log on this i29 | No |
+| `0x441` `SET_RFIC_CALIBRATION_DATA` | up to 22 bytes, `st` | Calibration of the radio chip | None: its log says that this i29 has no such data | No |
 | `0x444` `ENABLE_RADAR_INDICATION` | u8 on, `st` | Reports the radars; without it the firmware keeps them to itself | 1 on both bands | **Done:** `0041`, T169 |
 | `0x445` `SET_AGG_RATE_LIMIT` | u16 rate, u8 mode, `op`, `st` | Mode 1: a device below that rate gets transmissions of 1 ms (2.6 ms below 12 Mb/s) instead of 5.4 ms. For all the devices of the radio | - | **Perhaps:** a slow device far away would hold the air less long. After E43 and E74 |
 | `0x447` `TEST_BUS_EN` | u32 on | A test output of the chip | - | No |
@@ -134,7 +134,7 @@ The message, little-endian, 564 bytes:
 
 ## Where each number was found in Tenda's driver
 
-"In our table" is the translation table of our driver: `0001`, then `0041`, `0043` and `0044`. "No" does not mean useful: see above. Two or three functions for one number often mean one to set and one to read.
+"In our table" is the translation table of our driver: `0001`, then `0041`, `0043`, `0044`, `0059` and `0060`. "No" does not mean useful: see above. Two or three functions for one number often mean one to set and one to read.
 
 | Number | Function in Tenda's driver | Size (bytes) | In our table |
 |---|---|---|---|
@@ -142,7 +142,7 @@ The message, little-endian, 564 bytes:
 | `0x407` | `mtlk_hw_mmb_stop_card_finalize` | 0 | yes |
 | `0x409` | `wave_core_get_pvt_sensor` | 8 | yes |
 | `0x40b` | `_scan_do_scan`, `core_cfg_send_set_chan`, `mtlk_scan_recovery_continue_scan` | 216 | yes |
-| `0x40c` | `scan_send_get_chan_load` | 4 | **no** |
+| `0x40c` | `scan_send_get_chan_load` | 4 | yes |
 | `0x40d` | `mtlk_core_cfg_send_active_ant_mask` | 4 | yes |
 | `0x40e` | `wave_progmodel_load` | 0 | yes |
 | `0x40f` | `_mtlk_mmb_send_hw_dep_cfg` | 16 | yes |
@@ -201,7 +201,7 @@ The message, little-endian, 564 bytes:
 | `0x470` | `wave_core_set_nfrp_cfg` | 2 | **no** |
 | `0x472` | `wave_core_cfg_get_dynamic_mu_cfg`, `wave_core_cfg_send_dynamic_mu_type` | 8 | **no** |
 | `0x475` | `wave_core_cfg_get_twt_params` | 24 | **no** |
-| `0x478` | `_wave_core_cfg_get_rts_threshold`, `_wave_core_cfg_set_rts_threshold` | 8 | **no** |
+| `0x478` | `_wave_core_cfg_get_rts_threshold`, `_wave_core_cfg_set_rts_threshold` | 8 | yes |
 | `0x479` | `wave_core_cfg_receive_retry_limit`, `wave_core_cfg_send_retry_limit` | 4 | **no** |
 | `0x47c` | `_wave_unsolicited_frame_template_push` | 16 | **no** |
 | `0x47d` | `_wave_core_get_mu_ofdma_bf`, `wave_core_set_mu_ofdma_bf` | 8 | **no** |

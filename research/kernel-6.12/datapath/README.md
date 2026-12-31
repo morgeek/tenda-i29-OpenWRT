@@ -2,7 +2,8 @@
 
 Study, order and router test: [`docs/reference/HARDWARE_MAX_6.12.md`](../../../docs/reference/HARDWARE_MAX_6.12.md).
 
-`port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **Everything that changes the way of a frame is off by default**; what is always on is said in the table.
+`port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **In the driver, everything that changes the way of a frame is off**; what is always on is said in the table. The image then switches on what has passed its trial:
+`rx_csum` 2, `rx_prefetch`, `tx_short_sync`, `copy_prepare` 2 and the queues 35 and 36 at 2048 (`i29-net-tune`), `tx_frames` 2048 (`modules.conf`); `umt_adaptive` is on in the driver ([`files/`](../files)).
 Take the series from `dev`: in the first versions of `0009` (old commits of the branches T99 to T101), buffers went back through another port than before even with everything off.
 **`short_path` 3 stays off** until [the stop of 2026-12-23](../../../docs/reference/NETWORK_STOP_2026-12-23.md) is explained.
 
