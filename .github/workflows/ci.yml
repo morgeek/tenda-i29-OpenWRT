@@ -40,7 +40,6 @@ jobs:
 
       - name: Check POSIX shell scripts syntax
         run: |
-          sh -n tools/overlay_guard.sh
           sh -n tools/i29-health-guard.sh
           sh -n luci-app-i29-pro/usr/libexec/i29-rdns.sh
           sh -n luci-app-i29-pro/usr/libexec/i29-cfgexport
@@ -49,9 +48,6 @@ jobs:
           sh -n luci-app-i29-pro/www/cgi-bin/status.json
           sh -n luci-app-i29-pro/etc/init.d/i29prod
           sh -n luci-app-i29-pro/etc/init.d/i29-rollback
-          sh -n luci-app-i29-pro/etc/rc.button/reset
-          sh -n luci-app-i29-pro/etc/init.d/i29-https-guard
-          sh -n luci-app-i29-pro/etc/uci-defaults/99-i29-pro-init
 
       - name: Check JavaScript, Lua, ShellCheck & Minifier output
         run: |
@@ -79,7 +75,6 @@ jobs:
           node --check luci-app-i29-pro/www/pro/forms.js
           node --check luci-app-i29-pro/www/pro/sec_tools.js
           node --check luci-app-i29-pro/www/pro/app.js
-          node --check luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js
           node --check docs/demo/mock-ubus.js
           node --check tests/e2e_demo.mjs
           python3 tools/minify_pro.py --use-esbuild luci-app-i29-pro/www/pro /tmp/pro-min
@@ -148,9 +143,6 @@ jobs:
             luci-app-i29-pro/www/cgi-bin/status.json \
             luci-app-i29-pro/etc/init.d/i29prod \
             luci-app-i29-pro/etc/init.d/i29-rollback \
-            luci-app-i29-pro/etc/rc.button/reset \
-            luci-app-i29-pro/etc/init.d/i29-https-guard \
-            luci-app-i29-pro/etc/uci-defaults/99-i29-pro-init \
             research/kernel-6.12/files/usr/sbin/i29-thermal \
             research/kernel-6.12/files/etc/init.d/i29-cpufreq \
             research/kernel-6.12/files/etc/init.d/i29-net-tune \

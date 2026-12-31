@@ -3,9 +3,7 @@
 # Lays out the files of the i29-pro package for Linux 6.12 from this repository: one source for the stock image and this one.
 #   sh stage.sh <this repository> <destination root>
 # Used by port/apply.sh (the image) and tests/integration/pro612_stack_it.sh (the same files on a real OpenWrt 25.12).
-#
-# Left out, because they are for the stock system only: i29-https-guard (6.12 has files/etc/init.d/i29-https),
-# 99-i29-pro-init and rc.button/reset (stock LED names; OpenWrt has its own), and the LuCI entry (no LuCI in this image).
+# The files that only Tenda's 4.9 system needed (HTTPS guard, first start, button, LuCI entry) are on the branch legacy.
 set -eu
 src=$1/luci-app-i29-pro
 dst=$2
