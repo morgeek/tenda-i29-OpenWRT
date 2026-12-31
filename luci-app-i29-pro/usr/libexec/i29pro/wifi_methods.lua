@@ -81,7 +81,7 @@ function M.configureGuestSsid(args, ctx)
 
 	backup_once("wireless")
 	if vlanlist then backup_once("vlan") end
-	do_config_guard("arm")
+	do_config_guard("arm", nil, nil, { O.GUEST_ISO })
 	ensure_ssid_section(sec)
 
 	if not enabled then
@@ -131,7 +131,7 @@ function M.configureGuestSsid(args, ctx)
 	if allow_hosts_clean ~= nil then
 		iso.allow_hosts = allow_hosts_clean
 	end
-	writefile_atomic("/etc/i29pro_guest_iso.conf",
+	writefile_atomic("/" .. O.GUEST_ISO,
 		string.format("block_24g=%d\nblock_5g=%d\nlocal_24g=%d\nlocal_5g=%d\nallow_hosts=%s\n",
 			iso.block_24g and 1 or 0, iso.block_5g and 1 or 0,
 			iso.local_24g and 1 or 0, iso.local_5g and 1 or 0,
@@ -533,10 +533,14 @@ function M.manageMultiPsk(args, ctx)
 	local target = psk_file_path(sec)
 	local entries = O.psk_entries(sec, w, true)
 
-	local function clear_slot()
-		fs.remove(target)
+	-- Before the list is written: it goes back with the keys if nobody confirms
+	local function keep()
 		backup_once("wireless")
-		do_config_guard("arm")
+		do_config_guard("arm", nil, nil, { target:sub(2) })
+	end
+	local function clear_slot()
+		keep()
+		fs.remove(target)
 		return owrt_apply_psk(sec, {})
 	end
 
@@ -551,11 +555,10 @@ function M.manageMultiPsk(args, ctx)
 		if #entries == 0 then
 			return clear_slot()
 		end
+		keep()
 		if not write_psk_file(target, entries) then
 			return { ok = false, error = "Failed to write " .. target }
 		end
-		backup_once("wireless")
-		do_config_guard("arm")
 		return owrt_apply_psk(sec, entries)
 	end
 
@@ -585,12 +588,11 @@ function M.manageMultiPsk(args, ctx)
 	end
 
 	entries[#entries + 1] = { label = lbl, mac = mac, key = key }
+	keep()
 	if not write_psk_file(target, entries) then
 		return { ok = false, error = "Failed to write " .. target }
 	end
 	fs.remove("/tmp/i29_slow.json")
-	backup_once("wireless")
-	do_config_guard("arm")
 	return owrt_apply_psk(sec, entries)
 end
 

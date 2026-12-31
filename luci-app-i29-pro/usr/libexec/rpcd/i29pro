@@ -532,8 +532,9 @@ end
 -- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
 -- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
 -- Off unless block_lan=true is set on a guest SSID. On the Wi-Fi interface, not on the bridge: right_auto goes on (offload/0003).
+O.GUEST_ISO = "etc/i29pro_guest_iso.conf"	-- the guard takes it back with the network (do_config_guard, rels)
 local function read_guest_iso()
-	local raw = readfile("/etc/i29pro_guest_iso.conf") or ""
+	local raw = readfile("/" .. O.GUEST_ISO) or ""
 	local allow = {}
 	for tok in (raw:match("allow_hosts=([^\r\n]*)") or ""):gmatch("[^,%s]+") do
 		if O.V.valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
@@ -2560,7 +2561,7 @@ function O.rollback_cmd(tok)
 		"  /etc/init.d/dropbear reload 2>/dev/null; " ..
 		"  /etc/init.d/steerd restart 2>/dev/null; " ..
 		"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
-		"  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; " ..
+		"  sleep 8; nft delete table netdev i29_guest_iso 2>/dev/null; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; " ..
 		"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
 		"fi"
 end
@@ -2575,7 +2576,7 @@ function O.keep_files(dir, stage, rels)
 	for _, rel in ipairs(rels) do
 		local cfg = rel:match("^etc/config/([^/]+)$")
 		local now = fs.readfile("/" .. rel)
-		if not seen[rel] and now ~= fs.readfile(stage .. "/" .. rel) and not (cfg and fs.stat(dir .. "/cfg/" .. cfg)) then
+		if not seen[rel] and not (stage and now == fs.readfile(stage .. "/" .. rel)) and not (cfg and fs.stat(dir .. "/cfg/" .. cfg)) then
 			if now then
 				local copy = dir .. "/files/" .. rel
 				os.execute(string.format("mkdir -p %s && cp -p /%s %s 2>/dev/null", copy:match("^(.*)/"), rel, copy))
@@ -2592,7 +2593,7 @@ O.FILES_BACK = "if [ -f /etc/i29_rollback/list ]; then " ..
 	"  /etc/init.d/cron restart; [ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd restart; " ..
 	"fi 2>/dev/null; "
 
--- stage, rels: for a restore, see O.keep_files
+-- stage, rels: for a restore, see O.keep_files. rels without stage: files that the change is about to write
 local function do_config_guard(action, secs, stage, rels)
 	secs = math.floor(tonumber(secs) or 60)
 	local SNAP_DIR = "/etc/i29_rollback"
@@ -2701,7 +2702,7 @@ local function do_config_guard(action, secs, stage, rels)
 			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
 			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
-			"; sleep 8; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
+			"; sleep 8; nft delete table netdev i29_guest_iso; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else

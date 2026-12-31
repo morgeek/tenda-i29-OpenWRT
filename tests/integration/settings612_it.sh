@@ -278,6 +278,20 @@ call manageMultiPsk '{"section":"radio1_0","action":"delete","id":1}'; good "one
 call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; confirm
 uci show wireless | grep -q wifi-station && ko "keys left" || ok "none left"
 
+echo "=== nobody confirms: the list of the keys and the isolation of the guests go back with the network"
+back() { call configGuard '{"action":"rollback"}'; good "$1"; sleep 2; }
+keys() { call getStatus '{}'; echo "$R" > /tmp/psk.json; echo "$(jsonfilter -i /tmp/psk.json -e '@.multi_psk.radio1_0.entries[*].label' | tr '\n' ' ')$(uci show wireless | grep -c =wifi-station)"; }
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; good "a first key"; back "not confirmed"
+[ ! -e /etc/hostapd.psk.radio1_0 ] && [ "$(keys)" = 0 ] && ok "no key, and no list" || ko "$(keys), $(ls /etc/hostapd.psk.radio1_0)"
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; confirm
+call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; back "not confirmed"
+[ "$(keys)" = "Essai 1" ] && ok "the key works again, and the page shows it" || ko "a key that works and that nobody sees: $(keys)"
+call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; confirm
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"block_lan":true,"allow_hosts":"192.168.77.9"}'; confirm
+cp /etc/i29pro_guest_iso.conf /tmp/iso0; grep -qx block_5g=1 /tmp/iso0 || ko "no isolation to begin with"
+call configureGuestSsid '{"band":"5g","enabled":false}'; good "the guests switched off"; back "not confirmed"
+[ "$(uci -q get wireless.radio1_1.disabled)" = 0 ] && cmp -s /tmp/iso0 /etc/i29pro_guest_iso.conf && ok "they are back, still kept out of the home network" || ko "back without their isolation: $(tr '\n' ' ' < /etc/i29pro_guest_iso.conf)"
+
 echo "=== network, applied by the real netifd"
 for i in lan0 lan1; do ip link add $i type veth peer name x$i; ip link set x$i up; done
 ubusd & sleep 1
