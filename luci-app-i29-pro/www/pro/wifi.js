@@ -323,8 +323,8 @@
         var st = d.steering, sb2 = $('steer-badges');
         if (sb2) {
           clearEl(sb2);
-          sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), (st.backend || 'steerd') + ': ' + (st.enable ? 'ON' : 'OFF')));
-          // Real state read from hostapd, not the steerd setting; '-' when the router cannot tell.
+          sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), (st.backend || 'usteer') + ': ' + (st.enable ? 'ON' : 'OFF')));
+          // Real state read from hostapd, not the setting of the steering; '-' when the router cannot tell.
           // usteer switches 802.11k on by itself, and writes hostapd's list of neighbours every second.
           var usteerOn = st.backend === 'usteer' && !!st.enable;
           if ($('nr-off')) $('nr-off').hidden = usteerOn || st.dot11k !== false;
@@ -495,7 +495,7 @@
       '5g': [['anacax', '802.11a/n/ac/ax', 160], ['anac', '802.11a/n/ac', 160], ['an', '802.11a/n', 40], ['a', '802.11a', 20]]
     };
     function syncRadioWidths() {
-      if (cap('acs') || !$('rcfg-ht')) return;   // stock system: its own driver decides
+      if (cap('acs') || !$('rcfg-ht')) return;   // a driver that chooses its channel itself
       var ch = Number($('rcfg-ch').value), band = $('rcfg-band').value, sel = $('rcfg-ht');
       var mode = MODES[band].filter(function (m) { return m[0] === $('rcfg-mode').value; })[0];
       var top = Math.min(band === '5g' ? radioTopWidth(ch) : 40, mode ? mode[2] : 160);

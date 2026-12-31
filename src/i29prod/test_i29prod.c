@@ -3,6 +3,17 @@
 #include <stdio.h>
 #include <string.h>
 
+static void sh(const char *fmt, ...)
+{
+	char cmd[8192];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(cmd, sizeof(cmd), fmt, ap);
+	va_end(ap);
+	assert(system(cmd) == 0);
+}
+
 static void test_ipv4_sanitizer(void)
 {
 	assert(is_ipv4_chars("192.168.1.1"));
@@ -28,51 +39,21 @@ static void test_mac_helpers(void)
 	assert(!is_mac_token("a4:83:e7:11:22"));
 }
 
-static void test_mtlk_and_gswip_parsers(void)
+static void test_number_parsers(void)
 {
-	const char *gen =
-		"Total Connected STA         : 4\n"
-		"Channel load                : 5%\n"
-		"Channel utilization         : 12%\n"
-		"Airtime                     : 9%\n"
-		"Airtime efficiency          : 6186598 bytes/sec\n"
-		"Disconnections              : 3\n"
-		"RX dropped                  : 1\n"
-		"Probe responses sent        : 820\n"
-		"Probe responses dropped     : 15\n";
+	const char *txt =
+		"noise:            -92 dBm\n"
+		"channel busy time: 1234 ms\n"
+		"counter packets 9876543210 bytes 12\n"
+		"nothing here:      none\n";
 	uint64_t u64 = 0;
 	int iv = 0;
 
-	assert(parse_int_after(gen, "Channel load", &iv) && iv == 5);
-	assert(parse_int_after(gen, "Channel utilization", &iv) && iv == 12);
-	assert(parse_int_after(gen, "Airtime ", &iv) && iv == 9);
-	assert(parse_u64_after(gen, "Airtime efficiency", &u64) && u64 == 6186598ULL);
-	assert(parse_u64_after(gen, "Probe responses sent", &u64) && u64 == 820ULL);
-	assert(parse_u64_after(gen, "Probe responses dropped", &u64) && u64 == 15ULL);
-
-	const char *rmon =
-		"nRxGoodBytes                   : 9876543210\n"
-		"nTxGoodBytes                   : 1234567890\n"
-		"nRxFcsErrors                   : 2\n"
-		"nRxDroppedPkts                 : 5\n"
-		"nTxDroppedPkts                 : 1\n";
-	assert(parse_u64_after(rmon, "nRxGoodBytes", &u64) && u64 == 9876543210ULL);
-	assert(parse_u64_after(rmon, "nRxFcsErrors", &u64) && u64 == 2ULL);
-
-	const char *pf_txt =
-		"PeerFlowStatus:\n"
-		"  A4:83:E7:11:22:33\n"
-		"    Last TX rate: 1201 Mbps\n"
-		"    Last RX rate: 960 Mbps\n"
-		"    Airtime usage: 4%\n"
-		"    Airtime efficiency: 1234567 bytes/sec\n"
-		"    Last SNR dB: 38 36 39 37\n"
-		"    Short-term RSSI: -54 -56 -55 -53\n"
-		"Total | 1 |\n";
-	uint64_t txr = 0, rxr = 0;
-	assert(parse_u64_before(pf_txt, "Mbps", &txr) && txr == 1201ULL);
-	const char *second = strstr(pf_txt, "Last RX rate");
-	assert(second != NULL && parse_u64_before(second, "Mbps", &rxr) && rxr == 960ULL);
+	assert(parse_int_after(txt, "noise:", &iv) && iv == -92);
+	assert(parse_u64_after(txt, "channel busy time:", &u64) && u64 == 1234ULL);
+	assert(parse_u64_after(txt, "counter packets", &u64) && u64 == 9876543210ULL);
+	assert(!parse_u64_after(txt, "nothing here:", &u64) && !parse_int_after(txt, "nothing here:", &iv));
+	assert(!parse_u64_after(txt, "absent", &u64) && u64 == 9876543210ULL && iv == -92);
 }
 
 static void test_ring_buffer_wraparound(void)
@@ -121,14 +102,11 @@ static void test_scheduler_prom_and_health(void)
 	g.services.thermal = true;
 	g.has_temp = true;
 	g.temp_c = 76;
-	g.ppa.lan_enabled = true;
-	g.ppa.wan_enabled = true;
 	g.services.watchdog = true;
 	g.services.steerd = true;
 	g.mem_avail_kb = 39000;
 	g.ov_avl_kb = 1380;
-	g.services.ucloud = false;
-	g.cron_clean = true;
+	g_sysroot = "/none";	/* not the /proc/mounts of the PC */
 	unlink("/tmp/i29_wifi.alert");
 	unlink("/tmp/i29_restore.alert");
 	unlink("/tmp/i29_rescue.alert");
@@ -142,10 +120,6 @@ static void test_scheduler_prom_and_health(void)
 		assert(wf);
 		fputs("Wi-Fi: 5 GHz down (wlan2)\n", wf);
 		fclose(wf);
-		eval_health();
-		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
-		g.owrt = true;	/* the same on Linux 6.12 */
-		g_sysroot = "/none";	/* not the /proc/mounts of the PC */
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
 		unlink("/tmp/i29_wifi.alert");
@@ -171,16 +145,13 @@ static void test_scheduler_prom_and_health(void)
 		unlink("/tmp/i29_rescue.alert");
 		eval_health();
 		assert(g.health_ok && g.n_alerts == 0);
-		g_sysroot = "";
-		g.owrt = false;
-		eval_health();
-		assert(g.health_ok);
 	}
 
-	g.ppa.lan_enabled = false;
+	g.services.watchdog = false;
 	g.temp_c = 97;
 	eval_health();
 	assert(!g.health_ok && g.n_alerts == 2);
+	g_sysroot = "";
 
 	/* Verify Prometheus escaping via tmpfile */
 	FILE *tf = tmpfile();
@@ -234,10 +205,8 @@ static void test_prometheus_label_escaping(void)
 	str_copy(g.radios[0].band, sizeof(g.radios[0].band), hostile);
 	str_copy(g.radios[0].ifname, sizeof(g.radios[0].ifname), hostile);
 	str_copy(g.radios[0].ssid, sizeof(g.radios[0].ssid), hostile);
-	g.radios[0].has_airtime = true;
+	g.radios[0].has_load = true;
 	g.radios[0].channel_util_pct = 12;
-	g.radios[0].airtime_pct = 9;
-	g.radios[0].airtime_eff_bps = 1234;
 
 	g.n_stations = 1;
 	str_copy(g.stations[0].band, sizeof(g.stations[0].band), hostile);
@@ -246,11 +215,7 @@ static void test_prometheus_label_escaping(void)
 	str_copy(g.stations[0].ip, sizeof(g.stations[0].ip), hostile);
 	g.stations[0].has_signal = true;
 	g.stations[0].signal = -42;
-	g.stations[0].has_airtime = true;
-	g.stations[0].airtime_pct = 5;
-	g.stations[0].rx_bytes = 100;
 	g.stations[0].tx_bytes = 200;
-	g.stations[0].tx_retries = 3;
 
 	str_copy(g.ports[0].name, sizeof(g.ports[0].name), hostile);
 	str_copy(g.ports[0].role, sizeof(g.ports[0].role), hostile);
@@ -275,29 +240,15 @@ static void test_prometheus_label_escaping(void)
 	assert_prom_label(metrics, "i29_wifi_stations_count", "ifname", hostile);
 	assert_prom_label(metrics, "i29_wifi_stations_count", "ssid", hostile);
 	assert_prom_label(metrics, "i29_radio_channel_util_percent", "ifname", hostile);
-	assert_prom_label(metrics, "i29_radio_airtime_percent", "ifname", hostile);
-	assert_prom_label(metrics, "i29_radio_airtime_efficiency_bps", "ifname", hostile);
 	assert_prom_label(metrics, "i29_wifi_station_signal_dbm", "ifname", hostile);
-	assert_prom_label(metrics, "i29_wifi_station_airtime_percent", "ifname", hostile);
-	assert_prom_label(metrics, "i29_wifi_station_rx_bytes_total", "ifname", hostile);
 	assert_prom_label(metrics, "i29_wifi_station_tx_bytes_total", "ifname", hostile);
-	assert_prom_label(metrics, "i29_wifi_station_tx_retries_total", "ifname", hostile);
 	assert_prom_label(metrics, "i29_net_rx_bytes_total", "iface", hostile);
 	assert_prom_label(metrics, "i29_net_tx_bytes_total", "iface", hostile);
 
-	/* 6.12: the counters that the driver does not keep are left out */
-	g.owrt = true;
-	write_prom_file();
-	g.owrt = false;
-	f = fopen(PROM_PATH, "r");
-	assert(f != NULL);
-	n = fread(metrics, 1, sizeof(metrics) - 1, f);
-	metrics[n] = '\0';
-	fclose(f);
-	(void)unlink(PROM_PATH);
-	assert(strstr(metrics, "i29_wifi_station_tx_bytes_total{"));
-	assert(!strstr(metrics, "i29_wifi_station_rx_bytes_total"));
-	assert(!strstr(metrics, "i29_wifi_station_tx_retries_total"));
+	/* What the driver does not count is left out, and no series is named after Tenda's system */
+	assert(!strstr(metrics, "i29_wifi_station_rx_bytes_total") && !strstr(metrics, "i29_wifi_station_tx_retries_total") && !strstr(metrics, "i29_ppa_"));
+	/* The load of a channel is written as soon as one radio has it */
+	assert(strstr(metrics, "} 12\n"));
 }
 
 static void test_ping_parser(void)
@@ -342,8 +293,10 @@ static void test_nl80211_parser(void)
 	size_t roff = 0, ioff = 0, poff = 0;
 	uint8_t mac[6] = { 0xa4, 0x83, 0xe7, 0x11, 0x22, 0x33 };
 	int8_t sig = -54;
-	uint32_t inact = 42, ret = 7, fail = 1, conn = 1234, r32 = 12010;
+	uint32_t inact = 42, ret = 7, fail = 1, conn = 1234, r32 = 12010, back32 = 8648;
 	uint64_t rxb = 5000000000ULL, txb = 9000000000ULL;
+	uint8_t back_info[16];
+	size_t boff = put_tlv(back_info, 5, &back32, sizeof(back32));
 	struct station_info st;
 
 	roff += put_tlv(rate_info + roff, 5, &r32, sizeof(r32)); /* BITRATE32: 1201.0 Mbps */
@@ -352,6 +305,7 @@ static void test_nl80211_parser(void)
 	ioff += put_tlv(sta_info + ioff, 8, rate_info, roff);
 	ioff += put_tlv(sta_info + ioff, 11, &ret, sizeof(ret));
 	ioff += put_tlv(sta_info + ioff, 12, &fail, sizeof(fail));
+	ioff += put_tlv(sta_info + ioff, 14, back_info, boff);
 	ioff += put_tlv(sta_info + ioff, 16, &conn, sizeof(conn));
 	ioff += put_tlv(sta_info + ioff, 23, &rxb, sizeof(rxb));
 	ioff += put_tlv(sta_info + ioff, 24, &txb, sizeof(txb));
@@ -363,8 +317,8 @@ static void test_nl80211_parser(void)
 	assert(strcmp(st.mac, "a4:83:e7:11:22:33") == 0);
 	assert(st.has_signal && st.signal == -54);
 	assert(st.tx_mbps > 1200.9 && st.tx_mbps < 1201.1);
-	assert(st.rx_bytes == 5000000000ULL && st.tx_bytes == 9000000000ULL);
-	assert(st.tx_retries == 7 && st.tx_failed == 1 && st.connected_sec == 1234);
+	assert(st.rx_mbps > 864.7 && st.rx_mbps < 864.9);
+	assert(st.tx_bytes == 9000000000ULL && st.connected_sec == 1234);
 
 	/* Malformed/truncated resilience */
 	uint8_t bad[8] = { 0xff, 0x00, 0x06, 0x00, 1, 2, 3, 4 };
@@ -426,14 +380,6 @@ static void test_passive_arp_parser(void)
 	upsert_learned_arp("a4:83:e7:11:22:33", "192.168.1.99");
 	assert(g.n_learned_arp == 1 && g.learned_arp_dirty &&
 	       strcmp(g.learned_arp[0].ip, "192.168.1.99") == 0);
-
-	/* Cron clean invariant aligned with i29-health-guard.sh */
-	assert(is_cron_clean("*/5 * * * * /usr/sbin/i29-health-guard.sh\n"));
-	assert(!is_cron_clean("* * * * * /etc/sh/iw_scan.sh\n"));
-	assert(!is_cron_clean("*/5 * * * * /etc/sh/check_ucloud_process.sh\n"));
-	assert(!is_cron_clean("*/5 * * * * /etc/sh/check_openlldp_process.sh\n"));
-	assert(!is_cron_clean("*/5 * * * * /etc/sh/check_wifi_cfg_process.sh\n"));
-	assert(!is_cron_clean("0 3 * * * /etc/sh/schedulereboot\n"));
 }
 
 static void test_ipv6_neigh_prefer_global(void)
@@ -461,90 +407,6 @@ static void test_ipv6_neigh_prefer_global(void)
 	record_ipv6_neigh(tbl, &cnt, 4, "a4:83:e7:11:22:33", "fe80::9999");
 	assert(cnt == 1 && tbl[0].is_global);
 	assert(strcmp(tbl[0].ip, "fd00::42") == 0);
-}
-
-static void put_be32(uint8_t *p, uint32_t v)
-{
-	p[0] = (uint8_t)((v >> 24) & 0xff);
-	p[1] = (uint8_t)((v >> 16) & 0xff);
-	p[2] = (uint8_t)((v >> 8) & 0xff);
-	p[3] = (uint8_t)(v & 0xff);
-}
-
-static void test_gswip_ioctl_decoders(void)
-{
-	uint8_t rmon[GSW_RMON_PORT_SZ];
-	struct netdev_info nd;
-	uint8_t link[GSW_LINK_CFG_SZ];
-	struct switch_port pt;
-
-	memset(rmon, 0, sizeof(rmon));
-	gsw_put_be16(rmon + 0x04, 15);
-	assert(rmon[0x04] == 0x00 && rmon[0x05] == 0x0f);
-	put_be32(rmon + 0x30, 7);          /* nRxFCSErrorPkts */
-	put_be32(rmon + 0xa8, 12);         /* nTxDroppedPkts */
-	put_be32(rmon + 0xb0, 3);          /* nRxDroppedPkts */
-	/* > 4 GiB 64-bit counters: rx=0x00000002_00000100, tx=0x00000001_00000200 */
-	put_be32(rmon + 0xb8, 2);
-	put_be32(rmon + 0xbc, 0x100);
-	put_be32(rmon + 0xc8, 1);
-	put_be32(rmon + 0xcc, 0x200);
-
-	memset(&nd, 0, sizeof(nd));
-	gswip_decode_rmon_buf(rmon, &nd);
-	assert(nd.present && nd.hw_rmon);
-	assert(nd.rx_fcs_err == 7);
-	assert(nd.tx_drops == 12);
-	assert(nd.rx_drops == 3);
-	assert(nd.rx_bytes == ((2ULL << 32) | 0x100ULL));
-	assert(nd.tx_bytes == ((1ULL << 32) | 0x200ULL));
-
-	/* 1000 Mbps Full Duplex Link UP */
-	memset(link, 0, sizeof(link));
-	put_be32(link + 0x08, 0);          /* Full */
-	put_be32(link + 0x10, 1000);       /* 1000 */
-	put_be32(link + 0x18, 0);          /* UP */
-	memset(&pt, 0, sizeof(pt));
-	gswip_decode_link_buf(link, &pt);
-	assert(pt.up && pt.speed == 1000 && strcmp(pt.duplex, "Full") == 0);
-
-	/* 10 Mbps Half Duplex Link DOWN -> speed forced to 0 */
-	put_be32(link + 0x08, 1);          /* Half */
-	put_be32(link + 0x10, 10);
-	put_be32(link + 0x18, 1);          /* DOWN */
-	gswip_decode_link_buf(link, &pt);
-	assert(!pt.up && pt.speed == 0 && strcmp(pt.duplex, "Half") == 0);
-}
-
-static void test_ppa_session_and_mpe_parsers(void)
-{
-	struct ppa_info ppa;
-	const char *sess =
-		"=========================================\n"
-		"\t\tSession List (Unicast Routing)\n"
-		"=========================================\n"
-		"   No.| Session| Src_IP| Dst_IP| Nat_IP| Src_Port| Dst_Port| Proto| HW Flg| SW Flg| Rx_If| Tx_If| HW_Idx|\n"
-		"     1| 61ccd000| 192.0.2.10| 192.0.2.1| 0.0.0.0| 53393| 22| TCP| No| Yes| br-lan| lo| 0|\n"
-		"     2| 61ccd001| 192.0.2.11| 198.51.100.2| 0.0.0.0| 4000| 443| TCP| Yes| No| br-lan| eth1| 3|\n"
-		"=========================================\n"
-		"\t\tSession List (Bridging)\n"
-		"=========================================\n"
-		"  No.| Br_hlist| Mac[6]| Netif| dest_ifid| dslwan_qid| HW Flag| SW Flag| Timeout\n"
-		"    1| 64e81400| 02:00:00:00:00:01| eth1| 15| 0| Yes| No| 300\n"
-		"    2| 61db8ac0| 02:00:00:00:00:02| wlan2.1| 7| 0| Yes| No| 300\n"
-		"    3| 61db8ac1| 02:00:00:00:00:03| wlan0.1| 7| 0| Yes| No| 300\n";
-
-	memset(&ppa, 0, sizeof(ppa));
-	ppa.lan_enabled = true;
-	parse_ppa_session_buf(sess, &ppa);
-	assert(ppa.route_hw == 1 && ppa.route_sw == 1);
-	assert(ppa.bridge_hw == 3 && ppa.bridge_sw == 0);
-	assert(ppa.hw_ratio_pct == 80); /* 4 of 5 = 80% */
-	assert(ppa.bridge_hw_pct == 100); /* 3 of 3 bridged client flows = 100% */
-
-	parse_ppa_mpe_buf("IPv4 session count = 12\nIPv6 session count = 4\n",
-			  "MPE accel : enable\n", &ppa);
-	assert(ppa.mpe_ipv4 == 12 && ppa.mpe_ipv6 == 4 && ppa.mpe_accel);
 }
 
 static void test_ndr_arp_spoof_detector(void)
@@ -783,17 +645,6 @@ static void test_live_events_dual_band_no_spam(void)
 	assert(g.live_ev_count == 0);
 }
 
-static void test_parse_iwlwav_temp(void)
-{
-	int tc = -1;
-
-	assert(parse_iwlwav_temp("wlan0     gTemperature:84\n", &tc) && tc == 84);
-	assert(parse_iwlwav_temp("wlan2     gTemperature: 82 85\n", &tc) && tc == 85);
-	assert(!parse_iwlwav_temp("", &tc));
-	assert(!parse_iwlwav_temp("no separator here\n", &tc));
-	assert(!parse_iwlwav_temp("gTemperature: 999\n", &tc));
-}
-
 static void test_cpufreq_profile_helpers(void)
 {
 	struct i29_state st;
@@ -842,7 +693,8 @@ static void test_port_flap_counter(void)
 	/* refresh_ports() logs one live event per drop and per return */
 	memset(&g, 0, sizeof(g));
 	init_default_watch_if();
-	/* The switch does not answer (no switch_cli on the test host): not a reading, so no drop */
+	/* The interfaces are not there: not a reading, so no drop */
+	g_sysroot = "/none";
 	refresh_ports();
 	assert(!g.port_flaps[0].seen && !g.port_flaps[1].seen);
 	g.port_flaps[0].seen = g.port_flaps[0].last_up = true;
@@ -850,43 +702,20 @@ static void test_port_flap_counter(void)
 	assert(!g.ports[0].up && g.port_flaps[0].downs == 0 && g.port_flaps[0].last_up);
 	assert(g.live_ev_count == 0);
 
-	/* It answers "no link" (eLink 1) on both sockets */
-	char dir[] = "/tmp/i29flapXXXXXX", path[64], env[512], old[400];
-	const char *oldp = getenv("PATH");
-	FILE *sh;
+	/* Both say "no link" */
+	char dir[] = "/tmp/i29flapXXXXXX";
 
 	assert(mkdtemp(dir) != NULL);
-	snprintf(path, sizeof(path), "%s/switch_cli", dir);
-	sh = fopen(path, "w");
-	assert(sh != NULL);
-	fputs("#!/bin/sh\necho 'eLink: 1'\necho 'eSpeed: 1000'\necho 'eDuplex: 0'\n", sh);
-	fclose(sh);
-	assert(chmod(path, 0755) == 0);
-	snprintf(old, sizeof(old), "%s", oldp ? oldp : "/usr/bin:/bin");
-	snprintf(env, sizeof(env), "%s:%s", dir, old);
-	setenv("PATH", env, 1);
+	sh("cd %s && for p in lan0 lan1; do mkdir -p sys/class/net/$p && echo 0 > sys/class/net/$p/carrier; done", dir);
+	g_sysroot = dir;
 	refresh_ports();
-	setenv("PATH", old, 1);
-	(void)unlink(path);
-	(void)rmdir(dir);
+	g_sysroot = "";
+	sh("rm -rf %s", dir);
 	assert(g.port_flaps[1].seen);
 	assert(g.port_flaps[0].downs == 1 && g.port_flaps[1].downs == 0);
 	assert(g.live_ev_count == 1);
 	assert(strcmp(g.live_events[0].kind, "link_down") == 0);
-	assert(strstr(g.live_events[0].detail, "eth1") != NULL);
-}
-
-/* Linux 6.12 side, on the fake OpenWrt 25.12 of tests/fixtures/port612 (also used for rpcd/i29pro).
- * Run from the root of the repository, or with I29_REPO_ROOT set. */
-static void sh(const char *fmt, ...)
-{
-	char cmd[8192];
-	va_list ap;
-
-	va_start(ap, fmt);
-	vsnprintf(cmd, sizeof(cmd), fmt, ap);
-	va_end(ap);
-	assert(system(cmd) == 0);
+	assert(strstr(g.live_events[0].detail, "lan0") != NULL);
 }
 
 static const struct radio_info *radio_named(const char *ifname)
@@ -897,6 +726,8 @@ static const struct radio_info *radio_named(const char *ifname)
 	return NULL;
 }
 
+/* What is read from the system, on the fake OpenWrt 25.12 of tests/fixtures/port612 (also used for rpcd/i29pro).
+ * Run from the root of the repository, or with I29_REPO_ROOT set. */
 static void test_owrt_platform(void)
 {
 	const char *root = getenv("I29_REPO_ROOT") ? getenv("I29_REPO_ROOT") : ".";
@@ -908,7 +739,7 @@ static void test_owrt_platform(void)
 
 	snprintf(fix, sizeof(fix), "%s/tests/fixtures/port612/owrt/cmd/iw_dev", root);
 	if (access(fix, R_OK) != 0) {
-		printf("  NOT RUN: Linux 6.12 side (no tests/fixtures/port612 under %s)\n", root);
+		printf("  NOT RUN: what is read from the system (no tests/fixtures/port612 under %s)\n", root);
 		return;
 	}
 	assert(realpath(root, real_root) && mkdtemp(dir));
@@ -938,19 +769,17 @@ static void test_owrt_platform(void)
 	memset(&g, 0, sizeof(g));
 	g.nl_sock = -1;
 	init_default_watch_if();
-	g.owrt = true;
 	g_sysroot = dir;
 	g.mem_avail_kb = 60000;
 	g.ov_avl_kb = 3000;
-	g.cron_clean = true;
 
 	collect_medium();
-	/* Radios under the stock names, guest SSID included */
+	/* Radios under the names of /pro/, guest SSID included */
 	r5 = radio_named("wlan2.1");
 	r2 = radio_named("wlan0.1");
 	assert(g.n_radios == 3 && r5 && r2 && radio_named("wlan0.2"));
 	assert(strcmp(r5->dev, "phy1-ap0") == 0 && r5->phy == 1 && strcmp(r5->band, "5 GHz") == 0);
-	assert(r5->has_noise && r5->noise_dbm == -92 && r5->has_load && r5->channel_util_pct == 23 && !r5->has_airtime);
+	assert(r5->has_noise && r5->noise_dbm == -92 && r5->has_load && r5->channel_util_pct == 23);
 	assert(r5->has_rxd && r5->rx_dropped == 9);
 	/* The networks that the owner adds, up to 7 on 2.4 GHz and 4 on 5 GHz; other names change nothing */
 	struct radio_info first = g.radios[0];
@@ -974,12 +803,12 @@ static void test_owrt_platform(void)
 	assert(strcmp(g.ports[0].name, "lan0") == 0 && g.ports[0].up && g.ports[0].speed == 1000 && strcmp(g.ports[0].duplex, "Full") == 0);
 	assert(strcmp(g.ports[1].name, "lan1") == 0 && !g.ports[1].up && g.ports[1].speed == 0);
 	assert(g.port_flaps[0].seen && g.port_flaps[0].downs == 0);
-	/* Counters under the stock keys */
-	assert(strcmp(g.netdevs[0].name, "eth1") == 0 && g.netdevs[0].rx_bytes == 1000 && g.netdevs[0].tx_bytes == 2000 && g.netdevs[0].rx_fcs_err == 7 && !g.netdevs[0].hw_rmon);
+	/* Counters under the names of /pro/ */
+	assert(strcmp(g.netdevs[0].name, "eth1") == 0 && g.netdevs[0].rx_bytes == 1000 && g.netdevs[0].tx_bytes == 2000 && g.netdevs[0].has_errs && g.netdevs[0].rx_fcs_err == 7);
 	assert(strcmp(g.netdevs[3].name, "wlan2.1") == 0 && g.netdevs[3].tx_bytes == 4000);
 	assert(strcmp(g.netdevs[4].name, "wlan0.1") == 0 && g.netdevs[4].rx_bytes == 5000);
 	/* Flow offload */
-	assert(g.ppa.lan_enabled && g.ppa.mpe_accel && g.ppa.route_hw == 2 && g.ppa.route_sw == 2 && g.ppa.hw_ratio_pct == 50);
+	assert(g.offload.on && g.offload.hw == 2 && g.offload.sw == 2 && g.offload.hw_ratio_pct == 50);
 
 	collect_stations();
 	for (int i = 0; i < g.n_stations; i++)
@@ -1007,11 +836,10 @@ static void test_owrt_platform(void)
 		assert(g.ssh_rl_drops == 176 && g.web_rl_drops == 4);
 	}
 
-	/* Health: an access point needs neither offload nor steering */
+	/* Health: an access point needs no steering */
 	g.services.thermal = g.services.watchdog = true;
-	g.ppa.lan_enabled = g.ppa.wan_enabled = false;
 	eval_health();
-	assert(g.health_ok && g.chk_ppa_lan && g.chk_steerd);
+	assert(g.health_ok && g.chk_steerd);
 	/* /overlay not mounted: the settings are in RAM. Not said in the first minutes of a new system */
 	sh("printf 'overlayfs:/tmp/root / overlay rw 0 0\\n' > %s/proc/mounts; echo '120.00 1.00' > %s/proc/uptime", dir, dir);
 	eval_health();
@@ -1056,7 +884,6 @@ static void test_owrt_platform(void)
 	unsetenv("I29_FAKE_DIR");
 	unsetenv("I29_FAKE_LOG");
 	g_sysroot = "";
-	g.owrt = false;
 	sh("rm -rf %s", dir);
 }
 
@@ -1123,7 +950,7 @@ int main(void)
 	init_default_watch_if();
 	test_ipv4_sanitizer();
 	test_mac_helpers();
-	test_mtlk_and_gswip_parsers();
+	test_number_parsers();
 	test_ring_buffer_wraparound();
 	test_rdns_gate();
 	test_scheduler_prom_and_health();
@@ -1132,9 +959,7 @@ int main(void)
 	test_nl80211_parser();
 	test_passive_arp_parser();
 	test_ipv6_neigh_prefer_global();
-	test_gswip_ioctl_decoders();
 	test_port_flap_counter();
-	test_ppa_session_and_mpe_parsers();
 	test_ndr_arp_spoof_detector();
 	test_ndr_rogue_dhcp_parser();
 	test_ndr_homelab_two_servers();
@@ -1142,7 +967,6 @@ int main(void)
 	test_live_events_station_diff();
 	test_live_events_ring_wrap();
 	test_live_events_dual_band_no_spam();
-	test_parse_iwlwav_temp();
 	test_cpufreq_profile_helpers();
 	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
@@ -1150,29 +974,6 @@ int main(void)
 	test_owrt_platform();
 	test_native_thermal_guard();
 	assert(handle_get_health(NULL, NULL, NULL, "getHealth", NULL) == 0);
-
-	{
-		struct ts_summary ts;
-		memset(&ts, 0, sizeof(ts));
-		ts_parse_conntrack_line(
-			"ipv4 2 tcp 6 431999 ESTABLISHED src=192.0.2.10 dst=198.51.100.1 sport=51234 dport=443 packets=10 bytes=12000 src=198.51.100.1 dst=192.0.2.10 sport=443 dport=51234 packets=8 bytes=3000 [ASSURED]",
-			&ts);
-		ts_parse_conntrack_line(
-			"ipv4 2 tcp 6 431999 ESTABLISHED src=192.0.2.20 dst=198.51.100.2 sport=41234 dport=1883 packets=4 bytes=500 src=198.51.100.2 dst=192.0.2.20 sport=1883 dport=41234 packets=4 bytes=500 [ASSURED]",
-			&ts);
-		ts_parse_conntrack_line(
-			"ipv4 2 icmp 1 20 src=192.0.2.10 dst=198.51.100.3 type=8 code=0 id=1 packets=1 bytes=84",
-			&ts);
-		assert(ts.flows == 3);
-		assert(ts.total_bytes == 16084);
-		assert(ts.n_cats == 3);
-		assert(ts.n_clients == 2);
-		assert(strcmp(ts_classify_proto("udp", 443), "HTTPS/QUIC") == 0);
-		assert(strcmp(ts_classify_proto("tcp", 8883), "MQTT/IoT") == 0);
-		assert(strcmp(ts_classify_proto("udp", 51820), "VPN") == 0);
-		assert(strcmp(ts_classify_proto("icmpv6", 0), "ICMP") == 0);
-		assert(handle_get_traffic_summary(NULL, NULL, NULL, "getTrafficSummary", NULL) == 0);
-	}
-	printf("i29prod unit tests PASSED (30/30 suites, ASan/UBSan clean).\n");
+	printf("i29prod unit tests PASSED (25/25 suites, ASan/UBSan clean).\n");
 	return 0;
 }

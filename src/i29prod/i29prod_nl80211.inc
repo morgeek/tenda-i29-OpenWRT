@@ -50,7 +50,7 @@ static bool parse_nl80211_sta_payload(const uint8_t *buf, size_t len,
 {
 	size_t off = 0;
 	bool has_mac = false, has_info = false;
-	bool has_rx64 = false, has_tx64 = false;
+	bool has_tx64 = false;
 
 	memset(st, 0, sizeof(*st));
 	while (off + sizeof(struct i29_nla_hdr) <= len) {
@@ -94,12 +94,6 @@ static bool parse_nl80211_sta_payload(const uint8_t *buf, size_t len,
 						st->inactive_ms = u32;
 					}
 					break;
-				case 2: /* RX_BYTES */
-					if (!has_rx64 && ipay_len >= 4) {
-						memcpy(&u32, ipay, 4);
-						st->rx_bytes = (uint64_t)u32;
-					}
-					break;
 				case 3: /* TX_BYTES */
 					if (!has_tx64 && ipay_len >= 4) {
 						memcpy(&u32, ipay, 4);
@@ -122,35 +116,16 @@ static bool parse_nl80211_sta_payload(const uint8_t *buf, size_t len,
 					}
 					break;
 				}
-				case 11: /* TX_RETRIES */
-					if (ipay_len >= 4) {
-						memcpy(&u32, ipay, 4);
-						st->tx_retries = u32;
-					}
-					break;
-				case 14: { /* RX_BITRATE (stock: mtlk gives its own figure) */
+				case 14: { /* RX_BITRATE */
 					uint32_t r100 = parse_nl80211_bitrate_100kbps(ipay, ipay_len);
-					if (g.owrt && r100 > 0)
+					if (r100 > 0)
 						st->rx_mbps = round1((double)r100 / 10.0);
 					break;
 				}
-				case 12: /* TX_FAILED */
-					if (ipay_len >= 4) {
-						memcpy(&u32, ipay, 4);
-						st->tx_failed = u32;
-					}
-					break;
 				case 16: /* CONNECTED_TIME */
 					if (ipay_len >= 4) {
 						memcpy(&u32, ipay, 4);
 						st->connected_sec = u32;
-					}
-					break;
-				case 23: /* RX_BYTES64 */
-					if (ipay_len >= 8) {
-						memcpy(&u64, ipay, 8);
-						st->rx_bytes = u64;
-						has_rx64 = true;
 					}
 					break;
 				case 24: /* TX_BYTES64 */
@@ -295,8 +270,7 @@ static bool nl80211_init(void)
 }
 
 static bool collect_radio_stations_nl80211(const struct radio_info *rad,
-					   const struct host_entry *arp, int n_arp,
-					   const struct peer_flow *pflow, int n_pf)
+					   const struct host_entry *arp, int n_arp)
 {
 	uint8_t req[128];
 	static uint8_t resp[32768];
@@ -373,7 +347,6 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 					str_copy(tmp.ip, sizeof(tmp.ip), ip_found ? ip_found : "-");
 					str_copy(tmp.ipv6, sizeof(tmp.ipv6), "-");
 					str_copy(tmp.hostname, sizeof(tmp.hostname), "-");
-					enrich_station(&tmp, pflow, n_pf);
 					g.stations[g.n_stations++] = tmp;
 				}
 			}
@@ -384,10 +357,9 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 #else
 static bool nl80211_init(void) { g.nl_ready = false; return false; }
 static bool collect_radio_stations_nl80211(const struct radio_info *rad,
-					   const struct host_entry *arp, int n_arp,
-					   const struct peer_flow *pflow, int n_pf)
+					   const struct host_entry *arp, int n_arp)
 {
-	(void)rad; (void)arp; (void)n_arp; (void)pflow; (void)n_pf;
+	(void)rad; (void)arp; (void)n_arp;
 	return false;
 }
 #endif

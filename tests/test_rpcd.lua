@@ -226,9 +226,6 @@ do	-- channel, width: what the radio cannot start on is refused, the radar check
 	assert(mod.radio_plan("24g", "auto", "VHT20") == nil and mod.radio_plan("24g", "6", "auto") == 20)
 end
 assert(not mod.valid_cpu_profile("powersave") and not mod.valid_cpu_profile(""))
-assert(mod.parse_iwlwav_temp("wlan0     gTemperature:84\n") == 84)
-assert(mod.parse_iwlwav_temp("wlan2     gTemperature: 82 85\n") == 85)
-assert(mod.parse_iwlwav_temp("invalid") == nil)
 
 -- 4. restoreBackup archive path allowlist / traversal tests
 assert(mod.restore_allowed_rel("etc/config/wireless"))

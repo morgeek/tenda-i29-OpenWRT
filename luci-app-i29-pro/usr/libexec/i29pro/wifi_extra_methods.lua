@@ -400,7 +400,7 @@ function M.steerStation(args, ctx)
 end
 
 function M.managePausedMacs(args, ctx)
-	local apply_ebtables_pause = ctx.apply_ebtables_pause
+	local apply_pause = ctx.apply_pause
 	local fs = ctx.fs
 	local read_paused_macs = ctx.read_paused_macs
 	local writefile_atomic = ctx.writefile_atomic
@@ -428,7 +428,7 @@ function M.managePausedMacs(args, ctx)
 		return { ok = false, error = "Invalid action (expected pause/resume/clear)" }
 	end
 	writefile_atomic(path, #list > 0 and (table.concat(list, "\n") .. "\n") or "", 600)
-	local applied = apply_ebtables_pause(list)
+	local applied = apply_pause(list)
 	fs.remove("/tmp/i29_slow.json")
 	if applied == false then
 		return { ok = false, error = "nftables refused the pause rules (kmod-nft-bridge missing?)", paused_macs = list }

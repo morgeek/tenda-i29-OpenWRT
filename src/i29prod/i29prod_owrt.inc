@@ -1,4 +1,4 @@
-/* Linux 6.12 / OpenWrt 25.12 backend, included from i29prod.c */
+/* What is read from the kernel and from OpenWrt, included from i29prod.c */
 /* Prefix of every path read here; set by the unit tests only. */
 static const char *g_sysroot = "";
 
@@ -15,17 +15,6 @@ static ssize_t owrt_read(char *buf, size_t sz, const char *fmt, ...)
 	vsnprintf(path + n, sizeof(path) - (size_t)n, fmt, ap);
 	va_end(ap);
 	return read_file_buf(path, buf, sz);
-}
-
-/* Anything that is not clearly the 6.12 image is the stock system. */
-static bool detect_owrt(void)
-{
-	char buf[128];
-
-	if (access("/proc/net/mtlk", F_OK) == 0 || access("/usr/bin/switch_cli", F_OK) == 0)
-		return false;
-	return read_file_buf("/proc/sys/kernel/osrelease", buf, sizeof(buf)) > 0 &&
-	       atoi(buf) >= 5 && access("/etc/openwrt_release", F_OK) == 0;
 }
 
 static bool owrt_net_stat(const char *dev, const char *what, uint64_t *out)
@@ -83,7 +72,7 @@ static bool owrt_read_port(const char *dev, struct switch_port *pt)
 	return true;
 }
 
-/* OpenWrt's flow offload (PAE on the GRX350) in place of Intel PPA: conntrack marks the flows. */
+/* OpenWrt's flow offload: conntrack marks the flows. */
 static void owrt_collect_offload(void)
 {
 	static char buf[8192];
@@ -113,13 +102,10 @@ static void owrt_collect_offload(void)
 		fclose(f);
 	}
 	tot = hw + sw + plain;
-	memset(&g.ppa, 0, sizeof(g.ppa));
-	g.hw_offload = sw_on && hw_on;
-	g.ppa.lan_enabled = g.ppa.wan_enabled = g.hw_offload;
-	g.ppa.mpe_accel = hw_on;
-	g.ppa.route_hw = hw;
-	g.ppa.route_sw = sw + plain;
-	g.ppa.hw_ratio_pct = (uint8_t)(tot ? (uint64_t)hw * 100 / tot : (g.hw_offload ? 100 : 0));
+	g.offload.on = sw_on && hw_on;
+	g.offload.hw = hw;
+	g.offload.sw = sw + plain;
+	g.offload.hw_ratio_pct = (uint8_t)(tot ? (uint64_t)hw * 100 / tot : (g.offload.on ? 100 : 0));
 }
 
 /* One access point of netifd: its wireless section tells the stock name, radio0_0 = wlan0.1 ... radio1_3 = wlan2.4 */
@@ -312,7 +298,7 @@ static void owrt_collect_temp(void)
 	}
 	if (d)
 		closedir(d);
-	/* temp_c drives the alerts: the hottest radio, as gPVT on stock */
+	/* temp_c drives the alerts: the hottest radio */
 	if (g.has_rf24_temp || g.has_rf5_temp) {
 		g.temp_c = !g.has_rf5_temp || (g.has_rf24_temp && g.rf24_temp_c > g.rf5_temp_c) ?
 			   g.rf24_temp_c : g.rf5_temp_c;
@@ -351,26 +337,6 @@ static bool owrt_option_is_on(const char *config)
 	return strcmp(val, "1") == 0;
 }
 
-/* The i29 is an access point: without a wan interface, flow offload does not matter. */
-static bool owrt_is_router(void)
-{
-	static char buf[8192];
-	char *wan, *next, dev[24] = "";
-
-	if (owrt_read(buf, sizeof(buf), "/etc/config/network") <= 0)
-		return false;
-	wan = strstr(buf, "config interface 'wan'");
-	if (!wan)
-		return false;
-	next = strstr(wan + 1, "\nconfig ");
-	if (next)
-		*next = '\0';
-	parse_uci_iface_override(wan, "device", dev, sizeof(dev));
-	if (!dev[0])
-		parse_uci_iface_override(wan, "ifname", dev, sizeof(dev));
-	return dev[0] != '\0';
-}
-
 /* /overlay not mounted: the settings are in RAM, the next start loses them. Normal in the first minutes of a new system. */
 static bool owrt_settings_kept(void)
 {
@@ -400,21 +366,16 @@ static bool owrt_settings_kept(void)
 
 static void owrt_eval_health(void)
 {
-	bool router = owrt_is_router();
 	bool steer = owrt_option_is_on("usteer") || owrt_option_is_on("dawn");
 	int n = 0;
 
 	g.chk_thermal_guard = g.services.thermal;
 	g.chk_temp_ok = g.has_temp && g.temp_c < 95;
-	g.chk_ppa_lan = !router || g.ppa.lan_enabled;
-	g.chk_ppa_wan = !router || g.ppa.wan_enabled;
 	g.chk_watchdog = g.services.watchdog;
 	g.chk_steerd = !steer || g.services.steerd;
 	g.chk_mem_ok = g.mem_avail_kb >= 15360;
 	g.chk_overlay_ok = g.ov_avl_kb >= 300;
-	g.chk_ucloud_stopped = true;
-	g.chk_cron_clean = g.cron_clean;
-	g.chk_settings_kept = !g.owrt || owrt_settings_kept();
+	g.chk_settings_kept = owrt_settings_kept();
 	{
 		const struct { bool ok; const char *msg; } c[] = {
 			{ g.chk_thermal_guard, "i29-thermal stopped" },
@@ -423,7 +384,6 @@ static void owrt_eval_health(void)
 			{ g.chk_steerd, "Band steering daemon stopped" },
 			{ g.chk_mem_ok, "Low available RAM (< 15 MiB)" },
 			{ g.chk_overlay_ok, "Low /overlay space (< 300 KiB)" },
-			{ g.chk_cron_clean, "Legacy ucloud cron entry present" },
 		};
 
 		for (size_t i = 0; i < ARRAY_SIZE(c) && n < MAX_ALERTS; i++)

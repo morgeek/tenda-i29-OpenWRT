@@ -80,20 +80,6 @@ emit("i29_radio_thermal_guard_running", "Thermal protection script running (1=ye
 	"i29_radio_thermal_guard_running " .. (th.guard_running and "1" or "0")
 })
 
-local ppa = data.ppa or {}
-emit("i29_ppa_lan_enabled", "Intel PPA LAN hardware offload enabled", "gauge", {
-	"i29_ppa_lan_enabled " .. (ppa.lan_enabled and "1" or "0")
-})
-emit("i29_ppa_wan_enabled", "Intel PPA WAN hardware offload enabled", "gauge", {
-	"i29_ppa_wan_enabled " .. (ppa.wan_enabled and "1" or "0")
-})
-emit("i29_ppa_lan_collisions", "Intel PPA LAN hash collision count", "gauge", {
-	"i29_ppa_lan_collisions " .. tostring(ppa.lan_collisions or 0)
-})
-emit("i29_ppa_wan_collisions", "Intel PPA WAN hash collision count", "gauge", {
-	"i29_ppa_wan_collisions " .. tostring(ppa.wan_collisions or 0)
-})
-
 local port_up, port_spd = {}, {}
 for _, pt in ipairs(data.ports or {}) do
 	local lbl = string.format('{port="%s",role="%s"}', esc(pt.name), esc(pt.role))
@@ -111,21 +97,15 @@ for _, r in ipairs(data.radios or {}) do
 	counts[r.ifname] = 0
 	rinfo[r.ifname] = r
 end
-local sig_lines, rx_lines, tx_lines, ret_lines = {}, {}, {}, {}
+local sig_lines, tx_lines = {}, {}
 for _, s in ipairs(data.stations or {}) do
 	if counts[s.ifname] ~= nil then counts[s.ifname] = counts[s.ifname] + 1 end
 	local lbl = string.format('{band="%s",ifname="%s",mac="%s",ip="%s"}', esc(s.band), esc(s.ifname), esc(s.mac), esc(s.ip))
 	if s.signal ~= nil then
 		sig_lines[#sig_lines + 1] = "i29_wifi_station_signal_dbm" .. lbl .. " " .. tostring(s.signal)
 	end
-	if s.rx_bytes ~= nil then
-		rx_lines[#rx_lines + 1] = "i29_wifi_station_rx_bytes_total" .. lbl .. " " .. tostring(s.rx_bytes)
-	end
 	if s.tx_bytes ~= nil then
 		tx_lines[#tx_lines + 1] = "i29_wifi_station_tx_bytes_total" .. lbl .. " " .. tostring(s.tx_bytes)
-	end
-	if s.tx_retries ~= nil then
-		ret_lines[#ret_lines + 1] = "i29_wifi_station_tx_retries_total" .. lbl .. " " .. tostring(s.tx_retries)
 	end
 end
 
@@ -136,9 +116,7 @@ for ifn, r in pairs(rinfo) do
 end
 if #cnt_lines > 0 then emit("i29_wifi_stations_count", "Associated Wi-Fi stations per radio", "gauge", cnt_lines) end
 if #sig_lines > 0 then emit("i29_wifi_station_signal_dbm", "Station signal strength in dBm", "gauge", sig_lines) end
-if #rx_lines > 0 then emit("i29_wifi_station_rx_bytes_total", "Station received bytes", "counter", rx_lines) end
 if #tx_lines > 0 then emit("i29_wifi_station_tx_bytes_total", "Station transmitted bytes", "counter", tx_lines) end
-if #ret_lines > 0 then emit("i29_wifi_station_tx_retries_total", "Station TX retry count", "counter", ret_lines) end
 
 local net_dev = fs.readfile("/proc/net/dev") or ""
 local WATCH_IF = { ["br-lan"] = true, ["eth1"] = true, ["eth0_4"] = true, ["wlan0.1"] = true, ["wlan2.1"] = true }

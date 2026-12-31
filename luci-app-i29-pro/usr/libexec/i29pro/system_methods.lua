@@ -265,10 +265,9 @@ function M.serviceAction(args, ctx)
 	end
 	local PROTECTED = {
 		boot = true, done = true, network = true, system = true, sysctl = true,
-		ppa = true, limitTemperature = true, ap_watchdog = true, steerd = true,
-		wireless = true, dropbear = true, uhttpd = true, rpcd = true, firewall = true,
+		dropbear = true, uhttpd = true, rpcd = true, firewall = true,
 		cron = true, log = true, urandom_seed = true, sysfixtime = true,
-		-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
+		-- the Wi-Fi daemon, its thermal guard and the boot confirmation
 		wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 	}
 	if (PROTECTED[name] or O.PROTECTED[name]) and (act == "stop" or act == "disable") then

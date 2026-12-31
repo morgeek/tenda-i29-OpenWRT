@@ -367,7 +367,7 @@ T162. On image 14, `losses` says `gswipr_p15 out=0` and `ethtool -S lan0` shows 
 
 - **The cause, read in the vendor's source and seen on the i29:** a frame that the CPU sends to `lan0` has the mark "redirect", and the counters of port 15 pass over such frames. They only count what the switch
   sends by itself, which never happens without hardware forwarding. Tenda's system shows it too: 57,826,496 unicast frames, but no broadcast and no multicast frame, although Linux had sent 347,887 frames by that port
-  ([readings of 2026-12-16](../../tests/fixtures/stock-2026-12-16/README.md)).
+  ([readings of 2026-12-16](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy/tests/fixtures/stock-2026-12-16)).
 - **Where they are counted:** in the table of the redirected frames, and the vendor counts this port with that table alone. It does not trust one reading of it: it reads each counter 20 times.
 - **From patch `0021` on**, `out` of `gswipr_p15` and `gswip_tx_redirect` of `ethtool -S lan0` come from that table, by the median of 15 readings. `gswip_tx_redirect_drop` is what the port dropped; `tx_drop` may count the same frames.
 - **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut) says it in a minute.

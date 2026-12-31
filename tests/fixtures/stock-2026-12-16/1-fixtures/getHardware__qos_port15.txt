@@ -1,6 +1,0 @@
-GSW_QOS_PORT_CFG_GET
-Returned values:
-----------------
-)
-	                              eClassMode:	0
-	                           nTrafficClass:	0

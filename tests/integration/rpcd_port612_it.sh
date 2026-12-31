@@ -68,7 +68,7 @@ local cjson = require "cjson"
 local VOLATILE = { system = true, history = true, rollback = true, services = true, ts = true,
 	mem_avail_kb = true, cpufreq = true, iperf3_available = true,
 	-- read from the host kernel of the test machine: /proc/modules, /proc/sys/net
-	crypto_eip97 = true, sysctl_hardened = true, leds = true }
+	sysctl_hardened = true, leds = true }
 local function canon(v)
 	if type(v) == "table" then
 		local keys, arr = {}, (#v > 0)
@@ -204,7 +204,6 @@ local mac_ok = hw.gswip_macs and #hw.gswip_macs == 2 and hw.gswip_macs[1].mac ==
 	and hw.gswip_macs[1].port_label == "LAN0 (PoE)" and hw.gswip_macs[1].age == 12 and hw.gswip_macs[2].port_label == "Wi-Fi wlan2.1"
 check("getHardwareOverview", mac_ok, "bridge table read from brforward, local entry left out")
 check("getHardwareOverview", hw.rf_thermals and hw.rf_thermals.soc_c == 72 and hw.rf_thermals.rf24_c == 83 and hw.rf_thermals.rf5_c == 79, "SoC and radio temperatures")
-check("getHardwareOverview", hw.crypto_eip97 and hw.crypto_eip97.loaded == true, "EIP-97 seen through safexcel")
 check("getHardwareOverview", hw.tx_limit and hw.tx_limit.live_5_dbm == 20 and hw.tx_limit.live_24_dbm == 17, "live TX power from nl80211")
 
 local so = load("getSystemOverview")
@@ -269,8 +268,9 @@ t() { # $1 = method, $2 = arguments; keeps /etc
 want() { case $R in *"$2"*) echo "  ok   $1" ;; *) echo "  FAIL $1: $(echo "$R" | cut -c1-300)"; fail=1 ;; esac; }
 ran() { case $L in *"$2"*) echo "  ok   $1" ;; *) echo "  FAIL $1: not run: $2"; echo "$L" | tail -5; fail=1 ;; esac; }
 notran() { case $L in *"$2"*) echo "  FAIL $1: run: $(echo "$L" | grep -F -- "$2" | head -2)"; fail=1 ;; *) echo "  ok   $1" ;; esac; }
+late() { sleep 1; L=$(cat "$I29_FAKE_LOG"); }	# what a program left behind has run in the meantime
 answer() { cat > "$OW/$(key "$1")"; } # what a fake command prints from now on (nothing = option not set)
-for c in tc iw; do install -m 755 "$SRC/tests/integration/port612_fake.sh" "/usr/sbin/$c"; done
+for c in tc iw i29-wifi-reload; do install -m 755 "$SRC/tests/integration/port612_fake.sh" "/usr/sbin/$c"; done
 find /etc -maxdepth 1 -name 'i29pro_*' -type f -delete
 
 t setCpuProfile '{"profile":"eco"}'; want "CPU: refused without a cpufreq driver" '"ok":false'
@@ -352,7 +352,7 @@ t getStatus '{}'; want "shown with this driver" '"more_clients":true'; want "64 
 for no in 0 32 65 128 100.5; do t setMaxClients "{\"max_clients\":$no}"; want "devices of a band: $no refused" '64 or 127'; done
 is "and the driver keeps 64" "$(cat "$KNOB")" 64
 cp "$OW/uci_show_wireless" /tmp/uci.keep; sed -i '/maxassoc/d' "$OW/uci_show_wireless"
-t setMaxClients '{"max_clients":127}'; want "127 devices" '"max_clients":127'; notran "127 devices: the Wi-Fi goes on" "wifi reload"; notran "127 devices: no setting of a network" "uci commit"
+t setMaxClients '{"max_clients":127}'; want "127 devices" '"max_clients":127'; late; notran "127 devices: the Wi-Fi goes on" "i29-wifi-reload"; notran "127 devices: no setting of a network" "uci commit"
 is "told to the driver" "$(cat "$KNOB")" 127; is "and written for the next start" "$(cat /etc/i29pro_max_clients)" 127
 t setLoadBalance '{"enabled":true,"max_clients":128,"kick_below_rssi":-85}'; want "client limit: 127 is the top now" '1-127'
 printf "wireless.radio0_0.maxassoc='64'\nwireless.radio0_1.maxassoc='20'\nwireless.radio1_0.maxassoc='64'\n" >> "$OW/uci_show_wireless"
@@ -447,7 +447,7 @@ t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G}"; want "a third network c
 t getStatus '{}'; want "caps: closed" '"more_networks":false'
 echo networks > /etc/i29pro_trials.conf; rm -f /tmp/i29_slow.json
 t getStatus '{}'; want "caps: opened by its name" '"more_networks":true'
-t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G}"; want "a third network on 2.4 GHz" '"section":"radio0_2"'; ran "made" "uci set wireless.radio0_2=wifi-iface"; ran "with its name" "uci set wireless.radio0_2.ssid=IoT"; notran "the guest network is left alone" "wireless.radio0_1."
+t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G}"; want "a third network on 2.4 GHz" '"section":"radio0_2"'; late; ran "the Wi-Fi reads the settings again" "i29-wifi-reload wifi"; ran "made" "uci set wireless.radio0_2=wifi-iface"; ran "with its name" "uci set wireless.radio0_2.ssid=IoT"; notran "the guest network is left alone" "wireless.radio0_1."
 t configureGuestSsid "{\"band\":\"5g\",\"slot\":3,$G}"; want "a fourth one on 5 GHz" '"section":"radio1_3"'
 for no in '"24g","slot":7' '"5g","slot":4' '"5g","slot":0' '"24g","slot":1.5' '"24g","slot":-1'; do t configureGuestSsid "{\"band\":$no,$G}"; want "refused: $no" 'Invalid network number'; notran "nothing written for $no" "uci set"; done
 t configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; want "one that is not there cannot go" 'does not exist'; t configureGuestSsid '{"band":"24g","slot":4,"enabled":false}'; want "nor be switched off" 'does not exist'; notran "nothing written then" "uci"' commit'

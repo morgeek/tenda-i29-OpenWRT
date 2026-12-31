@@ -19,6 +19,7 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN, STATUS, TRIALS = "docs/PLAN.md", "docs/STATUS.md", "docs/guides/I29_TRIALS.md"
 NEXT, INDEX, OLD = "docs/AGENT_NEXT.md", "docs/README.md", "docs/history/"
+BOARD, SERIES = "docs/grafana/tenda-i29-pro-dashboard.json", "src/i29prod/i29prod_prom.inc"
 DATED = {"docs/reference/HW_FINDINGS_2026-12-20.md",
          "docs/reference/NETWORK_STOP_2026-12-23.md"}      # named in the code and in patches: they keep their names
 # A heading that announces work. In another page than the plan it may only send the reader there.
@@ -36,7 +37,7 @@ def load():
         sys.exit("git ls-files gives %d names: run this in a clone" % len(names))
     pages = {}
     for f in names:
-        if f.endswith(".md"):
+        if f.endswith(".md") or f in (BOARD, SERIES):
             with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
                 pages[f] = fh.read()
     return names, pages
@@ -141,8 +142,15 @@ def index(names, pages):
         yield "%s has %d lines: it is one page" % (NEXT, pages[NEXT].count("\n"))
 
 
+def series(names, pages):
+    written = set(re.findall(r"# HELP (i29_\w+) ", pages[SERIES]))
+    for name in sorted(set(re.findall(r"i29_\w+", " ".join(re.findall(r'"expr": "(.*?)", "legend', pages[BOARD])))) - written):
+        yield "%s: %s, which i29prod does not write" % (BOARD, name)
+
+
 def check(names, pages):
-    return [x for part in (links, plan, one_place, index) for x in part(names, pages)]
+    text = {f: pages[f] for f in pages if f.endswith(".md")}
+    return [x for part in (links, plan, one_place, index) for x in part(names, text)] + list(series(names, pages))
 
 
 def broken(names, pages):
@@ -165,6 +173,7 @@ def broken(names, pages):
         ("a report with a date in its name", dict(pages, **{"docs/reference/AUDIT_2026-12-31.md": "x"}), "with a date in its name"),
         ("a page that the index forgets", dict(pages, **{"docs/guides/NEW.md": "x"}), "is not in docs/README.md"),
         ("an old page that does not say so", dict(pages, **{OLD + "ROADMAP.md": "# The plan\n\nThe current state is this page.\n"}), "says that it is past"),
+        ("a panel that would stay empty", but(BOARD, "i29_health_ok{", "i29_ppa_lan_enabled{"), "i29_ppa_lan_enabled, which"),
         ("a page for the agents that grows", plus(NEXT, "\n" * 60), "it is one page"),
     ]
     bad = 0
@@ -182,7 +191,7 @@ def main():
         print("  FAIL  " + x)
     if sys.argv[1:] == ["broken"]:
         found += [1] * broken(names, pages)
-    print("documents: %d pages, %s" % (len(pages), "%d FAIL" % len(found) if found else "ALL OK"))
+    print("documents: %d pages, %s" % (sum(f.endswith(".md") for f in pages), "%d FAIL" % len(found) if found else "ALL OK"))
     return 1 if found else 0
 
 

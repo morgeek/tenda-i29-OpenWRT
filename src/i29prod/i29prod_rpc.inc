@@ -1,4 +1,4 @@
-/* Ubus RPC handlers & traffic summary, included from i29prod.c */
+/* Ubus RPC handlers, included from i29prod.c */
 /* ---------- Ubus RPC Handlers ---------- */
 
 static void append_health_fields(void)
@@ -14,18 +14,11 @@ static void append_health_fields(void)
 	sub = blobmsg_open_table(&b, "checks");
 	blobmsg_add_u8(&b, "thermal_guard", g.chk_thermal_guard);
 	blobmsg_add_u8(&b, "temp_ok", g.chk_temp_ok);
-	if (!g.owrt) {	/* Tenda's system only: always true here, and the plugin does not have them */
-		blobmsg_add_u8(&b, "ppa_lan", g.chk_ppa_lan);
-		blobmsg_add_u8(&b, "ppa_wan", g.chk_ppa_wan);
-		blobmsg_add_u8(&b, "ucloud_stopped", g.chk_ucloud_stopped);
-	}
 	blobmsg_add_u8(&b, "watchdog", g.chk_watchdog);
 	blobmsg_add_u8(&b, "steerd", g.chk_steerd);
 	blobmsg_add_u8(&b, "mem_ok", g.chk_mem_ok);
 	blobmsg_add_u8(&b, "overlay_ok", g.chk_overlay_ok);
-	blobmsg_add_u8(&b, "cron_clean", g.chk_cron_clean);
-	if (g.owrt)
-		blobmsg_add_u8(&b, "settings_kept", g.chk_settings_kept);
+	blobmsg_add_u8(&b, "settings_kept", g.chk_settings_kept);
 	blobmsg_close_table(&b, sub);
 }
 
@@ -47,11 +40,8 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 
 	/* thermal */
 	tbl = blobmsg_open_table(&b, "thermal");
-	if (g.has_temp) {
+	if (g.has_temp)
 		blobmsg_add_u32(&b, "temp_c", (uint32_t)g.temp_c);
-		if (!g.owrt)
-			blobmsg_add_u32(&b, "raw", (uint32_t)g.temp_raw);
-	}
 	if (g.has_soc_temp)
 		blobmsg_add_u32(&b, "soc_temp_c", (uint32_t)g.soc_temp_c);
 	if (g.has_rf24_temp)
@@ -60,31 +50,20 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u32(&b, "rf5_temp_c", (uint32_t)g.rf5_temp_c);
 	/* i29-thermal acts on the processor (115 C) when the radios give no
 	 * temperature, as on the i29. */
-	bool soc_only = g.owrt && !g.has_rf24_temp && !g.has_rf5_temp;
+	bool soc_only = !g.has_rf24_temp && !g.has_rf5_temp;
 	blobmsg_add_u32(&b, "low_c", soc_only ? 110 : 105);
 	blobmsg_add_u32(&b, "high_c", soc_only ? 115 : 110);
 	blobmsg_add_u8(&b, "guard_running", g.services.thermal);
 	blobmsg_close_table(&b, tbl);
 
-	/* ppa */
+	/* The flows of the router mode; the same names as the plugin */
 	tbl = blobmsg_open_table(&b, "ppa");
-	blobmsg_add_u8(&b, "lan_enabled", g.ppa.lan_enabled);
-	blobmsg_add_u8(&b, "wan_enabled", g.ppa.wan_enabled);
-	blobmsg_add_u32(&b, "lan_max", g.ppa.lan_max);
-	blobmsg_add_u32(&b, "lan_collisions", g.ppa.lan_collisions);
-	blobmsg_add_u32(&b, "wan_max", g.ppa.wan_max);
-	blobmsg_add_u32(&b, "wan_collisions", g.ppa.wan_collisions);
-	blobmsg_add_u32(&b, "bridge_hw", g.ppa.bridge_hw);
-	blobmsg_add_u32(&b, "bridge_sw", g.ppa.bridge_sw);
-	blobmsg_add_u32(&b, "route_hw", g.ppa.route_hw);
-	blobmsg_add_u32(&b, "route_sw", g.ppa.route_sw);
-	blobmsg_add_u32(&b, "mpe_ipv4", g.ppa.mpe_ipv4);
-	blobmsg_add_u32(&b, "mpe_ipv6", g.ppa.mpe_ipv6);
-	blobmsg_add_u8(&b, "mpe_accel", g.ppa.mpe_accel);
-	blobmsg_add_u32(&b, "hw_ratio_pct", (uint32_t)g.ppa.hw_ratio_pct);
-	blobmsg_add_u32(&b, "bridge_hw_pct", (uint32_t)g.ppa.bridge_hw_pct);
-	if (g.owrt)
-		blobmsg_add_string(&b, "backend", "flowtable");
+	blobmsg_add_u8(&b, "lan_enabled", g.offload.on);
+	blobmsg_add_u8(&b, "wan_enabled", g.offload.on);
+	blobmsg_add_u32(&b, "route_hw", g.offload.hw);
+	blobmsg_add_u32(&b, "route_sw", g.offload.sw);
+	blobmsg_add_u32(&b, "hw_ratio_pct", (uint32_t)g.offload.hw_ratio_pct);
+	blobmsg_add_string(&b, "backend", "flowtable");
 	blobmsg_close_table(&b, tbl);
 
 	/* ports */
@@ -124,22 +103,11 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 			blobmsg_add_double(&b, "txpower", r->txpower);
 		if (r->has_noise)
 			blobmsg_add_u32(&b, "noise_dbm", (uint32_t)r->noise_dbm);
-		if (r->has_disconn)
-			blobmsg_add_u64(&b, "disconnections", r->disconnections);
 		if (r->has_rxd)
 			blobmsg_add_u64(&b, "rx_dropped", r->rx_dropped);
-		if (r->has_airtime) {
+		if (r->has_load) {
 			blobmsg_add_u32(&b, "channel_load_pct", (uint32_t)r->channel_load_pct);
 			blobmsg_add_u32(&b, "channel_util_pct", (uint32_t)r->channel_util_pct);
-			blobmsg_add_u32(&b, "airtime_pct", (uint32_t)r->airtime_pct);
-			blobmsg_add_u64(&b, "airtime_eff_bps", r->airtime_eff_bps);
-		} else if (r->has_load) {
-			blobmsg_add_u32(&b, "channel_load_pct", (uint32_t)r->channel_load_pct);
-			blobmsg_add_u32(&b, "channel_util_pct", (uint32_t)r->channel_util_pct);
-		}
-		if (r->has_probes) {
-			blobmsg_add_u64(&b, "probe_resp_sent", r->probe_resp_sent);
-			blobmsg_add_u64(&b, "probe_resp_dropped", r->probe_resp_dropped);
 		}
 		blobmsg_close_table(&b, sub);
 	}
@@ -159,27 +127,14 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_string(&b, "hostname", s->hostname);
 		if (s->has_signal)
 			blobmsg_add_u32(&b, "signal", (uint32_t)s->signal);
-		if (s->has_snr)
-			blobmsg_add_u32(&b, "snr_db", (uint32_t)s->snr_db);
 		if (s->tx_mbps > 0.0)
 			blobmsg_add_double(&b, "tx_mbps", s->tx_mbps);
 		if (s->rx_mbps > 0.0)
 			blobmsg_add_double(&b, "rx_mbps", s->rx_mbps);
-		if (s->has_airtime) {
-			blobmsg_add_u32(&b, "airtime_pct", (uint32_t)s->airtime_pct);
-			blobmsg_add_u64(&b, "airtime_eff_bps", s->airtime_eff_bps);
-		}
 		if (s->tx_bitrate[0])
 			blobmsg_add_string(&b, "tx_bitrate", s->tx_bitrate);
-		/* 6.12: the driver gives 269 bytes for 17,861 packets, and 0
-		 * for the retries and failures of every client. */
-		if (!g.owrt)
-			blobmsg_add_u64(&b, "rx_bytes", s->rx_bytes);
+		/* Not what a client sends (269 bytes for 17,861 packets), nor its retries and failures (always 0) */
 		blobmsg_add_u64(&b, "tx_bytes", s->tx_bytes);
-		if (!g.owrt) {
-			blobmsg_add_u32(&b, "tx_retries", s->tx_retries);
-			blobmsg_add_u32(&b, "tx_failed", s->tx_failed);
-		}
 		blobmsg_add_u32(&b, "inactive_ms", s->inactive_ms);
 		blobmsg_add_u32(&b, "connected_sec", s->connected_sec);
 		blobmsg_close_table(&b, sub);
@@ -201,10 +156,7 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		sub = blobmsg_open_table(&b, g.netdevs[i].name);
 		blobmsg_add_u64(&b, "rx_bytes", g.netdevs[i].rx_bytes);
 		blobmsg_add_u64(&b, "tx_bytes", g.netdevs[i].tx_bytes);
-		if (g.netdevs[i].hw_rmon) {
-			blobmsg_add_u8(&b, "hw_rmon", true);
-		}
-		if (g.netdevs[i].hw_rmon || g.netdevs[i].has_errs) {
+		if (g.netdevs[i].has_errs) {
 			blobmsg_add_u64(&b, "rx_fcs_err", g.netdevs[i].rx_fcs_err);
 			blobmsg_add_u64(&b, "rx_drops", g.netdevs[i].rx_drops);
 			blobmsg_add_u64(&b, "tx_drops", g.netdevs[i].tx_drops);
@@ -296,8 +248,6 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u8(&b, "steerd", g.services.steerd);
 	blobmsg_add_u8(&b, "thermal", g.services.thermal);
 	blobmsg_add_u8(&b, "watchdog", g.services.watchdog);
-	blobmsg_add_u8(&b, "tenda_ui", g.services.tenda_ui);
-	blobmsg_add_u8(&b, "ucloud", g.services.ucloud);
 	blobmsg_add_u8(&b, "iperf3", g.services.iperf3);
 	blobmsg_close_table(&b, sub);
 	blobmsg_close_table(&b, tbl);
@@ -424,15 +374,10 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&b, "fast_interval_ms",
 			(uint32_t)(g.cur_fast_ms ? g.cur_fast_ms : FAST_TICK_MS));
 	blobmsg_add_u8(&b, "nl80211_zero_fork", g.nl_ready);
-	blobmsg_add_u8(&b, "gswip_direct_ioctl", g.gswip_ioctl_ok);
 	blobmsg_add_u32(&b, "fast_forks",
 			g.nl_ready ? 0u : (uint32_t)(g.n_radios > 0 ? g.n_radios : 2));
-	blobmsg_add_string(&b, "platform", g.owrt ? "owrt" : "stock");
+	blobmsg_add_string(&b, "platform", "owrt");
 	tbl = blobmsg_open_table(&b, "caps");
-	blobmsg_add_u8(&b, "mtlk", g.cap_mtlk);
-	blobmsg_add_u8(&b, "ppa", g.cap_ppa);
-	blobmsg_add_u8(&b, "gswip", g.cap_gswip);
-	blobmsg_add_u8(&b, "gswip_ioctl", g.gswip_ioctl_ok);
 	blobmsg_add_u8(&b, "eip97", g.cap_eip97);
 	blobmsg_add_u8(&b, "nl80211", g.nl_ready);
 	blobmsg_close_table(&b, tbl);
@@ -471,207 +416,8 @@ static int handle_get_health(struct ubus_context *ctx, struct ubus_object *obj,
 
 	eval_health();
 	blob_buf_init(&b, 0);
-	blobmsg_add_string(&b, "platform", g.owrt ? "owrt" : "stock");
+	blobmsg_add_string(&b, "platform", "owrt");
 	append_health_fields();
-	ubus_send_reply(ctx, req, b.head);
-	return 0;
-}
-
-#define TS_MAX_CATS 9
-#define TS_MAX_CLIENTS 64
-#define TS_TOP_CLIENTS 10
-#define TS_IP_MAX 46
-
-struct ts_cat {
-	const char *name;
-	uint32_t flows;
-	uint64_t bytes;
-};
-
-struct ts_client {
-	char ip[TS_IP_MAX];
-	uint32_t flows;
-	uint64_t bytes;
-};
-
-struct ts_summary {
-	uint32_t flows;
-	uint64_t total_bytes;
-	struct ts_cat cats[TS_MAX_CATS];
-	int n_cats;
-	struct ts_client clients[TS_MAX_CLIENTS];
-	int n_clients;
-};
-
-static const char *ts_classify_proto(const char *proto, uint16_t dport)
-{
-	if (strcmp(proto, "icmp") == 0 || strcmp(proto, "icmpv6") == 0)
-		return "ICMP";
-	if (dport == 443)
-		return "HTTPS/QUIC";
-	if (dport == 80 || dport == 8080)
-		return "HTTP";
-	if (dport == 53 || dport == 853)
-		return "DNS";
-	if (dport == 1883 || dport == 8883)
-		return "MQTT/IoT";
-	if (dport == 22)
-		return "SSH";
-	if (dport == 123)
-		return "NTP";
-	if (dport == 500 || dport == 4500 || dport == 51820)
-		return "VPN";
-	return "Other";
-}
-
-static void ts_parse_conntrack_line(const char *line, struct ts_summary *s)
-{
-	char l3[16], proto[16], src[TS_IP_MAX];
-	unsigned int l3n = 0;
-	unsigned long dport_ul = 0;
-	const char *p;
-	uint64_t bsum = 0;
-	int i;
-
-	if (sscanf(line, "%15s %u %15s", l3, &l3n, proto) != 3)
-		return;
-	src[0] = '\0';
-	p = strstr(line, "src=");
-	if (p) {
-		size_t k = 0;
-		p += 4;
-		while (p[k] && k + 1 < sizeof(src) &&
-		       ((p[k] >= '0' && p[k] <= '9') ||
-			(p[k] >= 'a' && p[k] <= 'f') ||
-			(p[k] >= 'A' && p[k] <= 'F') ||
-			p[k] == '.' || p[k] == ':')) {
-			src[k] = p[k];
-			k++;
-		}
-		src[k] = '\0';
-	}
-	p = strstr(line, "dport=");
-	if (p)
-		dport_ul = strtoul(p + 6, NULL, 10);
-	p = line;
-	while ((p = strstr(p, "bytes=")) != NULL) {
-		p += 6;
-		bsum += (uint64_t)strtoull(p, NULL, 10);
-	}
-
-	s->flows++;
-	s->total_bytes += bsum;
-
-	const char *cat = ts_classify_proto(proto, (uint16_t)dport_ul);
-	for (i = 0; i < s->n_cats; i++) {
-		if (strcmp(s->cats[i].name, cat) == 0) {
-			s->cats[i].flows++;
-			s->cats[i].bytes += bsum;
-			goto add_client;
-		}
-	}
-	if (s->n_cats < TS_MAX_CATS) {
-		s->cats[s->n_cats].name = cat;
-		s->cats[s->n_cats].flows = 1;
-		s->cats[s->n_cats].bytes = bsum;
-		s->n_cats++;
-	}
-
-add_client:
-	if (src[0] == '\0')
-		return;
-	for (i = 0; i < s->n_clients; i++) {
-		if (strcmp(s->clients[i].ip, src) == 0) {
-			s->clients[i].flows++;
-			s->clients[i].bytes += bsum;
-			return;
-		}
-	}
-	if (s->n_clients < TS_MAX_CLIENTS) {
-		snprintf(s->clients[s->n_clients].ip,
-			 sizeof(s->clients[s->n_clients].ip), "%s", src);
-		s->clients[s->n_clients].flows = 1;
-		s->clients[s->n_clients].bytes = bsum;
-		s->n_clients++;
-	}
-}
-
-static int ts_cmp_cat_desc(const void *a, const void *b)
-{
-	const struct ts_cat *ca = (const struct ts_cat *)a;
-	const struct ts_cat *cb = (const struct ts_cat *)b;
-	if (cb->bytes > ca->bytes) return 1;
-	if (cb->bytes < ca->bytes) return -1;
-	return (cb->flows > ca->flows) - (cb->flows < ca->flows);
-}
-
-static int ts_cmp_cli_desc(const void *a, const void *b)
-{
-	const struct ts_client *ca = (const struct ts_client *)a;
-	const struct ts_client *cb = (const struct ts_client *)b;
-	if (cb->bytes > ca->bytes) return 1;
-	if (cb->bytes < ca->bytes) return -1;
-	return (cb->flows > ca->flows) - (cb->flows < ca->flows);
-}
-
-static void ts_read_file(const char *path, struct ts_summary *s)
-{
-	FILE *f;
-	char line[512];
-
-	memset(s, 0, sizeof(*s));
-	f = fopen(path, "r");
-	if (!f)
-		return;
-	while (fgets(line, sizeof(line), f))
-		ts_parse_conntrack_line(line, s);
-	fclose(f);
-	if (s->n_cats > 1)
-		qsort(s->cats, (size_t)s->n_cats, sizeof(s->cats[0]), ts_cmp_cat_desc);
-	if (s->n_clients > 1)
-		qsort(s->clients, (size_t)s->n_clients, sizeof(s->clients[0]), ts_cmp_cli_desc);
-}
-
-static int handle_get_traffic_summary(struct ubus_context *ctx,
-				      struct ubus_object *obj,
-				      struct ubus_request_data *req,
-				      const char *method,
-				      struct blob_attr *msg)
-{
-	struct ts_summary s;
-	void *arr, *sub;
-	int i, lim;
-	(void)obj;
-	(void)method;
-	(void)msg;
-
-	ts_read_file("/proc/net/nf_conntrack", &s);
-	blob_buf_init(&b, 0);
-	blobmsg_add_u8(&b, "ok", true);
-	blobmsg_add_u32(&b, "flows", s.flows);
-	blobmsg_add_u64(&b, "total_bytes", s.total_bytes);
-
-	arr = blobmsg_open_array(&b, "categories");
-	for (i = 0; i < s.n_cats; i++) {
-		sub = blobmsg_open_table(&b, NULL);
-		blobmsg_add_string(&b, "name", s.cats[i].name);
-		blobmsg_add_u32(&b, "flows", s.cats[i].flows);
-		blobmsg_add_u64(&b, "bytes", s.cats[i].bytes);
-		blobmsg_close_table(&b, sub);
-	}
-	blobmsg_close_array(&b, arr);
-
-	arr = blobmsg_open_array(&b, "clients");
-	lim = s.n_clients < TS_TOP_CLIENTS ? s.n_clients : TS_TOP_CLIENTS;
-	for (i = 0; i < lim; i++) {
-		sub = blobmsg_open_table(&b, NULL);
-		blobmsg_add_string(&b, "ip", s.clients[i].ip);
-		blobmsg_add_u32(&b, "flows", s.clients[i].flows);
-		blobmsg_add_u64(&b, "bytes", s.clients[i].bytes);
-		blobmsg_close_table(&b, sub);
-	}
-	blobmsg_close_array(&b, arr);
-
 	ubus_send_reply(ctx, req, b.head);
 	return 0;
 }
@@ -681,7 +427,6 @@ static const struct ubus_method i29_methods[] = {
 	UBUS_METHOD("getHistory", handle_get_history, hist_policy),
 	UBUS_METHOD_NOARG("getStats", handle_get_stats),
 	UBUS_METHOD_NOARG("getHealth", handle_get_health),
-	UBUS_METHOD_NOARG("getTrafficSummary", handle_get_traffic_summary),
 	UBUS_METHOD_NOARG("resetNdr", handle_reset_ndr),
 };
 

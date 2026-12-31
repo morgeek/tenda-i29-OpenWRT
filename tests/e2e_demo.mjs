@@ -68,7 +68,7 @@ async function main() {
     await page.waitForSelector('#app-shell:not([hidden])');
     await page.locator('#ping-badges', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
 
-    // 1. Overview: i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
+    // 1. Overview: i29 Pro branding, KPI tiles in rows of three, Live SVG Topology, SmokePing, v2.1.0
     const title = await page.title();
     assert(title.includes('i29 Pro') && !/OpenWrt Pro|Morgeek/.test(title), `Unexpected title: ${title}`);
     assert.equal((await page.textContent('.side-title')).trim(), 'i29 Pro');
@@ -76,8 +76,8 @@ async function main() {
       const r = e.getBoundingClientRect();
       return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
     }));
-    assert.equal(kpiBoxes.length, 6, 'Expected 6 KPI cards');
-    assert(Math.abs(kpiBoxes[0].y - kpiBoxes[2].y) < 4 && Math.abs(kpiBoxes[3].y - kpiBoxes[5].y) < 4 && kpiBoxes[5].x > kpiBoxes[4].x, `Expected 3x2 KPI grid, got ${JSON.stringify(kpiBoxes)}`);
+    assert.equal(kpiBoxes.length, 5, 'Expected 5 KPI cards');
+    assert(Math.abs(kpiBoxes[0].y - kpiBoxes[2].y) < 4 && Math.abs(kpiBoxes[3].y - kpiBoxes[4].y) < 4 && kpiBoxes[3].y > kpiBoxes[0].y && kpiBoxes[4].x > kpiBoxes[3].x, `Expected rows of three KPI cards, got ${JSON.stringify(kpiBoxes)}`);
 
     // RJ45 link: gigabit on LAN0, LAN1 unused and not reported as a fault
     const linkBadges = await page.locator('#kpi-link .badge').evaluateAll((els) => els.map((e) => ({ t: e.textContent, c: e.className })));
@@ -121,8 +121,6 @@ async function main() {
     assert(svcTxt.includes('v2.6.0'), `Expected v2.6.0 in #svc-badges, got: ${svcTxt}`);
     await page.locator('#kpi-temp-sub', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#kpi-cpu-sub', { hasText: 'MHz' }).waitFor({ state: 'visible', timeout: 5000 });
-    const ppaTxt = await page.textContent('#kpi-ppa');
-    assert(ppaTxt.includes('100% HW'), `Expected live PPA Bridge HW ratio in #kpi-ppa, got: ${ppaTxt}`);
     assert((await page.locator('#talkers-svg rect').count()) >= 1, 'Expected Top Talkers SVG segments');
     await page.locator('#live-ev-tbody', { hasText: 'Joined' }).waitFor({ state: 'visible', timeout: 5000 });
     const dropRow = await page.locator('#live-ev-tbody tr', { hasText: 'Cable lost' }).textContent();
@@ -497,22 +495,21 @@ async function main() {
     await attic.locator('.badge-ok', { hasText: 'ONLINE' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#wifi-subtabs [style], #tx-limit-card [style], #rf-diag-card [style], #nr-card [style]').count(), 0, 'Expected 0 inline style attributes in Wi-Fi sub-tabs');
 
-    // 5b. Processes & Logs DBG spam filter
+    // 5b. Processes & Logs, and the filter of the log
     await page.click('.nav-btn[data-tab="diagnostics"]');
     await page.click('#tab-diagnostics .v5-subnav button[data-subtab="processes"]');
-    await page.locator('#log-out', { hasText: 'i29prod v2.6.0' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#log-out', { hasText: 'i29prod: started' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#log-filter', 'hostapd');
     const logFilteredTxt = await page.textContent('#log-out');
-    assert(!logFilteredTxt.includes('td_multiap_steer: DBG'), 'Expected steer DBG spam hidden by default');
-    await page.uncheck('#log-hide-dbg');
-    await page.locator('#log-out', { hasText: 'td_multiap_steer: DBG' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.check('#log-hide-dbg');
+    assert(logFilteredTxt.includes('hostapd: wlan2.1') && !logFilteredTxt.includes('i29prod: started'), `The filter of the log keeps: ${logFilteredTxt}`);
+    await page.fill('#log-filter', '');
 
     // 6. System view: plain-language daemon badges, hardware caps + remote syslog + CPUfreq profile + 3-sensor thermal
     await page.click('.nav-btn[data-tab="system"]');
     await page.waitForSelector('#daemon-badges');
     await page.locator('#daemon-badges', { hasText: 'Direct kernel' }).waitFor({ state: 'visible', timeout: 5000 });
     const dTxt = await page.textContent('#daemon-badges');
-    assert(dTxt.includes('Direct kernel Wi-Fi polling') && dTxt.includes('Hardware switch counters') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
+    assert(dTxt.includes('Direct kernel Wi-Fi polling') && dTxt.includes('EIP97'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
     await page.locator('#cpu-prof-badges', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#cpu-prof-sel', 'performance');
@@ -737,12 +734,11 @@ async function main() {
     await o.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
     await o.waitForSelector('#app-shell:not([hidden])');
     await o.locator('#kpi-link', { hasText: 'LAN0/PoE' }).waitFor({ state: 'visible', timeout: 5000 });
-    assert(!(await o.isVisible('#kpi-ppa')), '6.12: the PPA tile is shown');
     assert.equal(await o.locator('a[href*="cgi-bin/luci"]').count(), 0, 'A link to LuCI, which is not in the image');
-    // No page may speak of what only the stock system has, nor give a number the driver does not measure.
-    const STOCK_ONLY = /\bPPA\b|EIP-?97|GSWIP|MTLK|iwlwav|steerd|limitTemperature|ap_watchdog|ucloud|Tenda ?UI|\b4\.9\b|SNR|OpenWrt Pro|undefined|NaN|\bnull\b/i;
+    // No page may speak of what only Tenda's 4.9 system has, nor give a number the driver does not measure.
+    const TENDA_ONLY = /\bPPA\b|EIP-?97|GSWIP|MTLK|iwlwav|steerd|limitTemperature|ap_watchdog|ucloud|Tenda ?UI|\b4\.9\b|SNR|OpenWrt Pro|undefined|NaN|\bnull\b/i;
     const seen = async (where) => {
-      const bad = (await o.evaluate(() => document.querySelector('#app-shell').innerText)).split('\n').filter((l) => STOCK_ONLY.test(l));
+      const bad = (await o.evaluate(() => document.querySelector('#app-shell').innerText)).split('\n').filter((l) => TENDA_ONLY.test(l));
       assert.deepEqual(bad, [], `6.12: ${where} shows: ${bad.join(' | ')}`);
     };
     for (const id of await o.locator('.nav-btn[data-tab]').evaluateAll((els) => els.map((e) => e.dataset.tab))) {

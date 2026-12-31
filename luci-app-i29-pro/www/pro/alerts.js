@@ -11,16 +11,15 @@
       var items = [];
       var rules = [
         { pat: 'too hot', pfx: 'alt_wifi_hot', tab: 'system', args: {} },
-        { pat: 'i29-thermal', pfx: 'alt_therm_ow', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
-        { pat: 'band steering daemon', pfx: 'alt_steer_ow', tab: 'system', args: {} },
+        { pat: 'i29-thermal', pfx: 'alt_therm', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
+        { pat: 'band steering daemon', pfx: 'alt_steer', tab: 'system', args: {} },
         { pat: 'settings in ram', pfx: 'alt_ram_only', tab: 'system', args: {} },
         { pat: 'settings not put back', pfx: 'alt_restore', tab: 'system', args: {}, acts: ['retry', 'keep'] },
         { pat: 'rescue system', pfx: 'alt_rescue', tab: 'system', args: {} },
         { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },
         { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
         { pat: 'available ram', pfx: 'alt_ram_low', tab: 'processes', args: { ram: sys.mem_avail_kb != null ? (sys.mem_avail_kb / 1024).toFixed(1) : '?' } },
-        { pat: '/overlay space', pfx: 'alt_ov_low', tab: 'system', args: { ov: sys.overlay_avl_kb != null ? sys.overlay_avl_kb : '?' } },
-        { pat: 'cron entry', pfx: 'alt_cron', tab: 'system', args: {} }
+        { pat: '/overlay space', pfx: 'alt_ov_low', tab: 'system', args: { ov: sys.overlay_avl_kb != null ? sys.overlay_avl_kb : '?' } }
       ];
       (hl.alerts || []).forEach(function (raw) {
         var low = String(raw || '').toLowerCase(), hit = null;

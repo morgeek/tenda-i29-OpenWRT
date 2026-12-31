@@ -56,52 +56,6 @@ static void write_prom_file(void)
 		g.services.thermal ? 1 : 0);
 
 	fprintf(f,
-		"# HELP i29_ppa_lan_enabled Intel PPA LAN hardware offload enabled\n"
-		"# TYPE i29_ppa_lan_enabled gauge\n"
-		"i29_ppa_lan_enabled %d\n"
-		"# HELP i29_ppa_wan_enabled Intel PPA WAN hardware offload enabled\n"
-		"# TYPE i29_ppa_wan_enabled gauge\n"
-		"i29_ppa_wan_enabled %d\n"
-		"# HELP i29_ppa_lan_collisions Intel PPA LAN hash collision count\n"
-		"# TYPE i29_ppa_lan_collisions gauge\n"
-		"i29_ppa_lan_collisions %u\n"
-		"# HELP i29_ppa_wan_collisions Intel PPA WAN hash collision count\n"
-		"# TYPE i29_ppa_wan_collisions gauge\n"
-		"i29_ppa_wan_collisions %u\n"
-		"# HELP i29_ppa_bridge_hw_sessions Active Intel PPA bridged sessions offloaded to HW\n"
-		"# TYPE i29_ppa_bridge_hw_sessions gauge\n"
-		"i29_ppa_bridge_hw_sessions %u\n"
-		"# HELP i29_ppa_route_hw_sessions Active Intel PPA routed sessions offloaded to HW\n"
-		"# TYPE i29_ppa_route_hw_sessions gauge\n"
-		"i29_ppa_route_hw_sessions %u\n"
-		"# HELP i29_ppa_route_sw_sessions Active Intel PPA routed sessions in SW path\n"
-		"# TYPE i29_ppa_route_sw_sessions gauge\n"
-		"i29_ppa_route_sw_sessions %u\n"
-		"# HELP i29_ppa_hw_ratio_percent Intel PPA hardware offload session ratio (0-100)\n"
-		"# TYPE i29_ppa_hw_ratio_percent gauge\n"
-		"i29_ppa_hw_ratio_percent %u\n"
-		"# HELP i29_ppa_bridge_hw_ratio_percent Intel PPA bridged client hardware offload ratio (0-100)\n"
-		"# TYPE i29_ppa_bridge_hw_ratio_percent gauge\n"
-		"i29_ppa_bridge_hw_ratio_percent %u\n"
-		"# HELP i29_ppa_mpe_ipv4_sessions Active MPEFW IPv4 sessions\n"
-		"# TYPE i29_ppa_mpe_ipv4_sessions gauge\n"
-		"i29_ppa_mpe_ipv4_sessions %u\n"
-		"# HELP i29_ppa_mpe_ipv6_sessions Active MPEFW IPv6 sessions\n"
-		"# TYPE i29_ppa_mpe_ipv6_sessions gauge\n"
-		"i29_ppa_mpe_ipv6_sessions %u\n",
-		g.ppa.lan_enabled ? 1 : 0,
-		g.ppa.wan_enabled ? 1 : 0,
-		g.ppa.lan_collisions,
-		g.ppa.wan_collisions,
-		g.ppa.bridge_hw,
-		g.ppa.route_hw,
-		g.ppa.route_sw,
-		(unsigned)g.ppa.hw_ratio_pct,
-		(unsigned)g.ppa.bridge_hw_pct,
-		g.ppa.mpe_ipv4,
-		g.ppa.mpe_ipv6);
-
-	fprintf(f,
 		"# HELP i29_ndr_arp_spoof_total Passive ARP spoofing/IP conflict anomalies detected\n"
 		"# TYPE i29_ndr_arp_spoof_total counter\n"
 		"i29_ndr_arp_spoof_total %u\n"
@@ -153,7 +107,7 @@ static void write_prom_file(void)
 	}
 
 	if (g.n_radios > 0) {
-		bool wrote_air = false;
+		bool wrote_load = false;
 		fputs("# HELP i29_wifi_stations_count Associated Wi-Fi stations per radio\n"
 		      "# TYPE i29_wifi_stations_count gauge\n", f);
 		for (int r = 0; r < g.n_radios; r++) {
@@ -164,14 +118,14 @@ static void write_prom_file(void)
 			fputs("\",ssid=\"", f);
 			fputs_prom_esc(f, g.radios[r].ssid);
 			fprintf(f, "\"} %d\n", counts[r]);
-			if (g.radios[r].has_airtime)
-				wrote_air = true;
+			if (g.radios[r].has_load)
+				wrote_load = true;
 		}
-		if (wrote_air) {
+		if (wrote_load) {
 			fputs("# HELP i29_radio_channel_util_percent Radio channel utilization percentage\n"
 			      "# TYPE i29_radio_channel_util_percent gauge\n", f);
 			for (int r = 0; r < g.n_radios; r++) {
-				if (!g.radios[r].has_airtime && !g.radios[r].has_load)
+				if (!g.radios[r].has_load)
 					continue;
 				fputs("i29_radio_channel_util_percent{", f);
 				fputs_prom_label(f, "band=", g.radios[r].band);
@@ -179,34 +133,11 @@ static void write_prom_file(void)
 				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
 				fprintf(f, "} %d\n", g.radios[r].channel_util_pct);
 			}
-			fputs("# HELP i29_radio_airtime_percent Radio total airtime percentage\n"
-			      "# TYPE i29_radio_airtime_percent gauge\n", f);
-			for (int r = 0; r < g.n_radios; r++) {
-				if (!g.radios[r].has_airtime)
-					continue;
-				fputs("i29_radio_airtime_percent{", f);
-				fputs_prom_label(f, "band=", g.radios[r].band);
-				fputc(',', f);
-				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
-				fprintf(f, "} %d\n", g.radios[r].airtime_pct);
-			}
-			fputs("# HELP i29_radio_airtime_efficiency_bps Radio airtime efficiency in bytes per second\n"
-			      "# TYPE i29_radio_airtime_efficiency_bps gauge\n", f);
-			for (int r = 0; r < g.n_radios; r++) {
-				if (!g.radios[r].has_airtime)
-					continue;
-				fputs("i29_radio_airtime_efficiency_bps{", f);
-				fputs_prom_label(f, "band=", g.radios[r].band);
-				fputc(',', f);
-				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
-				fprintf(f, "} %llu\n", (unsigned long long)g.radios[r].airtime_eff_bps);
-			}
 		}
 	}
 
 	if (g.n_stations > 0) {
 		bool wrote_hdr = false;
-		bool wrote_sta_air = false;
 		for (int s = 0; s < g.n_stations; s++) {
 			if (!g.stations[s].has_signal)
 				continue;
@@ -225,38 +156,6 @@ static void write_prom_file(void)
 			fputs_prom_label(f, "ip=", g.stations[s].ip);
 			fprintf(f, "} %d\n", g.stations[s].signal);
 		}
-		for (int s = 0; s < g.n_stations; s++) {
-			if (!g.stations[s].has_airtime)
-				continue;
-			if (!wrote_sta_air) {
-				fputs("# HELP i29_wifi_station_airtime_percent Station airtime usage percentage\n"
-				      "# TYPE i29_wifi_station_airtime_percent gauge\n", f);
-				wrote_sta_air = true;
-			}
-			fputs("i29_wifi_station_airtime_percent{", f);
-			fputs_prom_label(f, "band=", g.stations[s].band);
-			fputc(',', f);
-			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
-			fputc(',', f);
-			fputs_prom_label(f, "mac=", g.stations[s].mac);
-			fputc(',', f);
-			fputs_prom_label(f, "ip=", g.stations[s].ip);
-			fprintf(f, "} %d\n", g.stations[s].airtime_pct);
-		}
-		if (!g.owrt)
-			fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
-			      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
-		for (int s = 0; !g.owrt && s < g.n_stations; s++) {
-			fputs("i29_wifi_station_rx_bytes_total{", f);
-			fputs_prom_label(f, "band=", g.stations[s].band);
-			fputc(',', f);
-			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
-			fputc(',', f);
-			fputs_prom_label(f, "mac=", g.stations[s].mac);
-			fputc(',', f);
-			fputs_prom_label(f, "ip=", g.stations[s].ip);
-			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].rx_bytes);
-		}
 		fputs("# HELP i29_wifi_station_tx_bytes_total Station transmitted bytes\n"
 		      "# TYPE i29_wifi_station_tx_bytes_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
@@ -269,20 +168,6 @@ static void write_prom_file(void)
 			fputc(',', f);
 			fputs_prom_label(f, "ip=", g.stations[s].ip);
 			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].tx_bytes);
-		}
-		if (!g.owrt)
-			fputs("# HELP i29_wifi_station_tx_retries_total Station TX retry count\n"
-			      "# TYPE i29_wifi_station_tx_retries_total counter\n", f);
-		for (int s = 0; !g.owrt && s < g.n_stations; s++) {
-			fputs("i29_wifi_station_tx_retries_total{", f);
-			fputs_prom_label(f, "band=", g.stations[s].band);
-			fputc(',', f);
-			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
-			fputc(',', f);
-			fputs_prom_label(f, "mac=", g.stations[s].mac);
-			fputc(',', f);
-			fputs_prom_label(f, "ip=", g.stations[s].ip);
-			fprintf(f, "} %u\n", g.stations[s].tx_retries);
 		}
 	}
 

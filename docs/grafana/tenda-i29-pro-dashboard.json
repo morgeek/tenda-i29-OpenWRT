@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "i29 Pro (Tenda i29 V1.0) hardware telemetry (Multi-AP $instance, Wi-Fi 6, Mini-SmokePing, gPVT temp, Intel PPA, switch, RAM/overlay)",
+  "description": "i29 Pro (Tenda i29 V1.0) hardware telemetry (Multi-AP $instance, Wi-Fi 6, Mini-SmokePing, temperature, switch, RAM/overlay)",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -37,9 +37,9 @@
           }
         }
       },
-      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "title": "Radio Temperature (gPVT)",
+      "title": "Radio Temperature",
       "type": "stat",
       "targets": [
         { "expr": "i29_radio_temp_celsius{instance=~\"$instance\"}", "legendFormat": "Temp ({{instance}})" }
@@ -47,26 +47,8 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": {
-        "defaults": {
-          "mappings": [
-            { "type": "value", "options": { "0": { "text": "OFF", "color": "red" }, "1": { "text": "ACTIVE", "color": "green" } } }
-          ]
-        }
-      },
-      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
-      "id": 2,
-      "title": "Intel PPA Hardware Offload",
-      "type": "stat",
-      "targets": [
-        { "expr": "i29_ppa_lan_enabled{instance=~\"$instance\"}", "legendFormat": "LAN" },
-        { "expr": "i29_ppa_wan_enabled{instance=~\"$instance\"}", "legendFormat": "WAN" }
-      ]
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": { "defaults": { "unit": "short" } },
-      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
       "id": 3,
       "title": "Connected Wi-Fi 6 Clients",
       "type": "stat",
@@ -78,7 +60,7 @@
     {
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": { "defaults": { "unit": "bytes" } },
-      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
       "id": 4,
       "title": "Available RAM & Free Overlay",
       "type": "stat",
@@ -115,23 +97,12 @@
     {
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": { "defaults": { "unit": "dBm" } },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
       "id": 7,
       "title": "Wi-Fi 6 Station Signal (RSSI)",
       "type": "timeseries",
       "targets": [
         { "expr": "i29_wifi_station_signal_dbm{instance=~\"$instance\"}", "legendFormat": "{{ip}} ({{band}})" }
-      ]
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": { "defaults": { "unit": "short" } },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
-      "id": 8,
-      "title": "Top TX Retries Rate (per Client)",
-      "type": "timeseries",
-      "targets": [
-        { "expr": "topk(8, rate(i29_wifi_station_tx_retries_total{instance=~\"$instance\"}[5m]))", "legendFormat": "{{ip}} ({{band}})" }
       ]
     },
     {
@@ -182,35 +153,12 @@
     {
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } },
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 28 },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 28 },
       "id": 12,
-      "title": "WAV600 Channel Utilization & Airtime (%)",
+      "title": "Channel Load (%)",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_radio_channel_util_percent{instance=~\"$instance\"}", "legendFormat": "{{band}} Channel Util %" },
-        { "expr": "i29_radio_airtime_percent{instance=~\"$instance\"}", "legendFormat": "{{band}} Total Airtime %" }
-      ]
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": { "defaults": { "unit": "MBs" } },
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 28 },
-      "id": 13,
-      "title": "WAV600 Airtime Efficiency (MB/s)",
-      "type": "timeseries",
-      "targets": [
-        { "expr": "i29_radio_airtime_efficiency_bps{instance=~\"$instance\"} / 1048576", "legendFormat": "{{band}} ({{ifname}})" }
-      ]
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } },
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 28 },
-      "id": 14,
-      "title": "Top Wi-Fi Station Airtime (%)",
-      "type": "timeseries",
-      "targets": [
-        { "expr": "topk(8, i29_wifi_station_airtime_percent{instance=~\"$instance\"})", "legendFormat": "{{ip}} ({{band}})" }
+        { "expr": "i29_radio_channel_util_percent{instance=~\"$instance\"}", "legendFormat": "{{band}} Channel Util %" }
       ]
     },
     {

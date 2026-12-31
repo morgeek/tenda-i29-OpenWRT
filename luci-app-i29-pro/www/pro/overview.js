@@ -3,7 +3,7 @@
 
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
-    var cap = ctx.cap, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
+    var socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
     var fmtDur = ctx.fmtDur, fmtRate = ctx.fmtRate, fmtBytes = ctx.fmtBytes;
     var fmtClientHost = ctx.fmtClientHost, getSavedNames = ctx.getSavedNames;
     var drawSpark = ctx.drawSpark, renderClients = ctx.renderClients;
@@ -138,7 +138,7 @@
     }
 
     function renderOverview(d) {
-      var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
+      var th = d.thermal || {}, sys = d.system || {}, stas = d.stations || [];
       var wifiC = (th.rf24_temp_c != null && th.rf5_temp_c != null)
         ? Math.max(th.rf24_temp_c, th.rf5_temp_c)
         : (th.rf5_temp_c != null ? th.rf5_temp_c : th.rf24_temp_c);
@@ -166,8 +166,7 @@
       $('kpi-temp-sub').textContent = parts.length ? (parts.join(' · ') + ' · ' + guardStr) : guardStr;
       $('kpi-cpu').textContent = (sys.cpu_pct != null ? sys.cpu_pct + '%' : '—');
       var cpuPrefix = sys.cpu_freq_mhz ? (sys.cpu_freq_mhz + ' MHz ' + (sys.cpu_governor || '') + ' · ') : '';
-      $('kpi-cpu-sub').textContent = cpuPrefix + t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
-      $('kpi-cpu-sub').title = cap('ppa') ? t('load_tip') : '';
+      $('kpi-cpu-sub').textContent = cpuPrefix + t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 4 });
 
       var memTot = sys.mem_total_kb || 1, memAvl = sys.mem_avail_kb || 0;
       var memPct = Math.round(((memTot - memAvl) / memTot) * 100);
@@ -186,17 +185,9 @@
       $('nav-client-cnt').textContent = String(stas.length);
       $('kpi-sta-sub').textContent = t('sta_bands', { c5: c5, c2: c2 });
 
-      var hwPct = (ppa.bridge_hw_pct != null) ? ppa.bridge_hw_pct : ppa.hw_ratio_pct;
-      var ppaRatio = (hwPct != null) ? (' • ' + hwPct + '% HW') : '';
-      $('kpi-ppa').textContent = ((ppa.lan_enabled && ppa.wan_enabled) ? t('ppa_full') : t('ppa_partial')) + ppaRatio;
-      var hwFlows = (ppa.bridge_hw != null) ? ((ppa.bridge_hw || 0) + (ppa.route_hw || 0)) : null;
-      $('kpi-ppa-sub').textContent = hwFlows != null
-        ? t('ppa_live', { hw: hwFlows, mpe: (ppa.mpe_ipv4 || 0) + (ppa.mpe_ipv6 || 0), max: ppa.lan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) })
-        : t('ppa_entries', { lan: ppa.lan_max || 0, wan: ppa.wan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) });
-
       renderLink(d.ports);
 
-      var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'LAN0/PoE (HW)' : 'LAN0/PoE';
+      var ethLabel = 'LAN0/PoE';
       drawSpark('chart-tp', 'leg-tp', [
         { label: ethLabel, color: '#006fff', data: state.hist.eth1 },
         { label: '5 GHz', color: '#10b981', data: state.hist.w5g },
@@ -219,12 +210,6 @@
         row.appendChild(ce('span', 'mono', socketText(p.name) + ' (' + p.name + ')'));
         var rw = ce('div', 'row-gap');
         rw.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + fmtLinkSpeed(p.speed) + ' ' + p.duplex) : 'DOWN'));
-        var ndp = d.netdev && d.netdev[p.name];
-        if (ndp && ndp.hw_rmon) {
-          var fcs = ndp.rx_fcs_err || 0, rxd = ndp.rx_drops || 0, txd = ndp.tx_drops || 0;
-          var rCls = fcs > 0 ? 'badge-bad' : ((rxd > 0 || txd > 0) ? 'badge-warn' : 'badge-ok');
-          rw.appendChild(ce('span', 'badge ' + rCls, t('rmon_lbl', { fcs: fcs, rxd: rxd, txd: txd })));
-        }
         row.appendChild(rw);
         pl.appendChild(row);
       });
@@ -242,15 +227,13 @@
 
       var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);
       [
-        ['dropbear', 'svc_dropbear', true], ['uhttpd', 'svc_uhttpd', true], ['rpcd', 'svc_rpcd', true],
-        ['steerd', 'svc_steerd', true], ['thermal', 'svc_thermal', true], ['watchdog', 'svc_watchdog', true],
-        ['tenda_ui', 'svc_tenda_ui', false], ['ucloud', 'svc_ucloud', false]
+        ['dropbear', 'svc_dropbear'], ['uhttpd', 'svc_uhttpd'], ['rpcd', 'svc_rpcd'],
+        ['steerd', 'svc_steerd'], ['thermal', 'svc_thermal'], ['watchdog', 'svc_watchdog']
       ].filter(function (it) {
-        if (it[0] === 'steerd' && !cap('ppa') && d.steering && !d.steering.enable) return false;   // off by choice, not a fault
-        return cap('ppa') || (it[0] !== 'tenda_ui' && it[0] !== 'ucloud');
+        return !(it[0] === 'steerd' && d.steering && !d.steering.enable);   // off by choice, not a fault
       }).forEach(function (it) {
-        var val = !!svcs[it[0]], ok = it[2] ? val : !val;
-        sb.appendChild(ce('span', 'badge ' + (ok ? 'badge-ok' : 'badge-warn'), t(it[1]) + ': ' + (val ? 'ON' : 'OFF')));
+        var val = !!svcs[it[0]];
+        sb.appendChild(ce('span', 'badge ' + (val ? 'badge-ok' : 'badge-warn'), t(it[1]) + ': ' + (val ? 'ON' : 'OFF')));
       });
       var ds = state.daemonStats;
       var dsUp = !!ds || state.useC;

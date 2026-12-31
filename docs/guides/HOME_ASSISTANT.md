@@ -29,7 +29,7 @@ scrape_configs:
 Then import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) in Grafana (`Dashboards → Import`). It tracks:
 - Intel Wave radio temperature (`i29_radio_temp_celsius`) with `85 °C` / `100 °C` warning thresholds
 - Live RX/TX throughput (`eth1`, `wlan2.1`, `wlan0.1`)
-- Per-band Wi-Fi 6 client count, RSSI, and TX retry rate
+- Per-band Wi-Fi client count, RSSI, and the load of the channel
 - Available RAM and JFFS2 `/overlay` headroom
 
 ---

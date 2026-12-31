@@ -60,20 +60,6 @@ function M.htmode_for_ui(ht)
 	return (ht:gsub("^EHT", "VHT"):gsub("^HE", "VHT"):gsub("[+-]$", ""))
 end
 
-function M.parse_iwlwav_temp(raw)
-	local s = tostring(raw or "")
-	local colon = s:match(":(.*)$")
-	if not colon then return nil end
-	local best = nil
-	for tok in colon:gmatch("(-?%d+)") do
-		local n = tonumber(tok)
-		if n and n >= -40 and n <= 150 then
-			if not best or n > best then best = n end
-		end
-	end
-	return best
-end
-
 function M.hex32_to_ipv6(h)
 	if not h or #h ~= 32 or not h:match("^%x+$") then return "-" end
 	local groups = {}
