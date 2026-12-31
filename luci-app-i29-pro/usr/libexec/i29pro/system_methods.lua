@@ -96,12 +96,10 @@ function M.getPacketData(ctx)
 	local order = {
 		{ name = "lan0", group = "wired" },
 		{ name = "lan1", group = "wired" },
-		{ name = "br-lan", group = "bridge" },
-		{ name = "phy0-ap0", group = "band_24g" },
-		{ name = "phy0-ap1", group = "band_24g" },
-		{ name = "phy1-ap0", group = "band_5g" },
-		{ name = "phy1-ap1", group = "band_5g" }
+		{ name = "br-lan", group = "bridge" }
 	}
+	for k = 0, ctx.O.NETS.radio0 - 1 do order[#order + 1] = { name = "phy0-ap" .. k, group = "band_24g" } end
+	for k = 0, ctx.O.NETS.radio1 - 1 do order[#order + 1] = { name = "phy1-ap" .. k, group = "band_5g" } end
 	local rows = {}
 	local totals = {
 		wired    = { rx_packets = 0, tx_packets = 0, rx_bytes = 0, tx_bytes = 0, rx_errors = 0, tx_errors = 0, rx_dropped = 0, tx_dropped = 0 },

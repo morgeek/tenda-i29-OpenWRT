@@ -2,7 +2,8 @@
 # Linux 6.12 image: give the Wi-Fi sections the names of the stock i29, which the /pro/ back end
 # (rpcd i29pro) and its backups use:
 #   wifi-device radio0 = 2.4 GHz, radio1 = 5 GHz;
-#   their access points radio0_0, radio0_1 and radio1_0, radio1_1, in config order.
+#   their access points radio0_0, radio0_1... and radio1_0, radio1_1..., in config order. One that has such a name keeps it:
+#   /pro/ may have removed a network before it, and its keys, its isolation and its VLAN go by its name.
 # Interface names stay OpenWrt's (phy0-ap0...): netifd would take a dotted name such as wlan0.1
 # for a VLAN. rpcd finds the real interface through `ubus call network.wireless status`.
 # Idempotent: run from uci-defaults and after every Wi-Fi detection.
@@ -43,7 +44,7 @@ for r in radio0 radio1; do
 		[ "$(uci -q get "wireless.$i.mode")" = "ap" ] || continue
 		want="${r}_$k"
 		k=$((k + 1))
-		[ "$i" = "$want" ] && continue
+		case "$i" in "${r}"_[0-9]) continue ;; esac
 		uci -q get "wireless.$want" >/dev/null && continue	# name taken: leave both alone
 		uci rename "wireless.$i=$want"
 		changed=1

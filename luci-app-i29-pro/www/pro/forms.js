@@ -68,7 +68,7 @@
           rq.local_only = $('guest-local-only').checked;
           rq.allow_hosts = $('guest-allow-hosts').value.trim();
         }
-        eachNet(function (sec) { return callApi('configureGuestSsid', Object.assign({ band: secBand(sec) }, rq)); }).then(function (r) {
+        eachNet(function (sec) { return callApi('configureGuestSsid', Object.assign({ band: secBand(sec), slot: Number(sec.slice(-1)) }, rq)); }).then(function (r) {
           if (r.ok) { $('guest-key').value = ''; saved('guest-form'); }
           toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
           refreshAll(true); loadExtendedParity();

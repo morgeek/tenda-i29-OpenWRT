@@ -15,7 +15,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
 | **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
 | **On `main`** | `fa4872d` (`v6.60`): 88 commits after the image of the i29. Its kernel, its drivers and their patches are those of `v6.2`. The rest (`/pro/` and `rpcd` in modules, readings moved to C) ran on the i29 in part only |
-| **On `dev`** | After `v6.60`: the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). **Nothing of it has run on the i29** |
+| **On `dev`** | After `v6.60`: the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`), what Tenda's system does and ours did not (T265: [the comparison](#compared-with-tendas-system), its lines that say *closed*, and the VLANs of the switch). **Nothing of it has run on the i29** |
 | **Next** | One image of `dev`, then its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
@@ -77,7 +77,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
 | Read-only account | In the image, nobody has signed in with it | U1 |
 | Network mode (b, g, n, ax), devices of 802.11b, time between two keys | In the driver (`0071`) and in `/pro/`. The mode is closed until its trial, the time between two keys is open | F9 |
-| 7 networks on 2.4 GHz, 4 on 5 GHz | 2 on each in `/pro/`; the driver takes 7 | W31 |
+| 7 networks on 2.4 GHz, 4 on 5 GHz | In `/pro/`, closed until the trial: 2 on each until then. All eleven at once on the simulated system | W31 |
 | Limits of speed for each device and each network, both ways | For a whole band, towards the devices | W32 |
 | Devices spread between several access points (off there at the start) | Between the bands of one i29 only | F1 |
 | MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |

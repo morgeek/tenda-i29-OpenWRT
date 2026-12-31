@@ -292,6 +292,24 @@ cp /etc/i29pro_guest_iso.conf /tmp/iso0; grep -qx block_5g=1 /tmp/iso0 || ko "no
 call configureGuestSsid '{"band":"5g","enabled":false}'; good "the guests switched off"; back "not confirmed"
 [ "$(uci -q get wireless.radio1_1.disabled)" = 0 ] && cmp -s /tmp/iso0 /etc/i29pro_guest_iso.conf && ok "they are back, still kept out of the home network" || ko "back without their isolation: $(tr '\n' ' ' < /etc/i29pro_guest_iso.conf)"
 
+echo "=== more networks on a band (W31): 7 on 2.4 GHz, 4 on 5 GHz"
+echo networks > /etc/i29pro_trials.conf
+for n in "24g 1" "24g 2" "24g 3" "24g 4" "24g 5" "24g 6" "5g 1" "5g 2" "5g 3"; do
+	call configureGuestSsid "{\"band\":\"${n% *}\",\"slot\":${n#* },\"enabled\":true,\"ssid\":\"Net ${n#* }\",\"key\":\"net-key-${n#* }\",\"isolate\":true}"; confirm
+done
+[ "$(uci show wireless | grep -c '^wireless.radio[01]_[0-9]=wifi-iface')" = 11 ] && ok "eleven networks" || ko "$(uci show wireless | grep '=wifi-iface')"
+for s in radio0_6 radio1_3; do ap $s "the last one, $s" "ssid2=\"Net ${s#*_}\"" wpa_passphrase=net-key-${s#*_} ap_isolate=1; done
+call manageMultiPsk '{"section":"radio0_4","action":"add","label":"Capteur","mac":"","key":"other-key-4"}'; good "a key of its own"; confirm
+call configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; good "removed, but not confirmed"; [ ! -e /etc/hostapd.psk.radio0_4 ] || ko "its keys stay"; back "not confirmed"
+[ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && grep -q other-key-4 /etc/hostapd.psk.radio0_4 && ok "it is back, with its own keys" || ko "back without its keys: $(uci -q get wireless.radio0_4.ssid)"
+call configureGuestSsid '{"band":"24g","slot":3,"remove":true}'; confirm; cp /etc/config/wireless /tmp/w3
+uci -q get wireless.radio0_3 >/dev/null && ko "not removed" || ok "one in the middle removed"
+sh "$SRC/research/kernel-6.12/files/usr/libexec/i29-wifi-compat"; cmp -s /tmp/w3 /etc/config/wireless && [ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && ok "at the next start, those after it keep their names, so their keys" || ko "renamed: $(uci show wireless | grep ssid=)"
+call setSsidEnabled '{"section":"radio0_4","enabled":false}'; good "one switched off"; confirm
+for n in "24g 2" "24g 4" "24g 5" "24g 6" "5g 2" "5g 3"; do call configureGuestSsid "{\"band\":\"${n% *}\",\"slot\":${n#* },\"remove\":true}"; good "removed: $n"; confirm; done
+uci delete wireless.radio0_1; uci commit wireless; rm -f /etc/i29pro_trials.conf
+[ "$(uci show wireless | grep -c '=wifi-iface') $(uci show wireless | grep -c =wifi-station)" = "3 0" ] && ok "as before" || ko "left: $(uci show wireless | grep '=wifi-')"
+
 echo "=== network, applied by the real netifd"
 for i in lan0 lan1; do ip link add $i type veth peer name x$i; ip link set x$i up; done
 ubusd & sleep 1

@@ -19,7 +19,7 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 
 | In the image | How | Seen on the i29 |
 |---|---|---|
-| The devices of a guest network do not see each other, nor those of the other band | `isolate` and `bridge_isolate` on `radio0_1` and `radio1_1` | Two real devices: nothing (E22, E45) |
+| The devices of a guest network do not see each other, nor those of the other band | `isolate` and `bridge_isolate` on `radio0_1` and `radio1_1`, and on each network that was added (`radio0_2`...) | Two real devices: nothing (E22, E45) |
 | *Block Home LAN*: a guest reaches the Internet, not the private addresses nor `/pro/`; up to four addresses may stay reachable (Home Assistant, a broker) | `table netdev i29_guest_iso`, on the Wi-Fi interface of the network | A phone on 2.4 GHz (HWF §64) |
 | *Local only*: the house, not the Internet | The same table | Nothing |
 | VLAN for a network, `br-lan` that filters VLANs, tagged or not on each socket | `/etc/config/vlan`, `setQvlanConfig` in `/pro/` | VLAN and `nftables` from RAM only (HWF §18) |

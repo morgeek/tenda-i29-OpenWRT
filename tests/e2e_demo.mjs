@@ -883,6 +883,56 @@ async function main() {
     await opened.click('#confirm-ok-btn');
     await asked();
     assert.equal(await opened.evaluate(() => window.asked.rekey), 0, 'never renew the key: not asked');
+    // More than two networks on a band (T265, W31): "Add a network" goes on after the guest networks, up to 7 and 4 names
+    const names = (pg) => pg.locator('#ssid-tbody tr').evaluateAll((e) => e.map((x) => x.dataset.section));
+    const addNet = async (pg, ssid, band) => {
+      await pg.click('#net-add-btn');
+      if (band) await pg.selectOption('#net-band', band);
+      const title = await pg.textContent('#net-title'), before = (await names(pg)).length;
+      await pg.fill('#guest-ssid', ssid);
+      await pg.fill('#guest-key', 'AddedKey2026!');
+      await pg.click('#guest-save-btn');
+      await pg.click('#confirm-ok-btn');
+      for (let i = 0; i < 50 && (await names(pg)).length < before + (band === 'both' ? 2 : 1); i++) await pg.waitForTimeout(100);
+      return title;
+    };
+    assert.equal(await addNet(opened, 'Guests5'), 'Guest / IoT 5 GHz', 'the missing guest network comes first');
+    assert.equal(await addNet(opened, 'Cameras', 'both'), 'Network 3, Both Bands');
+    assert.equal(await addNet(opened, 'Sensors'), 'Network 4, 2.4 GHz');
+    assert.deepEqual((await names(opened)).sort(), ['radio0_0', 'radio0_1', 'radio0_2', 'radio0_3', 'radio1_0', 'radio1_1', 'radio1_2'], 'the added networks are not in the list');
+    const row = (sec) => opened.locator(`#ssid-tbody tr[data-section="${sec}"]`);
+    assert.match(await row('radio1_2').innerText(), /Network 3, 5 GHz[^]*Cameras/, 'an added network has no name of its own');
+    assert.deepEqual([await row('radio0_1').locator('[data-act="remove"]').count(), await row('radio0_0').locator('[data-act="remove"]').count(), await row('radio0_2').locator('[data-act="remove"]').count()], [0, 0, 1], 'only an added network can be removed');
+    await row('radio0_2').locator('[data-act="edit"]').click();
+    assert.equal(await opened.inputValue('#guest-ssid'), 'Cameras', 'the card shows another network');
+    await opened.check('#guest-block-lan');
+    await opened.click('#guest-save-btn');
+    await opened.click('#confirm-ok-btn');
+    await opened.waitForTimeout(500);
+    await row('radio0_3').locator('[data-act="edit"]').click();
+    assert.equal(await opened.isChecked('#guest-block-lan'), false, 'the isolation of one network is shown for another');
+    await row('radio0_2').locator('[data-act="edit"]').click();
+    assert.equal(await opened.isChecked('#guest-block-lan'), true, 'the isolation of an added network is not shown');
+    await row('radio0_2').locator('[data-act="remove"]').click();
+    assert.match(await opened.textContent('#confirm-dialog'), /"Cameras"/);
+    await opened.click('#confirm-ok-btn');
+    await row('radio0_2').waitFor({ state: 'detached', timeout: 5000 });
+    assert(!(await opened.isVisible('#net-card')), 'the card of a network that is gone stays open');
+    assert.equal(await row('radio1_2').count(), 1, 'the other band lost its network too');
+    // A device of an added network: "block" opens the filter of that network, not the one of the main or the guest network
+    await opened.evaluate(() => fetch('/ubus', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: ['', 'i29pro', 'steerStation', { mac: '7c:9e:bd:65:43:21', target_ifname: 'wlan0.4' }] }) }));
+    for (let i = 0; i < 20 && !/^Network 4, 2.4 GHz/.test(await opened.textContent('#net-title')); i++) {   // until the list is read again
+      await opened.waitForTimeout(500);
+      await opened.click('.nav-btn[data-tab="clients"]');
+      await opened.locator('tr', { hasText: 'garden-cam' }).getByRole('button', { name: 'Details' }).click();
+      await opened.locator('#client-dialog').getByRole('button', { name: 'Deny MAC' }).click();
+    }
+    assert.match(await opened.textContent('#net-title'), /^Network 4, 2.4 GHz/, 'the filter of another network opens');
+    for (const n of ['A', 'B', 'C', 'D']) await addNet(opened, 'Net' + n);
+    assert.equal(await opened.textContent('#net-title'), 'Network 7, 2.4 GHz \u2022 NetD');
+    assert.deepEqual(await opened.locator('#net-band option:not([disabled])').evaluateAll((e) => e.map((x) => x.value)), ['24g'], '5 GHz takes 4 names');
+    assert.equal(await addNet(opened, 'NetE'), 'Network 4, 5 GHz', 'the last one is on 5 GHz');
+    assert(!(await opened.isVisible('#net-add-btn')), 'a twelfth network is offered');
     await opened.click('#wsub-tab-rf');
     assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts'), 'WMM and the RTS threshold: still closed');
     await opened.close();
@@ -890,6 +940,10 @@ async function main() {
     const crowd = await oCtx.newPage();
     crowd.on('pageerror', (x) => pageErrs.push('owrt, devices: ' + x.message));
     await crowd.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+    await crowd.click('.nav-btn[data-tab="wifi"]');
+    await crowd.click('#wsub-tab-ssids');
+    await addNet(crowd, 'Guests5');
+    assert(!(await crowd.isVisible('#net-add-btn')), 'a third network is offered before its trial');
     await crowd.click('.nav-btn[data-tab="wifi"]');
     await crowd.click('#wsub-tab-rf');
     assert.deepEqual([await crowd.inputValue('#maxsta-sel'), await crowd.isVisible('#maxsta-more')], ['64', false], '64 devices is not what the page starts with');

@@ -617,7 +617,7 @@ class ProSettings612(Sandbox):
                     write(os.path.join(d, "sys/class/leds", led, f), "none [default-on]\n" if f == "trigger" else "1\n")
         for c in ("reboot", "i29-factory-reset", "wifi", "i29-wifi-reload"):
             self.exe(c, f'echo "{c} $*" >> "{d}/calls"')
-        self.exe("uci", f'echo "$*" >> "{d}/uci"; case "$*" in *get*radio0_1.disabled) echo 1 ;; *get*radio0_1) echo wifi-iface ;; *get*) exit 1 ;; esac')
+        self.exe("uci", f'echo "$*" >> "{d}/uci"; case "$*" in *get*radio0_[12].disabled) echo 1 ;; *get*radio0_[12]) echo wifi-iface ;; *get*) exit 1 ;; esac')
         if mode is not None:
             write(os.path.join(d, "etc/i29pro_button.mode"), mode + "\n")
         # procd runs the file as a command; sourced here, since "return" ends it
@@ -631,8 +631,8 @@ class ProSettings612(Sandbox):
         self.assertEqual(self.text("sys/class/leds/green_led/trigger"), "none")
         self.assertEqual(self.button(1, "none"), "")
         self.assertEqual(self.button(1, "guest_wifi"), "i29-wifi-reload", "one reload at a time")
-        self.assertIn("set wireless.radio0_1.disabled=0", self.text("uci"))
-        self.assertNotIn("radio1_1.disabled=", self.text("uci").replace("get wireless.radio1_1.disabled", ""))
+        self.assertEqual([x for x in self.text("uci").splitlines() if x.startswith("set ")],
+                         ["set wireless.radio0_1.disabled=0"], "the guest network alone, not an added one, and none is made up")
         self.assertIn("reboot", self.button(1, "reboot"))
 
     def test_button_long_press(self):

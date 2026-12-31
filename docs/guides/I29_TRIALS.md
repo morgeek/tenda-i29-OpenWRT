@@ -12,7 +12,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, by its name on a line of `/etc/i29pro_trials.conf`: `echo rts >> /etc/i29pro_trials.conf`, then load `/pro/` again. An upgrade keeps the file; without it, all is closed again. The names: `rts` (E86), `modes` (E91).
+6. **What is in the image but closed** is opened on the i29 itself, by its name on a line of `/etc/i29pro_trials.conf`: `echo rts >> /etc/i29pro_trials.conf`, then load `/pro/` again. An upgrade keeps the file; without it, all is closed again. The names: `rts` (E86), `modes` (E91), `networks` (E93).
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
 
@@ -35,6 +35,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Scan that finds the neighbours | One network only, before the longer wait of `0058` (W24) | E85 |
 | RTS threshold | Nothing. `/pro/` hides it | E86 |
 | Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
+| More than two networks on a band | Two on 2.4 GHz (HWF §65). `/pro/` offers no third one | E93 |
 | More than 64 devices on a band | 18 devices in all (HWF §43). The choice of 127 is in `/pro/` | E92 |
 | Radar channels (52 to 140) | The wait of a minute on channel 36 at 160 MHz (HWF §64). Channel 52: nothing. `/pro/` refuses them, and 160 MHz | E66 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (HWF §44) | E67 |
@@ -250,6 +251,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E90** | A VLAN for `LAN1` and for the guest network, below. An image with `datapath/0031` | What is plugged into `LAN1`; cable to cable at about 400 Mb/s while it lasts | W29 |
 | **E91** | The network mode, below. An image with `0071` | The 2.4 GHz band, some seconds at each change | F9 |
 | **E92** | 127 devices for each band, below. An image with `0072` | Nothing expected | W8 |
+| **E93** | Seven networks on 2.4 GHz and four on 5 GHz, below | The Wi-Fi, some seconds at the first one | W31 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -368,6 +370,24 @@ grep MemAvailable /proc/meminfo                                          # the s
 ```
 
 Then a day with the choice on: as many devices as before, as fast. After a restart of the i29: `cat $P` still says 127. **Way back:** 64 in `/pro/`, or the same command with 64. With more than 64 devices one day: `MemAvailable`, and `grep ^mgmt $(find /sys -name dc_diag)` as in E77.
+
+**E93.** As many networks as Tenda's page has. The main ones and, if there are some, the guest ones stay as they are; seven are added, with a key of your choice for `KEY`, then taken away:
+
+```sh
+echo networks >> /etc/i29pro_trials.conf
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # note the number
+iw dev | grep -c 'ssid '; grep MemAvailable /proc/meminfo  # 2, or 4 with the guest networks
+for n in 24g:2 24g:3 24g:4 24g:5 24g:6 5g:2 5g:3; do
+	ubus call i29pro configureGuestSsid "{\"band\":\"${n%:*}\",\"slot\":${n#*:},\"enabled\":true,\"ssid\":\"Net ${n%:*} ${n#*:}\",\"key\":\"KEY\",\"isolate\":true}"
+	sleep 20; ubus call i29pro configGuard '{"action":"confirm"}'
+done | grep '"ok"'                                         # true, 14 times
+iw dev | grep 'ssid '                                      # seven more
+grep MemAvailable /proc/meminfo                            # 1 MB less on the simulated system. Under 8 MB: take them away
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as at the start
+```
+
+A phone joins `Net 24g 2`, `Net 24g 6` and `Net 5g 3`, and opens a page on each. The devices of the house stay connected, and `iperf3` on 2.4 GHz is the same as before to a tenth: seven names that announce themselves take 3 % of the air
+(20 % in a mode with 802.11b; computed, for 350 bytes at 6 and at 1 Mb/s). An hour like that. Then *Wi-Fi*, *Remove* on `Net 24g 3`, *Confirm*: the others keep their names, their keys and their devices. The rest goes the same way. When all has passed, `caps.more_networks` is true for all in `rpcd/i29pro`.
 
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
@@ -500,5 +520,5 @@ U-APSD and RADIUS have no trial yet (W11).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
-- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 and E92.
+- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91, E92 and E93.
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

@@ -362,11 +362,10 @@ function M.setQvlanConfig(args, ctx)
 		end
 	end
 
-	local SSID_SLOTS = { radio1_0 = true, radio0_0 = true, radio1_1 = true, radio0_1 = true }
 	local clean_ssids = {}
 	if type(args.ssid_vlans) == "table" then
 		for sec, raw_v in pairs(args.ssid_vlans) do
-			if not SSID_SLOTS[sec] then
+			if not O.has_net(sec) then
 				return { ok = false, error = "Invalid wireless section for VLAN: " .. tostring(sec) }
 			end
 			local v = math.floor(tonumber(raw_v) or 0)
@@ -391,6 +390,10 @@ function M.setQvlanConfig(args, ctx)
 		if not lan1_trunk then vmap[lan1_vid] = true end
 		for _, sv in pairs(clean_ssids) do
 			vmap[sv] = true
+		end
+		-- A network that the page does not name here keeps its VLAN: out of the list, no socket would carry it
+		for sec, v in exec_out("uci show wireless"):gmatch("wireless%.(radio[01]_%d)%.vlanid='?(%d+)'?") do
+			if not clean_ssids[sec] and valid_vid(tonumber(v)) then vmap[tonumber(v)] = true end
 		end
 	elseif next(vmap) == nil then
 		vmap[1] = true

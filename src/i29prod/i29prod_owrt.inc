@@ -122,28 +122,21 @@ static void owrt_collect_offload(void)
 	g.ppa.hw_ratio_pct = (uint8_t)(tot ? (uint64_t)hw * 100 / tot : (g.hw_offload ? 100 : 0));
 }
 
-static const struct {
-	const char *section, *slot;
-	int watch;	/* index in watch_if, -1 for a guest SSID */
-} OWRT_SLOTS[] = {
-	{ "radio0_0", "wlan0.1", 4 }, { "radio1_0", "wlan2.1", 3 },
-	{ "radio0_1", "wlan0.2", -1 }, { "radio1_1", "wlan2.2", -1 },
-};
-
-/* One access point of netifd: its wireless section tells the stock name. */
+/* One access point of netifd: its wireless section tells the stock name, radio0_0 = wlan0.1 ... radio1_3 = wlan2.4 */
 static void owrt_add_slot(const char *section, const char *ifname, const char *mode)
 {
+	unsigned int radio, k;
+	int len = 0;
+
 	if (!section[0] || !ifname[0] || (mode[0] && strcmp(mode, "ap") != 0))
 		return;
-	for (size_t s = 0; s < ARRAY_SIZE(OWRT_SLOTS); s++) {
-		if (strcmp(OWRT_SLOTS[s].section, section) != 0)
-			continue;
-		if (OWRT_SLOTS[s].watch >= 0)
-			str_copy(g.watch_dev[OWRT_SLOTS[s].watch], sizeof(g.watch_dev[0]), ifname);
-		for (int i = 0; i < g.n_radios; i++)
-			if (strcmp(g.radios[i].dev, ifname) == 0)
-				str_copy(g.radios[i].ifname, sizeof(g.radios[i].ifname), OWRT_SLOTS[s].slot);
-	}
+	if (sscanf(section, "radio%1u_%1u%n", &radio, &k, &len) != 2 || section[len] || radio > 1 || k > 6)
+		return;
+	if (k == 0)
+		str_copy(g.watch_dev[radio ? 3 : 4], sizeof(g.watch_dev[0]), ifname);	/* index in watch_if */
+	for (int i = 0; i < g.n_radios; i++)
+		if (strcmp(g.radios[i].dev, ifname) == 0)
+			snprintf(g.radios[i].ifname, sizeof(g.radios[i].ifname), "wlan%u.%u", radio ? 2 : 0, k + 1);
 }
 
 /* Reads "section", "ifname" and config.mode of each object of `ubus call network.wireless

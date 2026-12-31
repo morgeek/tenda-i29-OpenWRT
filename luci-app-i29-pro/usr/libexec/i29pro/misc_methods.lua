@@ -289,7 +289,7 @@ function M.setSsidEnabled(args, ctx)
 	local exec_out = ctx.exec_out
 	local fs = ctx.fs
 	local sec = tostring(args.section or "")
-	if sec ~= "radio0_0" and sec ~= "radio1_0" and sec ~= "radio0_1" and sec ~= "radio1_1" then
+	if not O.has_net(sec) then
 		return { ok = false, error = "Invalid SSID section" }
 	end
 	if type(args.enabled) ~= "boolean" then

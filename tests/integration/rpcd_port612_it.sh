@@ -395,6 +395,42 @@ t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","t
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"g","key":"secret-key-1","rekey":600}'; ran "key renewal of the guests" "uci set wireless.radio0_1.wpa_group_rekey=600"
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Guests","key":"guest-key-1","vlanid":0}'; ran "guest: VLAN 0 removes the old VLAN" "uci -q delete wireless.radio0_1.vlanid"
+# More than two networks on a band (W31): closed until their trial (E93)
+G='"enabled":true,"ssid":"IoT","key":"guest-key-1","block_lan":true'; STATUS="ubus call network.wireless status"; cp "$OW/$(key "$STATUS")" /tmp/status0
+t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G}"; want "a third network closed" 'waits for its trial'; notran "nothing written then" "uci set"
+t getStatus '{}'; want "caps: closed" '"more_networks":false'
+echo networks > /etc/i29pro_trials.conf; rm -f /tmp/i29_slow.json
+t getStatus '{}'; want "caps: opened by its name" '"more_networks":true'
+t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G}"; want "a third network on 2.4 GHz" '"section":"radio0_2"'; ran "made" "uci set wireless.radio0_2=wifi-iface"; ran "with its name" "uci set wireless.radio0_2.ssid=IoT"; notran "the guest network is left alone" "wireless.radio0_1."
+t configureGuestSsid "{\"band\":\"5g\",\"slot\":3,$G}"; want "a fourth one on 5 GHz" '"section":"radio1_3"'
+for no in '"24g","slot":7' '"5g","slot":4' '"5g","slot":0' '"24g","slot":1.5' '"24g","slot":-1'; do t configureGuestSsid "{\"band\":$no,$G}"; want "refused: $no" 'Invalid network number'; notran "nothing written for $no" "uci set"; done
+t configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; want "one that is not there cannot go" 'does not exist'; t configureGuestSsid '{"band":"24g","slot":4,"enabled":false}'; want "nor be switched off" 'does not exist'; notran "nothing written then" "uci"' commit'
+for m in 'setSsidEnabled {"section":"radio0_4","enabled":true}' 'setMacFilter {"section":"radio0_4","mode":"disabled"}' 'manageMultiPsk {"section":"radio0_4","action":"clear"}'; do t "${m%% *}" "${m#* }"; want "${m%% *}: nor changed" 'Invalid SSID'; done
+# There now, on the air as lo
+mkdir -p "$SYS/sys/class/net/lo" "$SYS/sys/class/net/phy0-ap1"
+printf "%s\n" "wireless.radio0_1=wifi-iface" "wireless.radio0_1.ssid='Guests'" "wireless.radio0_2=wifi-iface" "wireless.radio0_2.ssid='IoT'" "wireless.radio0_2.encryption='psk2+ccmp'" "wireless.radio0_2.vlanid='40'" "wireless.radio0_2.macfilter='deny'" \
+	"wireless.radio0_2.maclist='$STA2'" "wireless.i29psk_radio0_2_1=wifi-station" "wireless.i29psk_radio0_2_1.mac='$STA2'" "wireless.i29psk_radio0_2_1.key='other-key-1'" "wireless.i29psk_radio0_1_1=wifi-station" | answer 'uci show wireless'
+answer 'uci -q get wireless.radio0_2' <<< wifi-iface
+printf '{"radio0":{"config":{"band":"2g"},"interfaces":[{"section":"radio0_2","ifname":"lo","config":{"mode":"ap"}}]}}\n' > /tmp/status1; sed 's/"lo"/"phy0-ap1"/' /tmp/status1 > /tmp/status2; answer "$STATUS" < /tmp/status1; rm -f /tmp/i29_slow.json
+t getStatus '{}'; want "shown with its interface" '"ifname":"lo"'; 
+for w in 'its filter|"radio0_2":{[^{}]*"mode":"deny"' 'its keys|"label":"Key 1"'; do echo "$R" | grep -q "${w#*|}" && echo "  ok   ${w%%|*}" || { echo "  FAIL ${w%%|*}: $(echo "$R" | grep -o '"radio0_2":{[^{}]*')"; fail=1; }; done
+t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G}"; ran "kept out of the home network, on its own interface" 'type filter hook ingress device "lo"'
+t getExtendedStatus '{}'; want "said to the page" '"radio0_2":{"'; grep -qx block_radio0_2=1 /etc/i29pro_guest_iso.conf && grep -qx block_24g=0 /etc/i29pro_guest_iso.conf && echo "  ok   saved under its own name" || { echo "  FAIL $(cat /etc/i29pro_guest_iso.conf)"; fail=1; }
+t configureGuestSsid '{"band":"24g","enabled":false}'; grep -qx block_radio0_2=1 /etc/i29pro_guest_iso.conf && echo "  ok   another network switched off changes nothing for it" || { echo "  FAIL $(cat /etc/i29pro_guest_iso.conf)"; fail=1; }
+# With the guest network off, netifd gives its usual interface to the next one: what the guests may not do is not for that one
+answer "$STATUS" < /tmp/status2; sed -i 's/^block_24g=0/block_24g=1/' /etc/i29pro_guest_iso.conf
+t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G,\"block_lan\":false}"; notran "the rules of the guests do not go to the network that has their interface now" 'ingress device "phy0-ap1"'
+echo '{}' | answer "$STATUS"; t configureGuestSsid "{\"band\":\"24g\",\"slot\":2,$G,\"block_lan\":false}"; ran "before netifd says who has it, they do" 'ingress device "phy0-ap1"'
+answer "$STATUS" < /tmp/status1; sed -i 's/^block_24g=1/block_24g=0/' /etc/i29pro_guest_iso.conf
+t setQvlanConfig '{"enabled":true,"lan0_trunkflag":true,"vlanlist":"1 20","ssid_vlans":{"radio0_1":20}}'; ran "its VLAN stays in the list, though the form does not name it" "vlan.global.vlanlist=1 20 40"
+t setSsidEnabled '{"section":"radio0_2","enabled":false}'; ran "switched off" "uci set wireless.radio0_2.disabled=1"
+touch /etc/hostapd.psk.radio0_2 /etc/hostapd.psk.radio0_1
+t configureGuestSsid '{"band":"24g","slot":2,"remove":true}'; want "removed" '"removed":true'; ran "the network" "uci -q delete wireless.radio0_2"; ran "its keys" "uci -q delete wireless.i29psk_radio0_2_1"; notran "not those of another" "i29psk_radio0_1"
+[ ! -e /etc/hostapd.psk.radio0_2 ] && [ -e /etc/hostapd.psk.radio0_1 ] && ! grep -q radio0_2 /etc/i29pro_guest_iso.conf && echo "  ok   nothing of it is left" || { echo "  FAIL left: $(ls /etc/hostapd.psk.*) $(cat /etc/i29pro_guest_iso.conf)"; fail=1; }
+t configureGuestSsid '{"band":"24g","slot":1,"remove":true}'; want "the guest network is not removed" 'switched off, not removed'; notran "nothing written then" "uci -q delete"
+answer 'uci -q get wireless.radio0_2.ssid' <<< IoT; t haState '{}'; want "Home Assistant: the guest Wi-Fi is the guest network, not an added one" '"guest_wifi":false'; rm "$OW/$(key 'uci -q get wireless.radio0_2.ssid')"
+answer 'uci -q get wireless.radio0_1.ssid' <<< Guests; t haState '{}'; want "and it is on" '"guest_wifi":true'; rm "$OW/$(key 'uci -q get wireless.radio0_1.ssid')"
+: | answer 'uci show wireless'; rm -f "$OW/$(key 'uci -q get wireless.radio0_2')" /etc/hostapd.psk.radio0_1 /etc/i29pro_trials.conf /etc/i29pro_guest_iso.conf /tmp/i29_slow.json; cp /tmp/status0 "$OW/$(key "$STATUS")"
 t setSystemSettings '{"hostname":"i29","timezone":"CET-1CEST,M3.5.0,M10.5.0/3","log_size":128}'; ran "time zone: 25.12's zone name does not win" "uci -q delete system.@system[0].zonename"
 t setButtonAction '{"mode":"reboot"}'; want "button: restart is a choice on 6.12" '"ok":true'
 mkdir -p /etc/crontabs

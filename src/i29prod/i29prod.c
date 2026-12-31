@@ -55,7 +55,7 @@
 #define IDLE_AFTER_SEC        30
 #define HIST_CAP              2880
 #define HIST_INTERVAL_SEC     30
-#define MAX_RADIOS            8
+#define MAX_RADIOS            12	/* networks on the air: 7 on 2.4 GHz and 4 on 5 GHz (O.NETS of rpcd/i29pro) */
 #define MAX_STATIONS          256	/* both bands with 127 each, the most of the Wi-Fi driver */
 #define MAX_PORTS             2
 #define MAX_NETDEVS           5

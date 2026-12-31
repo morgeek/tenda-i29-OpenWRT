@@ -269,8 +269,7 @@ function M.setMacFilter(args, ctx)
 	local exec_out = ctx.exec_out
 	local fs = ctx.fs
 	local sec = tostring(args.section or "")
-	local VALID_SEC = { radio0_0=true, radio1_0=true, radio0_1=true, radio1_1=true }
-	if not VALID_SEC[sec] then return { ok = false, error = "Invalid SSID section" } end
+	if not O.has_net(sec) then return { ok = false, error = "Invalid SSID section" } end
 
 	local mode = tostring(args.mode or "disabled")
 	if mode ~= "disabled" and mode ~= "allow" and mode ~= "deny" then

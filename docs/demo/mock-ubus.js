@@ -137,7 +137,9 @@
   var lanCfg = { proto: 'static', ipaddr: '192.168.1.7', netmask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.1' };
   var ipv6Cfg = { mode: 'slaac', enabled: true, ip6addr: '', ip6gw: '' };
   var vlanCfg = { enabled: true, trunk_port: 'lan0', lan0_trunkflag: true, lan0_vlanid: 1, lan1_trunkflag: false, lan1_vlanid: 10, mgr_vlan: 1, pvid: 1, vlanlist: '1 10' };
-  var guestNets = { radio0_1: { ssid: 'IoT_Guest', isolate: true } }, guestIso = { block_24g: true, block_5g: false, local_24g: false, local_5g: false, allow_hosts: ['192.168.1.10'] };
+  var guestNets = { radio0_1: { ssid: 'IoT_Guest', isolate: true } }, guestIso = { nets: {}, allow_hosts: ['192.168.1.10'] };
+  var addedNets = ['radio0_1', 'radio1_1', 'radio0_2', 'radio1_2', 'radio0_3', 'radio1_3', 'radio0_4', 'radio0_5', 'radio0_6'];
+  addedNets.forEach(function (x) { guestIso.nets[x] = { block: x === 'radio0_1', local_only: false }; });
   var ssidVlans = { radio1_0: 1, radio0_0: 1, radio0_1: 10, radio1_1: 10 };
   var ssidDisabled = { radio1_0: false, radio0_0: false, radio0_1: false, radio1_1: true };
   var acmeCfg = {
@@ -179,8 +181,8 @@
       st.ssids = [
         { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: primarySsids['5g'].ssid, disabled: !!ssidDisabled.radio1_0, encryption: primarySsids['5g'].encryption, isolate: false, vlanid: ssidVlans.radio1_0 },
         { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: primarySsids['24g'].ssid, disabled: !!ssidDisabled.radio0_0, encryption: primarySsids['24g'].encryption, isolate: false, vlanid: ssidVlans.radio0_0 }
-      ].concat(['radio1_1', 'radio0_1'].filter(function (x) { return guestNets[x]; }).map(function (x) {
-        return { section: x, band: x === 'radio1_1' ? '5 GHz' : '2.4 GHz', ifname: x === 'radio1_1' ? 'wlan2.2' : 'wlan0.2', ssid: guestNets[x].ssid, disabled: !!ssidDisabled[x], encryption: 'psk2+ccmp', isolate: guestNets[x].isolate, vlanid: ssidVlans[x] };
+      ].concat(addedNets.filter(function (x) { return guestNets[x]; }).map(function (x) {
+        return { section: x, band: x[5] === '1' ? '5 GHz' : '2.4 GHz', ifname: (x[5] === '1' ? 'wlan2.' : 'wlan0.') + (Number(x[7]) + 1), ssid: guestNets[x].ssid, disabled: !!ssidDisabled[x], encryption: 'psk2+ccmp', isolate: guestNets[x].isolate, vlanid: ssidVlans[x] };
       }));
       st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true, beacon_int: 100, rts_threshold: 2347, fragm_threshold: 2346, short_preamble: true, max_inactivity: 900, wmm: true, uapsd: true };
       st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 }, tls_cert: tlsCert, acme: acmeCfg };
@@ -253,22 +255,29 @@
     }
     if (obj === 'i29pro' && method === 'setSsidEnabled') {
       var ssec = String(args.section || '');
-      if (['radio0_0', 'radio1_0', 'radio0_1', 'radio1_1'].indexOf(ssec) < 0) return { ok: false, error: 'Invalid SSID section' };
+      if (['radio0_0', 'radio1_0'].concat(addedNets).indexOf(ssec) < 0) return { ok: false, error: 'Invalid SSID section' };
       ssidDisabled[ssec] = !(args.enabled === true);
       if (ssec === 'radio0_0') primarySsids['24g'].disabled = ssidDisabled[ssec];
       if (ssec === 'radio1_0') primarySsids['5g'].disabled = ssidDisabled[ssec];
       return { ok: true, section: ssec, enabled: args.enabled === true, guard_armed: true };
     }
     if (obj === 'i29pro' && method === 'configureGuestSsid') {
-      var gs = args.band === '5g' ? 'radio1_1' : 'radio0_1', gb = args.band === '5g' ? '5g' : '24g';
+      var gs = (args.band === '5g' ? 'radio1_' : 'radio0_') + (args.slot || 1);
+      if (addedNets.indexOf(gs) < 0) return { ok: false, error: 'Invalid network number' };
+      if (args.remove) {
+        delete guestNets[gs]; delete ssidVlans[gs]; delete ssidDisabled[gs]; delete macFilter[gs]; delete multiPsk[gs];
+        guestIso.nets[gs] = { block: false, local_only: false };
+        return { ok: true, section: gs, removed: true, guard_armed: true };
+      }
       if (args.enabled) {
         if (!args.key && !guestNets[gs]) return { ok: false, error: 'Invalid WPA2 key (8-63 chars, no single quote)' };
         guestNets[gs] = { ssid: args.ssid, isolate: args.isolate !== false };
         ssidVlans[gs] = Number(args.vlanid) || 1;
       }
       ssidDisabled[gs] = !args.enabled;
-      if (args.block_lan !== undefined) guestIso['block_' + gb] = !!args.enabled && args.block_lan;
-      if (args.local_only !== undefined) guestIso['local_' + gb] = !!args.enabled && args.local_only;
+      if (args.block_lan !== undefined) guestIso.nets[gs].block = !!args.enabled && args.block_lan;
+      if (args.local_only !== undefined) guestIso.nets[gs].local_only = !!args.enabled && args.local_only;
+      if (!multiPsk[gs]) multiPsk[gs] = { section: gs, enabled: false, supported: true, encryption: 'psk2-aes', entries: [] };
       if (args.allow_hosts !== undefined) guestIso.allow_hosts = String(args.allow_hosts).split(/[ ,]+/).filter(Boolean);
       return { ok: true, section: gs, enabled: !!args.enabled, guard_armed: true };
     }
@@ -546,7 +555,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
     },
@@ -560,7 +569,7 @@
     cpu: 'default'
   };
   // &demo_trials=1: what a line in /etc/i29pro_trials.conf opens
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'rts'].forEach(function (c) { OW.caps[c] = true; });
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'rts', 'more_networks'].forEach(function (c) { OW.caps[c] = true; });
   var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };

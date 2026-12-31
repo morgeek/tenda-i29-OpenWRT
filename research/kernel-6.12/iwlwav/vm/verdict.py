@@ -8,7 +8,7 @@
 A run passes when the scenario reached its end, the simulated client joined the 4 networks, the simulated chip saw no
 wrong message (BAD), the kernel printed no warning, and two access points started. With the crowd (crowd.sh), as many clients
 as the driver takes (limite: 64, or 127) must be there on each band in place of the 4 networks, each time that they were to come
-back, and one refused.
+back, and one refused. With every network of /pro/ (nets.sh), all 11 in place of 4, and 10 after one is removed.
 """
 import glob
 import json
@@ -19,6 +19,7 @@ import sys
 KERNEL_FAULTS = re.compile(r"WARNING:|BUG:|Oops|Call Trace|Kernel panic|UBSAN|list_(add|del) corruption|"
                            r"Unable to handle|unreferenced object|DMA-API:|INFO: task .* blocked|soft lockup|hung_task")
 NETWORKS = 4
+ALL = 11        # nets.sh
 CROWD = (64, 127)
 MEASURES = (("montee_s", "`wifi up` to two access points started", "s", 1),
             ("modules_B", "modules in memory", "MB", 1e6),
@@ -33,6 +34,7 @@ def verdict(console, wave, name=""):
     faults = []
     if "=== FINI" not in console:
         faults.append("the scenario did not reach its end")
+    networks = ALL if "reseaux" in m else NETWORKS
     crowd = re.findall(r"crowd: radio (\d): (\d+) of (\d+) in .*, (\d+) refused", wave)
     if "foule" in m:
         limit = m.get("limite")
@@ -47,8 +49,13 @@ def verdict(console, wave, name=""):
             seen = [(int(here), int(refused)) for r, here, _, refused in crowd if r == radio]
             if not seen or any(s != (limit, 1) for s in seen):
                 faults.append("radio %s: the simulated chip counted (there, refused): %s" % (radio, seen))
-    elif not joined or int(joined[-1]) < NETWORKS:
-        faults.append("the simulated client joined %s network(s) of %d" % (joined[-1] if joined else "no", NETWORKS))
+    elif not joined or int(joined[-1]) < networks:
+        faults.append("the simulated client joined %s network(s) of %d" % (joined[-1] if joined else "no", networks))
+    if "reseaux" in m:
+        for key in [k for k in m if k.startswith("reseaux")] + ["noms_gardes"]:
+            want = {"reseaux": ALL, "noms_gardes": 6}.get(key, ALL - 1)
+            if m.get(key) != want:
+                faults.append("%s: %s, not %d" % (key, m.get(key), want))
     bad = [line for line in wave.splitlines() if "BAD" in line]
     if bad:
         faults.append("%d wrong message(s) seen by the simulated chip, first: %s" % (len(bad), bad[0].strip()))

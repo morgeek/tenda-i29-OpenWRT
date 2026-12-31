@@ -247,7 +247,8 @@
       var bBlk = ce('button', 'btn btn-sm', t('cd_block_btn')); bBlk.type = 'button';
       bBlk.addEventListener('click', function () {
         dlg.close();
-        var sec = s.ifname === 'wlan2.2' ? 'radio1_1' : (s.ifname === 'wlan0.2' ? 'radio0_1' : (s.ifname && s.ifname.indexOf('wlan2') === 0 ? 'radio1_0' : 'radio0_0'));
+        var nm = /^wlan([02])\.(\d)$/.exec(s.ifname || '') || [0, '0', 1];   // wlan0.1 = radio0_0 ... wlan2.4 = radio1_3
+        var sec = (nm[1] === '2' ? 'radio1_' : 'radio0_') + (nm[2] - 1);
         openNet(sec, 'mac');
         var ta = $('macf-macs'), mac = s.mac.toLowerCase();
         var macs = ta.value.toLowerCase().split(/[\s,;]+/).filter(function (m) { return m && m !== mac; });

@@ -69,6 +69,15 @@ uci -q get wireless.i29tmp_radio0 >/dev/null || uci -q get wireless.i29tmp_radio
 cp /etc/config/wireless /tmp/w1
 sh "$F/usr/libexec/i29-wifi-compat"
 cmp -s /etc/config/wireless /tmp/w1 && ok "second run changes nothing" || ko "not idempotent"
+# /pro/ adds networks and removes any of them (W31): the others keep their names, a new one without a name takes the next
+for s in radio0_2 radio0_4; do uci set wireless.$s=wifi-iface; uci set wireless.$s.device=radio0; uci set wireless.$s.mode=ap; uci set wireless.$s.ssid="Net-$s"; done; uci commit wireless
+uci delete wireless.radio0_1; uci commit wireless; cp /etc/config/wireless /tmp/w2
+sh "$F/usr/libexec/i29-wifi-compat"
+cmp -s /etc/config/wireless /tmp/w2 && ok "networks added and removed: each keeps its name" || ko "renamed: $(uci show wireless | grep ssid=)"
+s=$(uci add wireless wifi-iface); uci set wireless.$s.device=radio0; uci set wireless.$s.mode=ap; uci set wireless.$s.ssid=By-hand; uci commit wireless
+sh "$F/usr/libexec/i29-wifi-compat"
+[ "$(uci -q get wireless.radio0_3.ssid) $(uci -q get wireless.radio0_4.ssid)" = "By-hand Net-radio0_4" ] && ok "one made by hand takes the next free name" || ko "by hand: $(uci show wireless | grep ssid=)"
+cp /tmp/w1 /etc/config/wireless
 
 echo "=== 2. i29-thermal"
 SYS=/tmp/sys

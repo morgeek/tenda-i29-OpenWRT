@@ -952,6 +952,21 @@ static void test_owrt_platform(void)
 	assert(strcmp(r5->dev, "phy1-ap0") == 0 && r5->phy == 1 && strcmp(r5->band, "5 GHz") == 0);
 	assert(r5->has_noise && r5->noise_dbm == -92 && r5->has_load && r5->channel_util_pct == 23 && !r5->has_airtime);
 	assert(r5->has_rxd && r5->rx_dropped == 9);
+	/* The networks that the owner adds, up to 7 on 2.4 GHz and 4 on 5 GHz; other names change nothing */
+	struct radio_info first = g.radios[0];
+
+	str_copy(g.radios[0].dev, sizeof(g.radios[0].dev), "phy0-ap9");
+	owrt_add_slot("radio0_6", "phy0-ap9", "ap");
+	assert(strcmp(g.radios[0].ifname, "wlan0.7") == 0);
+	owrt_add_slot("radio1_3", "phy0-ap9", "ap");
+	assert(strcmp(g.radios[0].ifname, "wlan2.4") == 0);
+	owrt_add_slot("radio0_2", "phy0-ap9", "sta");
+	owrt_add_slot("radio2_0", "phy0-ap9", "ap");
+	owrt_add_slot("radio0_7", "phy0-ap9", "ap");
+	owrt_add_slot("radio0_2x", "phy0-ap9", "ap");
+	owrt_add_slot("default_radio0", "phy0-ap9", "ap");
+	assert(strcmp(g.radios[0].ifname, "wlan2.4") == 0 && strcmp(g.watch_dev[3], "phy1-ap0") == 0 && strcmp(g.watch_dev[4], "phy0-ap0") == 0);
+	g.radios[0] = first;
 	/* Each temperature goes to its band through the PCIe device, not the hwmon order */
 	assert(g.has_rf5_temp && g.rf5_temp_c == 79 && g.has_rf24_temp && g.rf24_temp_c == 83);
 	assert(g.has_soc_temp && g.soc_temp_c == 72 && g.has_temp && g.temp_c == 83);

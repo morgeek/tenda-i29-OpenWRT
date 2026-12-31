@@ -9,6 +9,7 @@
 # the i29's kernel (malta runs its own), the modules of the driver, dummy firmware files (make_firmware.py), the scenario.
 # CROWD=1: crowd.sh in place of scenario.sh, 65 clients on each band where the driver takes 64 (T170, plan A).
 # CROWD=127: the same with 128 clients on each band, where 127 were asked for (W8); needs the i29-net-tune of the same day.
+# NETS=1: nets.sh in place of scenario.sh, every network that /pro/ allows: 7 on 2.4 GHz and 4 on 5 GHz (W31, plan A).
 # I29_OVERLAY=1: also put research/kernel-6.12/files and wifi-scripts on it, for a port built before they were added.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,6 +21,12 @@ plan=$3
 case $plan in A|B) ;; *) echo "plan A or B" >&2; exit 2 ;; esac
 scenario=scenario.sh; stations="Invites;2/Maison:motdepasse;5/Maison:motdepasse;Bureau:motdepasse"
 case ${CROWD:-} in "") ;; 1|127) scenario=crowd.sh; stations=nobody; export WAVE_CROWD=65 ;; *) echo "CROWD is 1 or 127" >&2; exit 2 ;; esac
+if [ "${NETS:-}" = 1 ]; then
+	scenario=nets.sh; stations=		# the last one first: the client begins when all of them are there
+	for n in "Net 5g 3" "Net 5g 2" "Net 5g 1" 5/Maison "Net 24g 1" "Net 24g 2" "Net 24g 3" "Net 24g 4" "Net 24g 5" "Net 24g 6" 2/Maison; do
+		stations="$stations${stations:+;}$n:motdepasse"
+	done
+fi
 out=$vm/run-$plan
 root=$out/root
 rm -rf "${out:?}" && mkdir -p "$out"

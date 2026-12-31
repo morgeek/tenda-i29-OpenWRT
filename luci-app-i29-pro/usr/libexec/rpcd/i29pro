@@ -79,9 +79,9 @@ end
 -- Tenda's 4.9 system has its own plugin on the branch legacy. I29_SYSROOT prefixes the /sys paths: for the tests only.
 --
 -- Names seen by /pro/ stay those of Tenda's system: the SSID slots wlan0.1 (2.4 GHz),
--- wlan2.1 (5 GHz), wlan0.2, wlan2.2, and the netdev key "eth1" for the LAN0 (PoE) socket.
+-- wlan2.1 (5 GHz), wlan0.2, wlan2.2..., and the netdev key "eth1" for the LAN0 (PoE) socket.
 -- wifi_real() turns a slot name into the interface hostapd really runs (phy1-ap0...), found
--- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1
+-- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1...
 -- (research/kernel-6.12/files/usr/libexec/i29-wifi-compat gives them these names).
 -- ---------------------------------------------------------------------------------------------
 local PLATFORM = "owrt"	-- in the answers, and in the backups: one of the 4.9 system is not restored here
@@ -97,8 +97,36 @@ local function shq(s)
 end
 
 -- Slot name <-> wireless section (stock names, kept on owrt by i29-wifi-compat).
-local SLOT_SECTION = { ["wlan0.1"] = "radio0_0", ["wlan2.1"] = "radio1_0", ["wlan0.2"] = "radio0_1", ["wlan2.2"] = "radio1_1" }
-local SECTION_SLOT = { radio0_0 = "wlan0.1", radio1_0 = "wlan2.1", radio0_1 = "wlan0.2", radio1_1 = "wlan2.2" }
+-- Networks of each band, as many as on Tenda's page (W31): 0 the main one, 1 the guest one, then those that the owner adds
+O.NETS = { radio0 = 7, radio1 = 4 }
+O.GUESTS = {}	-- every name but those of the main networks, the usual guest networks first
+local SLOT_SECTION, SECTION_SLOT = {}, {}
+for k = 0, 6 do
+	for radio, slot in pairs({ radio0 = "wlan0.", radio1 = "wlan2." }) do
+		if k < O.NETS[radio] then
+			SLOT_SECTION[slot .. (k + 1)], SECTION_SLOT[radio .. "_" .. k] = radio .. "_" .. k, slot .. (k + 1)
+			if k > 0 then O.GUESTS[#O.GUESTS + 1] = radio .. "_" .. k end
+		end
+	end
+end
+table.sort(O.GUESTS, function(a, b) return a:reverse() < b:reverse() end)
+
+function O.is_guest(sec)
+	return SECTION_SLOT[sec] ~= nil and not sec:match("_0$")
+end
+-- A network that may be changed: an added one only if it is there
+function O.has_net(sec)
+	return SECTION_SLOT[sec] ~= nil and (sec:match("_[01]$") ~= nil or exec_out("uci -q get wireless." .. sec):find("wifi%-iface") ~= nil)
+end
+
+-- The networks to look at: the main and the guest one of each band, there or not yet, and the added ones. u: "uci show wireless"
+function O.sections(u)
+	local list = { "radio0_0", "radio1_0" }
+	for _, sec in ipairs(O.GUESTS) do
+		if sec:match("_1$") or u:find("wireless." .. sec .. "=wifi-iface", 1, true) then list[#list + 1] = sec end
+	end
+	return list
+end
 
 -- owrt: AP interfaces from netifd and their phy, read once per call of the plugin.
 local _wifi
@@ -444,7 +472,7 @@ local function owrt_apply_vlans()
 	end
 	local w = exec_out("uci show wireless")
 	local ssid_net = {}
-	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
+	for _, sec in ipairs(O.sections(w)) do
 		if w:find("wireless." .. sec .. "=wifi-iface", 1, true) then
 			local id = tonumber((w:match("wireless%." .. sec .. "%.vlanid='?(%d+)'?"))) or mgr
 			ssid_net[sec] = (on and id ~= mgr) and id or 0
@@ -533,40 +561,41 @@ end
 -- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
 -- Off unless block_lan=true is set on a guest SSID. On the Wi-Fi interface, not on the bridge: right_auto goes on (offload/0003).
 O.GUEST_ISO = "etc/i29pro_guest_iso.conf"	-- the guard takes it back with the network (do_config_guard, rels)
+-- In this file: block_24g and local_24g for the guest network of 2.4 GHz, ..._5g, and ..._radio0_2 for an added one
+function O.iso_key(sec)
+	return ({ radio0_1 = "24g", radio1_1 = "5g" })[sec] or sec
+end
 local function read_guest_iso()
-	local raw = readfile("/" .. O.GUEST_ISO) or ""
-	local allow = {}
+	local raw = "\n" .. (readfile("/" .. O.GUEST_ISO) or "")
+	local allow, nets = {}, {}
 	for tok in (raw:match("allow_hosts=([^\r\n]*)") or ""):gmatch("[^,%s]+") do
 		if O.V.valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
 	end
-	return {
-		block_24g   = (raw:match("block_24g=(%d)") == "1"),
-		block_5g    = (raw:match("block_5g=(%d)") == "1"),
-		local_24g   = (raw:match("local_24g=(%d)") == "1"),
-		local_5g    = (raw:match("local_5g=(%d)") == "1"),
-		allow_hosts = allow
-	}
+	for _, sec in ipairs(O.GUESTS) do
+		local k = O.iso_key(sec)
+		nets[sec] = { block = raw:find("\nblock_" .. k .. "=1", 1, true) ~= nil, local_only = raw:find("\nlocal_" .. k .. "=1", 1, true) ~= nil }
+	end
+	return { nets = nets, allow_hosts = allow }
+end
+
+-- The interfaces that need rules, among those that exist right now (netdev ingress requires live devices)
+function O.guest_iso_devs(cfg)
+	local w, active = owrt_wifi(), {}
+	for _, sec in ipairs(O.GUESTS) do
+		local n = cfg.nets[sec]
+		-- Before netifd says it: the usual name of a guest network, unless it is the one of another network
+		local usual = ({ radio0_1 = "phy0-ap1", radio1_1 = "phy1-ap1" })[sec]
+		local dev = w.real[SECTION_SLOT[sec]] or (usual and not w.slot[usual] and usual)
+		if (n.block or n.local_only) and dev and dev:match("^[%w._%-]+$") and fs.access(SYSROOT .. "/sys/class/net/" .. dev) then
+			active[#active + 1] = { dev = dev, block = n.block, local_only = n.local_only }
+		end
+	end
+	return active
 end
 
 local function owrt_apply_guest_iso(cfg)
-	local w = owrt_wifi().real
-	local dev24 = w["wlan0.2"] or "phy0-ap1"
-	local dev5  = w["wlan2.2"] or "phy1-ap1"
-	local bands = {}
-	if cfg.block_24g or cfg.local_24g then
-		bands[#bands + 1] = { dev = dev24, block = cfg.block_24g, local_only = cfg.local_24g }
-	end
-	if cfg.block_5g or cfg.local_5g then
-		bands[#bands + 1] = { dev = dev5, block = cfg.block_5g, local_only = cfg.local_5g }
-	end
-	-- Keep only interfaces that exist right now (netdev ingress requires live devices)
-	local active, any_block = {}, false
-	for _, b in ipairs(bands) do
-		if b.dev:match("^[%w._%-]+$") and nixio.fs.access("/sys/class/net/" .. b.dev) then
-			active[#active + 1] = b
-			if b.block then any_block = true end
-		end
-	end
+	local active, any_block = O.guest_iso_devs(cfg), false
+	for _, b in ipairs(active) do any_block = any_block or b.block end
 	-- Remove any legacy bridge table too so br-lan stays free for right_auto wired offload
 	local lines = {
 		"table bridge i29_guest_iso",
@@ -781,6 +810,7 @@ function O.caps()
 		wmm_switch   = O.on_trial("modes"),
 		frag         = false,
 		modes        = O.on_trial("modes"), -- E91: the network mode and WMM off. The driver follows them since patch 0071
+		more_networks = O.on_trial("networks"), -- E93: up to 7 names on 2.4 GHz and 4 on 5 GHz
 		rts          = O.on_trial("rts"), -- E86. The driver has it since patch 0060, each network that starts since 0068
 		btm_switch   = false, -- without 802.11v usteer has nothing to do, see owrt_steering_cmds
 		acs          = false, -- see O.radio_plan
@@ -2089,7 +2119,7 @@ end
 local function read_mac_filter()
 	local u = exec_out("uci show wireless")
 	local res = {}
-	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
+	for _, sec in ipairs(O.sections(u)) do
 		local mf = unquote(u:match("wireless%." .. sec .. "%.macfilter=([^\n]+)")):lower()
 		local ml_raw = u:match("wireless%." .. sec .. "%.maclist=([^\n]+)") or ""
 		local macs, seen = {}, {}
@@ -2108,13 +2138,6 @@ local function read_mac_filter()
 	end
 	return res
 end
-
-local MULTI_PSK_IFACE = {
-	radio1_0 = "wlan2.1",
-	radio0_0 = "wlan0.1",
-	radio1_1 = "wlan2.2",
-	radio0_1 = "wlan0.2"
-}
 
 local function is_psk_file_supported(enc)
 	local e = tostring(enc or ""):lower()
@@ -2203,7 +2226,7 @@ end
 local function read_multi_psk(u)
 	local w = u or exec_out("uci show wireless")
 	local res = {}
-	for _, sec in ipairs({ "radio1_0", "radio0_0", "radio1_1", "radio0_1" }) do
+	for _, sec in ipairs(O.sections(w)) do
 		local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
 		if enc == "" then enc = "none" end
 		local pfile = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
@@ -2820,9 +2843,9 @@ local methods = {
 		end
 	},
 	configureGuestSsid = {
-		args = { band = "string", enabled = "boolean", ssid = "string", key = "string", isolate = "boolean", vlanid = "number", block_lan = "boolean", local_only = "boolean", allow_hosts = "string", rekey = "number" },
+		args = { band = "string", enabled = "boolean", ssid = "string", key = "string", isolate = "boolean", vlanid = "number", block_lan = "boolean", local_only = "boolean", allow_hosts = "string", rekey = "number", slot = "number", remove = "boolean" },
 		call = function(args)
-			return O.load_mod("wifi_methods").configureGuestSsid(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, ensure_ssid_section = ensure_ssid_section, exec_out = exec_out, fs = fs, owrt_apply_guest_iso = owrt_apply_guest_iso, owrt_apply_vlans = owrt_apply_vlans, read_guest_iso = read_guest_iso, read_vlan_summary = read_vlan_summary, writefile_atomic = writefile_atomic })
+			return O.load_mod("wifi_methods").configureGuestSsid(args, { O = O, psk_file_path = psk_file_path, backup_once = backup_once, do_config_guard = do_config_guard, ensure_ssid_section = ensure_ssid_section, exec_out = exec_out, fs = fs, owrt_apply_guest_iso = owrt_apply_guest_iso, owrt_apply_vlans = owrt_apply_vlans, read_guest_iso = read_guest_iso, read_vlan_summary = read_vlan_summary, writefile_atomic = writefile_atomic })
 		end
 	},
 	setSsidEnabled = {
@@ -2917,7 +2940,7 @@ local methods = {
 	},
 	getPacketData = {
 		call = function()
-			return O.load_mod("system_methods").getPacketData({ fs = fs })
+			return O.load_mod("system_methods").getPacketData({ O = O, fs = fs })
 		end
 	},
 	setSystemTime = {
@@ -3086,7 +3109,7 @@ local methods = {
 	manageMultiPsk = {
 		args = { section = "string", action = "string", label = "string", mac = "string", key = "string", id = "number" },
 		call = function(args)
-			return O.load_mod("wifi_methods").manageMultiPsk(args, { MULTI_PSK_IFACE = MULTI_PSK_IFACE, O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, is_psk_file_supported = is_psk_file_supported, owrt_apply_psk = owrt_apply_psk, psk_file_path = psk_file_path, unquote = unquote, write_psk_file = write_psk_file })
+			return O.load_mod("wifi_methods").manageMultiPsk(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, is_psk_file_supported = is_psk_file_supported, owrt_apply_psk = owrt_apply_psk, psk_file_path = psk_file_path, unquote = unquote, write_psk_file = write_psk_file })
 		end
 	},
 	setAcmeConfig = {
@@ -3486,12 +3509,12 @@ end
 -- True when a guest interface that is up has no rule of its own. The table alone proves nothing: when a Wi-Fi
 -- reload removes an interface, Linux 6.12 takes the rules off it for good and leaves the table and its chains.
 function O.guest_iso_unhooked(cfg)
-	local w, live = owrt_wifi().real, exec_out("nft list table netdev i29_guest_iso")
-	local function unhooked(on, dev)
-		return on and nixio.fs.access("/sys/class/net/" .. dev) and live:find('"' .. dev .. '"', 1, true) == nil
+	local devs = O.guest_iso_devs(cfg)
+	local live = #devs > 0 and exec_out("nft list table netdev i29_guest_iso") or ""
+	for _, b in ipairs(devs) do
+		if live:find('"' .. b.dev .. '"', 1, true) == nil then return true end
 	end
-	return unhooked(cfg.block_24g or cfg.local_24g, w["wlan0.2"] or "phy0-ap1") or
-		unhooked(cfg.block_5g or cfg.local_5g, w["wlan2.2"] or "phy1-ap1") or false
+	return false
 end
 
 -- "i29pro --reapply-guest": the rules of the guest networks alone, as soon as their interface exists.
@@ -3501,7 +3524,7 @@ end
 -- reload (hotplug.d/net/30-i29-reapply), every 5 minutes (i29-health-guard.sh) and after a rollback.
 function O.reapply_guest_iso()
 	local gi = read_guest_iso()
-	if (gi.block_24g or gi.block_5g or gi.local_24g or gi.local_5g) and O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
+	if O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
 end
 
 function O.reapply()

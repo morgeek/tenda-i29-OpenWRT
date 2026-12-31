@@ -2,6 +2,40 @@
 -- Lazy-loaded via O.load_mod("wifi_methods") with an explicit ctx table.
 local M = {}
 
+local function write_guest_iso(iso, ctx)
+	local O, lines = ctx.O, {}
+	for _, sec in ipairs(O.GUESTS) do
+		local k, n = O.iso_key(sec), iso.nets[sec]
+		if k ~= sec or n.block or n.local_only then
+			lines[#lines + 1] = string.format("block_%s=%d\nlocal_%s=%d\n", k, n.block and 1 or 0, k, n.local_only and 1 or 0)
+		end
+	end
+	ctx.writefile_atomic("/" .. O.GUEST_ISO, table.concat(lines) .. "allow_hosts=" .. table.concat(iso.allow_hosts, ",") .. "\n", 600)
+end
+
+-- An added network goes away with all that is its own: extra keys and their list, isolation, VLAN interface
+function M.removeSsid(sec, ctx)
+	local O, exec_out = ctx.O, ctx.exec_out
+	if sec:match("_1$") then return { ok = false, error = "The guest network is switched off, not removed" } end
+	local u, list = exec_out("uci show wireless"), ctx.psk_file_path(sec)
+	ctx.backup_once("wireless")
+	ctx.do_config_guard("arm", nil, nil, { O.GUEST_ISO, list:sub(2) })
+	local cmds = { "uci -q delete wireless." .. sec }
+	for s in u:gmatch("wireless%.(i29psk_" .. sec .. "_%d+)=") do cmds[#cmds + 1] = "uci -q delete wireless." .. s end
+	cmds[#cmds + 1] = "uci commit wireless"
+	exec_out(table.concat(cmds, " && "))
+	if u:find("wireless." .. sec .. ".vlanid=", 1, true) then ctx.owrt_apply_vlans() end
+	ctx.fs.remove(list)
+	ctx.fs.remove("/tmp/i29_slow.json")
+	ctx.fs.remove("/tmp/i29_med.json")
+	local iso = ctx.read_guest_iso()
+	iso.nets[sec] = { block = false, local_only = false }
+	write_guest_iso(iso, ctx)
+	ctx.owrt_apply_guest_iso(iso)
+	O.wifi_reload()
+	return { ok = true, section = sec, removed = true, guard_armed = true }
+end
+
 function M.configureGuestSsid(args, ctx)
 	local O = ctx.O
 	local backup_once = ctx.backup_once
@@ -13,16 +47,23 @@ function M.configureGuestSsid(args, ctx)
 	local owrt_apply_vlans = ctx.owrt_apply_vlans
 	local read_guest_iso = ctx.read_guest_iso
 	local read_vlan_summary = ctx.read_vlan_summary
-	local writefile_atomic = ctx.writefile_atomic
-	local band = tostring(args.band or "")
-	local sec
-	if band == "24g" then
-		sec = "radio0_1"
-	elseif band == "5g" then
-		sec = "radio1_1"
-	else
+	local radio = ({ ["24g"] = "radio0", ["5g"] = "radio1" })[tostring(args.band or "")]
+	if not radio then
 		return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
 	end
+	-- 1 is the guest network, the others are those that the owner adds (W31)
+	local slot = tonumber(args.slot) or 1
+	local sec = radio .. "_" .. slot
+	if not O.is_guest(sec) then
+		return { ok = false, error = string.format("Invalid network number (1-%d on this band)", O.NETS[radio] - 1) }
+	end
+	if not O.has_net(sec) then
+		if args.remove == true or args.enabled ~= true then return { ok = false, error = "This network does not exist" } end
+		if not O.on_trial("networks") then
+			return { ok = false, error = "More than two networks on a band: not available yet, it waits for its trial on the i29" }
+		end
+	end
+	if args.remove == true then return M.removeSsid(sec, ctx) end
 
 	local enabled = (args.enabled == true)
 	local set_key = ""
@@ -118,24 +159,17 @@ function M.configureGuestSsid(args, ctx)
 	fs.remove("/tmp/i29_slow.json")
 	fs.remove("/tmp/i29_med.json")
 	local iso = read_guest_iso()
+	local mine = iso.nets[sec]
 	if not enabled then
-		if band == "24g" then iso.block_24g, iso.local_24g = false, false else iso.block_5g, iso.local_5g = false, false end
+		mine.block, mine.local_only = false, false
 	else
-		if args.block_lan ~= nil then
-			if band == "24g" then iso.block_24g = (args.block_lan == true) else iso.block_5g = (args.block_lan == true) end
-		end
-		if args.local_only ~= nil then
-			if band == "24g" then iso.local_24g = (args.local_only == true) else iso.local_5g = (args.local_only == true) end
-		end
+		if args.block_lan ~= nil then mine.block = (args.block_lan == true) end
+		if args.local_only ~= nil then mine.local_only = (args.local_only == true) end
 	end
 	if allow_hosts_clean ~= nil then
 		iso.allow_hosts = allow_hosts_clean
 	end
-	writefile_atomic("/" .. O.GUEST_ISO,
-		string.format("block_24g=%d\nblock_5g=%d\nlocal_24g=%d\nlocal_5g=%d\nallow_hosts=%s\n",
-			iso.block_24g and 1 or 0, iso.block_5g and 1 or 0,
-			iso.local_24g and 1 or 0, iso.local_5g and 1 or 0,
-			table.concat(iso.allow_hosts, ",")), 600)
+	write_guest_iso(iso, ctx)
 	if not owrt_apply_guest_iso(iso) then
 		O.wifi_reload()
 		return { ok = false, section = sec, enabled = enabled, guard_armed = true, error = "nftables refused the guest isolation rules (kmod-nft-bridge missing?)" }
@@ -507,7 +541,6 @@ function M.setPrimarySsid(args, ctx)
 end
 
 function M.manageMultiPsk(args, ctx)
-	local MULTI_PSK_IFACE = ctx.MULTI_PSK_IFACE
 	local O = ctx.O
 	local backup_once = ctx.backup_once
 	local do_config_guard = ctx.do_config_guard
@@ -519,8 +552,7 @@ function M.manageMultiPsk(args, ctx)
 	local unquote = ctx.unquote
 	local write_psk_file = ctx.write_psk_file
 	local sec = tostring(args.section or "")
-	local ifname = MULTI_PSK_IFACE[sec]
-	if not ifname then
+	if not O.has_net(sec) then
 		return { ok = false, error = "Invalid SSID slot" }
 	end
 	local action = tostring(args.action or "")

@@ -12,13 +12,17 @@
 
     // The same name for a network everywhere on the page; the name of its section is for the logs
     var NET_KEY = { radio1_0: 'net_r10', radio0_0: 'net_r00', radio1_1: 'net_r11', radio0_1: 'net_r01' };
-    function netName(sec) { return NET_KEY[sec] ? t(NET_KEY[sec]) : sec; }
-
-    // The network card: the main or the guest network, on one band or on both. Its forms write to the networks of netSecs().
-    // "from" is the band whose settings are shown, also when both are chosen.
-    var net = state.net = { guest: false, band: '5g', from: '5g' };
     var BAND_LBL = { '5g': '5 GHz', '24g': '2.4 GHz' };
-    function secOf(band) { return (band === '5g' ? 'radio1' : 'radio0') + (net.guest ? '_1' : '_0'); }
+    function netName(sec) {
+      return NET_KEY[sec] ? t(NET_KEY[sec]) : /^radio[01]_\d$/.test(sec) ? t('net_added', { n: Number(sec.slice(-1)) + 1, band: BAND_LBL[secBand(sec)] }) : sec;
+    }
+
+    // The network card: one network, on one band or on both. slot: 0 the main one, 1 the guest one, then those that were added, with
+    // the form of the guest one. Its forms write to the networks of netSecs(). "from" is the band whose settings are shown, also
+    // when both are chosen.
+    var net = state.net = { slot: 0, guest: false, band: '5g', from: '5g' };
+    var SLOTS = { '24g': 7, '5g': 4 };   // as many as on Tenda's page, O.NETS of the plugin
+    function secOf(band) { return (band === '5g' ? 'radio1_' : 'radio0_') + net.slot; }
     function secBand(sec) { return sec.indexOf('radio1_') === 0 ? '5g' : '24g'; }
     function netSecs() { return (net.band === 'both' ? ['5g', '24g'] : [net.band]).map(secOf); }
     function netNames() { return netSecs().map(netName).join(' + '); }
@@ -50,7 +54,7 @@
         v = m.map(function (s) { return ssidOf(d, s); });
         cmp('SSID', v[0].ssid, v[1].ssid);
         cmp('th_vlan_id', v[0].vlanid || 0, v[1].vlanid || 0);
-        if (gi) { cmp('guest_block_lan', !!gi.block_5g, !!gi.block_24g); cmp('guest_local_only', !!gi.local_5g, !!gi.local_24g); }
+        if (gi) { gi = m.map(function (s) { return gi.nets[s]; }); cmp('guest_block_lan', gi[0].block, gi[1].block); cmp('guest_local_only', gi[0].local_only, gi[1].local_only); }
       } else {
         v = [d.primary_ssids['5g'], d.primary_ssids['24g']];
         cmp('SSID', v[0].ssid, v[1].ssid);
@@ -71,7 +75,7 @@
       if (!d || !d.ssids || !d.primary_ssids) return;
       var secs = netSecs(), both = secs.length > 1, now = ssidOf(d, secOf(net.from));
       var missing = net.guest ? secs.filter(function (s) { return !ssidOf(d, s); }) : [];
-      $('net-title').textContent = (both ? t(net.guest ? 'net_guest_both' : 'net_main_both') : netName(secs[0])) + (now ? ' • ' + now.ssid : '');
+      $('net-title').textContent = (both ? t(['net_main_both', 'net_guest_both'][net.slot] || 'net_added_both', { n: net.slot + 1 }) : netName(secs[0])) + (now ? ' • ' + now.ssid : '');
       $('net-title').toggleAttribute('data-untried', !net.guest);
       var ph = missing.length ? 'min_8_chars' : 'keep_existing';   // a new network needs a passphrase, the others keep theirs
       $('guest-key').dataset.i18nPlaceholder = ph; $('guest-key').placeholder = t(ph);
@@ -80,20 +84,32 @@
       $('net-diff').hidden = !missing.length && !diff.length;
       $('net-diff').textContent = missing.length ? t('net_new', { net: missing.map(netName).join(' + ') })
         : diff.length ? t('net_diff', { list: diff.join(', '), band: BAND_LBL[net.from] }) : '';
-      $('net-add-btn').hidden = !!(ssidOf(d, 'radio0_1') && ssidOf(d, 'radio1_1'));
+      $('net-add-btn').hidden = !freeNet(d);
+    }
+
+    // What "Add a network" opens: the guest network of each band first, then the others, once their trial has passed. The card
+    // can put it on the other band too.
+    function freeNet(d) {
+      var all = ['radio0_1', 'radio1_1'], k;
+      if (cap('more_networks')) {
+        for (k = 2; k < SLOTS['24g']; k++) all.push('radio0_' + k);
+        for (k = 2; k < SLOTS['5g']; k++) all.push('radio1_' + k);
+      }
+      return all.filter(function (s) { return !ssidOf(d, s); })[0];
     }
 
     // keep: what someone is typing stays on the screen, only the bands it is for have changed
     function showNet(keep) {
       var d = state.lastData;
       $('net-band').value = net.band;
+      Array.prototype.forEach.call($('net-band').options, function (o) { o.hidden = o.disabled = o.value !== '24g' && net.slot >= SLOTS['5g']; });
       $('net-main').hidden = net.guest; $('net-guest').hidden = !net.guest;
       $('guest-qr-box').hidden = true;
       hydratePrimarySsidForm(d, !keep); hydrateGuestForm(d, !keep); hydrateMacFilterForm(d, !keep);
       renderMultiPsk(d); renderNetCard(d);
     }
     function openNet(sec, part) {
-      net.guest = /_1$/.test(sec); net.band = net.from = secBand(sec);
+      net.slot = Number(sec.slice(-1)); net.guest = net.slot > 0; net.band = net.from = secBand(sec);
       $('net-card').hidden = false;
       $('net-mac').open = part === 'mac'; $('net-keys').open = false;
       showNet(false);
@@ -110,8 +126,24 @@
       $('net-card').hidden = true;
       showNet(false);   // what was typed and not applied is forgotten
     });
-    $('net-add-btn').addEventListener('click', function () { openNet(ssidOf(state.lastData, 'radio0_1') ? 'radio1_1' : 'radio0_1'); });
+    $('net-add-btn').addEventListener('click', function () { openNet(freeNet(state.lastData)); });
     $('net-more-btn').addEventListener('click', function () { $('wsub-tab-access').click(); $('wsub-tab-access').focus(); });
+
+    function removeNet(s, btn) {
+      askConfirm(t('dlg_net_del_t'), t('dlg_net_del_b', { ssid: s.ssid }), t('net_del')).then(function (yes) {
+        if (!yes) return;
+        btn.disabled = true;
+        callApi('configureGuestSsid', { band: secBand(s.section), slot: Number(s.section.slice(-1)), remove: true }).then(function (r) {
+          btn.disabled = false;
+          toast(r.ok ? t('toast_net_del', { ssid: s.ssid }) : (r.error || t('failed')), !r.ok);
+          if (r.ok && netSecs().indexOf(s.section) >= 0) $('net-card').hidden = true;
+          refreshAll(true);
+        }).catch(function (e) {
+          btn.disabled = false;
+          toast(e && (e.name === 'TypeError' || e.name === 'AbortError') ? t('err_no_answer') : String(e && e.message || e), true);
+        });
+      });
+    }
 
     function calcRadioGrade(r) {
       var pen = 0;
@@ -215,7 +247,7 @@
             tr.appendChild(td);
           });
           var tdAct = ce('td'); tdAct.dataset.label = t('th_action');
-          if (NET_KEY[s.section]) {
+          if (/^radio[01]_\d$/.test(s.section)) {
             var acts = ce('div', 'row-gap');
             var ed = ce('button', 'btn btn-sm btn-primary', t('btn_edit'));
             ed.type = 'button'; ed.dataset.act = 'edit';
@@ -250,6 +282,12 @@
               }
             });
             acts.appendChild(ed); acts.appendChild(btn); tdAct.appendChild(acts);
+            if (!NET_KEY[s.section]) {
+              var del = ce('button', 'btn btn-sm btn-danger', t('net_del'));
+              del.type = 'button'; del.dataset.act = 'remove';
+              del.addEventListener('click', function () { removeNet(s, del); });
+              acts.appendChild(del);
+            }
           } else {
             tdAct.textContent = '—';
           }
@@ -422,7 +460,7 @@
     function hydrateGuestForm(d, force) {
       if (!$('guest-form') || !d || !d.ssids || (!force && editing('guest-form'))) return;
       saved('guest-form');
-      var is5 = net.from === '5g', cur = ssidOf(d, is5 ? 'radio1_1' : 'radio0_1'), gi = state.guestIso;
+      var sec = net.guest ? secOf(net.from) : net.from === '5g' ? 'radio1_1' : 'radio0_1', cur = ssidOf(d, sec), gi = state.guestIso;
       $('guest-ssid').value = cur ? cur.ssid : '';
       $('guest-key').value = '';
       $('guest-vlan').value = String((cur && d.vlan && d.vlan.enabled && cur.vlanid) || 0);
@@ -430,8 +468,8 @@
       $('guest-en').checked = !cur || !cur.disabled;
       $('guest-iso').checked = !cur || !!cur.isolate;
       if (!gi) return;
-      $('guest-block-lan').checked = !!(is5 ? gi.block_5g : gi.block_24g);
-      $('guest-local-only').checked = !!(is5 ? gi.local_5g : gi.local_24g);
+      $('guest-block-lan').checked = gi.nets[sec].block;
+      $('guest-local-only').checked = gi.nets[sec].local_only;
       $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
     }
 

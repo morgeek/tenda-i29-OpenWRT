@@ -108,6 +108,13 @@ echo 07 > /tmp/hour; cron 7; is 1111 "the guests are on"
 cp /etc/i29_rollback/cfg/wireless /etc/config/wireless; rm -r /etc/i29_rollback; is 1100 "nobody confirms: the former settings, guests off"
 ntp periodic 3; is 1111 "a few minutes later they are on again"; [ ! -e $STATE ] && ok "the list is empty" || ko "list left"
 
+echo "=== networks that the owner added (W31)"
+fresh 12; for s in radio0_2 radio1_3; do uci set wireless.$s=wifi-iface; uci set wireless.$s.disabled=0; done; uci commit wireless
+more() { printf '%s%s' "$(uci -q get wireless.radio0_2.disabled)" "$(uci -q get wireless.radio1_3.disabled)"; }
+save true guest 23 7 >/dev/null; echo 23 > /tmp/hour; cron 23; is 1100 "23:00: guests off"; [ "$(more)" = 11 ] && ok "the added ones too" || ko "still on: $(more)"
+echo 07 > /tmp/hour; cron 7; is 1111 "07:00: on again"; [ "$(more)" = 00 ] && ok "the added ones too" || ko "still off: $(more)"
+save true all 23 7 >/dev/null; echo 23 > /tmp/hour; cron 23; is 0000 "target 'all'"; [ "$(more)" = 11 ] && ok "all" || ko "still on: $(more)"
+
 echo "=== nothing to do, nothing done"
 fresh 12; save true guest 23 7 >/dev/null
 quiet ntp step 3 && quiet ntp periodic 3 && quiet ntp unsync 16 && ok "in the day: the Wi-Fi is not restarted" || ko "calls: $(cat /tmp/calls)"
