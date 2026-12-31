@@ -23,6 +23,7 @@
  *            hold <radio> <station> <ms>           the data path has found this client, and works with it for so long
  *            level <sid> <a> <b> <c> <d>           what the four antennas measure from now on in the frames of this client, dBm
  *            hang                                  the firmware answers nothing any more, and says nothing
+ *            late <busy>                           a request is answered after its time limit, see cmd_late()
  *            load <n>                              n frames wait in the switch for the chip, which takes as many as it may
  *            sent <n>                              the chip gives n of its frames back, not in the order they came
  *            others <n>                            the rest of the machine has n frames of the switch
@@ -78,6 +79,9 @@ MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the hos
 static int fail_probe;
 module_param(fail_probe, int, 0444);
 MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash of the firmware, 2 = while its recovery waits for the next try");
+static int fail_map;
+module_param(fail_map, int, 0444);
+MODULE_PARM_DESC(fail_map, "the n-th buffer cannot be given to the chip, and the driver fails to load");
 
 /*
  * Up to the end of the shared RAM: the driver also writes the interrupt registers (0x238044, 0x2380bc, 0x270050). Past the
@@ -931,6 +935,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 
 #include "ipc_extract.h"
 
+/* mock_map.h */
+bool mock_map_fails(void) { return fail_map > 0 && !--fail_map; }
+
 /*
  * Wait for the answer the way wave600_ipc.c does: in one of the two command slots of the i29's firmware, which the recovery
  * aborts. A dead firmware never answers. A firmware that restarts belongs to the recovery: a request of anybody else then
@@ -956,8 +963,12 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 		ml("NO SLOT %04x\n", id);
 		return -EBUSY;
 	}
-	for (i = 0, busy = 1; i < WAVE600_IPC_MAX_MAN_REQS; i++)
+	for (i = 0, busy = 1; i < WAVE600_IPC_MAX_MAN_REQS; i++) {
 		busy += wdev->ipc.cmds[i].in_use;
+		/* The first request to a firmware that has just started */
+		if (id == WAVE600_UM_MAN_DATA_PATH_INIT_REQ && wdev->ipc.cmds[i].late)
+			violation("slot %d still waits for an answer of the firmware before", i);
+	}
 	if (busy > MOCK_SLOTS)
 		violation("message %04x is the one number %d that waits for its answer: the firmware has %d slots", id, busy, MOCK_SLOTS);
 	cmd->in_use = true;
@@ -1006,6 +1017,7 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 		WRITE_ONCE(waiting, 0);
 	ret = done ? cmd->status : dead || READ_ONCE(fw_dead) ? -ETIMEDOUT : 0;
 	spin_lock_irq(&wdev->ipc.lock);
+	cmd->late = !done && ret;
 	cmd->in_use = false;
 	spin_unlock_irq(&wdev->ipc.lock);
 	wake_up(&wdev->ipc_slot_wait);
@@ -1997,6 +2009,98 @@ static int cmd_frames(const char *what, const char *number)
 	return 0;
 }
 
+/*
+ * late <busy>: the real message queue (real_ipc.c), on a chip of its own that answers when we want. The first request gets no
+ * answer within its time, a second one is asked, then comes the answer to the first, then the one to the second. <busy>: the
+ * other slot is taken, so that the second request goes to the one of the first. The log says what each of the two got.
+ */
+int real_ipc_request(struct wave600_dev *w, u16 id, void *cfm, size_t len, unsigned long ms);
+void real_ipc_read(struct wave600_dev *w);
+
+#define LATE_FIRST	0x0441
+#define LATE_SECOND	0x0442
+
+struct late_request {
+	struct work_struct work;
+	struct wave600_dev *w;
+	int ret;
+	u8 got[8];
+};
+
+static void late_request_fn(struct work_struct *work)
+{
+	struct late_request *l = container_of(work, struct late_request, work);
+
+	l->ret = real_ipc_request(l->w, LATE_SECOND, l->got, sizeof(l->got), 3000);
+}
+
+static void late_answer(struct wave600_dev *w, u32 slot, u16 id, u8 value)
+{
+	void __iomem *at = w->bar0 + w->ipc.man_req_offset + slot * w->ipc.man_req_slot_size;
+	struct wave600_umi_msg_hdr hdr = { .msg_id = (__force u16)cpu_to_le16(id) };
+	u8 body[8];
+
+	memset(body, value, sizeof(body));
+	wave600_pas_put(at, &hdr, sizeof(hdr));
+	wave600_pas_put(at + sizeof(hdr), body, sizeof(body));
+	wave600_write32(w, w->ipc.ind_offset + w->ipc.ind_idx * 4, wave600_msg_to_descr(WAVE600_MSG_TYPE_MAN_REQ, slot, 0, 0));
+	wave600_write32(w, WAVE600_GEN6B_MBOX_COUNT, 1);
+	real_ipc_read(w);
+}
+
+static int cmd_late(const char *busy)
+{
+	struct wave600_dev *w = kzalloc(sizeof(*w), GFP_KERNEL);
+	struct late_request *second = kzalloc(sizeof(*second), GFP_KERNEL);
+	void *bar = kzalloc(BAR_SIZE, GFP_KERNEL);
+	u8 got[8] = { };
+	int i, slot, ret = -ENOMEM;
+
+	if (!w || !second || !bar)
+		goto out;
+	w->dev = mdev->dev;
+	w->bar0 = (void __iomem __force *)bar;
+	w->bar0_len = BAR_SIZE;
+	w->gen6b = true;
+	w->state = W600_STATE_RUNNING;
+	init_waitqueue_head(&w->ipc_slot_wait);
+	spin_lock_init(&w->ipc.lock);
+	spin_lock_init(&w->ipc.ind_lock);
+	w->ipc.wdev = w;
+	w->ipc.req_offset = 0x1000;
+	w->ipc.ind_offset = 0x1100;
+	w->ipc.man_req_offset = 0x2000;
+	w->ipc.req_num = w->ipc.ind_num = 16;
+	w->ipc.man_req_num = MOCK_SLOTS;
+	w->ipc.man_req_slot_size = WAVE600_GEN6B_MAN_SLOT;
+
+	ret = real_ipc_request(w, LATE_FIRST, got, sizeof(got), 50);
+	ml("LATE first %d\n", ret);
+	w->ipc.cmds[1].in_use = *busy == '1';
+	second->w = w;
+	INIT_WORK(&second->work, late_request_fn);
+	schedule_work(&second->work);
+	for (i = 0, slot = -1; i < 100 && slot < 0; i++) {
+		msleep(10);
+		for (slot = MOCK_SLOTS - 1; slot >= 0; slot--)
+			if (READ_ONCE(w->ipc.cmds[slot].in_use) && w->ipc.cmds[slot].req_id == LATE_SECOND)
+				break;
+	}
+	msleep(50);
+	late_answer(w, 0, LATE_FIRST, 0xaa);
+	msleep(100);
+	if (slot >= 0)
+		late_answer(w, slot, LATE_SECOND, 0xbb);
+	flush_work(&second->work);
+	ml("LATE slot %d second %d %02x first %02x\n", slot, second->ret, second->got[0], got[0]);
+	ret = 0;
+out:
+	kfree(bar);
+	kfree(second);
+	kfree(w);
+	return ret;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -2011,7 +2115,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		i++;
 	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
 	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold") && strcmp(tok[0], "level") && strcmp(tok[0], "load") &&
-	    strcmp(tok[0], "sent") && strcmp(tok[0], "others")) {
+	    strcmp(tok[0], "sent") && strcmp(tok[0], "others") && strcmp(tok[0], "late")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -2034,6 +2138,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_empty(tok[1], tok[2]) ?: n;
 	else if (!strcmp(tok[0], "hold") && i == 4)
 		ret = cmd_hold(tok[1], tok[2], tok[3]) ?: n;
+	else if (!strcmp(tok[0], "late") && i == 2)
+		ret = cmd_late(tok[1]) ?: n;
 	else if (!strcmp(tok[0], "level") && i == 6)
 		ret = cmd_level(tok) ?: n;
 	else if ((!strcmp(tok[0], "load") || !strcmp(tok[0], "sent") || !strcmp(tok[0], "others")) && i == 2)
@@ -2241,7 +2347,13 @@ static int __init mock_init(void)
 		g_grx500_dp->dcdp_ports[0].dma_ch_open = true;
 	}
 	ret = ret ?: wave600_dma_post_rx_pool(mdev);
-	ret = ret ?: wave600_dma_data_path_start(mdev);
+	if (ret) {	/* the driver gives back what it has, as after err_dma of wave600_pci.c */
+		wave600_recovery_cleanup(mdev);
+		wave600_dma_cleanup(mdev);
+		mock_free();
+		return ret;
+	}
+	ret = wave600_dma_data_path_start(mdev);
 	if (ret)
 		return ret;
 	/* probe order of wave600_pci.c */

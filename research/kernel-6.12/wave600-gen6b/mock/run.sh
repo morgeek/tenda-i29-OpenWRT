@@ -10,7 +10,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 DRV=$1 DATAPATH=$2 DCDP_H=$3; shift 3
 [ $# -gt 0 ] || set -- 1:1 1:0 0:1 0:0
 M=/tmp/mock; rm -rf "$M"; mkdir -p "$M/include/linux"
-cp "$DRV"/wave600*.c "$DRV"/wave600*.h "$HERE/wave600_mock.c" "$M/"
+cp "$DRV"/wave600*.c "$DRV"/wave600*.h "$HERE/wave600_mock.c" "$HERE/real_ipc.c" "$M/"
+cp "$HERE/mock_map.h" "$M/include/"
 cp "$DCDP_H" "$M/include/linux/grx500-dcdp.h"
 cat > "$M/include/lantiq_dmax.h" <<'H'
 #include <linux/interrupt.h>
@@ -64,10 +65,11 @@ print("static int wave600_probe_failed(struct wave600_dev *wdev, int ret)\n{\n\t
 PY
 cat > "$M/Makefile" <<'MK'
 obj-m := wave600_mock.o
-wave600_mock-objs := mock_main.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o wave600_stats.o wave600_gen6b_stats.o
+wave600_mock-objs := mock_main.o real_ipc.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o wave600_stats.o wave600_gen6b_stats.o
 ccflags-y := -I$(src)/include -I$(src) -include $(src)/include/mips_compat.h
 # Formats of the port that are right on the 32-bit i29 only
 CFLAGS_wave600_stats.o := -Wno-format
+CFLAGS_wave600_dma.o := -include $(src)/include/mock_map.h
 MK
 mv "$M/wave600_mock.c" "$M/mock_main.c"
 make -s -C /linux M="$M" modules
