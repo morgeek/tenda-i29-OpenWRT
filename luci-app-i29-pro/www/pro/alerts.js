@@ -15,6 +15,7 @@
         { pat: 'band steering daemon', pfx: 'alt_steer_ow', tab: 'system', args: {} },
         { pat: 'settings in ram', pfx: 'alt_ram_only', tab: 'system', args: {} },
         { pat: 'settings not put back', pfx: 'alt_restore', tab: 'system', args: {}, acts: ['retry', 'keep'] },
+        { pat: 'rescue system', pfx: 'alt_rescue', tab: 'system', args: {} },
         { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },
         { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
         { pat: 'available ram', pfx: 'alt_ram_low', tab: 'processes', args: { ram: sys.mem_avail_kb != null ? (sys.mem_avail_kb / 1024).toFixed(1) : '?' } },

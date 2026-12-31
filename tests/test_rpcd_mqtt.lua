@@ -218,6 +218,9 @@ check(has(M.getHealth.call().alerts, "Settings not put back after the installati
 	"among the health alerts while the copy waits")
 files["/tmp/i29_restore.alert"] = nil
 check(has(M.getHealth.call().alerts, "Settings not put back") == nil, "and not after")
+files["/tmp/i29_rescue.alert"] = "Rescue system damaged, no update before a repair\n"
+check(has(M.getHealth.call().alerts, "Rescue system damaged, no update before a repair") ~= nil, "a damaged rescue system is one too")
+files["/tmp/i29_rescue.alert"] = nil
 
 local audit = files["/tmp/i29pro_audit.log"] or ""
 check(audit:find("haCommand", 1, true) and audit:find("from Home Assistant", 1, true), "commands in the audit log")

@@ -5,11 +5,14 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import zlib
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUTTON = os.path.join(ROOT, "research", "kernel-6.12", "files", "etc", "rc.button", "reset")
@@ -789,6 +792,112 @@ class Wifi612(Sandbox):
     def test_netifd_does_not_answer(self):
         self.status = None
         self.assertEqual(self.twice(), "", "not judged")
+
+
+class Rescue612(Sandbox):
+    """The rescue system in the flash, read once a day with the checks of the boot guard (T260)."""
+    ALERT = "Rescue system damaged, no update before a repair"
+
+    def setUp(self):
+        super().setUp()
+        self.running.add("hostapd")
+        self.exe("gzip", f'echo read >> "{self.d}/reads"; exec /usr/bin/env -i PATH=/usr/bin:/bin gzip "$@"')
+        # that of BusyBox, tried in tests/integration/i29prod612_it.sh: -v [-n 4] -e, one byte after the other
+        self.exe("hexdump", 'case "$*" in *"-n 4 "*) head -c 4 | od -An -v -tx1 ;; *) od -An -v -tx1 | tr -d " \\n" ;; esac')
+        write(os.path.join(self.d, "proc/mtd"), 'dev:    size   erasesize  name\n'
+              'mtd4: 00020000 00010000 "guard"\nmtd5: 002f0000 00010000 "rescue"\nmtd6: 00bd0000 00010000 "main"\n')
+        self.content = os.urandom(3000) + b"\0\n\xff" * 500
+        self.flash(self.image())
+        env = mock.patch.dict(os.environ, {"I29_DEV": os.path.join(self.d, "dev")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def image(self, size=None):
+        """What mkimage writes: the checksum of the header is the one of a header that has none."""
+        size = len(self.content) if size is None else size
+        read = bytes(self.content).ljust(0x2f0000 - 64, b"\xff")[:size]     # so that only its size is wrong
+        head = struct.pack(">IIIIIII4B32s", 0x27051956, 0, 0, size, 0x80002000, 0x80002000, zlib.crc32(read), 5, 5, 2, 3, b"i29 rescue")
+        return bytearray(head[:4] + struct.pack(">I", zlib.crc32(head)) + head[8:] + self.content)
+
+    def flash(self, data, room=0x2f0000):
+        os.makedirs(os.path.join(self.d, "dev"), exist_ok=True)
+        with open(os.path.join(self.d, "dev/mtd5"), "wb") as f:
+            f.write(bytes(data).ljust(room, b"\xff"))
+
+    def at(self, seconds):
+        """A run, so long after the start: (LED alert, message kept for /pro/, webhook), and whether the flash was read."""
+        write(os.path.join(self.d, "proc/uptime"), "%d.00 1.00\n" % seconds)
+        reads, kept = (os.path.join(self.d, n) for n in ("reads", "tmp/i29_rescue.alert"))
+        if os.path.exists(reads):
+            os.remove(reads)
+        alert, _, hook, self.log = self.run_guard()
+        message = ""
+        if os.path.exists(kept):
+            with open(kept, encoding="utf-8") as f:
+                message = f.read().strip()
+        self.assertEqual(alert, "1" if message else "0", self.log)
+        self.assertEqual(self.ALERT in hook, bool(message) or self.told, hook)
+        self.told |= bool(message)
+        self.assertLessEqual(sum(self.ALERT in line for line in hook.splitlines()), 1, "said once")
+        self.assertIn(message, ("", self.ALERT))
+        return bool(message), os.path.exists(reads)
+
+    told = False
+
+    def test_good_and_read_once_a_day(self):
+        self.assertEqual(self.at(300), (False, True))
+        self.assertEqual(self.at(600), (False, False), "not read at each run")
+        self.assertEqual(self.at(300 + 86399), (False, False))
+        self.assertEqual(self.at(300 + 86400), (False, True), "a day later")
+
+    def test_damaged_since_and_repaired(self):
+        self.assertEqual(self.at(300), (False, True))
+        good = self.image()
+        bad = bytearray(good)
+        bad[64 + 2222] ^= 1        # one bit
+        self.flash(bad)
+        self.assertEqual(self.at(86800), (False, True), "one bad reading is not enough")
+        self.assertEqual(self.at(87100), (True, True), "read again at the next run")
+        self.assertEqual(self.at(87400), (True, False))
+        self.flash(good)
+        self.assertEqual(self.at(87100 + 86400), (False, True), "gone after a repair")
+
+    def test_one_bad_reading(self):
+        self.flash(self.image()[:-2])
+        self.assertEqual(self.at(300), (False, True))
+        self.flash(self.image())
+        self.assertEqual(self.at(600), (False, True))
+        self.assertEqual(self.at(900), (False, False), "good: nothing said, and nothing more to read today")
+
+    def test_everything_that_the_boot_guard_refuses(self):
+        name = self.image()
+        name[40] ^= 1               # in the header, outside what is read of it
+        end = self.image()
+        end[-1] ^= 0x80
+        for what, data, room in (("erased", b"", 0x2f0000), ("name", name, 0x2f0000), ("last byte", end, 0x2f0000),
+                                 ("empty content", self.image(0), 0x2f0000), ("larger than its place", self.image(0x2f0000 - 63), 0x2f0000),
+                                 ("size of 4 GiB", self.image(0xffffffff), 0x2f0000), ("cut header", self.image()[:40], 0),
+                                 ("cut before the size", self.image()[:10], 0),
+                                 ("cannot be read", None, 0)):
+            with self.subTest(what):
+                for left in ("tmp/i29_rescue.state", "tmp/i29_rescue.alert", "tmp/i29_wh.ts", "webhook", "dev/mtd5"):
+                    if os.path.exists(os.path.join(self.d, left)):
+                        os.remove(os.path.join(self.d, left))
+                self.told = False
+                if data is not None:
+                    self.flash(data, room)
+                self.assertFalse(self.at(300)[0])
+                self.assertTrue(self.at(600)[0])
+
+    def test_largest_that_fits(self):
+        self.content = os.urandom(0x2f0000 - 64)
+        self.flash(self.image())
+        self.assertEqual((self.at(300)[0], self.at(600)[0]), (False, False))
+
+    def test_flash_layout_of_tenda(self):
+        write(os.path.join(self.d, "proc/mtd"), 'dev:    size   erasesize  name\nmtd5: 002f0000 00010000 "rootfs"\n')
+        self.flash(b"")
+        self.assertEqual((self.at(300), self.at(600)), ((False, False), (False, False)))
 
 
 if __name__ == "__main__":

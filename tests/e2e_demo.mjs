@@ -582,6 +582,7 @@ async function main() {
     await page.locator('#health-alerts-detail', { hasText: 'Band Steering Stopped' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Settings Not Kept' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Do not install an update before this is repaired' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
     // The settings that could not be put back: two answers, and the message goes once one is given
     const back = page.locator('#health-alerts-detail .alert-item', { hasText: 'Your Settings Did Not Come Back' });
@@ -840,6 +841,18 @@ async function main() {
       document.querySelector('#fw-check-btn').click();
     });
     await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
+    // The rescue system in the flash is damaged (T260): the question before an update says it first
+    const hurt = await oCtx.newPage();
+    hurt.on('pageerror', (x) => pageErrs.push('owrt, alerts: ' + x.message));
+    await hurt.goto(baseUrl + '?owrt=1&demo_alert=1', { waitUntil: 'networkidle' });
+    await hurt.waitForSelector('#app-shell:not([hidden])');
+    await hurt.click('.nav-btn[data-tab="system"]');
+    await hurt.click('#fw-check-btn');
+    await hurt.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    await hurt.click('#fw-flash-btn');
+    await hurt.waitForSelector('#confirm-dialog[open]');
+    assert(/^The small system that starts when an update has failed can no longer be read/.test(await hurt.textContent('#confirm-body')), 'Nothing said of the damaged rescue system before an update');
+    await hurt.close();
     // An upgrade that stops (A50): the banner stays as long as it runs, although the i29 answers; then the page says why
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -858,6 +871,7 @@ async function main() {
     });
     await o.click('#fw-flash-btn');
     await o.waitForSelector('#confirm-dialog[open]');
+    assert(!/no longer be read/.test(await o.textContent('#confirm-body')), 'A damaged rescue system is said before an update, and it is good');
     await o.click('#confirm-ok-btn');
     for (let i = 0; i < 150 && await o.evaluate(() => window.fwAsked) < 2; i++) await o.waitForTimeout(100);   // waitForFunction needs eval, which the page forbids
     assert.equal(await o.locator('#reconn-banner').isVisible(), true, 'The banner is gone while the upgrade runs');

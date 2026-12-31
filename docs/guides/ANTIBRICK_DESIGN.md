@@ -158,6 +158,7 @@ driver under the guard, and the button.
 - **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. The conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) apply to each new board.
 - **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **On the chip, seen when user space stops feeding it** (reset after 35 s: 30 s of patience, then the hardware, 2026-12-20); a kernel frozen by itself was only tested against a model of the registers. A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s. From the next image on (T155), the SoC watchdog is not fed any more once a panic has begun: a panic that hangs is reset too.
 - **One processor of the four that is stuck** does not stop the others, so the watchdog is still fed. Since image 14 (T155), the kernel looks for it: 10 s without interrupts, or 20 s in the kernel without letting another task run, is a panic, hence a restart. Linux on MIPS then waited for the stuck processor for ever: [`soc/989`](../../research/kernel-6.12/soc/989-mips-smp-stop-never-waits.patch) repairs that. Virtual machine with four processors ([`soc/test_protection_vm.py`](../../research/kernel-6.12/soc/test_protection_vm.py)), not on the i29.
+- **Nothing reads the rescue system before the day it is needed.** From T260 on, the main system does, once a day (`i29-health-guard.sh`), with the two checksums that the guard looks at. Damaged twice in a row: an alert in `/pro/`, in Home Assistant and on the webhook, and the question before an update begins with it. `cat /tmp/i29_rescue.state` says `good` or `bad`. It only reads: repairing it needs a system that may write there. Tested with the BusyBox of OpenWrt 25.12.7 on made-up images, not on the i29.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
 - **Button:** hold it from power-on until the LED turns **blue** (`red_led`), about 12 s (U-Boot waits 10 s before it starts the guard). Not tried on the i29 yet. **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** [procedure](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten). It also removes the guard. Neither U-Boot nor the Tenda
@@ -166,6 +167,20 @@ driver under the guard, and the button.
 
 **Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard. The button reads 0 when pressed (2026-12-18, on Tenda's system); held at
 power-on, it is not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](../history/ANTIBRICK_READONLY_2026-12-16.md).
+
+## The way back to the image before: what it costs (T260)
+
+Today it is done by hand: put the former image back with `/pro/` (*System*, *Maintenance*), or with `i29-flash` in the rescue system if the new one does not start. The CI goes to a new image and back on a virtual machine at each build. Whoever updates must have kept the file. What it would take to do better, with an image of 6.75 MB (its Wi-Fi files included):
+
+| Idea | Cost | Verdict |
+|---|---|---|
+| Two systems in the flash, the guard goes back by itself | 13.5 MB, for the 12.4 MB of `firmware`, before the first setting | Does not fit |
+| The former image in `/overlay` | 6.75 MB, for 5.1 MB free. An image does not get smaller: 98 % of its size after `zlib` | Does not fit |
+| Only what differs between the two | Fits, but the rescue system must know how to put it together | Not for units already installed: their rescue system does not change |
+| The former image in memory | Lost at the restart, which is when it is needed | Useless |
+| **The i29 gives its present system as a file, before the update** | No flash. 6.75 MB to download, and as much memory for a moment, of about 20 MB free. One method in the plugin, one button in the four languages, one test on the virtual machine | **Possible, and recommended** |
+
+For the last one: the kernel and the root file system stay in the flash as they were installed, nothing writes them. What follows them in the image (the mark of an empty `/overlay`, then the metadata that `sysupgrade` asks for) is erased at the first start and must be made again: `fwtool` is there. The file holds the Wi-Fi files of the i29: for its owner, never to be published.
 
 ## What is left
 

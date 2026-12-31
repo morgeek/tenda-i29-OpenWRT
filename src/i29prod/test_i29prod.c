@@ -131,6 +131,7 @@ static void test_scheduler_prom_and_health(void)
 	g.cron_clean = true;
 	unlink("/tmp/i29_wifi.alert");
 	unlink("/tmp/i29_restore.alert");
+	unlink("/tmp/i29_rescue.alert");
 	eval_health();
 	assert(g.health_ok && g.n_alerts == 0);
 
@@ -158,6 +159,16 @@ static void test_scheduler_prom_and_health(void)
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Settings not put back after the installation"));
 		unlink("/tmp/i29_restore.alert");
+		eval_health();
+		assert(g.health_ok && g.n_alerts == 0);
+		/* and a rescue system that could not start (T260) */
+		wf = fopen("/tmp/i29_rescue.alert", "w");
+		assert(wf);
+		fputs("Rescue system damaged, no update before a repair\n", wf);
+		fclose(wf);
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Rescue system damaged, no update before a repair"));
+		unlink("/tmp/i29_rescue.alert");
 		eval_health();
 		assert(g.health_ok && g.n_alerts == 0);
 		g_sysroot = "";
