@@ -728,7 +728,7 @@ async function main() {
     // Never tried on a real i29: said next to the title, and only there
     const untried = (sel) => o.evaluate((s) => getComputedStyle(document.querySelector(s), '::after').content, sel);
     assert.equal(await untried('#net-mac > summary'), '"not tried on the i29 yet"');
-    assert.equal(await untried('h2[data-i18n="fleet_title"]'), '"not tried on the i29 yet"');
+    assert.equal(await untried('h2[data-i18n="nr_title"]'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
       const subParent = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
@@ -794,11 +794,14 @@ async function main() {
     await o.selectOption('#rcfg-band', '24g');
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
+    assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
     assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
     assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
     // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
     await o.click('#wsub-tab-fleet');
+    assert(await o.isVisible('#nr-form') && !(await o.isVisible('#fleet-card')) && !(await o.isVisible('#btn-nbr-sync-fleet')), '6.12: the fleet is offered without i29-acme');
+    assert.equal(await o.locator('#wsub-tab-fleet').innerText(), '802.11k Neighbors');
     assert(await o.isVisible('#nr-off') && !(await o.isVisible('#nr-steer')), '6.12: steering is off, the neighbours card says otherwise');
     const steer = async (on) => {
       await o.evaluate((v) => {

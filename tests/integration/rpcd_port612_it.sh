@@ -354,6 +354,9 @@ echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d
 	os.exit(d.primary_ssids["24g"].maxassoc==64 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
 		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
 	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
+night() { rm -f /tmp/i29_*.json; t getStatus '{}'; echo "$R" | lua5.1 -e 'print(require("cjson").decode(io.read("*a")).caps.night_channel)'; }
+rm -f /etc/i29pro_autochannel.conf; a=$(night); t setAutoChannel '{"enabled":true}'; b=$(night); t setAutoChannel '{"enabled":false}'; c=$(night)
+[ "$a $b $c" = "false true false" ] && echo "  ok   automatic channel at night: shown only where it is on" || { echo "  FAIL automatic channel at night: '$a $b $c'"; fail=1; }
 printf '#!/bin/sh\necho "ping: bad address" >&2; exit 1\n' > /usr/sbin/ping; chmod 755 /usr/sbin/ping
 t runDiag '{"tool":"ping","target":"nowhere.invalid"}'; want "diagnostics: the error is shown" 'bad address'
 

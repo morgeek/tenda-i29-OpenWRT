@@ -1224,6 +1224,7 @@
       wsub_rf: 'RF & Itinérance',
       wsub_access: 'VLAN et horaires',
       wsub_fleet: 'Flotte Multi-AP',
+      wsub_fleet_ow: 'Voisins 802.11k',
       aria_sec_subtabs: 'Sections Sécurité',
       ssub_posture: 'Accès & Protection',
       ssub_tls: 'HTTPS & Certificats',

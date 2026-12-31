@@ -777,7 +777,9 @@ function O.caps()
 		tx_scale     = false, -- one power control, the limit card
 		qos_lan      = false,
 		snmp         = O.has_cmd("snmpd"),
-		acme         = O.has_cmd("i29acme"),
+		acme         = O.has_cmd("i29acme"), -- the fleet too: it asks the other i29 through it
+		-- i29-auto-channel waits for its trial (F4). Shown only where it is on, to turn it off
+		night_channel = (readfile("/etc/i29pro_autochannel.conf") or ""):find("enable=1", 1, true) ~= nil,
 		sta_bridge   = false, -- client mode never proven on this driver, and a client cannot join br-lan without WDS
 		radius       = exec_out("sh -c 'hostapd -veap && echo YES'"):find("YES", 1, true) ~= nil,
 		csa_24       = i24:find("channel_switch", 1, true) ~= nil,

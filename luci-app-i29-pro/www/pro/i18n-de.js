@@ -1224,6 +1224,7 @@
       wsub_rf: 'RF & Roaming',
       wsub_access: 'VLAN & Zeitplan',
       wsub_fleet: 'Multi-AP-Flotte',
+      wsub_fleet_ow: '802.11k-Nachbarn',
       aria_sec_subtabs: 'Sicherheitsbereiche',
       ssub_posture: 'Zugriff & Schutz',
       ssub_tls: 'HTTPS & Zertifikate',
