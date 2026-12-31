@@ -177,8 +177,8 @@
       var st = fastSnapshot();
       st.vlan = vlanCfg;
       st.ssids = [
-        { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: 'HomeWiFi_6', disabled: !!ssidDisabled.radio1_0, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio1_0 },
-        { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: 'HomeWiFi_6', disabled: !!ssidDisabled.radio0_0, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio0_0 }
+        { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: primarySsids['5g'].ssid, disabled: !!ssidDisabled.radio1_0, encryption: primarySsids['5g'].encryption, isolate: false, vlanid: ssidVlans.radio1_0 },
+        { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: primarySsids['24g'].ssid, disabled: !!ssidDisabled.radio0_0, encryption: primarySsids['24g'].encryption, isolate: false, vlanid: ssidVlans.radio0_0 }
       ].concat(['radio1_1', 'radio0_1'].filter(function (x) { return guestNets[x]; }).map(function (x) {
         return { section: x, band: x === 'radio1_1' ? '5 GHz' : '2.4 GHz', ifname: x === 'radio1_1' ? 'wlan2.2' : 'wlan0.2', ssid: guestNets[x].ssid, disabled: !!ssidDisabled[x], encryption: 'psk2+ccmp', isolate: guestNets[x].isolate, vlanid: ssidVlans[x] };
       }));
