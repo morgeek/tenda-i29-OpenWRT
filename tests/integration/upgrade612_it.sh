@@ -102,7 +102,6 @@ for try in 1 2 3 4; do
 done
 [ "$ok_apk" = 1 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
-export I29_PLATFORM=owrt
 # What /pro/ writes outside /etc/config is kept: 2FA, webhook, list of the Wi-Fi keys per device
 for f in /etc/i29pro_totp.secret /etc/i29pro_webhook.url /etc/hostapd.psk.radio1_0; do echo x > "$f"; done
 kept=$(sysupgrade -l); miss=
@@ -126,4 +125,95 @@ case $R in *'"ok":true'*) ok "an image of the CI, on an i29 that has the files: 
 page applyFirmwareUpgrade "{\"confirm\":\"FLASH_FIRMWARE\",\"sha256\":\"$SHA\",\"keep_config\":false}"
 case $R in *no_wifi*) ok "and refused when the page is told to drop the settings" ;; *) ko "apply without settings: $R" ;; esac
 
-[ "$fail" = 0 ] && echo "images without Wi-Fi PASSED" || { echo "images without Wi-Fi FAILED"; exit 1; }
+echo "=== an upgrade that stops after it was accepted (A50)"
+real=$(command -v sysupgrade); mv "$real" "$real.real"
+printf '#!/bin/sh\ncase " $* " in *" -T "*) exec %s.real "$@" ;; esac\necho "Failed to write the archive"; exit 3\n' "$real" > "$real"; chmod +x "$real"
+stops() {
+	cp marked.bin /tmp/i29_fw_upload.bin; SHA=$(sha256sum marked.bin | cut -d ' ' -f 1)
+	page applyFirmwareUpgrade "{\"confirm\":\"FLASH_FIRMWARE\",\"sha256\":\"$SHA\",\"keep_config\":true}"
+	case $R in *'"ok":true'*) ;; *) ko "$1: not started: $R"; return ;; esac
+	page getFirmwareUpgrade '{}'
+	case $R in *'"running":true'*) ok "$1: it runs" ;; *) ko "$1: $R" ;; esac
+	i=0; while [ -e /tmp/i29_fw_upgrading ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+	page getFirmwareUpgrade '{}'
+	case $R in *'"running":true'*) ko "$1: still running" ;; *'Failed to write the archive'*) ok "$1: it has stopped, and why" ;; *) ko "$1: $R" ;; esac
+	[ ! -e /tmp/i29_fw_apply.bin ] && ok "$1: the image is no longer in memory" || ko "$1: $(ls -l /tmp/i29_fw_apply.bin)"
+}
+stops "the first time"
+stops "tried again"
+mv "$real.real" "$real"
+
+echo "=== the system that runs, downloaded as a file from /pro/: the way back from the next update (T260)"
+mkdir -p /tmp/flash /tmp/bin /rom/etc /rom/lib/upgrade /rom/lib/firmware /rom/usr/share/i29-pro
+cp /etc/openwrt_release /rom/etc/; cp /lib/upgrade/platform.sh /rom/lib/upgrade/; echo 0123456789abcdef > /rom/usr/share/i29-pro/commit
+. /etc/openwrt_release
+printf 'dev:    size   erasesize  name\nmtd2: 00010000 00010000 "guard"\nmtd5: 00800000 00010000 "firmware"\n' > /tmp/mtd
+{ head -c 32 /dev/zero; printf 'i29 boot guard'; } > /tmp/flash/mtd2
+printf '#!/bin/sh\n[ ! -e /tmp/denied ] && echo "{ \\"access\\": true }" || echo "{ \\"access\\": false }"\n' > /tmp/bin/ubus
+for x in i29-state i29-cfgbackup; do printf '#!/bin/sh\nexit 0\n' > /tmp/bin/$x; done
+chmod +x /tmp/bin/*
+le() { printf "\\$(printf %03o $(($1 & 255)))\\$(printf %03o $(($1 >> 8 & 255)))\\$(printf %03o $(($1 >> 16 & 255)))\\$(printf %03o $(($1 >> 24 & 255)))"; }
+be() { printf "\\$(printf %03o $(($1 >> 24 & 255)))\\$(printf %03o $(($1 >> 16 & 255)))\\$(printf %03o $(($1 >> 8 & 255)))\\$(printf %03o $(($1 & 255)))"; }
+fill() { n=$(wc -c < "$1"); head -c $(((65536 - n % 65536) % 65536)) /dev/zero | tr '\0' "$2" >> "$1"; }
+V="\"dist\": \"OpenWrt\", \"version\": \"$DISTRIB_RELEASE\", \"revision\": \"$DISTRIB_REVISION\", \"target\": \"$DISTRIB_TARGET\", \"board\": \"tenda_i29-guard\""
+printf '%s\n' "{  \"metadata_version\": \"1.1\", \"compat_version\": \"1.0\",   \"supported_devices\":[\"tenda,i29-guard\"], \"version\": { $V } }" > /tmp/meta.ci
+printf '%s' "{\"metadata_version\": \"1.1\", \"compat_version\": \"1.0\", \"supported_devices\": [\"tenda,i29-guard\"], \"version\": {$V}, \"i29_wifi_firmware\": \"V1.0.0.8\"}" > /tmp/meta.wifi
+installed() { # KERNEL_BYTES ROOT_BYTES META: an image as the CI makes it, then the flash once it has started: /overlay after the root
+	{ printf '\047\005\031\126\0\0\0\0\0\0\0\0'; be "$1"; head -c 48 /dev/urandom; head -c "$1" /dev/urandom; } > sys.bin; fill sys.bin '\0'
+	{ printf 'hsqs'; head -c 36 /dev/urandom; le "$2"; printf '\0\0\0\0'; head -c $(($2 - 48)) /dev/urandom; } >> sys.bin; fill sys.bin '\377'
+	N=$(wc -c < sys.bin); printf '\336\255\300\336' >> sys.bin; fwtool -I "$3" sys.bin
+	{ head -c "$N" sys.bin; head -c $((8388608 - N)) /dev/urandom; } > /tmp/flash/mtd5
+}
+sid=0123456789abcdef0123456789abcdef
+download() { # [METHOD] [HEADER]: head.txt, got.bin
+	env PATH="/tmp/bin:$PATH" I29_PROC_MTD=/tmp/mtd I29_DEV=/tmp/flash REQUEST_METHOD="${1:-POST}" HTTP_AUTHORIZATION="${2-Bearer $sid}" sh /www/cgi-bin/fw-download > answer.bin
+	n=$(awk 'BEGIN { RS = "\r\n" } { n += length($0) + 2 } $0 == "" { print n; exit }' answer.bin)
+	head -c "$n" answer.bin | tr -d '\r' > head.txt; tail -c +$((n + 1)) answer.bin > got.bin
+}
+field() { sed -n "s/^$1: //p" head.txt; }
+same() { # WHAT
+	download
+	cmp sys.bin got.bin >/dev/null 2>&1 && ok "$1: the file is the image that was installed, byte for byte ($(wc -c < got.bin))" || ko "$1: $(cmp sys.bin got.bin 2>&1) $(cat head.txt)"
+	[ "$(field X-Image-Sha256)" = "$(sha256sum got.bin | cut -d ' ' -f 1)" ] && [ "$(field Content-Length)" = "$(wc -c < got.bin)" ] && ok "$1: its size and its SHA-256 are announced" || ko "$1: $(cat head.txt)"
+}
+for n in $NAMES; do rm -f "/lib/firmware/$n" "/rom/lib/firmware/$n"; done
+installed 1900001 4300007 /tmp/meta.ci
+same "an image of the CI"
+field Content-Disposition | grep -q 'filename="i29-pro-0123456.bin"' && ok "its name says the commit" || ko "$(cat head.txt)"
+for n in $NAMES; do echo "$n" > "/lib/firmware/$n"; done
+cp got.bin /tmp/i29_fw_upload.bin; page checkFirmwareImage '{}'
+case $R in *'"ok":true'*) ok "/pro/ takes it back, on an i29 that has the Wi-Fi files" ;; *) ko "check: $R" ;; esac
+for n in $NAMES; do mv "/lib/firmware/$n" /rom/lib/firmware/; done
+installed 1900001 4300007 /tmp/meta.wifi
+same "an image completed with the Wi-Fi files"
+try yes "taken back without the settings too: the files are in it" -T -n got.bin
+rm /rom/lib/firmware/PSD.bin; download; fwtool -q -i /tmp/m got.bin; grep -q i29_wifi_firmware /tmp/m && ko "one Wi-Fi file missing, and the image says that it has them" || ok "one Wi-Fi file missing in the image: it does not say that it has them"
+echo x > /rom/lib/firmware/PSD.bin
+installed 1900480 4325376 /tmp/meta.wifi	# 64 + 1900480 and the root end on a block of the flash: nothing to fill
+same "a kernel and a root file system that fill their last block"
+flash() { env PATH="/tmp/bin:$PATH" I29_PROC_MTD=/tmp/mtd I29_DEV=/tmp/flash I29_FLASHCP="$1" sh "$SRC/research/kernel-6.12/antibrick/rescue/i29-flash" got.bin "$(field X-Image-Sha256)" 2>&1; }
+printf '#!/bin/sh\nshift; cat "$1" > /tmp/written\n' > /tmp/bin/flashcp; chmod +x /tmp/bin/flashcp
+out=$(flash flashcp) && cmp got.bin /tmp/written && ok "i29-flash of the rescue system takes it, with the announced SHA-256" || ko "i29-flash: $out"
+
+refused() { # WHAT STATUS WORDS
+	grep -q "^Status: $2 " head.txt && grep -q '"ok":false' got.bin && grep -q "$3" got.bin && ok "$1: refused" || ko "$1: $(cat head.txt; head -c 300 got.bin)"
+}
+download GET; refused "a link" 405 POST
+download POST ""; refused "nobody signed in" 401 Bearer
+download POST "Bearer ${sid}0"; refused "a session that cannot be one" 401 Bearer
+touch /tmp/denied; download; refused "an account that may not install" 403 permission; rm /tmp/denied
+echo x > /etc/i29pro_totp.secret; download; refused "without the second factor" 403 TOTP
+mkdir -p /tmp/i29_totp_ok; touch /tmp/i29_totp_ok/$sid; download; grep -q '^Status: 200' head.txt && ok "with it: given" || ko "2FA: $(cat head.txt got.bin | head -c 300)"
+rm -rf /etc/i29pro_totp.secret /tmp/i29_totp_ok
+touch /tmp/i29_fw_upgrading; download; refused "while an update is written" 409 progress; rm /tmp/i29_fw_upgrading
+exec 8>/tmp/i29_fw_download.lock; flock -n 8; download; refused "a second download at the same time" 409 "already running"; exec 8>&-
+mv /rom/etc/openwrt_release /tmp/r; download; refused "a system started from memory" 409 installed; mv /tmp/r /rom/etc/openwrt_release
+echo tplink,ax50 > /tmp/sysinfo/board_name; download; refused "another router" 409 installed; echo tenda,i29-guard > /tmp/sysinfo/board_name
+hurt() { cp /tmp/flash/mtd5 /tmp/keep; printf "$2" | dd of=/tmp/flash/mtd5 bs=1 seek="$1" conv=notrunc 2>/dev/null; download; mv /tmp/keep /tmp/flash/mtd5; }
+hurt 0 'x'; refused "no kernel at the start of the flash" 500 kernel
+hurt 12 '\177'; refused "a kernel longer than the flash" 500 kernel
+hurt 1900544 'x'; refused "no root file system after it" 500 "root file system"
+hurt 1900587 '\1'; refused "a root file system longer than the flash" 500 size
+hurt 1900590 '\1'; refused "one of more than 4 GiB" 500 "root file system"
+
+[ "$fail" = 0 ] && echo "images and upgrades PASSED" || { echo "images and upgrades FAILED"; exit 1; }

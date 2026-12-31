@@ -1,25 +1,18 @@
 #!/bin/bash
-# Port of the /pro/ back end to Linux 6.12 (rpcd i29pro, platform layer), in a throwaway container.
+# The /pro/ back end (rpcd i29pro) in a throwaway container.
 #
-#  1. Stock 4.9 side: the 22 ported methods are run against the stock outputs of 2026-12-16
-#     (tests/fixtures/stock-2026-12-16/1-fixtures) through fake commands. Their answers and the
-#     commands they run must equal tests/fixtures/port612/stock-golden/, recorded with the plugin
-#     as it was before the port. --write-golden PLUGIN records them again.
-#  2. 6.12 side: the same methods on a fake OpenWrt 25.12 (tests/fixtures/port612/owrt: ubus,
-#     nl80211, sysfs, nftables), with checks on what they answer and run.
-#  3. The nftables rules the plugin and the image write are checked by the real nft (-c).
+#  1. Its methods on a fake OpenWrt 25.12 (tests/fixtures/port612/owrt: ubus, nl80211, sysfs, nftables), with checks on
+#     what they answer and run.
+#  2. The nftables rules the plugin and the image write are checked by the real nft (-c).
 #
 # Usage (repository root, as root in a throwaway container with lua5.1, lua-cjson, nftables):
-#   bash tests/integration/rpcd_port612_it.sh [--write-golden OLD_PLUGIN]
+#   bash tests/integration/rpcd_port612_it.sh
 set -u
 SRC=${I29_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 PLUGIN=$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro
 FIX=$SRC/tests/fixtures/port612
-STOCKFIX=$SRC/tests/fixtures/stock-2026-12-16/1-fixtures
 export LUA_PATH="$SRC/tests/integration/stubs/?.lua;/usr/share/lua/5.1/?.lua;;"
 export I29_FAKE_LOG=/tmp/i29_fake.log
-WRITE_GOLDEN=""
-[ "${1:-}" = "--write-golden" ] && { WRITE_GOLDEN=1; PLUGIN=$2; }
 fail=0
 FAKES="iw ubus nft uci logread hostapd_cli switch_cli ppacmd iptables ebtables wifi"
 
@@ -38,48 +31,8 @@ mkdir -p /etc/init.d /etc/rc.d /etc/crontabs
 
 key() { printf '%s' "$*" | tr ' /:' '__-'; }
 
-# ---- 1. stock ---------------------------------------------------------------------------------
-STOCK=/tmp/fake-stock
-rm -rf "$STOCK"; mkdir -p "$STOCK"
-cp "$FIX"/stock/cmd/* "$STOCK/"
-m() { cp "$STOCKFIX/$1" "$STOCK/$(key "$2")"; }
-m getStatus__iw_dev.txt "iw dev"
-for i in wlan0.1 wlan2.1; do
-	m "getStatus__station_dump_$i.txt" "iw dev $i station dump"
-	m "getStatus__survey_$i.txt" "iw dev $i survey dump"
-	m "getStatus__iw_${i}_info.txt" "iw dev $i info"
-	m "getRadioAdvanced__radio_info_$i.txt" "hostapd_cli -i $i radio_info"
-	m "getRadioAdvanced__vap_measurements_$i.txt" "hostapd_cli -i $i vap_measurements $i"
-	m "getRadioAdvanced__dfs_stats_$i.txt" "hostapd_cli -i $i get_dfs_stats"
-	m "getRadioAdvanced__failsafe_chan_$i.txt" "hostapd_cli -i $i get_failsafe_chan"
-	m "steerStation__status_$i.txt" "hostapd_cli -i $i status"
-	m "scan__scan_dump_$i.txt" "iw dev $i scan dump"
-done
-for i in wlan0 wlan2; do
-	m "getStatus__survey_$i.txt" "iw dev $i survey dump"
-	m "getStatus__iwlwav_gTemperature_$i.txt" "iw $i iwlwav gTemperature"
-done
-m getStatus__iwlwav_gPVT.txt "iw wlan0 iwlwav gPVT"
-m getStatus__ppacmd_status.txt "ppacmd status"
-m getStatus__switch_link_dev1_port15.txt "switch_cli dev=1 GSW_PORT_LINK_CFG_GET nPortId=15"
-m getStatus__switch_link_dev0_port5.txt "switch_cli dev=0 GSW_PORT_LINK_CFG_GET nPortId=5"
-m getStatus__rmon_dev1_port15.txt "switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15"
-m getHardware__mac_table.txt "switch_cli dev=1 GSW_MAC_TABLE_ENTRY_READ"
-m getHardware__storm_cfg.txt "switch_cli dev=1 GSW_QOS_STORM_CFG_GET"
-m getHardware__qos_port15.txt "switch_cli dev=1 GSW_QOS_PORT_CFG_GET nPortId=15"
-m getStatus__ratelimit.txt "iptables -L i29_ratelimit -n -v -x"
-m getStatus__ratelimit.txt "iptables -L i29_ratelimit -n -v"
-m getSteering__uci_steerd.txt "uci show steerd"
-m getSteering__uci_td_band_steer.txt "uci show td_band_steer"
 STA5=02:00:00:00:00:11
 STA2=02:00:00:00:00:01
-m probeStaHe__sta_measurements_5g.txt "hostapd_cli -i wlan2.1 sta_measurements wlan2.1 $STA5"
-m probeStaHe__sta_he_caps_5g.txt "hostapd_cli -i wlan2.1 get_sta_he_caps $STA5"
-m probeStaHe__he_width_set_5g.txt "hostapd_cli -i wlan2.1 get_he_phy_channel_width_set $STA5"
-m probeStaHe__sta_measurements_24g.txt "hostapd_cli -i wlan0.1 sta_measurements wlan0.1 $STA2"
-m probeStaHe__sta_he_caps_24g.txt "hostapd_cli -i wlan0.1 get_sta_he_caps $STA2"
-m probeStaHe__he_width_set_24g.txt "hostapd_cli -i wlan0.1 get_he_phy_channel_width_set $STA2"
-printf 'OK\n' > "$STOCK/$(key "hostapd_cli -i wlan2.1 sta_steer $STA5 02:00:00:aa:00:03 pref=1 neighbor=02:00:00:aa:00:03,0x00000000,81,11,14,255 disassoc_imminent=1 disassoc_timer=100")"
 
 # The 22 methods of docs/history/FEATURE_PORT_INVENTORY.md ("Own dependency"), with arguments.
 CASES=(
@@ -115,7 +68,7 @@ local cjson = require "cjson"
 local VOLATILE = { system = true, history = true, rollback = true, services = true, ts = true,
 	mem_avail_kb = true, cpufreq = true, iperf3_available = true,
 	-- read from the host kernel of the test machine: /proc/modules, /proc/sys/net
-	ap_modules = true, crypto_eip97 = true, sysctl_hardened = true, leds = true }
+	crypto_eip97 = true, sysctl_hardened = true, leds = true }
 local function canon(v)
 	if type(v) == "table" then
 		local keys, arr = {}, (#v > 0)
@@ -145,11 +98,8 @@ run_case() { # $1 method, $2 args, $3 out prefix
 	grep -v '^i29fake\|^logger' "$I29_FAKE_LOG" > "$3.log"
 }
 
-# === 1. stock 4.9 golden checks retired after tag stock-4.9-final (90cd7ed) ===
-[ -n "$WRITE_GOLDEN" ] && { echo "golden written to $FIX/stock-golden"; exit 0; }
-
-# ---- 2. 6.12 --------------------------------------------------------------------------------
-echo "=== 2. OpenWrt 25.12 / Linux 6.12 (fake ubus, nl80211, sysfs, nftables)"
+# ---- 1. 6.12 --------------------------------------------------------------------------------
+echo "=== 1. OpenWrt 25.12 / Linux 6.12 (fake ubus, nl80211, sysfs, nftables)"
 OW=/tmp/fake-owrt
 SYS=/tmp/fake-sys
 rm -rf "$OW" "$SYS"; mkdir -p "$OW"
@@ -196,7 +146,7 @@ ipv4     2 udp      17 30 src=192.168.1.22 dst=1.1.1.1 sport=3 dport=53 mark=0 z
 EOF
 printf 'name : cbc(aes)\ndriver : safexcel-cbc-aes\n' > "$SYS/proc/crypto"
 
-export I29_FAKE_DIR=$OW I29_PLATFORM=owrt I29_SYSROOT=$SYS
+export I29_FAKE_DIR=$OW I29_SYSROOT=$SYS
 OUT=/tmp/port612-owrt
 rm -rf "$OUT"; mkdir -p "$OUT"
 for c in "${CASES[@]}"; do
@@ -240,7 +190,7 @@ local sta5
 for _, s in ipairs(st.stations or {}) do if s.mac == "02:00:00:00:00:11" then sta5 = s end end
 check("getStatus", sta5 and sta5.ifname == "wlan2.1" and sta5.band == "5 GHz" and sta5.rx_mbps == 864.8 and sta5.signal == -51, "5 GHz station read with nl80211")
 check("getStatus", st.security and st.security.ratelimit_active == true and st.security.ssh_ratelimit_drops == 176 and st.security.web_ratelimit_drops == 4, "fw4 rate limit counters")
-check("getStatus", st.health and st.health.platform == "owrt" and st.health.checks.ppa_lan == true and st.health.checks.steerd == true and st.health.checks.ucloud_stopped == true, "health checks of the access point on 6.12")
+check("getStatus", st.health and st.health.platform == "owrt" and st.health.checks.temp_ok == true and st.health.checks.steerd == true, "health checks of the access point on 6.12")
 check("getStatus", st.health and st.health.checks.thermal_guard == false and has(table.concat(st.health.alerts, ";"), "i29-thermal stopped"), "missing thermal guard reported")
 check("getStatus", not has(log("getStatus"), "switch_cli") and not has(log("getStatus"), "iwlwav") and not has(log("getStatus"), "ppacmd") and not has(log("getStatus"), "iptables"), "no stock command run")
 
@@ -309,8 +259,8 @@ check("startIperf3", load("startIperf3").ok == false, "iperf3 absent: says so")
 os.exit(bad == 0 and 0 or 1)
 LUA
 
-# ---- 2b. every control of /pro/ has an effect, or says no (docs/reference/PRO_UI_AUDIT_6.12.md) ------------
-echo "=== 2b. OpenWrt 25.12: a control acts or refuses, and shows what the system says"
+# ---- 2b. every control of /pro/ has an effect, or says no (docs/history/PRO_UI_AUDIT_6.12.md) ------------
+echo "=== 1b. OpenWrt 25.12: a control acts or refuses, and shows what the system says"
 CPU=$SYS/sys/devices/system/cpu/cpu0/cpufreq
 R=""; L=""
 t() { # $1 = method, $2 = arguments; keeps /etc
@@ -357,7 +307,6 @@ t setLoadBalance '{"enabled":true,"max_clients":65,"kick_below_rssi":-85}'; want
 for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
 	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
 done
-t reclaimApModules '{"persist":true}'; want "reclaimApModules refused" '"ok":false'
 t setStaBridge '{"enabled":true,"band":"5g","ssid":"x"}'; want "client bridge refused" '"ok":false'
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise refused without EAP in hostapd" '"ok":false'
 printf '#!/bin/sh\n[ "$1" = -veap ]\n' > /usr/sbin/hostapd; chmod 755 /usr/sbin/hostapd
@@ -405,6 +354,9 @@ echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d
 	os.exit(d.primary_ssids["24g"].maxassoc==64 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
 		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
 	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
+night() { rm -f /tmp/i29_*.json; t getStatus '{}'; echo "$R" | lua5.1 -e 'print(require("cjson").decode(io.read("*a")).caps.night_channel)'; }
+rm -f /etc/i29pro_autochannel.conf; a=$(night); t setAutoChannel '{"enabled":true}'; b=$(night); t setAutoChannel '{"enabled":false}'; c=$(night)
+[ "$a $b $c" = "false true false" ] && echo "  ok   automatic channel at night: shown only where it is on" || { echo "  FAIL automatic channel at night: '$a $b $c'"; fail=1; }
 printf '#!/bin/sh\necho "ping: bad address" >&2; exit 1\n' > /usr/sbin/ping; chmod 755 /usr/sbin/ping
 t runDiag '{"tool":"ping","target":"nowhere.invalid"}'; want "diagnostics: the error is shown" 'bad address'
 
@@ -415,8 +367,8 @@ echo '[{"ifname":"wlan2.1","bssid":"02:00:00:aa:00:09","ssid":"Home","channel":4
 ran "after a boot: paused clients" "elements = { 02:00:00:00:00:01 }"; ran "after a boot: storm limit" "i29_storm_bc"
 ran "after a boot: rate limit" "tc qdisc replace dev phy0-ap0 root cake bandwidth 9000kbit"; ran "after a boot: 802.11k neighbours" "hostapd.phy1-ap0 rrm_nr_set"
 
-# ---- 3. nftables syntax ----------------------------------------------------------------------
-echo "=== 3. nftables rules checked by the real nft"
+# ---- 2. nftables syntax ----------------------------------------------------------------------
+echo "=== 2. nftables rules checked by the real nft"
 if [ -n "$REAL_NFT" ]; then
 	# nft -c asks the kernel: some (WSL 2) have no bridge tables. The GitHub runners have them.
 	BRIDGE=1

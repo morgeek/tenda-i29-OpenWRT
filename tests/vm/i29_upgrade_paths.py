@@ -247,8 +247,8 @@ def get(path, host_ok=200):
     return None, 0, b""
 
 
-def login(password):
-    """"session login" of /pro/ over HTTPS: 0, the ubus status (6: refused), or the error of the web server (-32004: too many)."""
+def session(password):
+    """What /pro/ answers to "session login" over HTTPS."""
     import json
     import ssl
     import urllib.request
@@ -257,8 +257,28 @@ def login(password):
     body = {"jsonrpc": "2.0", "id": 1, "method": "call", "params": ["0" * 32, "session", "login", {"username": "root", "password": password}]}
     q = urllib.request.Request("https://127.0.0.1:%d/ubus" % v.HTTPS, json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(q, context=c, timeout=60) as f:
-        r = json.loads(f.read())
+        return json.loads(f.read())
+
+
+def login(password):
+    """"session login": 0, the ubus status (6: refused), or the error of the web server (-32004: too many)."""
+    r = session(password)
     return r["error"]["code"] if "error" in r else r["result"][0]
+
+
+def saved(password):
+    """The system that runs, as the button of /pro/ asks for it (T260): the SHA-256 that is announced, and the file."""
+    import ssl
+    import urllib.error
+    import urllib.request
+    c = ssl.create_default_context()
+    c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+    q = urllib.request.Request("https://127.0.0.1:%d/cgi-bin/fw-download" % v.HTTPS, b"", {"Authorization": "Bearer " + session(password)["result"][1]["ubus_rpc_session"]})
+    try:
+        with urllib.request.urlopen(q, context=c, timeout=300) as f:
+            return f.headers["X-Image-Sha256"], f.read()
+    except urllib.error.HTTPError as e:
+        return "none: %s" % e, e.read()
 
 
 def redirected():
@@ -440,6 +460,8 @@ def round612(d):
         upgrade("new612", "to the new image", "-v")
         start("the new image")
         kept("the new image", new_kept)
+        sha, data = saved(password)
+        check(data == images["new612"] and sha == hashlib.sha256(data).hexdigest(), "the new image, downloaded from /pro/: the file that was installed, byte for byte", "SHA-256 %s, %d bytes: %r" % (sha, len(data), data[-400:]))
         m.ssh("rm -f /lib/firmware/PSD.bin")
         rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images["old612"], seconds=300)
         need("rc=1" in out and refusal in out, "the way back without all the Wi-Fi files: refused, the i29 would have no Wi-Fi", out)

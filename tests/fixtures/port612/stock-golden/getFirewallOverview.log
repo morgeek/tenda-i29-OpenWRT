@@ -1,3 +1,0 @@
-uci show firewall
-iptables -L i29_ratelimit -n -v
-iptables -L syn_flood -n -v

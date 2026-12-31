@@ -33,22 +33,22 @@ blueprint:
       selector: {entity: {domain: binary_sensor}}
     soc_max:
       name: Seuil processeur (°C)
-      description: Tenda bride le CPU à 115 °C ; relevé normal ~80-88 °C.
+      description: i29-thermal bride le CPU à 150 MHz dès 115 °C ; relevé normal 68-71 °C.
       default: 105
       selector: {number: {min: 80, max: 120, unit_of_measurement: "°C"}}
     rf_max:
       name: Seuil radios (°C)
-      description: Même seuil que le health-guard (95 °C) ; Tenda réduit la puissance à 105-110 °C.
+      description: Même seuil que le health-guard (95 °C) ; i29-thermal réduit la puissance à 110 °C.
       default: 95
       selector: {number: {min: 70, max: 110, unit_of_measurement: "°C"}}
     mem_min:
       name: Mémoire libre minimale (MiB)
-      description: Relevé normal 26-34 MiB.
+      description: Relevé normal 25-30 MiB.
       default: 12
       selector: {number: {min: 4, max: 40, unit_of_measurement: MiB}}
     overlay_min:
       name: Flash libre minimale (KiB)
-      description: Réserve gardée par overlay_guard = 256 KiB.
+      description: 256 KiB par défaut.
       default: 256
       selector: {number: {min: 64, max: 1024, unit_of_measurement: KiB}}
     notify:

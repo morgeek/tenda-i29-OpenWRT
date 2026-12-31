@@ -38,12 +38,12 @@ on:
         default: false
   push:
     branches: [main, dev]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
   pull_request:
     branches: [main, dev]
-    # Note: luci-app-i29-pro/** stays on push: [dev] only so UI/CSS/CGI PRs
-    # do not trigger a ~1h45m kernel build before merge (stage.sh picks it up after merge).
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**']
+    # As for a push, but for luci-app-i29-pro/**: its files do not change what is compiled, ci.yml starts them on a real
+    # OpenWrt 25.12, and the push to dev that follows the merge builds and starts the image with them (G11).
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py']
 
 permissions:
   contents: read
@@ -55,7 +55,8 @@ env:
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
 
 # A newer push to a pull request makes its run still in progress obsolete: it is cancelled. On main and dev every run ends,
-# except one that has not started yet.
+# except one that has not started yet: a newer push takes its place, and GitHub shows it as cancelled. The newer one has its
+# commits too, so nothing goes untested, but between two green builds there can be several commits (G11).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -120,6 +121,8 @@ jobs:
 
       - name: Add the i29 devices (device trees, image recipes, board files, i29-bootstate, sysupgrade)
         working-directory: port
+        env:
+          I29_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}   # /pro/ shows it
         run: |
           sh ../i29/research/kernel-6.12/port/apply.sh . ../i29
           # nixio and jsonc for the /pro/ back end, at the commit of feeds.conf.default
@@ -502,42 +505,39 @@ jobs:
           cp "$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-squashfs-sysupgrade.bin | head -1)" "$RUNNER_TEMP/vm612/ram-squashfs.bin"
           cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/malta/malta-ram.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
           python3 "$K/install/make_image.py" "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/rescue/rescue.img" "$GU" "$RUNNER_TEMP/vm612/full.img"
-          set -o pipefail
-          timeout 3600 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 restore612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
-          { echo; echo "## Main image on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/vm612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          export TMPDIR="$RUNNER_TEMP/main612"; mkdir -p "$TMPDIR"
+          sh i29/tests/vm/gate.sh "Main image on a virtual machine" "$RUNNER_TEMP/vm612.txt" \
+            timeout 3600 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 restore612 --dir "$RUNNER_TEMP/vm612" ||
+            { mkdir -p "$RUNNER_TEMP/out/vm612"; for c in "$TMPDIR"/*/console; do cp "$c" "$RUNNER_TEMP/out/vm612/$(basename "$(dirname "$c")").txt"; done; exit 1; }
           # What the installation needs besides the images, built here because a Mac has no MIPS compiler
           sh "$K/install/build.sh" "$RUNNER_TEMP/guard"
           mkdir -p "$RUNNER_TEMP/images/install"
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
-      - name: Gate - from the image on the i29 to this one, and back, with an owner's settings (virtual machine)
+      - name: Gate - from the last green image of dev to this one, and back, with an owner's settings (virtual machine)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The image on the i29: newest trial-N-date tag, or latest green kernel build on dev if trial tags were cleaned.
-          R="repos/$GITHUB_REPOSITORY"
-          TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1 || true)
-          if [ -n "$TAG" ]; then
-            SHA=$(gh api "$R/commits/$TAG" --jq .sha)
-            RUN=$(gh api "$R/actions/runs?head_sha=$SHA&status=success&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/research-kernel-xrx500.yml")][0].id // empty')
-          else
-            TAG="dev-latest"
-            RUN=$(gh api "$R/actions/workflows/research-kernel-xrx500.yml/runs?branch=dev&status=success&per_page=5" --jq '.workflow_runs[0].id // empty')
-            SHA=$(gh api "$R/actions/workflows/research-kernel-xrx500.yml/runs?branch=dev&status=success&per_page=5" --jq '.workflow_runs[0].head_sha // empty')
-          fi
+          # The latest green build of this workflow on dev. It is not the image that the i29 has: that one is older, and its
+          # artifact ends after 30 days.
+          R="repos/$GITHUB_REPOSITORY/actions/workflows/research-kernel-xrx500.yml/runs?branch=dev&status=success&per_page=1"
+          read -r RUN SHA <<EOF
+          $(gh api "$R" --jq '.workflow_runs[0] | "\(.id // "") \(.head_sha // "")"')
+          EOF
           if [ -z "$RUN" ] || ! gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n xrx500-6.12-i29-trim-research -D "$RUNNER_TEMP/trial"; then
-            echo "::error title=i29 upgrade and return::no image left for $TAG ($SHA): not tested. Run this workflow again on the tag"
+            echo "::error title=i29 upgrade and return::no image left of the last green build of dev ($SHA): not tested. Run this workflow again on dev"
             exit 1
           fi
           OLD=$(find "$RUNNER_TEMP/trial" -name '*tenda_i29-guard-squashfs-sysupgrade.bin' | head -n 1)
-          [ -n "$OLD" ] || { echo "::error::no main image in the artifact of $TAG"; exit 1; }
+          [ -n "$OLD" ] || { echo "::error::no main image in the artifact of dev ($SHA)"; exit 1; }
           cp "$OLD" "$RUNNER_TEMP/vm612/old612.bin"
           cp "$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin | head -n 1)" "$RUNNER_TEMP/vm612/new612.bin"
           rm -rf "$RUNNER_TEMP/trial"
-          set -o pipefail
-          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/round612.txt"
-          { echo; echo "## From the image of $TAG to this one, and back, on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/round612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          export TMPDIR="$RUNNER_TEMP/round612"; mkdir -p "$TMPDIR"
+          sh i29/tests/vm/gate.sh "From the image of dev ($(echo "$SHA" | cut -c 1-7)) to this one, and back, on a virtual machine" "$RUNNER_TEMP/round612.txt" \
+            timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" ||
+            { mkdir -p "$RUNNER_TEMP/out/round612"; for c in "$TMPDIR"/*/console; do cp "$c" "$RUNNER_TEMP/out/round612/$(basename "$(dirname "$c")").txt"; done; exit 1; }
 
       - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)
         run: |

@@ -1,6 +1,6 @@
 # Turnkey Firmware Distribution & Agent Handoff Specification (`i29_pro.bin`)
 
-> **Archived on 2026-12-25.** Nothing here is a task or a state. Its reasons against a published image still hold: line G7 of [`PLAN.md`](../PLAN.md).
+> **Archived on 2026-12-25.** Nothing here is a task or a state. Its reasons against a published image still hold: line G7 of [`PLAN.md`](../PLAN.md). One exception, decided since: the releases `v1.0.0` and `v3.0.0` ([decisions](../PLAN.md#decisions-in-force)).
 
 > **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch `legacy`, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this specification remains a reference for existing stock installations. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](../guides/FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md).
 

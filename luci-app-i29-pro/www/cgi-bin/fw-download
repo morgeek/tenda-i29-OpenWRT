@@ -1,0 +1,107 @@
+#!/bin/sh
+# Authenticated download for /pro/ of the system that the i29 has in its flash, as an image that sysupgrade and i29-flash (rescue
+# system) take: the way back from the next update (T260). No setting is in it. Only reads, and keeps nothing in memory.
+#
+# The kernel and the root file system stay in the flash as they were installed. What followed them in the image is made again here,
+# because /overlay is there now: the mark of an empty /overlay, then the metadata that sysupgrade asks for.
+
+send_json() {
+	printf 'Status: %s\r\n' "$1"
+	printf 'Content-Type: application/json\r\n'
+	printf 'Cache-Control: no-store\r\n'
+	printf 'X-Content-Type-Options: nosniff\r\n\r\n'
+	printf '%s\n' "$2"
+	exit 0
+}
+
+[ "$REQUEST_METHOD" = "POST" ] || send_json "405 Method Not Allowed" '{"ok":false,"error":"POST required"}'
+
+# The same gates as fw-upload
+SID=""
+case "${HTTP_AUTHORIZATION:-}" in
+	Bearer\ *) SID="${HTTP_AUTHORIZATION#Bearer }" ;;
+esac
+case "$SID" in
+	*[!0-9a-fA-F]*) SID="" ;;
+esac
+[ "${#SID}" = 32 ] || send_json "401 Unauthorized" '{"ok":false,"error":"Valid Authorization: Bearer <sid> header required"}'
+ACC=$(ubus call session access "{\"ubus_rpc_session\":\"$SID\",\"scope\":\"ubus\",\"object\":\"i29pro\",\"function\":\"applyFirmwareUpgrade\"}" 2>/dev/null)
+echo "$ACC" | grep -q '"access":[[:space:]]*true' || send_json "403 Forbidden" '{"ok":false,"error":"Session lacks firmware upgrade permission"}'
+if [ -f /etc/i29pro_totp.secret ] && [ ! -f "/tmp/i29_totp_ok/$SID" ]; then
+	send_json "403 Forbidden" '{"ok":false,"totp_required":true,"error":"TOTP_REQUIRED"}'
+fi
+
+[ ! -e /tmp/i29_fw_upgrading ] || send_json "409 Conflict" '{"ok":false,"error":"Firmware upgrade already in progress"}'
+exec 9>/tmp/i29_fw_download.lock
+flock -n 9 || send_json "409 Conflict" '{"ok":false,"error":"Another download of the system is already running"}'
+
+ROM=${I29_ROM:-/rom}
+PART=$(sed -n 's/^\(mtd[0-9]*\): \([0-9a-f]*\) .*"firmware"$/\1 \2/p' "${I29_PROC_MTD:-/proc/mtd}" 2>/dev/null)
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "tenda,i29-guard" ] && [ -n "$PART" ] && [ -s "$ROM/etc/openwrt_release" ] ||
+	send_json "409 Conflict" '{"ok":false,"error":"Only for a Linux 6.12 system that is installed behind the boot guard"}'
+DEV="${I29_DEV:-/dev}/${PART% *}"
+SIZE=$((0x${PART#* }))
+
+# The four bytes at $1, in hexadecimal
+word() { dd if="$DEV" bs=4 skip=$(($1 / 4)) count=1 2>/dev/null | hexdump -v -e '1/1 "%02x"'; }
+le32() { echo "$1" | sed 's/^\(..\)\(..\)\(..\)\(..\)$/0x\4\3\2\1/'; }
+bad() { send_json "500 Internal Server Error" "{\"ok\":false,\"error\":\"The system in the flash cannot be read as an image ($1)\"}"; }
+[ "$(word 0)" = 27051956 ] || bad kernel
+N=$(word 12)
+[ "${#N}" = 8 ] && [ $((0x$N)) -lt "$SIZE" ] || bad kernel
+ROOT=$(((64 + 0x$N + 65535) / 65536 * 65536))
+[ "$(word $ROOT)" = 68737173 ] || bad "root file system"
+N=$(word $((ROOT + 40)))
+[ "${#N}" = 8 ] && [ "$(word $((ROOT + 44)))" = 00000000 ] || bad "root file system"
+END=$(((ROOT + $(le32 "$N") + 65535) / 65536 * 65536))		# /overlay begins at the next block of the flash
+[ "$END" -gt "$ROOT" ] && [ "$END" -lt "$SIZE" ] || bad size
+
+# The metadata, from the image itself. The Wi-Fi files of the i29, if they came with it, have to be named: platform_check_image()
+# would refuse the image without that. Those of /overlay are kept by an upgrade that keeps the settings.
+. "$ROM/etc/openwrt_release"
+I29_WIFI_FILES=""
+[ ! -r "$ROM/lib/upgrade/platform.sh" ] || I29_WIFI_FILES=$(. "$ROM/lib/upgrade/platform.sh" >/dev/null 2>&1; echo "$I29_WIFI_FILES")
+WIFI=$I29_WIFI_FILES
+for f in $I29_WIFI_FILES; do
+	[ -s "$ROM/lib/firmware/$f.bin" ] || WIFI=""
+done
+COMPAT=$(uci -q get system.@system[0].compat_version)
+case "$COMPAT" in ''|*[!0-9.]*) COMPAT=1.0 ;; esac
+clean() { printf %s "$1" | tr -cd 'A-Za-z0-9._/~+-'; }
+V="\"dist\": \"$(clean "$DISTRIB_ID")\", \"version\": \"$(clean "$DISTRIB_RELEASE")\", \"revision\": \"$(clean "$DISTRIB_REVISION")\", \"target\": \"$(clean "$DISTRIB_TARGET")\", \"board\": \"tenda_i29-guard\""
+# With the very spaces of an image of the CI, and of one completed by tools/i29_wifi_fw.py: the file has the SHA-256 of the one installed
+NL='
+'
+META="{  \"metadata_version\": \"1.1\", \"compat_version\": \"$COMPAT\",   \"supported_devices\":[\"tenda,i29-guard\"], \"version\": { $V } }$NL"
+[ -z "$WIFI" ] || META="{\"metadata_version\": \"1.1\", \"compat_version\": \"$COMPAT\", \"supported_devices\": [\"tenda,i29-guard\"], \"version\": {$V}, \"i29_wifi_firmware\": \"V1.0.0.8\"}"
+
+# The end of an image, as fwtool writes it: eight bytes of 0, the metadata, then "FWx0", a checksum of all that comes before (the usual
+# one, without its last inversion), the type 1 and the length of these three parts
+be32() { printf "\\$(printf %03o $(($1 >> 24 & 255)))\\$(printf %03o $(($1 >> 16 & 255)))\\$(printf %03o $(($1 >> 8 & 255)))\\$(printf %03o $(($1 & 255)))"; }
+body() {
+	dd if="$DEV" bs=65536 count=$((END / 65536)) 2>/dev/null
+	printf '\336\255\300\336\0\0\0\0\0\0\0\0%s' "$META"
+}
+LEN=$((8 + ${#META} + 16))
+CRC=$(body | gzip -c | tail -c 8 | hexdump -v -n 4 -e '4/1 "%02x "' | awk '{ print $4 $3 $2 $1 }')	# BusyBox has no crc32: gzip writes one
+[ "${#CRC}" = 8 ] || bad checksum
+image() {
+	body
+	printf 'FWx0'
+	be32 $((0x$CRC ^ 0xffffffff))
+	printf '\001\0\0\0'
+	be32 "$LEN"
+}
+SHA=$(image | sha256sum | cut -d' ' -f1)
+TOTAL=$((END + 4 + LEN))
+COMMIT=$(head -c 7 "$ROM/usr/share/i29-pro/commit" 2>/dev/null | tr -cd '0-9a-f')
+logger -t i29-upgrade "the system in the flash is downloaded: $TOTAL bytes, sha256=$SHA" 2>/dev/null
+
+printf 'Status: 200 OK\r\n'
+printf 'Content-Type: application/octet-stream\r\n'
+printf 'Content-Length: %s\r\n' "$TOTAL"
+printf 'Content-Disposition: attachment; filename="i29-pro-%s.bin"\r\n' "${COMMIT:-system}"
+printf 'X-Image-Sha256: %s\r\n' "$SHA"
+printf 'Cache-Control: no-store\r\n'
+printf 'X-Content-Type-Options: nosniff\r\n\r\n'
+image

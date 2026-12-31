@@ -109,7 +109,7 @@ config commands 'commands'       # one switch per command (§8)
 | `i29/<id>/info` | out | yes | JSON, at start and every `interval_slow` |
 | `i29/<id>/client/<mac>` | out | yes | `home` / `not_home`; attributes JSON on `.../attr`, `ON` / `OFF` on `.../blocked`, Wi-Fi health on `.../health` (§15). `<mac>` = the 12 digits without colons |
 | `i29/<id>/event` | out | no | JSON `{"event_type": "...", ...}` (§7) |
-| `i29/<id>/cmd/<name>` | in | no | command payload (§8) |
+| `i29/<id>/cmd/<name>` | in | no | command payload (§8). For one client: `cmd/client_disconnect/<mac>`, `cmd/client_block/<mac>` |
 | `i29/<id>/cmd/<name>/result` | out | no | `{"ok": true}` or `{"ok": false, "error": "..."}` |
 | `homeassistant/device/<id>/config` | out | yes | device discovery (all router entities in one payload) |
 | `homeassistant/device/<id>_<mac>/config` | out | yes | one per client (§5), with all its entities |
@@ -203,7 +203,7 @@ Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-1
 1. **Done**: `make -C src/i29-mqttd check`, unit tests of the core (discovery, state, trackers, events, command checks) under ASan/UBSan. `tests/test_rpcd_mqtt.lua`: rpcd methods (validation, password never returned, command switches re-checked). CI job `mqttd` and `validate`.
 2. **Done, on a PC (not Docker)**: `tests/integration/mqttd_it.sh`, real Mosquitto 2.0 with login + ACL and a real ubusd with fake `i29prod`/`i29pro` objects (`tests/integration/mqttd/fake_ubus.c`): connect, Will, retained discovery, `homeassistant/status` republish, commands enabled / disabled / retained, MQTT 5 expiry and response topic, `-T` test, SIGUSR1 / SIGUSR2. Also run under ASan with no report.
 3. **Not done**: discovery payloads loaded into a throw-away Home Assistant container; check entity count, device merge by MAC, removal. The household one has shown the entities and the removal ([HWF §28.2, §30](HW_FINDINGS_2026-12-20.md)); checking each of them is U8 in [PLAN.md](../PLAN.md).
-4. **Not written**: a fuzz of the command parser (`tests/fuzz/` holds those of `i29prod` and `i29acme`).
+4. **Done** (T262): a fuzz of what comes from the broker, `tests/fuzz/i29mqttd_fuzz.c`, some minutes in the CI (job `fuzz-smoke`).
 5. **Done**: on the i29 since 2026-12-20, connected to the household broker since 2026-12-21.
 
 ## 12. Out of scope (for now)
@@ -223,26 +223,11 @@ What the code does where the first draft was vague or different:
 - Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
 - **Identity**: `i29_<address of br-lan>`, never a made-up one. At boot the daemon waits, looking once per second, until `br-lan` has a carrier and an address; `/pro/` shows "waiting for the address of br-lan" meanwhile. Events of that moment are dropped.
 - **Removal (SIGUSR1)** also covers the clients announced by an earlier run: the daemon first reads its own retained topics `i29/<id>/client/+` (its login may not read `homeassistant/`), which adds about 1 to 2 s. Without a broker link nothing is removed, and the log says so.
-- The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
+- Each connection is blocking, 3 s at most (T262; before, as long as the kernel waits: two minutes for a machine that is off, and `/pro/` waited too). Then again after 2, 4, 8 s and so on.
 
-## 14. On the stock Tenda system (maintainer decision, 2026-12-18)
+## 14. On Tenda's 4.9 system
 
-*(This section is about Tenda's 4.9 system, legacy since 2026-12-21. Its scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy).)* The maintainer chose to run the link on it too (Tenda's 4.9 kernel with the Pro stack), so that Home
-Assistant gets the router before the 6.12 image boots. Same source, same `/pro/` page and rpcd methods (they already
-handle both systems):
-
-- `tools/build_mqttd_stock.sh` builds **one static binary** with the OpenWrt 19.07.1 SDK (musl 1.1.24, zero MIPS16,
-  checked on every symbol of libc too): libmosquitto 2.0.23 without TLS or threads, json-c, libubox, libubus and libuci are
-  linked in, so it needs no library of the router. CI job `build-i29-mqttd-stock`, artifact `i29-mqttd-stock-mips_mips32`.
-- `config_backup` has no backend on the stock system (`i29-cfgbackup` is 6.12 only): the command answers
-  `{"ok": false, "error": "no settings backup on this image"}`.
-- **Part of the Pro stack** (maintainer, 2026-12-18): `i29-mqttd_<ver>_mips_mips32.ipk` (binary + init script, no config
-  file so that an upgrade never erases the user's settings) is built with the Pro packages and goes into the upgrade
-  bundle; `deploy_pro_stack.sh` installs `bin/i29-mqttd` when present, and `overlay_guard.sh` counts it. MIPS build of
-  2026-12-18: 277,036 B uncompressed, static, no MIPS16.
-- While the serial console does not work, the link runs **in RAM only** (`tools/ram_trial.sh` block 7,
-  [NO_UART_TESTS.md test 8](../history/NO_UART_TESTS.md#test-8-mqtt-link-to-home-assistant-in-ram)); a restart removes it.
-
+Retired with that system on 2026-12-21. Its static build, its package and its scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy).
 
 ## 15. Wi-Fi health of each device (maintainer request, 2026-12-19)
 

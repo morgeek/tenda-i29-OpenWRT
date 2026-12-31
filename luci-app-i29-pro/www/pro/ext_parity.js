@@ -4,7 +4,7 @@
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
     var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm;
-    var syncGuestIsoForm = ctx.syncGuestIsoForm, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
+    var hydrateGuestForm = ctx.hydrateGuestForm, editing = ctx.editing, saved = ctx.saved, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
 
     function syncPortMode() {
       var p = (state.lanPorts || []).filter(function (x) { return x.iface === $('port-spd-if').value; })[0];
@@ -39,7 +39,6 @@
             pfl.appendChild(b);
           });
         }
-        var editing = function (id) { return $(id) && $(id).contains(document.activeElement); };
         if (r.lan_ports && $('port-spd-if')) {
           state.lanPorts = r.lan_ports;
           var psel = $('port-spd-if'), pcur = psel.value, psb = $('port-spd-badges');
@@ -59,7 +58,7 @@
         }
         if (r.guest_iso) {
           state.guestIso = r.guest_iso;
-          if ($('guest-form') && !editing('guest-form')) syncGuestIsoForm();
+          hydrateGuestForm(state.lastData, false);
         }
         if (r.uplink && $('uplink-form')) {
           if (!editing('uplink-form')) {
@@ -110,7 +109,7 @@
       }).catch(function () {});
       callApi('getQosConfig').then(function (q) {
         if (!q || !$('qos-en')) return;
-        if (!$('qos-form').contains(document.activeElement)) {
+        if (!editing('qos-form')) {
           $('qos-en').checked = !!q.enabled;
           $('qos-if').value = q.iface || 'wlan0.1';
           $('qos-down').value = String(q.down_kbps || 0);
@@ -144,7 +143,7 @@
         e.preventDefault();
         callApi('setLanPortSpeed', { iface: $('port-spd-if').value, mode: $('port-spd-mode').value }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok && document.activeElement) document.activeElement.blur();
+          if (r.ok) { saved('port-spd-form'); if (document.activeElement) document.activeElement.blur(); }
           if (r.ok) loadExtendedParity();
         });
       });
@@ -154,7 +153,7 @@
         e.preventDefault();
         callApi('setQosConfig', { enabled: $('qos-en').checked, iface: $('qos-if').value, down_kbps: Number($('qos-down').value || 0), up_kbps: 0 }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok && document.activeElement) document.activeElement.blur();
+          if (r.ok) { saved('qos-form'); if (document.activeElement) document.activeElement.blur(); }
           if (r.ok) loadExtendedParity();
         });
       });
@@ -178,8 +177,57 @@
       return l.join('\n');
     }
     function setFwBusy(busy) {
-      ['fw-upload-btn', 'fw-check-btn', 'fw-flash-btn', 'fw-file-in'].forEach(function (id) {
+      ['fw-upload-btn', 'fw-check-btn', 'fw-flash-btn', 'fw-file-in', 'fw-save-btn', 'fw-save-first'].forEach(function (id) {
         if ($(id)) $(id).disabled = !!busy;
+      });
+    }
+    // The system that runs, as a file on this computer: the way back from the next update (T260). Gives the name of the file, or null
+    function saveSystem(updating) {
+      var out = $('fw-save-out'), name = 'i29-pro.bin', sha = '';
+      out.hidden = false;
+      out.textContent = t('fw_save_wait');
+      setFwBusy(true);
+      return fetch('/cgi-bin/fw-download', { method: 'POST', headers: { 'Authorization': 'Bearer ' + (state.sid || '') } }).then(function (resp) {
+        if (!resp.ok) return resp.json().catch(function () { return {}; }).then(function (r) { throw new Error(r.error || 'HTTP ' + resp.status); });
+        sha = resp.headers.get('X-Image-Sha256') || '';
+        name = (/filename="([\w.-]+)"/.exec(resp.headers.get('Content-Disposition') || '') || [0, name])[1];
+        return resp.blob();
+      }).then(function (file) {
+        if (!window.crypto || !crypto.subtle) return file;   // plain HTTP: the browser still refuses a file that was cut
+        return file.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (d) {
+          var got = Array.from(new Uint8Array(d)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+          if (got !== sha) throw new Error(t('fw_save_differs'));
+          return file;
+        });
+      }).then(function (file) {
+        var a = document.createElement('a'), url = URL.createObjectURL(file);
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        out.textContent = [t('fw_save_ok', { name: name }), t('fw_res_size', { mb: (file.size / 1048576).toFixed(1) }), 'SHA-256: ' + sha, t('fw_save_back')].join('\n');
+        state.fwSaved = name;
+        return name;
+      }).catch(function (e) {
+        out.textContent = t('fw_save_fail') + ' ' + ((e && e.message) || '') + (updating ? '\n' + t('fw_save_skip') : '');
+        toast(t('fw_save_fail'), true);
+        return null;
+      }).then(function (saved) { setFwBusy(false); return saved; });
+    }
+    if ($('fw-save-btn')) $('fw-save-btn').addEventListener('click', function () { saveSystem(false); });
+    // The i29 goes on answering for a moment, then restarts. If it still answers and nothing runs any more, sysupgrade has stopped
+    function watchUpgrade() {
+      if (!state.fwFlashing) return;
+      callApi('getFirmwareUpgrade', undefined, 5000).then(function (r) {
+        if (r.running) return;
+        state.fwFlashing = false;
+        setFwBusy(false);
+        if (!r.failed) return;
+        state.failCount = 0; state.failSince = 0;
+        if ($('reconn-banner')) $('reconn-banner').hidden = true;
+        if ($('fw-check-out')) $('fw-check-out').textContent = t('fw_res_stopped') + (r.sysupgrade_msg ? '\nsysupgrade: ' + r.sysupgrade_msg : '');
+        toast(t('fw_res_stopped'), true);
+      }).catch(function () {}).then(function () {
+        if (state.fwFlashing) setTimeout(watchUpgrade, 3000);
       });
     }
     if ($('fw-upload-btn') && $('fw-file-in')) {
@@ -215,7 +263,13 @@
     if ($('fw-flash-btn')) {
       $('fw-flash-btn').addEventListener('click', function () {
         if (!state.fwSha) { toast(t('fw_check_first'), true); return; }
-        askConfirm(t('ext_fw_flash'), t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
+        if ($('fw-save-first').checked && !state.fwSaved) saveSystem(true).then(function (name) { if (name) askFlash(); });
+        else askFlash();
+      });
+      var askFlash = function () {
+        var alerts = (state.lastData && state.lastData.health && state.lastData.health.alerts) || [];
+        var hurt = alerts.some(function (a) { return /rescue system/i.test(a); });
+        askConfirm(t('ext_fw_flash'), (hurt ? t('alt_rescue_w') + ' ' : '') + t(state.fwSaved ? 'fw_flash_saved' : 'fw_flash_unsaved', { name: state.fwSaved }) + ' ' + t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
           if (!yes) return;
           setFwBusy(true);
           callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {
@@ -225,15 +279,18 @@
               toast(fwError(r || {}), true);
               return;
             }
+            state.fwSaved = null;   // another system runs after this
             toast(t('ok'), false);
             // Show live reconnect banner immediately while sysupgrade flashes and reboots.
+            state.fwFlashing = true;
             state.failCount = 2;
             state.failSince = Date.now();
             if ($('reconn-banner')) $('reconn-banner').hidden = false;
             if ($('reconn-sec')) $('reconn-sec').textContent = '0';
+            setTimeout(watchUpgrade, 3000);
           }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
         });
-      });
+      };
     }
     if ($('ext-reset-btn')) {
       $('ext-reset-btn').addEventListener('click', function () {
@@ -258,7 +315,7 @@
           fails_before_action: $('up-fails') ? Number($('up-fails').value || 3) : 3
         }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok && document.activeElement) document.activeElement.blur();
+          if (r.ok) { saved('uplink-form'); if (document.activeElement) document.activeElement.blur(); }
           if (r.ok) loadExtendedParity();
         });
       });
@@ -267,6 +324,7 @@
       $('webto-form').addEventListener('submit', function (e) {
         e.preventDefault();
         callApi('setWebTimeout', { timeout_s: Number($('webto-in').value || 0) }).then(function (r) {
+          if (r.ok) saved('webto-form');
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
           if (r.ok && state.lastData && state.lastData.caps) state.idleSec = Number(r.timeout_s) || 0;
         });
@@ -286,7 +344,7 @@
         e.preventDefault();
         callApi('setLoadBalance', { enabled: $('lb-en').checked, max_clients: Number($('lb-max').value || 32), kick_below_rssi: Number($('lb-rssi').value || -82) }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok && document.activeElement) document.activeElement.blur();
+          if (r.ok) { saved('lb-form'); if (document.activeElement) document.activeElement.blur(); }
           if (r.ok) loadExtendedParity();
         });
       });
@@ -295,6 +353,7 @@
       $('snmp-form').addEventListener('submit', function (e) {
         e.preventDefault();
         callApi('setSnmpConfig', { enabled: $('snmp-en').checked, sys_name: $('snmp-name').value.trim(), sys_location: $('snmp-loc').value.trim(), ro_community: $('snmp-comm').value.trim() }).then(function (r) {
+          if (r.ok) saved('snmp-form');
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
         });
       });
@@ -303,6 +362,7 @@
       $('sta-form').addEventListener('submit', function (e) {
         e.preventDefault();
         callApi('setStaBridge', { enabled: $('sta-en').checked, band: $('sta-band').value, ssid: $('sta-ssid').value.trim(), key: $('sta-key').value }).then(function (r) {
+          if (r.ok) saved('sta-form');
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) $('sta-key').value = '';
         });

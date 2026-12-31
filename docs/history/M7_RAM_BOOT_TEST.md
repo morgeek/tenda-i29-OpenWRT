@@ -1,5 +1,7 @@
 # M7 — RAM boot test of a Linux 6.12 kernel, without UART (runbook, not yet executed)
 
+> **Archived.** Nothing here is a task or a state. The start from RAM that works: [`UART_RAM_BOOT.md`](../guides/UART_RAM_BOOT.md).
+
 > [!CAUTION]
 > **Do not run this procedure: it cannot work (2026-12-15).** U-Boot ignores `bootcmd` in flash, so the
 > environment write of §3.3 would change nothing. `env_import` (`0xa040f34c`) only calls

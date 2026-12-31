@@ -53,8 +53,6 @@ io.popen = function(cmd)
 end
 local executed = {}
 os.execute = function(cmd) executed[#executed + 1] = cmd; return 0 end
-local real_getenv = os.getenv
-os.getenv = function(k) if k == "I29_PLATFORM" then return real_getenv("I29_TEST_PLATFORM") or "owrt" end return real_getenv(k) end
 
 package.preload["nixio.fs"] = function()
 	return {
@@ -220,8 +218,11 @@ check(has(M.getHealth.call().alerts, "Settings not put back after the installati
 	"among the health alerts while the copy waits")
 files["/tmp/i29_restore.alert"] = nil
 check(has(M.getHealth.call().alerts, "Settings not put back") == nil, "and not after")
+files["/tmp/i29_rescue.alert"] = "Rescue system damaged, no update before a repair\n"
+check(has(M.getHealth.call().alerts, "Rescue system damaged, no update before a repair") ~= nil, "a damaged rescue system is one too")
+files["/tmp/i29_rescue.alert"] = nil
 
-local audit = files["/etc/i29pro_audit.log"] or ""
+local audit = files["/tmp/i29pro_audit.log"] or ""
 check(audit:find("haCommand", 1, true) and audit:find("from Home Assistant", 1, true), "commands in the audit log")
 check(not audit:find("p'w", 1, true), "no password in the audit log")
 

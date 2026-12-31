@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-41 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. From section 16 on, everything was run on the Linux 6.12 system of this project, from RAM, then installed in flash behind the boot guard: `6.12.112` up to section 53 (OpenWrt `25.12.6`, then `25.12.7`), `6.12.122` from section 54 on. A later section wins over a former one.
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -469,7 +469,7 @@ Raw logs (UART, `dmesg`, `logread`, `dc_diag`) stay with the maintainer: they ho
 
   The internet line may cap the best figures. Sent by the router itself (`nc </dev/zero`): 56 to 67 Mb/s with one stream, 184 to 188 with three: the 44.7 Mb/s of §18 is the limit of one process, not of LAN1.
   Received by the router: 168 to 180 Mb/s. Not measured: Wi-Fi throughput, iperf3, LAN to LAN without the internet line, the same tests on 4.9.
-- **Client limit:** `WAVE600_MAX_STATIONS` is 32 per radio (`wave600.h`); the vendor driver takes 127. 16 clients were connected, so it was not reached.
+- **Client limit:** `WAVE600_MAX_STATIONS` is 32 per radio (`wave600.h`; 64 since image 16, §55); the vendor driver takes 127. 16 clients were connected, so it was not reached.
   Raising it also needs the two arrays of `wave600_recovery_work_fn()` moved off the stack (448 bytes at 32, 1,778 at 127).
 - **MQTT on 6.12:** the broker first refused the login; with the credentials entered again, `connected`, 67 messages sent, 0 refused.
 
@@ -574,8 +574,8 @@ Image `c234dd0`, a second MQTT 5 client on the Mac reading the retained and live
 - **Clean stop** (`/etc/init.d/i29-mqttd stop`): `offline`, retained, reached the reader 0.2 s after the command, and is what the broker keeps. Discovery messages stay, as intended. After `start`: `online`.
 - **Removal** (SIGUSR1, what the `/pro/` button sends): all 18 discovery topics announced by that process received an empty message and none of them was still retained; the process left in about 1 s. PR 70 does what it says, one run.
   procd then started the daemon again and the 30 discovery topics present before were all back, unchanged. The button itself also sets `enabled=0`; it was not pressed.
-- **Defect: orphans after a removal.** 12 of the 30 retained discovery topics were still there after the removal: clients announced by an earlier process and not by the running one. "Remove from Home Assistant" therefore leaves them behind.
-- **Defect: wrong identity after a router restart.** After the 07:58 `reboot`, the daemon connected as `i29_020000000029`. `load_identity()` reads `/sys/class/net/br-lan/address` once and falls back to a fixed `02:00:00:00:00:29`
+- **Defect: orphans after a removal (D10, corrected since).** 12 of the 30 retained discovery topics were still there after the removal: clients announced by an earlier process and not by the running one. "Remove from Home Assistant" therefore leaves them behind.
+- **Defect: wrong identity after a router restart (D9, corrected in §30).** After the 07:58 `reboot`, the daemon connected as `i29_020000000029`. `load_identity()` reads `/sys/class/net/br-lan/address` once and falls back to a fixed `02:00:00:00:00:29`
   when it cannot; the network was not up yet (its first line is `Network unreachable`). Until the daemon was restarted at 08:12, the real device was `offline` for Home Assistant and a second one, with 18 discovery topics, had taken its place.
   The second one is still retained on the broker, `offline`. Other starts seen in the saved logs of that night used the real address, so it is a race. Fix to make: no fallback on real hardware, wait for the address (or read it from flash).
 
@@ -760,7 +760,7 @@ Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and 
 
 ### 30.9 The line masks checked over the wire: no loss, both directions faster (20:29 to 20:42 local)
 
-Checks 1 to 4 and 6 of `docs/reference/PACKET_STEERING_6.12.md` (PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
+Checks 1 to 4 and 6 of [`PACKET_STEERING_6.12.md`](../history/PACKET_STEERING_6.12.md) (PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
 
 | Check | `0/e/e` (now) | `2/c/c` (line) |
 |---|---|---|
@@ -957,6 +957,8 @@ The kernel log of a Linux server cabled to the same switch, read only, against t
 - **All 14 drops of lan0 listed from 22 December 05:03 to 23 December 03:13 (§30.4, §32) are in the server's log, within one second:** 05:03:08, 07:35:08, 10:00:06, 10:47:51, 11:40:46, 15:01:28, 17:30:43, 22:13:43, 22:23:24, 23:20:06, 23:50:52, 00:43:39, 02:25:29, 03:13:35.
 - There its own link is down for 10 or 11 s each time (29 times since 20 December), then back at 1 Gb/s.
 - **The server's log shows losses of its link since 11 November at least,** on 25 different days, up to 14 in one day (9 December). For those before 22 December, only the server's side is known.
+
+The drop of 22 December at 19:03:26 (§30.5) was not compared: it is missing from the list above.
 
 What the two machines have in common is the switch: it restarts, or stops all its ports for a moment. **Why is not known:** its power supply, its outlet, heat or the switch itself.
 Nothing to correct in the i29 for D12.
@@ -1196,7 +1198,7 @@ Step 1 of [Group frames: one copy for each client](HARDWARE_MAX_6.12.md), read w
 - **With 14 clients no copy is lost.** The queue takes 32 at once and one broadcast makes 14 here, so this does not test the fault itself, which needs more than 32 clients (W8) or several broadcasts at the same instant.
 - The small differences between Linux and the queue go both ways: the counters are not read at the same instant, and the household was using the network.
 - **A counter to correct:** `losses` gives `gswipr_p15 out=0` all the time, though `lan0` sends. `frame_losses.sh` therefore prints `out by lan0 ... missing 4,239`, which is not a loss: queue 28 let everything out, and `lan0` carried 402 Mb/s this morning.
-  *(Cause read since, T162: the switch counts these frames in another table. Patch `0021` reads it, [explained here](HARDWARE_MAX_6.12.md#what-lan0-sends); not on the i29 yet.)*
+  *(Cause read since, T162: the switch counts these frames in another table. Patch `0021` reads it, [explained here](HARDWARE_MAX_6.12.md#what-lan0-sends); on the i29 since image 15, §52.)*
 
 ## 41. Two features tried for the first time: band steering and the Wi-Fi health of each device (image `eaf5e5e`, 2026-12-24, 09:56 to 10:16 local)
 
@@ -1340,7 +1342,7 @@ frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_
 - **The signal that the driver gives looks frozen, and `usteer` decides on it.** The phone's was -79 and -73 in all of 37 readings over 12 minutes, while its `inactive time` moved between 0.1 and 19 s, so frames did arrive. Six readings of all 17 devices, 5 s apart, gave the same value for 15 of them, and 1 dB of difference for the two others. Most values were within 1 dB of those of 07:50, 25 minutes before. Devices that do not move also have a steady signal, but not to the decibel.
 - **Confirmed in the code of `dev` (2026-12-25, not on the i29): received data never refreshes it.** `wave600_dma.c` writes the signal of a client only when it sends a management frame or a frame of the key handshake. The path of ordinary data updates `last_rx` and the counters, not the signal: this is why `inactive time` moved and the signal did not. The periodic reading that refreshes it on the AX50 (`PHY_STATUS`) does not exist for the firmware of the i29: its buffer is never allocated. In image 14 and 15 `stats_period` changes nothing to it: it brings the transmit rate and the retries only. **So a client keeps the signal of its last management frame, possibly for hours, and no threshold can be judged before this is corrected.**
 - **The average could hardly go down** (read in the code, repeated on the simulated firmware). It was kept in whole dB and rounded towards zero: a signal up to 7 dB weaker did not change it, one a dB stronger raised it at once. The -79 and -73 of the phone fit: one more frame at -79 leaves -73. `usteer` reads the average only, so it compared its thresholds with a value up to 7 dB too high.
-- **Both are corrected in `0053` and `0054`** ([README](../../research/kernel-6.12/wave600-gen6b/README.md)), for the image after the 15th: W19 in the [plan](../PLAN.md#stage-2-image-16).
+- **Both are corrected in `0053` and `0054`** ([README](../../research/kernel-6.12/wave600-gen6b/README.md)), for the image after the 15th: W19 in the [plan](../PLAN.md).
 
 ### Silent devices (E75, W16)
 
@@ -1822,6 +1824,7 @@ Second batch of live trials, run with the Mac connected to another AP on the LAN
 | **E21** (`configureGuestSsid`, 2.4 GHz) | **PASS** (API/AP) | `enabled:true, isolate:true, vlanid:0` requires JSON booleans/numbers (strings are coerced to `false`). `phy0-ap1` came up on ch `11` (`20 MHz`, `ap_isolate=1`, `wpa_psk_file=/var/run/hostapd-phy0-ap1.psk`). Disabling removed `phy0-ap1` cleanly (`phy0=14, phy1=2`). `right_auto` turned `off` when `phy0-ap1` (`bridge_isolate=1`) appeared and stayed `off` after disabling |
 | **E23** (`manageMultiPsk` on guest `radio0_1`) | **PASS** (API/file) | `add` returned `ok: true, count: 1`, wrote `/etc/hostapd.psk.radio0_1` (`0600`, `81` B, `3` lines), referenced in `hostapd-phy0.conf`; `clear` returned `count: 0` and left `0` `/etc/hostapd.psk.*` files |
 
+- **All 13 came back, but not without a loss:** 89 buffers of the switch were not returned, which only a restart of the i29 gives back.
 - **Hardware proof of `A28` (`E12`):** across `13` total recoveries on image 15 (which lacks `tx_frames` / patch `0025`), `free_standard` fell from **`9,201` → `9,112` (`-89` buffers, `~6.8` buffers lost per recovery)** while `free_jumbo` stayed constant at **`1,023`**. Re-test `E82` (`tx_frames`) on **image 16 (`68f444a`, CI run `51913048332` `success`)** before running `E61` (100 recoveries).
 - **`rx_csum=1` corrupted-frame proof (`E15` follow-up, patch `0004`):** sent `20` raw UDP frames with bad UDP checksum (`0xDEAD`) and `20` raw UDP frames with bad IPv4 header checksum (`0xBEEF`) from the wired server (`lan0`) to the wired Mac (`lan1`) while `rx_csum=1`:
   - Before: `other=13 unverified=0 good=345 bad=0 missed=0 false_alarm=0`.
@@ -1835,7 +1838,7 @@ Second batch of live trials, run with the Mac connected to another AP on the LAN
 
 **Do not run E82, and do not write to `tx_frames`, until this is explained.** The second restart of the Wi-Fi chip by hand with `tx_frames` set stopped the processors too: the watchdog restarted the i29.
 
-The console was recorded. The installation and the trial were not made from the serial line; who asked for them, and the exact commands, are not known here.
+The console was recorded. The installation and the trial were not made from the serial line; both were the maintainer's choice (said on 2026-12-31), the exact commands are not known here.
 
 | Clock of the i29 | What the console says |
 |---|---|
@@ -2116,7 +2119,7 @@ On maintainer's explicit chat approval (*"Oui récupéré les logs avant le flas
 | `F11` (`0x040C` survey) | `iw dev phy0-ap0 survey dump`: `active: 100 ms / busy: 1 ms -> 0 ms -> 1 ms` live on ch 11 (quiet air) | **PASS** |
 | **`S17` (`0029` `umt_adaptive`)** | 15 s A/B at identical traffic (`5,739` vs `5,729` pkts): `umt_adaptive=0` → `75,069` ticks (`5,005/s`), `2,699` writes; `umt_adaptive=1` → **`30,359` ticks (`2,024/s`, `−59.6 %`)**, `2,482` writes, `0` softnet drops, `ping 1.1.1.1`: `0 %` loss, `6.84/7.48/9.13 ms` | **WIN (`default=1` in `18.2`)** |
 | **`D16` (`0028` 2nd SSID capture)** | Enabling `phy0-ap1` (`radio0_1`) jumped `rx_unknown_sender` `11 -> 253 -> 529`. Exact `0028` bytes (MACs omitted): `sub-interface 0880, 0881, 0884, 0885, 0886, 0889` (`pmac 4e 28 90 00 08 8X 00 01`, `dw0 00004000`, `dw1 ...1000`) → **`ep_bit=1` (`0x0800`) on `radio0` (2.4 GHz)** confirmed to the single bit | **PROVEN (`0062` in `18.2`)** |
-| **`E82` (`tx_frames` CBM return)** | `0025` already returns via `grx500_cbm_cpu_return()` (CPU ports `0..3`). 6 recoveries run w/ `J1`: `#1` (`32→32`) OK `4.03 s`; `#2` (`32→32`, `held=19`) **PR `#154` branch `(B)`** caught (`step 3 ring slot 3 at=5 out=5 had=2 addr=0x2174d8c0 ret=0`, `-71`, `5` lost, no freeze); `#3` (`32→2048`) **`8/8` back**, `0` freeze; `#4` (`2048→2048`, `held=23`) **`23/23` back (`back=31`)**, `lost` unchanged, `0` freeze `4.10 s`; `#5` (`2048→32`) **`26/26` back (`back=57`)**, `0` freeze; `#6` (`2048→4096`) branch `(B)` again (`slot 26 at=27 out=43 had=40 addr=0x20d7c0c0 ret=0`, `43` lost, no freeze) | **SOLVED (`57` back, `0` freeze)** |
+| **`E82` (`tx_frames` CBM return)** | `0025` already returns via `grx500_cbm_cpu_return()` (CPU ports `0..3`). 6 recoveries run w/ `J1`: `#1` (`32→32`) OK `4.03 s`; `#2` (`32→32`, `held=19`) **PR `#154` branch `(B)`** caught (`step 3 ring slot 3 at=5 out=5 had=2 addr=0x2174d8c0 ret=0`, `-71`, `5` lost, no freeze); `#3` (`32→2048`) **`8/8` back**, `0` freeze; `#4` (`2048→2048`, `held=23`) **`23/23` back (`back=31`)**, `lost` unchanged, `0` freeze `4.10 s`; `#5` (`2048→32`) **`26/26` back (`back=57`)**, `0` freeze; `#6` (`2048→4096`) branch `(B)` again (`slot 26 at=27 out=43 had=40 addr=0x20d7c0c0 ret=0`, `43` lost, no freeze) | **No freeze any more (`57` back).** Not solved: two of the six lost buffers, 5 and 43 (T257 in [`PLAN.md`](../PLAN.md)) |
 | **`D13` (`LAN0 → 5 GHz` HE80, `-31 dBm`, `200 MB`, 1-stream)** | Control **`tx_frames=32`**: **`38.4 Mb/s`** (`41.71 s`). **`tx_frames=2048` + `T199` + `umt_adaptive=Y`**: **`400.7 Mb/s`** (`3.99 s`, **`×10.4`!**). **`tx_frames=4096`**: **`403.8 Mb/s`** (`3.96 s`, `+0.8 %` — sweet spot is `2048`). Bridge `4-stream 400 MB`: `308.2 Mb/s`. Cloudflare: `205.5 Mb/s` (1s `50 MB`), `263.2 Mb/s` (4s `100 MB`), `233.8 Mb/s` UL (`20 MB`, `0.68 s`). `rx_csum=2`: **`3,135,959` good / `0` bad**. `right_auto=on`: `known=23 written=21`. `61.0 °C` Wi-Fi / `70.0 °C` SoC | **BREAKTHROUGH (`default=2048` in `18.2`)** |
 
 ### Deep hardware audit (`J1` + live sysfs, read-only)
@@ -2152,3 +2155,28 @@ All tests performed live in RAM on `image18.1` (`7055aec`) with `J1` passive UAR
 - **`2.4 GHz HE20` (`ch 11`, `-18 dBm`):** `66.4 Mb/s` DL (`100 MB`, 11 IoT clients sharing airtime). **`LAN0`/`LAN1`:** both `up 1000 full`, `0` drops (`E81`: `931.1 Mb/s` wired).
 - **`J1` confirmation of `0062` (`radio1`) & board facts:** `0028` logged `sub-interface 0000` and `0002` (`ep_bit=0`) on `5 GHz`, proving both halves of `0062`. `W25Q128BV` `16 MiB` SPI NOR (`mtd0`/`mtd4` RO `0x800`, `mtd6`/`mtd11` RW `0xc00`), `LTQ_MPS_CHIPID=0x20020713`, L1 I/D `32 KB`, L2 `256 KB`. **RAM correction:** U-Boot's `DRAM: 224 MiB` aliases above `128 MiB` (`HARDWARE_MAP.md:38`); real physical DDR is **`128 MiB`** (never boot with `mem=224M`).
 - **LED reality:** physical LEDs are **white** (`green_led` `sysfs` label) and **blue** (`red_led` `sysfs` label) — there is no red or green LED. `/pro/` UI (`i18n.js`) already labels them *White/Blue* (*Blanche/Bleue*) with full controls (`LED On`, `Stealth Off`, `Find Me`, night schedule); kernel `sysfs` labels remain unchanged for backward compatibility with `reset`, `i29-health-guard.sh`, `rpcd`, and `sysupgrade`.
+
+## 65. The images from 27 to 31 December: `db6d62e` (18.3), `d29ba5c`, `v6.2` (`3af49a5`)
+
+Written on 2026-12-31 from what [`STATUS.md`](../STATUS.md) said on those days (its former versions: `5cca7a5`, `10a1b79`, `df1b33e`, `d3b771d`, `7115c42`, `8cb229f`). **No raw reading was kept for this section.** The maintainer chose these installations (said on 2026-12-31).
+
+| Image | On the i29 | Read there |
+|---|---|---|
+| `db6d62e` (18.3), CI `52164613743` | From 2026-12-27, 23:22, for about 4 h | Confirmed at its first start, no attempt left. 27.6 MB of memory available, processor at 68.4 °C, `getHealth` 11 of 11. All its switches on from the start |
+| `d29ba5c`, CI `52191378276` | From 2026-12-28, 03:26, until `v6.2` | After 5 h 36: no crash of the Wi-Fi firmware, no warning of the kernel, 29.3 MB available. `lan0` dropped once, for 11 s, at 05:22 |
+| `v6.2` (`3af49a5`) | Since 2026-12-29 | No error of the kernel, 27.0 to 28.8 MB available, `getHealth` without an alert, no loss in the switch. On 2026-12-31: up for 1 day 19 h, 27.5 MB. The pages of `v6.58` and the Lua modules of `v6.59` had been put in by hand |
+
+**One crash of the Wi-Fi firmware on `db6d62e`** (D17): 5 GHz, `APP_FATAL`, line 1031, by itself, less than 45 minutes after the start. The devices were back after 4.1 s: 11 buffers returned, none lost, 9,200 free, no freeze. Not seen again since.
+
+**Speeds, a phone on 5 GHz at 80 MHz, from the Internet:**
+
+| Image | Down | Up | Delay |
+|---|---|---|---|
+| `db6d62e`, 2026-12-27, 23:54 | 437.4 Mb/s | 76.2 Mb/s | 20 ms |
+| `v6.2`, 2026-12-29 | 321.7 to 322.3 Mb/s | 396.4 Mb/s | 20 ms |
+
+A Mac on `v6.2`: 293.1 down, 372.3 up. The best of a single day stays the one of §64 (515.9 and 319.0). The line to the Internet and the hour differ from one test to the next: these figures do not compare two images.
+
+**The second network of 2.4 GHz** (D16, `0062`): on `d29ba5c` a phone had an address and the Internet there, with the LAN blocked (`block_lan`), and `rx_unknown_sender` stayed at 0. On `v6.2`, 93.3 Mb/s down and 132.8 up, and `right_auto` stayed on. One phone, one band; *two* devices that must not see each other were not tried (E22, E45).
+
+**Also on `d29ba5c`, 2026-12-28:** a scan of the radio with 12 devices on 2.4 GHz and 3 on 5 GHz, all still connected afterwards (E73, first part; not during a call); a copy of the settings of 11.1 KB; an update from `/pro/`, reported as passed without its details (E50).

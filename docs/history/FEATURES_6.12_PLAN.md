@@ -1,11 +1,13 @@
 # Feature plan for the 6.12 image
 
+> **Archived.** Nothing here is a task or a state. What each function does today is in [`STATUS.md`](../STATUS.md#functions), what is left in [`PLAN.md`](../PLAN.md); [the comparison with Tenda's system](../STATUS.md#compared-with-tendas-system) is there too, the one below is of 25 to 27 December. Kept for the designs that the code names (C0, F1, F2, F6).
+
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
 Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
 On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it moved clients from band to band on 2026-12-24 ([hardware log §41 and §43](../reference/HW_FINDINGS_2026-12-20.md)). `802.11r` unique BSSID-based `nasid` is merged (PR 155, `hostapd v2.12`); live client roaming proof is still pending. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
-What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](../reference/PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
+What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
 
 The order of the work is in [the plan](../PLAN.md).
 
@@ -24,6 +26,8 @@ State sources: [STATUS.md](../STATUS.md) and [HW_FINDINGS_2026-12-20.md](../refe
 ---
 
 ## Compared with Tenda's system and with OpenWrt
+
+> **The table of 25 to 27 December.** The one of today: [`STATUS.md`](../STATUS.md#compared-with-tendas-system).
 
 Asked by the maintainer on 2026-12-25: do we have every function of both? **No. In the end, all that Tenda's system did is obligatory, with some functions of OpenWrt** ([decision](../PLAN.md#decisions-in-force)). Read only, nothing was run on the i29 for it. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](../history/STOCK_UI_PARITY.md), the code of this repository.
 What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never run there in [the trials](../guides/I29_TRIALS.md#what-has-never-run-there): neither is repeated here.
@@ -192,7 +196,7 @@ It waits for image 17 (maintainer, 2026-12-25). Still to be chosen then: which o
 
 ## F6. Guest Wi-Fi with QR code
 
-**State:** in `/pro/` and in the image that runs. On the i29 the settings act (guest network, schedule, `cake`, 2026-12-22, [results](../reference/PRO_UI_AUDIT_6.12.md#results-on-the-i29)); no guest has joined and no limit was reached ([trials](FICHE_ESSAIS_I29.md)).
+**State:** in `/pro/` and in the image that runs. On the i29 the settings act (guest network, schedule, `cake`, 2026-12-22, [results](PRO_UI_AUDIT_6.12.md#results-on-the-i29)); no guest has joined and no limit was reached ([trials](FICHE_ESSAIS_I29.md)).
 
 - QR code shown in `/pro/` (the generator exists), on/off schedule (stock Wi-Fi schedules exist), rate limit per client or per SSID (nftables or `tc`; the stock kernel lacked `sch_cake`, 6.12 can have it, size to check).
 - Uses the same isolation as F2.

@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <syslog.h>
 #include <unistd.h>
 
@@ -814,6 +815,33 @@ static bool link_new(void)
 	return true;
 }
 
+/* mosquitto_connect_bind_v5() waits as long as the kernel does: two minutes for a machine that is off, and uloop, ubus and
+ * the page wait with it. A signal ends connect() after 3 s, and after 1 s more for each other address of the name. */
+static volatile sig_atomic_t late;
+
+static void on_late(int sig)
+{
+	(void)sig;
+	late = 1;
+}
+
+static int connect_soon(const mosquitto_property *props)
+{
+	struct sigaction sa = { .sa_handler = on_late }, old;	/* no SA_RESTART: connect() returns */
+	struct itimerval on = { { 1, 0 }, { 3, 0 } }, off = { { 0, 0 }, { 0, 0 } };
+	int rc;
+
+	late = 0;
+	sigaction(SIGALRM, &sa, &old);
+	setitimer(ITIMER_REAL, &on, NULL);
+	rc = mosquitto_connect_bind_v5(g.mosq, g.host, g.port, 60, NULL, props);
+	setitimer(ITIMER_REAL, &off, NULL);
+	sigaction(SIGALRM, &old, NULL);
+	if (rc == MOSQ_ERR_ERRNO && late)
+		errno = ETIMEDOUT;	/* and not "Interrupted system call" */
+	return rc;
+}
+
 static void do_connect(void)
 {
 	mosquitto_property *props = NULL;
@@ -835,8 +863,7 @@ static void do_connect(void)
 	}
 	set_status(strcmp(g.status, "refused") ? "connecting" : "refused", g.reason);
 	mosquitto_property_add_int32(&props, MQTT_PROP_SESSION_EXPIRY_INTERVAL, 0);
-	/* Blocking TCP connect: on the LAN it is quick, and this daemon has nothing else to do without a broker */
-	rc = mosquitto_connect_bind_v5(g.mosq, g.host, g.port, 60, NULL, props);
+	rc = connect_soon(props);
 	mosquitto_property_free_all(&props);
 	if (rc != MOSQ_ERR_SUCCESS) {
 		set_status("connecting", mosquitto_strerror(rc));

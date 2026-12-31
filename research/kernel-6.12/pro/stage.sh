@@ -3,9 +3,7 @@
 # Lays out the files of the i29-pro package for Linux 6.12 from this repository: one source for the stock image and this one.
 #   sh stage.sh <this repository> <destination root>
 # Used by port/apply.sh (the image) and tests/integration/pro612_stack_it.sh (the same files on a real OpenWrt 25.12).
-#
-# Left out, because they are for the stock system only: i29-https-guard (6.12 has files/etc/init.d/i29-https),
-# 99-i29-pro-init and rc.button/reset (stock LED names; OpenWrt has its own), and the LuCI entry (no LuCI in this image).
+# The files that only Tenda's 4.9 system needed (HTTPS guard, first start, button, LuCI entry) are on the branch legacy.
 set -eu
 src=$1/luci-app-i29-pro
 dst=$2
@@ -24,6 +22,7 @@ put 755 etc/init.d/i29prod
 put 755 www/cgi-bin/metrics
 put 755 www/cgi-bin/status.json
 put 755 www/cgi-bin/fw-upload
+put 755 www/cgi-bin/fw-download
 # The LED rules of the stock system (white solid = all good, white blinking = no internet, blue = slow cable or alert,
 # "find me" from /pro/) and its health checks, 6.12 versions where /etc/i29pro_platform says "owrt": --led every minute
 # and the checks every 5 minutes from cron (94-i29-health), --locate from i29pro.
@@ -49,6 +48,13 @@ chmod 644 "$dst/www/index.html"
 # Marks the backups made here: their settings do not fit the stock system, nor the other way round.
 echo owrt > "$dst/etc/i29pro_platform"
 chmod 644 "$dst/etc/i29pro_platform"
+# The commit of the image, which /pro/ shows (G10): "which image has this i29" had no answer but the day of the build. Not in
+# /etc: an upgrade keeps /etc/i29pro_*
+commit=${I29_COMMIT:-$(git -C "$1" rev-parse HEAD 2>/dev/null || true)}
+case $commit in ""|*[!0-9a-f]*) commit=unknown ;; esac
+mkdir -p "$dst/usr/share/i29-pro"
+echo "$commit" > "$dst/usr/share/i29-pro/commit"
+chmod 644 "$dst/usr/share/i29-pro/commit"
 # VLAN settings of /pro/, same file as on the stock system. Off. Present from the start, so that the Config Guard
 # has something to go back to.
 mkdir -p "$dst/etc/config"

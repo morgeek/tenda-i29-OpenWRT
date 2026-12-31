@@ -9,7 +9,6 @@ function M.restoreBackup(args, ctx)
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
 	local fs = ctx.fs
-	local nixio = ctx.nixio
 	local writefile_atomic = ctx.writefile_atomic
 	local b64 = tostring(args.b64 or ""):gsub("%s+", "")
 	if #b64 < 20 or #b64 > 262144 then

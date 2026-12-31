@@ -51,8 +51,10 @@
 #define ACME_LAST_STAT_PATH  "/etc/i29acme/last_status.json"
 #define ACME_TMP_STAT_PATH   "/tmp/i29acme.status"
 #define ACME_PID_PATH        "/var/run/i29acme.pid"
+#ifndef UHTTPD_CERT_PATH	/* the unit test has its own */
 #define UHTTPD_CERT_PATH     "/etc/uhttpd.crt"
 #define UHTTPD_KEY_PATH      "/etc/uhttpd.key"
+#endif
 
 #define ACME_MAX_SAN         32
 
@@ -1118,6 +1120,107 @@ static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 	return 0;
 }
 
+/* Flush a directory entry update (rename) to flash. Best effort. */
+static void fsync_parent_dir(const char *path)
+{
+	char dir[512];
+	char *slash;
+	int dfd;
+
+	snprintf(dir, sizeof(dir), "%s", path);
+	slash = strrchr(dir, '/');
+	if (!slash)
+		return;
+	if (slash == dir)
+		slash[1] = '\0';
+	else
+		*slash = '\0';
+	dfd = open(dir, O_RDONLY);
+	if (dfd >= 0) {
+		fsync(dfd);
+		close(dfd);
+	}
+}
+
+/* Create `path` fresh (never following a planted file/symlink), write, fsync. */
+static int write_file_synced(const char *path, const char *content, size_t len, mode_t mode)
+{
+	int fd;
+	size_t off = 0;
+
+	unlink(path);
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
+	if (fd < 0)
+		return -1;
+	if (fchmod(fd, mode) != 0) {
+		close(fd);
+		unlink(path);
+		return -1;
+	}
+	while (off < len) {
+		ssize_t n = write(fd, content + off, len - off);
+		if (n <= 0) {
+			close(fd);
+			unlink(path);
+			return -1;
+		}
+		off += (size_t)n;
+	}
+	if (fsync(fd) != 0 || close(fd) != 0) {
+		unlink(path);
+		return -1;
+	}
+	return 0;
+}
+
+/*
+ * Install a matching key/cert pair for uhttpd. Both files are fully written and
+ * fsync'ed as *.new before anything live is touched, the previous pair is kept
+ * as *.bak (key 0600), then cert and key are renamed back-to-back. If the second
+ * rename fails, the previous certificate is put back so uhttpd never ends up
+ * with a mismatched pair.
+ *
+ * The certificate goes first, in both steps: a key.new without a crt.new says that the
+ * power went between the two renames, and the i29-cert service finishes at the next start.
+ */
+static int install_cert_pair(const char *key_pem, size_t key_len,
+                             const char *crt_pem, size_t crt_len)
+{
+	const char *key_new = UHTTPD_KEY_PATH ".new", *crt_new = UHTTPD_CERT_PATH ".new";
+	const char *key_bak = UHTTPD_KEY_PATH ".bak", *crt_bak = UHTTPD_CERT_PATH ".bak";
+
+	unlink(key_new);
+	if (write_file_synced(crt_new, crt_pem, crt_len, 0644) != 0 ||
+	    write_file_synced(key_new, key_pem, key_len, 0600) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	/* Keep the previous pair (best effort) for manual recovery. */
+	unlink(key_bak);
+	unlink(crt_bak);
+	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
+		chmod(key_bak, 0600);
+	if (link(UHTTPD_CERT_PATH, crt_bak) != 0 && errno != ENOENT)
+		fprintf(stderr, "i29acme: the former certificate is not kept: %s\n", strerror(errno));
+
+	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	if (rename(key_new, UHTTPD_KEY_PATH) != 0) {
+		/* Roll the certificate back to the one matching the still-live key. */
+		if (access(crt_bak, F_OK) == 0)
+			rename(crt_bak, UHTTPD_CERT_PATH);
+		unlink(key_new);
+		fsync_parent_dir(UHTTPD_CERT_PATH);
+		return -1;
+	}
+	fsync_parent_dir(UHTTPD_CERT_PATH);
+	return 0;
+}
+
 /* -------------------------------------------------------------------------
  * Live Router Runtime (#ifndef I29ACME_UNIT_TEST)
  * ------------------------------------------------------------------------- */
@@ -1144,6 +1247,35 @@ static int read_config_line(FILE *fp, char *line, size_t line_sz)
 	fprintf(stderr, "i29acme: ignoring over-long config line\n");
 	line[0] = '\0';
 	return -1;
+}
+
+/* The text of the config file with KID in it. Every other line stays as it is, also one that is too long to be read, and a
+ * last line without a newline gets one: KID= would become a part of it. To be freed; NULL without memory. */
+static char *config_text_with_kid(const char *text, const char *kid)
+{
+	size_t cap = strlen(text) + strlen(kid) + 8, len = 0;
+	char *out = (char *)malloc(cap);
+	int done = 0;
+
+	if (!out)
+		return NULL;
+	while (*text) {
+		size_t ll = strcspn(text, "\n");
+
+		if (strncmp(text, "KID=", 4) != 0) {
+			memcpy(out + len, text, ll);
+			len += ll;
+			out[len++] = '\n';
+		} else if (!done) {
+			len += (size_t)snprintf(out + len, cap - len, "KID=%s\n", kid);
+			done = 1;
+		}
+		text += ll + (text[ll] == '\n');
+	}
+	if (!done)
+		len += (size_t)snprintf(out + len, cap - len, "KID=%s\n", kid);
+	out[len] = '\0';
+	return out;
 }
 
 #ifndef I29ACME_UNIT_TEST
@@ -1450,59 +1582,6 @@ static int http_req(const char *method, const char *url,
 	return 0;
 }
 
-/* Flush a directory entry update (rename) to flash. Best effort. */
-static void fsync_parent_dir(const char *path)
-{
-	char dir[512];
-	char *slash;
-	int dfd;
-
-	snprintf(dir, sizeof(dir), "%s", path);
-	slash = strrchr(dir, '/');
-	if (!slash)
-		return;
-	if (slash == dir)
-		slash[1] = '\0';
-	else
-		*slash = '\0';
-	dfd = open(dir, O_RDONLY);
-	if (dfd >= 0) {
-		fsync(dfd);
-		close(dfd);
-	}
-}
-
-/* Create `path` fresh (never following a planted file/symlink), write, fsync. */
-static int write_file_synced(const char *path, const char *content, size_t len, mode_t mode)
-{
-	int fd;
-	size_t off = 0;
-
-	unlink(path);
-	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
-	if (fd < 0)
-		return -1;
-	if (fchmod(fd, mode) != 0) {
-		close(fd);
-		unlink(path);
-		return -1;
-	}
-	while (off < len) {
-		ssize_t n = write(fd, content + off, len - off);
-		if (n <= 0) {
-			close(fd);
-			unlink(path);
-			return -1;
-		}
-		off += (size_t)n;
-	}
-	if (fsync(fd) != 0 || close(fd) != 0) {
-		unlink(path);
-		return -1;
-	}
-	return 0;
-}
-
 static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
 {
 	char tmp[512];
@@ -1550,49 +1629,6 @@ static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
 	}
 	mbedtls_x509_crt_free(&crt);
 	return rc;
-}
-
-/*
- * Install a matching key/cert pair for uhttpd. Both files are fully written and
- * fsync'ed as *.new before anything live is touched, the previous pair is kept
- * as *.bak (key 0600), then cert and key are renamed back-to-back. If the second
- * rename fails, the previous certificate is put back so uhttpd never ends up
- * with a mismatched pair.
- */
-static int install_cert_pair(const char *key_pem, size_t key_len,
-                             const char *crt_pem, size_t crt_len)
-{
-	const char *key_new = UHTTPD_KEY_PATH ".new", *crt_new = UHTTPD_CERT_PATH ".new";
-	const char *key_bak = UHTTPD_KEY_PATH ".bak", *crt_bak = UHTTPD_CERT_PATH ".bak";
-
-	if (write_file_synced(key_new, key_pem, key_len, 0600) != 0 ||
-	    write_file_synced(crt_new, crt_pem, crt_len, 0644) != 0) {
-		unlink(key_new);
-		unlink(crt_new);
-		return -1;
-	}
-	/* Keep the previous pair (best effort) for manual recovery. */
-	unlink(key_bak);
-	unlink(crt_bak);
-	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
-		chmod(key_bak, 0600);
-	link(UHTTPD_CERT_PATH, crt_bak);
-
-	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
-		unlink(key_new);
-		unlink(crt_new);
-		return -1;
-	}
-	if (rename(key_new, UHTTPD_KEY_PATH) != 0) {
-		/* Roll the certificate back to the one matching the still-live key. */
-		if (access(crt_bak, F_OK) == 0)
-			rename(crt_bak, UHTTPD_CERT_PATH);
-		unlink(key_new);
-		fsync_parent_dir(UHTTPD_CERT_PATH);
-		return -1;
-	}
-	fsync_parent_dir(UHTTPD_CERT_PATH);
-	return 0;
 }
 
 /*
@@ -1730,51 +1766,25 @@ static int load_config(acme_cfg_t *cfg)
 
 static int save_config_kid(const char *kid)
 {
-	FILE *fp;
-	char *buf = NULL;
-	size_t cap = 4096, len = 0;
-	char line[768];
-	int replaced = 0;
-	int line_rc;
+	static char text[65536];
+	FILE *fp = fopen(ACME_CFG_PATH, "r");
+	size_t n;
+	char *out;
+	int rc;
 
-	fp = fopen(ACME_CFG_PATH, "r");
 	if (!fp)
 		return -1;
-	buf = (char *)malloc(cap);
-	if (!buf) {
-		fclose(fp);
-		return -1;
-	}
-	buf[0] = '\0';
-	while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
-		if (line_rc < 0)
-			continue;
-		if (strncmp(line, "KID=", 4) == 0) {
-			snprintf(line, sizeof(line), "KID=%s\n", kid);
-			replaced = 1;
-		}
-		size_t ll = strlen(line);
-		if (len + ll + 600 > cap) {
-			cap *= 2;
-			char *nb = (char *)realloc(buf, cap);
-			if (!nb) {
-				free(buf);
-				fclose(fp);
-				return -1;
-			}
-			buf = nb;
-		}
-		memcpy(buf + len, line, ll);
-		len += ll;
-	}
+	n = fread(text, 1, sizeof(text) - 1, fp);
+	rc = ferror(fp) || !feof(fp);	/* never write back a file that was not read to its end */
 	fclose(fp);
-	if (!replaced) {
-		int n = snprintf(buf + len, cap - len, "KID=%s\n", kid);
-		if (n > 0)
-			len += (size_t)n;
-	}
-	int rc = atomic_write_file(ACME_CFG_PATH, buf, len, 0600);
-	free(buf);
+	if (rc)
+		return -1;
+	text[n] = '\0';
+	out = config_text_with_kid(text, kid);
+	if (!out)
+		return -1;
+	rc = atomic_write_file(ACME_CFG_PATH, out, strlen(out), 0600);
+	free(out);
 	return rc;
 }
 

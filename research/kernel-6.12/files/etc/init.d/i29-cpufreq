@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# CPU profile of /pro/ on the Linux 6.12 image (stock: tools/i29-health-guard.sh --hw-only), with the kernel's
+# CPU profile of /pro/ on the Linux 6.12 image, with the kernel's
 # grx500-cpufreq driver. Same file and same meaning as on the stock system, /etc/i29pro_cpu.profile:
 #   performance   800 MHz
 #   balanced      conservative, 600-800 MHz

@@ -183,9 +183,6 @@
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
     syncCsaBtn();
   }
-  function showLoginLuci(on) {
-    document.querySelectorAll('#login-view [data-cap="luci"]').forEach(function (el) { el.classList.toggle('cap-off', !on); });
-  }
   function csaPossible(band) { return cap(band === '5g' ? 'csa_5' : 'csa_24'); }
   function syncCsaBtn() {
     if ($('rcfg-csa-btn') && $('rcfg-band')) $('rcfg-csa-btn').hidden = !csaPossible($('rcfg-band').value);
@@ -274,7 +271,7 @@
     var span = ce('span', '', msg);
     var close = ce('button', 'btn btn-sm', '×');
     close.type = 'button';
-    close.setAttribute('aria-label', 'Dismiss notification');
+    close.setAttribute('aria-label', t('close'));
     close.addEventListener('click', function () { el.remove(); });
     el.appendChild(span); el.appendChild(close); reg.appendChild(el);
     setTimeout(function () { if (el.parentNode) el.remove(); }, Math.max(4500, String(msg).length * 60)); // time to read it
@@ -399,6 +396,7 @@
     });
     state.sid = '';
     state.pendingSid = '';
+    state.fwFlashing = false;
     try { sessionStorage.removeItem(SID_KEY); } catch (e) {}
     $('app-shell').hidden = true;
     $('login-view').hidden = false;
@@ -411,8 +409,9 @@
     $('login-pass').focus();
   }
 
+  var RPC_TIMEOUT_MS = 75000;   // longer than the web server waits for an answer itself (60 s)
   function callApi(method, params, timeoutMs) {
-    return ubusRpc(state.sid, 'i29pro', method, params, timeoutMs).then(function (res) {
+    return ubusRpc(state.sid, 'i29pro', method, params, timeoutMs || RPC_TIMEOUT_MS).then(function (res) {
       // Backend refuses admin methods for sessions that did not pass 2FA (e.g. 2FA was
       // enabled from another browser): force a fresh login with the TOTP code.
       if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
@@ -427,10 +426,21 @@
       if (e.message === 'SESSION_EXPIRED') logout(t('err_session'));
       else if (e.message === 'TOTP_REQUIRED') logout(t('err_totp_required'));
       else if (e.message === 'PASSWORD_REQUIRED') logout(t('err_no_password'));
-      else $('live-pill').classList.add('is-err');
+      else {
+        $('live-pill').classList.add('is-err');
+        e.rpc = method;
+      }
       throw e;
     });
   }
+  // An action whose caller does not handle the failure itself: never end without a word
+  window.addEventListener('unhandledrejection', function (ev) {
+    var e = ev.reason;
+    if (!e || !e.rpc || !state.sid) return;
+    ev.preventDefault();
+    if (/^get/.test(e.rpc)) return;   // a reading: the state of the link shows it, and the next one follows
+    toast(e.name === 'TypeError' || e.name === 'AbortError' ? t('err_no_answer') : t('failed') + ': ' + e.message, true);
+  });
 
   function callHealth() {
     if (!state.useC) return callApi('getHealth');
@@ -526,7 +536,7 @@
     $: $, ce: ce, clearEl: clearEl, t: t, state: state, U: U,
     cap: cap, askConfirm: askConfirm, callApi: callApi,
     fmtClientHost: fmtClientHost, fmtDur: fmtDur, getSavedNames: getSavedNames,
-    hydrateMacFilterForm: hydrateMacFilterForm, lookupVendor: lookupVendor,
+    openNet: openNet, lookupVendor: lookupVendor,
     refreshAll: refreshAll, renderClientSpark: renderClientSpark,
     saveClientName: saveClientName, staRate: staRate, staRetries: staRetries,
     staTraffic: staTraffic, toast: toast
@@ -555,23 +565,38 @@
     return { ssid: s24, e24: e24, e5: e5 };
   }
 
+  // What someone types stays until it is saved. A refresh comes every three seconds: it put the old values back as soon as the
+  // focus had left the form, even while the question before "Apply" was on the screen. A list with data-picks only chooses
+  // what the form shows.
+  function noteEdit(e) {
+    var f = e.target.closest && e.target.closest('form');
+    if (f && !e.target.hasAttribute('data-picks')) f.dataset.edited = '1';
+  }
+  document.addEventListener('input', noteEdit);
+  document.addEventListener('change', noteEdit);
+  function editing(id) { var f = $(id); return !!f && (f.dataset.edited === '1' || f.contains(document.activeElement)); }
+  function saved(id) { if ($(id)) delete $(id).dataset.edited; }
+
   var wifiMod = window.I29_WIFI ? window.I29_WIFI.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     cap: cap, callApi: callApi, toast: toast, refreshAll: refreshAll,
     txDbmToPct: txDbmToPct, socketText: socketText, renderAbTable: renderAbTable,
     fmtClientHost: fmtClientHost, normalizePssidEnc: normalizePssidEnc,
     findSsidWpaMismatch: findSsidWpaMismatch, updateTxPowerReadout: updateTxPowerReadout,
-    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm
+    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm, editing: editing, saved: saved
   }) : null;
   function renderWifi(d) { if (wifiMod) wifiMod.renderWifi(d); }
-  function renderMultiPsk(d) { if (wifiMod) wifiMod.renderMultiPsk(d); }
   function renderPssidWpaWarn(d) { if (wifiMod) wifiMod.renderPssidWpaWarn(d); }
-  function hydratePrimarySsidForm(d, force) { if (wifiMod) wifiMod.hydratePrimarySsidForm(d, force); }
   function radioTopWidth(ch) { return wifiMod ? wifiMod.radioTopWidth(ch) : 80; }
   function radarCheckSec(ch, width) { return wifiMod ? wifiMod.radarCheckSec(ch, width) : 0; }
   function syncRadioWidths() { if (wifiMod) wifiMod.syncRadioWidths(); }
   function hydrateRadioCfgForm(d, force) { if (wifiMod) wifiMod.hydrateRadioCfgForm(d, force); }
-  function hydrateMacFilterForm(d, force) { if (wifiMod) wifiMod.hydrateMacFilterForm(d, force); }
+  function hydrateGuestForm(d, force) { if (wifiMod) wifiMod.hydrateGuestForm(d, force); }
+  function openNet(sec, part) { if (wifiMod) wifiMod.openNet(sec, part); }
+  function eachNet(call) { return wifiMod.eachNet(call); }
+  function netNames() { return wifiMod.netNames(); }
+  function netSecs() { return wifiMod.netSecs(); }
+  function secBand(sec) { return wifiMod.secBand(sec); }
   function renderRoamEvents() { if (wifiMod) wifiMod.renderRoamEvents(); }
   function renderNdrCard(d) {
     var nb = $('ndr-badges'), nab = $('ndr-allow-badges'), ntb = $('ndr-tbody');
@@ -742,7 +767,7 @@
   var securityMod = window.I29_SECURITY ? window.I29_SECURITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t,
     cap: cap, callApi: callApi, toast: toast,
-    askConfirm: askConfirm, refreshAll: refreshAll
+    askConfirm: askConfirm, refreshAll: refreshAll, editing: editing
   }) : null;
   function loadConfigDiff() { if (securityMod) securityMod.loadConfigDiff(); }
   function loadAuditLog() { if (securityMod) securityMod.loadAuditLog(); }
@@ -803,9 +828,12 @@
         });
         var bDel = ce('button', 'btn btn-sm btn-danger', t('remove')); bDel.type = 'button';
         bDel.addEventListener('click', function () {
-          callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
-            toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
-            if (r.ok) { loadFleet(true); loadAuditLog(); }
+          askConfirm(t('dlg_fleetdel_t'), t('dlg_fleetdel_b', { name: p.name }), t('remove')).then(function (yes) {
+            if (!yes) return;
+            callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
+              toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+              if (r.ok) { loadFleet(true); loadAuditLog(); }
+            });
           });
         });
         tdAc.appendChild(bPin);
@@ -1027,7 +1055,6 @@
     state.lastData = Object.assign({}, state.lastData || {}, d);
     if (d.caps) applyCaps();
     if (d.utc_offset) renderClockHint(d.utc_offset);
-    if (d.security) { try { localStorage.setItem('i29_luci', cap('luci') ? '1' : '0'); } catch (e) {} }
     if (d.web_timeout_s != null) state.idleSec = Number(d.web_timeout_s) || 0;
     calcStaRates(state.lastData.stations || [], Date.now());
     recordClientHistory(state.lastData.stations || []);
@@ -1061,6 +1088,7 @@
   }
 
   function onPollOk(d) {
+    if (state.fwFlashing) { applyData(d); return; }   // it answers until the upgrade restarts it: the banner stays
     if (state.failCount >= 2) toast(t('toast_reconn_ok'));
     state.failCount = 0; state.failSince = 0;
     if ($('reconn-banner')) $('reconn-banner').hidden = true;
@@ -1287,7 +1315,7 @@
     if (isMobileNav()) {
       try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
     }
-    if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadAutoChannel(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
+    if (tab === 'wifi') { refreshAll(true); loadExtendedParity(); loadRadioAdvanced(); loadAutoChannel(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
     else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
     else if (tab === 'clients') { loadRoamEvents(); loadTrafficSummary(); }
     else if (tab === 'processes') loadProcessesTab();
@@ -1308,17 +1336,6 @@
   }
   window.addEventListener('hashchange', syncFromHash);
   syncFromHash();
-  document.addEventListener('keydown', function (e) {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      var choice = prompt('Jump to (' + ALL_TABS.join(', ') + '):', state.tab);
-      if (choice) {
-        var q = choice.trim().toLowerCase();
-        var hit = ALL_TABS.find(function (id) { return id === q || id.indexOf(q) === 0; });
-        if (hit) activateTab(hit);
-      }
-    }
-  });
 
   // Topbar, Language & Auth
   if ($('lang-select')) $('lang-select').addEventListener('change', function (e) { syncLang(e.target.value); });
@@ -1447,6 +1464,7 @@
   $('led-sched-form').addEventListener('submit', function (e) {
     e.preventDefault();
     callApi('setLedSchedule', { enabled: $('led-sched-en').checked, off_hour: Number($('led-off-h').value), on_hour: Number($('led-on-h').value) }).then(function (r) {
+      saved('led-sched-form');
       toast(t(r.led_schedule && r.led_schedule.enabled ? 'toast_led_sched_on' : 'toast_led_sched_off')); refreshAll(true);
     });
   });
@@ -1494,7 +1512,7 @@
     }).catch(function (err) { $('diag-out').textContent = t('lbl_err') + ' ' + err.message; }).finally(function () { btn.disabled = false; });
   });
 
-  var formsMod = window.I29_FORMS ? window.I29_FORMS.init({
+  if (window.I29_FORMS) window.I29_FORMS.init({
     $: $,
     AB_KEY: AB_KEY,
     applyData: applyData,
@@ -1508,9 +1526,8 @@
     copyBox: copyBox,
     getTxBounds: getTxBounds,
     hydrateHistory: hydrateHistory,
-    hydrateMacFilterForm: hydrateMacFilterForm,
-    hydratePrimarySsidForm: hydratePrimarySsidForm,
     hydrateRadioCfgForm: hydrateRadioCfgForm,
+    loadExtendedParity: loadExtendedParity,
     loadHardwareOverview: loadHardwareOverview,
     loadNetworkAndRoutes: loadNetworkAndRoutes,
     loadRadioAdvanced: loadRadioAdvanced,
@@ -1521,12 +1538,16 @@
     radioTopWidth: radioTopWidth,
     refreshAll: refreshAll,
     renderAbTable: renderAbTable,
-    renderMultiPsk: renderMultiPsk,
     renderNasBackup: renderNasBackup,
     renderOverview: renderOverview,
     renderPssidWpaWarn: renderPssidWpaWarn,
     renderWalkTest: renderWalkTest,
+    eachNet: eachNet,
+    netNames: netNames,
+    netSecs: netSecs,
+    secBand: secBand,
     saveAbSnap: saveAbSnap,
+    saved: saved,
     state: state,
     stopPolling: stopPolling,
     syncDeviceModeFields: syncDeviceModeFields,
@@ -1537,13 +1558,13 @@
     ubusRpc: ubusRpc,
     updateTxPowerReadout: updateTxPowerReadout,
     wifiQrUri: wifiQrUri
-  }) : null;
-  function syncGuestIsoForm() { if (formsMod) formsMod.syncGuestIsoForm(); }
+  });
 
   var secToolsMod = window.I29_SEC_TOOLS ? window.I29_SEC_TOOLS.init({
     $: $,
     ALL_TABS: ALL_TABS,
     WIZ_KEY: WIZ_KEY,
+    saved: saved,
     askConfirm: askConfirm,
     callApi: callApi,
     cap: cap,
@@ -1579,7 +1600,7 @@
   var extParityMod = window.I29_EXT_PARITY ? window.I29_EXT_PARITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     callApi: callApi, toast: toast, askConfirm: askConfirm,
-    syncGuestIsoForm: syncGuestIsoForm, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
+    hydrateGuestForm: hydrateGuestForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
   }) : null;
   function syncPortMode() { if (extParityMod) extParityMod.syncPortMode(); }
   function loadExtendedParity() { if (extParityMod) extParityMod.loadExtendedParity(); }
@@ -1593,8 +1614,7 @@
     if (!state.sid || !state.idleSec) return;
     if (Date.now() - state.lastInput >= state.idleSec * 1000) logout(t('idle_out'));
   }, 5000);
-  // The login page cannot ask the router whether LuCI is installed: it goes by the last sign-in from this browser.
-  try { showLoginLuci(localStorage.getItem('i29_luci') === '1'); } catch (e) { showLoginLuci(false); }
+  try { localStorage.removeItem('i29_luci'); } catch (e) {}   // kept by the versions that had a link to LuCI
 
   // Boot
   (function initLoginAndSidebarUi() {

@@ -171,7 +171,7 @@ end
 function M.totp_fail_count(raw, now)
 	local n, ts = tostring(raw or ""):match("^(%d+)%s+(%d+)")
 	n, ts = tonumber(n) or 0, tonumber(ts) or 0
-	if now - ts > M.LOCK_SECS then return 0 end
+	if math.abs(now - ts) > M.LOCK_SECS then return 0 end -- also when the clock went back: no lock of hours
 	return n
 end
 

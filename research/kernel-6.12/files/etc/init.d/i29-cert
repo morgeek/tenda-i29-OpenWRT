@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# A new certificate is two files, and the power can go between them (A48). i29acme and /pro/ write both beside the ones in use
+# (.new) and rename the certificate first, then the key. Before uhttpd (START=50): a key.new alone is the second half of a
+# change that has begun, so it is finished. With a crt.new nothing has begun: the pair in use stays, the rest goes away.
+START=49
+
+start() {
+	local crt=${I29_CRT:-/etc/uhttpd.crt} key=${I29_KEY:-/etc/uhttpd.key}
+
+	if [ -s "$key.new" ] && [ ! -e "$crt.new" ]; then
+		mv "$key.new" "$key"
+		logger -t i29-cert "the change of the certificate had been cut short: finished"
+	else
+		rm -f "$crt.new" "$key.new"
+	fi
+}

@@ -1,0 +1,23 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: gen6b: scan_param_d4 is 0 or 1
+
+The parameter of 0058 took any byte and wrote it in the request to the firmware. Intel's driver writes 0 or 1 there: the
+parameter is a boolean now, still 0 at the start (W24).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index 0345b6d..0124d12 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -44,9 +44,9 @@
+ #define G6B_SZ_SET_CHAN		216
+ #define G6B_SET_CHAN_OFF_SWITCH_TYPE	6
+ #define G6B_SET_CHAN_OFF_SCAN_D4	212	/* mtlk.ko sb v0, 212(v1) from pdb(142), scan-only */
+-static unsigned char scan_param_d4;
+-module_param(scan_param_d4, byte, 0644);
+-MODULE_PARM_DESC(scan_param_d4, "gen6b: u8 written at offset 212 (0xD4) of SET_CHAN on scan (default 0; try 1 for W24 beacon RX)");
++static bool scan_param_d4;
++module_param(scan_param_d4, bool, 0644);
++MODULE_PARM_DESC(scan_param_d4, "gen6b: byte 212 (0xD4) of SET_CHAN during a scan, 0 (default) or 1 as Intel's driver writes it (W24)");
+ #define G6B_SZ_SET_BSS		68
+ #define G6B_SZ_PRE_ACTIVATE	16
+ #define G6B_SZ_HDK_CONFIG	27

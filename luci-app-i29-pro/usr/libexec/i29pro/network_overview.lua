@@ -235,7 +235,6 @@ function M.get(ctx)
 	end
 	local lan_o = ifaces_map["lan"] or {}
 	local dis_v6 = (readfile("/proc/sys/net/ipv6/conf/br-lan/disable_ipv6") == "1") or (lan_o.ipv6 == "0")
-	local acc_ra = (readfile("/proc/sys/net/ipv6/conf/br-lan/accept_ra") or "1") ~= "0"
 	-- setIpv6Config writes the interface lan6 on this system
 	local l6 = ifaces_map["lan6"]
 	lan_o = l6 or {}
@@ -254,7 +253,6 @@ function M.get(ctx)
 		ipv6_config  = {
 			mode      = v6_mode,
 			enabled   = not dis_v6,
-			accept_ra = acc_ra,
 			ip6addr   = lan_o.ip6addr or "",
 			ip6gw     = lan_o.ip6gw or ""
 		},

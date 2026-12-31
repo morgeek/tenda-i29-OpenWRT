@@ -131,6 +131,7 @@ static void test_scheduler_prom_and_health(void)
 	g.cron_clean = true;
 	unlink("/tmp/i29_wifi.alert");
 	unlink("/tmp/i29_restore.alert");
+	unlink("/tmp/i29_rescue.alert");
 	eval_health();
 	assert(g.health_ok && g.n_alerts == 0);
 
@@ -158,6 +159,16 @@ static void test_scheduler_prom_and_health(void)
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Settings not put back after the installation"));
 		unlink("/tmp/i29_restore.alert");
+		eval_health();
+		assert(g.health_ok && g.n_alerts == 0);
+		/* and a rescue system that could not start (T260) */
+		wf = fopen("/tmp/i29_rescue.alert", "w");
+		assert(wf);
+		fputs("Rescue system damaged, no update before a repair\n", wf);
+		fclose(wf);
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Rescue system damaged, no update before a repair"));
+		unlink("/tmp/i29_rescue.alert");
 		eval_health();
 		assert(g.health_ok && g.n_alerts == 0);
 		g_sysroot = "";
@@ -992,14 +1003,14 @@ static void test_owrt_platform(void)
 	assert(g.health_ok);
 	sh("echo '400.00 1.00' > %s/proc/uptime", dir);
 	eval_health();
-	assert(!g.health_ok && g.n_alerts == 1 && strcmp(g.alerts[0], "Settings in RAM only (/overlay not mounted)") == 0);
+	assert(!g.health_ok && !g.chk_settings_kept && g.n_alerts == 1 && strcmp(g.alerts[0], "Settings in RAM only (/overlay not mounted)") == 0);
 	sh("printf '/dev/mtdblock9 /overlay jffs2 rw 0 0\\n' >> %s/proc/mounts", dir);
 	eval_health();
-	assert(g.health_ok);
+	assert(g.health_ok && g.chk_settings_kept);
 	g.services.thermal = false;
 	sh("printf \"\\nconfig interface 'wan'\\n\\toption device 'lan0'\\n\" >> %s/etc/config/network; printf \"config usteer\\n\\toption enabled '1'\\n\" > %s/etc/config/usteer", dir, dir);
 	eval_health();
-	assert(!g.health_ok && g.n_alerts == 3 && !g.chk_thermal_guard && !g.chk_ppa_lan && !g.chk_steerd);
+	assert(!g.health_ok && g.n_alerts == 2 && !g.chk_thermal_guard && !g.chk_steerd);
 	assert(strcmp(g.alerts[0], "i29-thermal stopped") == 0);
 
 	/* Shared dual-band chip: one wave600 hwmon serving both phy0 and phy1 sets both bands */

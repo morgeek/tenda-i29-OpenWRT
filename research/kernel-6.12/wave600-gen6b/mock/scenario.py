@@ -299,13 +299,16 @@ rx_buffers = open("/sys/kernel/debug/wave600_mock/rx_buffers").read().strip()
 # gen6b without the switch: as many as the RX ring holds (patch 0004; the ring of this mock has 64 places)
 check(rx_buffers == {"11": "0", "10": "63"}.get(GEN6B + DC, "64"), "no host receive buffers when the switch takes the frames (20480 announced on the i29)", rx_buffers)
 phy = open("/sys/class/net/wlan0/phy80211/name").read().strip()
-rcs = [sh(f"iw phy {phy} interface add extra{i} type __ap")[0] for i in range(1, 9)]
-check(rcs == [0] * 7 + [rcs[7]] and rcs[7] != 0, "7 more interfaces, the 9th is refused", rcs)
+# The i29's firmware keeps the last of its 8 networks for itself (0020)
+MOST = 7 if GEN6B == "1" else 8
+said_most = re.findall(r"#\{[^}]*\bAP\b[^}]*\} <= (\d+)", sh(f"iw phy {phy} info")[1])
+rcs = [sh(f"iw phy {phy} interface add extra{i} type __ap")[0] for i in range(1, MOST + 1)]
+check(rcs == [0] * (MOST - 1) + [rcs[-1]] and rcs[-1] != 0 and said_most == [str(MOST)], f"{MOST} networks for each radio, as announced, and not one more (0066)", (rcs, said_most))
 macs = re.findall(r"link/ether (\S+)", sh("ip link show")[1])
-check(len(set(macs)) == len(macs) == 9, "every interface has its own address", macs)
+check(len(set(macs)) == len(macs) == MOST + 1, "every interface has its own address", macs)
 check(sh("iw dev wlan0 del")[0] != 0, "the first interface cannot be deleted")
-rcs = [sh(f"iw dev extra{i} del")[0] for i in range(1, 8)]
-check(rcs == [0] * 7 and "extra" not in sh("iw dev")[1], "interfaces deleted", rcs)
+rcs = [sh(f"iw dev extra{i} del")[0] for i in range(1, MOST)]
+check(rcs == [0] * (MOST - 1) and "extra" not in sh("iw dev")[1], "interfaces deleted", rcs)
 check(not count(log(), "ADD_VAP|ENABLE_RADIO"), "idle interfaces leave the firmware alone")
 
 print("=== hostapd with three SSIDs")
@@ -346,6 +349,20 @@ check(stations == {"wlan0": [LAPTOP], "wlan0-guest": [VISITOR], "wlan0-iot": [LA
 cmd("rxm 0 0 " + (struct.pack("<HH", 0x80, 0) + b"\xff" * 6 + mac("02:bb:00:00:00:01") * 2 + b"\0\0").hex())
 time.sleep(0.5)
 check("cut here" not in sh("dmesg")[1], "a beacon cut short leaves no warning", sh("dmesg | grep -A6 'cut here'")[1])
+
+
+def counted(name):
+    return int(open(f"/sys/class/net/{name}/statistics/rx_packets").read())
+
+
+before = counted("wlan0")
+for size in (1, 6, 13):
+    cmd("rxe 0 0 " + "02" * size)
+time.sleep(0.5)
+short = counted("wlan0") - before
+cmd("rxe 0 0 " + (mac(HOME) + mac(LAPTOP) + b"\x88\x8e" + bytes(4)).hex())
+time.sleep(0.5)
+check((short, counted("wlan0") - before) == (0, 1), "the interface gets the EAPOL frames that hold an Ethernet header, and only them (0064)", (short, counted("wlan0") - before))
 
 print("=== isolation")
 sh("ip link set wlan1 up")
@@ -715,6 +732,8 @@ def after_restart(lines):
     return lines[len(lines) - 1 - lines[::-1].index("RESET"):] if "RESET" in lines else []
 
 
+rc, out = sh(START + " tail 3003")  # an element of three bytes, and none of them there
+check(rc != 0 and "-22" in out and not count(log(), "^(BEACON|ADD_VAP) 1"), "cfg80211 refuses a beacon whose last element is cut, before the driver sees it", (rc, out))
 tune("boot_ms", 1000)
 rc, out = sh(START)
 lines = log()
@@ -1347,6 +1366,41 @@ if GEN6B == "1":
     check(got == ([0, 0], []) and violations() == begun, "back to the start", got)
     sh(f"iw dev five2 ap stop; {STOP}")
     asked()
+
+    print("=== RTS threshold (0060, 0068)")
+
+    def rts(*commands):
+        done = [sh(command)[0] for command in commands]
+        return done, [line for line in asked() if line.startswith("RTS ")]
+
+    got = rts(START, ap("five2", FIVE2))
+    check(got == ([0, 0], []), "nothing as long as nobody asks for it", got)
+    got = rts(f"iw phy {phy5} set rts 500")
+    check(got == ([0], ["RTS 1.0 off=0 thr=500", "RTS 1.1 off=0 thr=500"]), "each network on the air hears of it", got)
+    got = rts("iw dev five2 ap stop", ap("five2", FIVE2))
+    check(got == ([0, 0], ["RTS 1.1 off=0 thr=500"]), "a network that starts again has it as well", got)
+    cmd("crash")
+    wait_said("RECOVERY COMPLETED", 40)
+    lines = [line for line in after_restart(asked()) if line.startswith("RTS ")]
+    check(lines == ["RTS 1.0 off=0 thr=500", "RTS 1.1 off=0 thr=500"] and violations() == begun, "after a crash the firmware is told again", lines)
+    got = rts("iw dev five2 ap stop", STOP, f"iw phy {phy5} set rts 700", START)
+    check(got == ([0, 0, 0, 0], ["RTS 1.0 off=0 thr=700"]), "set while the band is off, as by the start of the Wi-Fi: it goes out with the network", got)
+    got = rts(f"iw phy {phy5} set rts off")
+    check(got == ([0], ["RTS 1.0 off=1 thr=2347"]), "off again: the firmware is told", got)
+    got = rts(STOP, START, STOP)
+    check(got == ([0, 0, 0], []) and violations() == begun, "and from then on nothing any more", got)
+
+    print("=== the value of a scan (0069)")
+    param = "/sys/module/wave600_mock/parameters/scan_param_d4"
+    got = [sh(f"echo {value} > {param}")[0] == 0 and open(param).read().strip() for value in (7, 255, 1, 0)]
+    check(got == [False, False, "Y", "N"], "0 or 1, as the driver of Intel writes it, and no other", got)
+
+    print("=== an answer after its time limit (0067)")
+    for busy, slot in ((0, 1), (1, 0)):
+        cmd(f"late {busy}")
+        got = [line for line in log() if line.startswith("LATE ")]
+        check(got == ["LATE first -110", f"LATE slot {slot} second 0 bb first 00"],
+              "the next request has the other slot" if slot else "or the same one, if the other is taken: it does not get the answer to the request before", got)
 
 print("=== radar (0034)")
 RADAR_1, RADAR_2, RADAR_3, RADAR_4, RADAR_5, RADAR_6 = "5260 80 5290", "5500 80 5530", "5580 80 5610", "5700", "5720", "5680"
@@ -2084,15 +2138,71 @@ if GEN6B == "1" and DC == "1":
         now = frames()
         check(back and had["chip"] == 1500 and now["lost"] == start["lost"] + 1500 and "are lost" in words[0] and violations() == begun,
               f"its memory says {what}: the driver gives back none", (start, had, now, words))
-    for wrong, expect in ((4, "step 3 rejected: out="), (5, "rejected: addr=")):
-        knob("pd_bad", wrong)
-        cmd("load 1500")
-        had, back, words = again()
+    def tail():
         text = sh("dmesg")[1]
-        tail = text[text.rindex("triggering hardware fault recovery"):]
-        check(back and expect in tail and "(-71)" in " ".join(words) and "step 4:" not in tail and violations() == begun,
-              f"step 3 -71 ({expect}): skips step 4 and logs the reason (T228)", (had, words, tail[-400:]))
+        return text[text.rindex("triggering hardware fault recovery"):]
+
+    for wrong, told, what in ((4, 2048, "a frame counted that is nowhere"), (5, 32, "a free frame in the last place of the ring")):
+        set_param("tx_frames", told)
+        knob("pd_bad", 0)
+        cmd("found 0")
+        again()
+        knob("pd_bad", wrong)
+        cmd("load 2500")
+        had, back, words = again()
+        seen = tail()
+        check(back and "they do not add up" in seen and "(-71)" in " ".join(words) and "step 4:" not in seen and violations() == begun,
+              f"{what}: step 3 says so, and step 4 does not come (T228)", (had, words, seen[-400:]))
     knob("pd_bad", 0)
+
+    print("=== the frames that have left when the chip stops, and that the switch does not have yet (datapath/0030)")
+
+    def late(told, how, load, *then, by_hand=False, after=0):
+        """A restart with three such frames. What the chip had, what the switch has lost, whether all went well, and the driver's words."""
+        for name, value in (("tx_frames", told), ("tx_frames_late", how)):
+            set_param(name, value)
+        cmd("load 0")
+        cmd("found 0")
+        again()
+        start = frames()
+        knob("pd_after", after)
+        for one in (f"load {load}", *then):
+            cmd(one)
+        knob("pd_early", 3)
+        time.sleep(0.2)
+        had, back, words = again(by_hand)
+        knob("pd_early", 0)
+        knob("pd_after", 0)
+        cmd("others 300")
+        now = frames()
+        said = [line for line in tail().splitlines() if "frames of the chip" in line or "Wi-Fi restart" in line]
+        return had["chip"] + had["ring"], now["lost"] - start["lost"], back and violations() == begun, "\n".join(said)
+
+    # 50 frames, the last of which has come back with six others: 3 have left without that, and 40 are in the chip
+    had, lost, well, words = late(2048, 0, 50, "sent 7")
+    check(had == 43 and lost == 43 and well and "out=43, read=40 of 40, unread=0 " in words and "about to come back=3, older=0: tx_frames_late=2 would" in words,
+          "as on the i29 (HWF 60, restart 6): 43 lost for 3 of them, and the driver says which", (had, lost, well, words))
+    had, lost, well, words = late(2048, 2, 50, "sent 7")
+    check(had == 43 and lost == 0 and well and "43 frames of the chip are back" in words, "tx_frames_late=2: the 43 are back, and each once", (had, lost, well, words))
+    had, lost, well, words = late(32, 2, 64)
+    check(had == 64 and lost == 0 and well and "read=29 of 29, unread=32 " in words and "64 frames of the chip are back" in words,
+          "the same with frames in the ring that the chip has not read", (had, lost, well, words))
+    had, lost, well, words = late(2048, 0, 43, by_hand=True)
+    check(lost == 43 and well, "a restart by hand loses them too", (had, lost, well, words))
+    had, lost, well, words = late(2048, 1, 43, by_hand=True)
+    check(lost == 0 and well and "40 frames of the chip are back" in words and "step 3: out" not in words,
+          "tx_frames_late=1: they are back before the chip is asked to stop", (had, lost, well, words))
+    had, lost, well, words = late(2048, 2, 43, after=20)
+    check(lost == 0 and well and "40 frames of the chip are back" in words, "they come by themselves just after the stop: none goes back twice", (had, lost, well, words))
+    had, lost, well, words = late(2048, 2, 150, "sent 107", "others 9112")
+    check(had == 43 and lost == 0 and well and "about to come back=3, older=" in words and "older=0" not in words and "43 frames of the chip are back" in words,
+          "others have some that left long before: they are not taken for the missing ones", (had, lost, well, words))
+    for how in (0, 2):
+        # Everything that is free changes hands, down to the frame that came back last
+        had, lost, well, words = late(2048, how, 10, "sent 7", "others 9216", "others 8000", "others 9216")
+        check(had == 3 and lost == 3 and well and "they do not add up" in words,
+              f"tx_frames_late={how}: others have the frames that left before. Nobody can say which are missing, and none of theirs is touched", (had, lost, well, words))
+    set_param("tx_frames_late", 0)
     set_param("tx_frames", 0)
     again()
     check(frames()["told"] == 32, "without the parameter again: 32", frames())
@@ -2122,12 +2232,16 @@ check(started[0] == 0 and rc == 0 and said() == "triggering hardware fault recov
       "with a network on the air and a silent firmware: no recovery starts any more", (started, rc, out, said()))
 sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} && ip link set wlan0 up && ip link set wlan1 up")
 rc, out = sh("iw dev wlan0 scan trigger freq 2412 2417 2422 2427 && iw dev wlan1 cac trigger freq 5660 && timeout -s KILL 40 rmmod wave600_mock")
-check(rc == 0, "while one band scans and the other listens for radars", (rc, out))
+left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG|VIOLATION the memory", line)]
+check(rc == 0 and not left, "while one band scans and the other listens for radars: both end before the rings go (0070)", (rc, out, left[:3]))
 for how, what in ((1, "just after a crash"), (2, "while a recovery waits for its next try")):
     rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_probe={how}")
     time.sleep(7)  # the next try would have come, on memory that is no longer the driver's
     left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]
     check(rc not in (0, 137) and not left and "wlan" not in sh("ip link show")[1], f"a load that fails {what}: nothing of the driver runs afterwards", (rc, out, left[:3]))
+rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_map=3")
+left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]
+check(rc not in (0, 137) and not left and "wlan" not in sh("ip link show")[1], "a load that fails on a receive buffer: each buffer goes back once (0065)", (rc, out, left[:3]))
 dmesg = sh("dmesg")[1]
 check(errors == "0" and "VIOLATION" not in dmesg, f"the fake firmware saw no rule violation ({errors})", "\n".join(re.findall("VIOLATION.*", dmesg)))
 bugs = [line for line in dmesg.splitlines() if re.search(r"BUG:|WARNING:|KASAN:|INFO: |Call Trace|Oops|ODEBUG", line)]

@@ -1,2 +1,0 @@
-iw dev wlan2.1 station dump
-iw dev wlan0.1 station dump

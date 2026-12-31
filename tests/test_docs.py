@@ -24,6 +24,8 @@ DATED = {"docs/reference/HW_FINDINGS_2026-12-20.md",
 # A heading that announces work. In another page than the plan it may only send the reader there.
 ORDER = re.compile(r"order of work|in what order|next steps|left to do|what is left|remaining|roadmap", re.I)
 # "the i29 runs image 14", "Le i29 a l'image 14": true for a week, then wrong for ever
+# The first lines of a page of docs/history/ say that it is past, in a note
+PAST = re.compile(r"^(?:> .*|)\*\*(?:Archived|Archiv\u00e9e|History|Historique|Past)\b", re.M)
 RUNS = re.compile(r"\bi29 (?:now )?(?:runs|has) (?:trial )?image \d|\ble i29 a l.image \d|\bnow `[0-9a-f]{7}`", re.I)
 
 
@@ -128,11 +130,13 @@ def one_place(names, pages):
 
 
 def index(names, pages):
-    for f in pages:
+    for f, text in pages.items():
         if re.match(r"docs/(guides|reference|history)/[^/]+\.md$", f) and not f.endswith("README.md"):
             where = OLD + "README.md" if f.startswith(OLD) else INDEX
             if posixpath.basename(f) not in pages[where]:
                 yield "%s is not in %s" % (f, where)
+        if f.startswith(OLD) and f != OLD + "README.md" and not PAST.search("\n".join(text.split("\n")[:12])):
+            yield "%s: nothing at the top says that it is past" % f
     if pages[NEXT].count("\n") > 70:
         yield "%s has %d lines: it is one page" % (NEXT, pages[NEXT].count("\n"))
 
@@ -160,6 +164,7 @@ def broken(names, pages):
         ("an order of work in a reference page", plus("docs/reference/STEERING_6.12.md", "## Next steps\n\n1. Do this."), "is an order of work"),
         ("a report with a date in its name", dict(pages, **{"docs/reference/AUDIT_2026-12-31.md": "x"}), "with a date in its name"),
         ("a page that the index forgets", dict(pages, **{"docs/guides/NEW.md": "x"}), "is not in docs/README.md"),
+        ("an old page that does not say so", dict(pages, **{OLD + "ROADMAP.md": "# The plan\n\nThe current state is this page.\n"}), "says that it is past"),
         ("a page for the agents that grows", plus(NEXT, "\n" * 60), "it is one page"),
     ]
     bad = 0

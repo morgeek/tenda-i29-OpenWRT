@@ -11,6 +11,8 @@ ROOT=${I29_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}	# override for Docke
 PLUGIN=/src/luci-app-i29-pro/usr/libexec/rpcd/i29pro
 # The Ubuntu mirrors are down now and then (CI, 2026-12-16): try again before failing.
 LUA_DEPS='n=0; until apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends lua5.1 lua-cjson >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 6 ] || { echo "apt-get failed" >&2; exit 100; }; sleep $((n * 15)); done'
+# The same for the packages of OpenWrt (G11: an answer cut on the way, and three tests failed without a line of their own)
+BASH_ADD='n=0; until { apk update && apk add bash; } >/tmp/apk-bash.log 2>&1; do n=$((n + 1)); [ $n -lt 6 ] || { cat /tmp/apk-bash.log; echo "apk add bash failed" >&2; exit 100; }; sleep $((n * 10)); done'
 LUA_PATH_IT='export LUA_PATH="/src/tests/integration/stubs/?.lua;/usr/share/lua/5.1/?.lua;;"'
 
 run_ubuntu() { # $1 = label, $2 = command, $3 = extra docker args
@@ -23,7 +25,7 @@ run_ubuntu "rpcd: server-side 2FA (gate, lockout, replay, rotation, audit)" "lua
 run_ubuntu "rpcd: restoreBackup (injection, decompression bomb, legit restore)" "bash /src/tests/integration/rpcd_restore_it.sh $PLUGIN"
 run_ubuntu "rpcd: ACME webhook URL redaction round-trip" "bash /src/tests/integration/rpcd_acme_webhook_it.sh"
 run_ubuntu "rpcd: fleet polling (pinned key, token off the command line, old peers and old helper)" "bash /src/tests/integration/rpcd_fleet_it.sh"
-echo "=== rpcd: port to Linux 6.12 (stock answers unchanged, fake OpenWrt 25.12, nftables syntax)"
+echo "=== rpcd: port to Linux 6.12 (fake OpenWrt 25.12, nftables syntax)"
 docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" ubuntu:24.04 sh -c "$(echo "$LUA_DEPS" | sed 's/lua-cjson/lua-cjson nftables/') && bash /src/tests/integration/rpcd_port612_it.sh"
 echo "=== Linux 6.12 image files: Wi-Fi section names, thermal guard (OpenWrt 24.10 uci and ash)"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
@@ -39,11 +41,11 @@ docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.
 echo "=== Linux 6.12 image: webhook alerts with OpenWrt 25.12's own uclient-fetch, server away, back, silent, refusing"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/webhook612_it.sh
 echo "=== Linux 6.12 image: settings of /pro/ judged by OpenWrt 25.12's own programs (wifi-scripts, hostapd, netifd)"
-docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update >/dev/null 2>&1; apk add bash >/dev/null 2>&1; bash /src/tests/integration/settings612_it.sh"
+docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/settings612_it.sh"
 echo "=== Linux 6.12 image: one change of the settings at a time, and a setting that cannot be written (needs network for apk)"
-docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update >/dev/null 2>&1; apk add bash >/dev/null 2>&1; bash /src/tests/integration/onechange612_it.sh"
+docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/onechange612_it.sh"
 echo "=== Linux 6.12 image: the methods of /pro/ that no other test runs (needs network for apk)"
-docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update >/dev/null 2>&1; apk add bash >/dev/null 2>&1; bash /src/tests/integration/rest612_it.sh"
+docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/rest612_it.sh"
 echo "=== Linux 6.12 image: guests of one band do not reach those of the other (netifd, real frames through a bridge)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/guests612_it.sh
 echo "=== Linux 6.12 image: an image that would leave the i29 without Wi-Fi is refused (sysupgrade, /pro/)"
@@ -55,8 +57,5 @@ docker run --rm --tmpfs /small:size=48k -v "$ROOT:/src:ro" openwrt/rootfs:x86-64
 if [ "$1" = "--with-guard" ]; then
 	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
 fi
-
-echo "=== i29_pro.bin first boot (T2 overlay reconciliation, T3 HTTPS lockout guard) on OpenWrt 19.07"
-docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/integration/firstboot_it.sh
 
 echo "All integration tests PASSED"

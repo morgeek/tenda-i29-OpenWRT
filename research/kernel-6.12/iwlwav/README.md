@@ -13,7 +13,7 @@ Why and what: [`docs/history/WIFI_PLAN_B.md`](../../../docs/history/WIFI_PLAN_B.
 | `vm/gen_msgs.py` | Message names and numbers of both generations, for `wave600b.c` |
 | `vm/config-malta-wave`, `-release`, `-smp` | Test kernels for QEMU's Malta: with checks (lockdep, DMA debug, SLUB), without, several processors (does not start, see the results) |
 | `vm/no_switch.c` | Lets `wave600_wifi` load without the GRX500 switch driver |
-| `vm/build.sh`, `vm/run.sh` | The simulated chip as a test (task T43): QEMU with the chip, the malta kernel, both drivers; then the image's system with one driver, `vm/scenario.sh`, `vm/verdict.py`. Run by the Research CI |
+| `vm/build.sh`, `vm/run.sh` | The simulated chip as a test (task T43): QEMU with the chip, the malta kernel, both drivers; then the image's system with one driver, `vm/scenario.sh`, `vm/verdict.py`. Run by the CI with plan A only |
 | `vm/make_firmware.py` | Dummy firmware files of both drivers, synthetic `PSD.bin` and `cal_wlan0.bin`: the test needs no file of Tenda nor of MaxLinear |
 
 ## A trial from RAM with plan B
@@ -64,7 +64,7 @@ air, radars looked for where they must not be or the reverse, the regulation cod
 A network of the i29 that announces more than Intel's driver for this chip, or that asks for no padding behind Wi-Fi 6 frames, is a `BAD` too (T166): here OpenWrt's own scripts and `hostapd` make the beacons from what the driver says.
 
 **A radar can come** (T169): `WAVE_RADAR_MS=n` makes one, n ms after the networks have started on a radar channel. The simulated firmware of the i29 reports it, as the real one, only if `ENABLE_RADAR_INDICATION` has asked for it, and a radar channel without that request is a `BAD`. The scenario of the CI uses no radar
-channel; typed on this system, trial [E66](../../../docs/guides/I29_TRIALS.md#with-image-15-or-16) waits its minute on channel 52, and `hostapd` leaves the channel when the radar comes.
+channel; typed on this system, trial [E66](../../../docs/guides/I29_TRIALS.md#on-any-image-not-during-a-watch) waits its minute on channel 52, and `hostapd` leaves the channel when the radar comes.
 
 **A client can stay and sleep, and the firmware can take its time** (T171). `WAVE_STAYS=1`: the simulated client does not leave the last network of `WAVE_STA`; every two seconds it sends an empty frame, which only the chip sees. As the real one, the chip notes it and answers `POLL_CLIENT` with that note. `WAVE_ANSWER_MS=n`: n ms for each request, one after the other. Neither is used by the scenario of the CI. Typed on this system: E76, with a limit of 30 s in place of five minutes.
 

@@ -1,14 +1,14 @@
 # Forwarding without the CPU on Linux 6.12 (T71, T101)
 
 **On 2026-12-25 `right_fdb` worked on the i29: 929 to 941 Mb/s both ways, every CPU at 6 % or less, for 2 min 16 s** ([hardware log §45](HW_FINDINGS_2026-12-20.md)). **`right_auto` ran there for 82 minutes the same day, 832 to 941 Mb/s, and frames from the Wi-Fi to a cable skip the CPU too** (§46).
-Its 5 s of listening are felt under load: patch `0004` replaces them by [turns](#the-turns) (T186, simulated, not yet on the i29).
+Its 5 s of listening were felt under load: patch `0004` replaced them by [turns](#the-turns) (T186). On image 16: 931 Mb/s on average, no second under 800 (§55). **It is on by default since image 18.3** (`/etc/init.d/i29-net-tune`).
 
 The rest is the state on 2026-12-22, written without the router, and the first release does not wait for it (maintainer, 2026-12-23). Each statement says where it
 comes from: *read* (source code), *simulated* (QEMU on a PC), *measured* (the i29), *deduced* (to be checked).
 
 **Answer.** The i29 is a bridge, and the hardware engine the port drives today (PAE) only takes routed traffic. Tenda's system does not use that
 engine for bridged traffic: it writes the MAC addresses of the bridge into the table of the right switch. We take the same road, in two steps, with the
-patches of [`research/kernel-6.12/offload/`](../../research/kernel-6.12/offload/README.md). Both are off when the router starts:
+patches of [`research/kernel-6.12/offload/`](../../research/kernel-6.12/offload/README.md). Both are off in the driver; the image switches the second one on at each start:
 
 1. **`right_fdb`**: addresses written by hand. It lets a tester prove or refute that `lan0` and `lan1` can exchange frames without the CPU. [Start there](#test-on-the-i29).
 2. **`right_auto`**: the driver writes the addresses itself and [follows the software bridge](#the-automatic-version-right_auto). Only of use if step 1 succeeds.
@@ -69,7 +69,7 @@ The port's tables for entering and leaving the right switch (PMAC) match the ven
 ### The steps after the bench test
 
 1. Follow the bridge, wired addresses only. **Written: `right_auto`** (T101). It does without the two switch rules of steps 2 and 3, which nobody has tried on this chip: it empties the table instead.
-2. One FID per bridge, set by port and by Wi-Fi network. Until then `right_auto` does nothing while a guest network is up. Test: a guest client must not reach a written address.
+2. One FID per bridge, set by port and by Wi-Fi network. Until then `right_auto` does nothing while a network with a bridge or a VLAN of its own is up. Test: a guest client must not reach a written address.
 3. Address lock with "to the CPU" on a mismatch. Until then `right_auto` takes the addresses out [in turns](#the-turns) to notice who has moved.
 4. Wi-Fi stations as destinations, with their sub-interface. This touches the relay to the Wi-Fi chip (UMT): only once the Wi-Fi is stable.
 
@@ -95,7 +95,7 @@ below; both drivers compile for the i29. The simulation shows what is written to
 ## The automatic version: `right_auto`
 
 Patches `0003` and `0004`. `echo lan1 > right_auto` lets frames go to the devices behind `lan1` without the CPU, `echo "lan0 lan1"` to both sockets, `echo off` goes back.
-**It is lost at each restart on purpose**, and no setting turns it on: that comes after an i29 has run it for a night.
+The driver forgets it at each restart; `/etc/init.d/i29-net-tune` writes it again. To leave it off: `right_auto=off` in `/etc/i29pro_net_tune.conf`.
 
 An address that the software bridge learns on a wired port is written into the switch within a second. It leaves as soon as the bridge forgets it or sees it elsewhere.
 Addresses on the Wi-Fi are never written: what goes to a Wi-Fi client still uses the CPU.
@@ -103,7 +103,7 @@ Addresses on the Wi-Fi are never written: what goes to a Wi-Fi client still uses
 | Difficulty | What the driver does |
 |---|---|
 | The bridge no longer sees the frames that the switch forwards. It would forget busy devices, and not notice one that moves | The addresses leave the table [in turns](#the-turns), a few at a time: what is sent to them goes through the CPU, and the bridge sees who sends |
-| The switch has one address table for all networks: guests would reach the written addresses | The table stays empty while a wired port or a Wi-Fi interface is up outside the bridge. **With a guest network in service, `right_auto` does nothing** |
+| The switch has one address table for all networks: guests would reach the written addresses | The table stays empty while a wired port or a Wi-Fi interface is up outside the bridge. **With a network of its own bridge or VLAN, `right_auto` does nothing.** A guest network in `br-lan`, isolated or cut off from the LAN by its rules on the Wi-Fi interface, does not disturb it (`v6.2`) |
 | The switch knows no rule: nftables, `tc`, VLANs, isolation, spanning tree | The table stays empty while there is one. The file says which |
 | A cable is pulled, an interface goes up or down, joins or leaves the bridge | The table is emptied *before* the change, and stays empty for 5 s |
 | The switch does not answer | One line in the log, a new try each second, and nothing more is written |
@@ -218,7 +218,7 @@ It must say `state=on` with `written` at least 1. If it says `waiting`, the seco
 1. `ping` from PC0 to PC1 for five minutes, with an `iperf3` of four minutes beside it. Nothing may be lost. Expected: `cpu0` nearly free. On image 15, without `0004`: except for 5 s in each 80 s.
 2. A Wi-Fi client sends to PC1 for five minutes. It must stay connected, and its `inactive time` (`iw dev phy1-ap0 station dump`) must stay low.
 3. While frames flow, move PC1 from `lan1` to the switch of PC0 (the `lan0` side), then to the Wi-Fi. Never unplug the i29's own `lan0` cable: it also feeds it. It must answer again within a few seconds.
-4. Turn a guest network on. The file must say `waiting`, and a guest must not reach PC1.
+4. Turn on a guest network cut off from the LAN (`/pro/`, *Block Home LAN (IoT)*). It is in `br-lan`, so the file stays at `on` (`v6.2` and later; `waiting` on the images before), and the guest must not reach PC1.
 5. Go back:
 
 <!-- follow.sh: start -->

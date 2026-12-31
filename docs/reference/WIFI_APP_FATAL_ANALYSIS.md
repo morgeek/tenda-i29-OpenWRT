@@ -11,7 +11,7 @@ Defect: D2 in [`STATUS.md`](../STATUS.md#closed). Captures: [`HW_FINDINGS_2026-1
 > **Do not install an image that holds patch `0015` (trial images 8 and 9, #86 and #87): it is withdrawn.** With one SSID per band, the first client would stop the
 > firmware (2302/0/71). Patch [`0019`](../../research/kernel-6.12/wave600-gen6b/0019-wave600-gen6b-hidden-master-vap.patch) replaces it.
 
-**One cause for three asserts, read in the firmware and simulated (T80, 2026-12-22), not yet tried on the i29.** The firmware wants one "master VAP" per
+**One cause for three asserts, read in the firmware and simulated (T80, 2026-12-22), then proven on the i29 the same day.** The firmware wants one "master VAP" per
 radio that belongs to that radio and has no client. `wave600_wifi` named VAP 0 of the 5 GHz radio, a real SSID, for both:
 
 - 244/2/34 (core 0): the answers for 2.4 GHz go to 5 GHz ([§7](#7-cause-t80));
@@ -24,11 +24,8 @@ radio that belongs to that radio and has no client. `wave600_wifi` named VAP 0 o
 ## 1. Decoding
 
 The firmware ships with a message table, `fw_scd_file.scd`: `S <origin> <group> <file> <line> <text>`. These are the `origin`, `group`,
-`file` and `line` fields of `MAC_EVENT_IND`. In the public table of the i29's generation:
-
-```text
-S 1 34 2 244 Fatal Error in file: "ContinuousInterfererDetection.c"; Fatal Print: [ContinuousInterfererDetection_ProcessSamples], we do not get driver response
-```
+`file` and `line` fields of `MAC_EVENT_IND`. In the public table of the i29's generation, origin 1, group 34, file 2, line 244 is the
+file `ContinuousInterfererDetection.c`: a fatal error of the function that reads the samples, because the driver has not answered.
 
 | Capture | Reading | Confidence |
 |---|---|---|
@@ -195,7 +192,7 @@ linked to the detection. The full scenario of the CI passes with `0019` (four ne
 
 ## 10. Left open
 
-- **Not run on the i29.** Test, maintainer present and `J1` connected, with an image that holds `0019`, not `0015`:
+- **Done since:** both patches run on the i29 since 2026-12-22, and the ten reloads passed ([hardware log §30, §33, §53](HW_FINDINGS_2026-12-20.md)). What was asked for then:
   1. Both bands up, detection **on** (`interferer_detect=1` or no parameter): no 244/2/34 in 30 min, then overnight. It used to come at 280 to 318 s of uptime, then about every 208 s.
   2. `wifi down radio0`, then join 5 GHz with a phone and leave it: no 2302 and no 137. Then `wifi up radio0`.
   3. Five Wi-Fi reloads with clients around: no assert, clients back on both bands.
@@ -203,10 +200,10 @@ linked to the detection. The full scenario of the CI passes with `0019` (four ne
 - Test 2 on the image **without** `0019` should set off 2302 at will: a cheap check of this whole reading. It crashes the Wi-Fi; end it with a restart.
 - The hidden VAP gets no `SET_BSS`, which the vendor sends. No code was found that needs it, but the lower processors also use the master VAP to read a per-VAP hardware table (LM0 `0xfad6c`) and
   in a frame template (LM0 `0xe4582`); neither was studied to the end.
-- It leaves 7 SSIDs per radio on the i29. An 8th interface can be created but its access point is refused.
+- It leaves 7 SSIDs per radio on the i29. An 8th interface could be created but its access point was refused; `0066` announces seven.
 - 207.75 s / 33 gives one sample every 6.3 s; this period was not read in the code.
 - Word 1 also differs: the stock driver declares two PCIe links, ours one. Not touched here.
-- Why 5 GHz stays deaf after a recovery inside a reload (D11) is not explained; `0019` should only remove what sets it off.
+- Why 5 GHz stayed deaf after a recovery inside a reload (D11): explained and corrected since, `0018` with `0026` (§53).
 - The other assert, 4/20/1031 (`HwEventsApbTimeout`), is a separate defect.
 
 ## 11. Another assert: 170/18/4 (T165)
@@ -215,11 +212,11 @@ Seen once on the i29, on 2026-12-24 at 14:32:13, image 14 ([hardware log §42](H
 Read the same day in the i29's exact firmware (§7).
 
 **In short: our driver tells the Wi-Fi 6 clients that they may mix several kinds of traffic in one frame. The firmware takes such a frame from nobody, and stops at the first one.** Tenda's driver never says so. Patch
-[`0036`](../../research/kernel-6.12/wave600-gen6b/0036-wave600-one-tid-per-frame.patch) no longer does. It has not run on the i29.
+[`0036`](../../research/kernel-6.12/wave600-gen6b/0036-wave600-one-tid-per-frame.patch) no longer does. **On the i29 since image 15: not seen again** ([hardware log §44](HW_FINDINGS_2026-12-20.md)). Left: a call during an upload (E67).
 
 ### What it checks
 
-The message table names `AutoResponse.c`, line 170: `AutoResponse_ErrorFifoNotEmpty: multiTidErr`. One block of the chip answers the clients by itself (ACK and BlockAck; its registers start at `0xa083b000`). It puts what it cannot answer
+The message table names the file `AutoResponse.c`, line 170: an error about several TIDs in the queue of that block. One block of the chip answers the clients by itself (ACK and BlockAck; its registers start at `0xa083b000`). It puts what it cannot answer
 in a queue of 64 errors, which the lower processor empties (LM0 `0xd3820`, LM1 `0x12a820`):
 
 | Entry of the queue | What the firmware does |
@@ -262,4 +259,4 @@ It is in the code of the port, for both bands, since the first image.
 | Fake firmware ([`mock/`](../../research/kernel-6.12/wave600-gen6b/mock/README.md)): the real `hostapd` in Wi-Fi 6 on both bands, a client that changes band and mixes as many kinds of traffic as the beacon allows | 8 on both bands: **170/18/4 on each**, then the recovery | 1 on both: no assert, in the four modes |
 | Simulated chip with the whole image ([`iwlwav/vm`](../../research/kernel-6.12/iwlwav/README.md)), the same rule | **170/18/4 as soon as a client is there**, with the same line in `dmesg` as on the i29 (`event=4 core=0 line/cause=170 … file=18 group=4`), and again after each recovery, 27 times until the end of the run | No assert: the client joins the four networks, and the whole scenario passes |
 
-Left: trial **E67** of [the list](../guides/I29_TRIALS.md#with-image-15-or-16). The other things that our driver announced and Tenda's does not are gone with `0037` ([the list](../history/WIFI_6.12_PARITY.md#what-the-access-point-announces)).
+Left: trial **E67** of [the list](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut). The other things that our driver announced and Tenda's does not are gone with `0037` ([the list](TENDA_WIFI_COMMANDS.md#what-the-access-point-announces)).

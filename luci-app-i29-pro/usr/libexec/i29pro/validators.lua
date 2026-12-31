@@ -6,6 +6,7 @@ function M.valid_ipv4(ip)
 	local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
 	a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
 	if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
+	if ("%d.%d.%d.%d"):format(a, b, c, d) ~= tostring(ip) then return nil end -- 010.1.1.1 is 8.1.1.1 for some programs
 	return a, b, c, d
 end
 
@@ -68,7 +69,7 @@ end
 
 function M.valid_ipv6_cidr(s)
 	local addr, pfx = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""):match("^(.+)/(%d+)$")
-	if not addr or not pfx then return false end
+	if not addr or not pfx or addr:find("%s") then return false end
 	local n = tonumber(pfx)
 	if not n or n < 1 or n > 128 then return false end
 	return M.valid_ipv6(addr)

@@ -1,5 +1,7 @@
 # Fiche : les essais à faire près du i29, avec un téléphone
 
+> **Archivée.** Rien ici n'est une tâche ni un état : plusieurs de ces essais sont faits, d'autres ont disparu. Ceux qui restent : [`I29_TRIALS.md`](../guides/I29_TRIALS.md).
+
 Les fonctions de cette fiche ont été simulées, jamais utilisées pour de vrai par un appareil. Les commandes, elles, sont dans [`I29_TRIALS.md`](../guides/I29_TRIALS.md) (en anglais, pour la session qui a le routeur). L'image qui tourne et ce qui est prouvé : [`STATUS.md`](../STATUS.md).
 
 | Quand | Essais | Temps |

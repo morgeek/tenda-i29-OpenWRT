@@ -10,7 +10,8 @@
 					"getRoamingEvents", "getStaDetails", "getRadioAdvanced",
 					"getTotpStatus", "getAuditLog", "auditClientsHe", "getConfigDiff", "getMqtt",
 					"getExtendedStatus", "getQosConfig", "getPacketData",
-					"getRadioSurvey", "getAutoChannel", "getModeStatus", "getDhcpLeases", "getTrafficSummary"
+					"getRadioSurvey", "getAutoChannel", "getModeStatus", "getDhcpLeases", "getTrafficSummary",
+					"getFirmwareUpgrade"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats", "getHealth"
@@ -28,7 +29,7 @@
 					"createBackup", "setMetricsToken", "configureGuestSsid", "setSsidEnabled", "rebootSystem",
 					"serviceAction", "manageSshKey", "setRootPassword", "setWebhookUrl",
 					"setSystemSettings", "setLanDns", "setWifiTuning", "saveCrontab",
-					"setButtonAction", "setStormControl", "reclaimApModules",
+					"setButtonAction", "setStormControl",
 					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule",
 					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
 					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",

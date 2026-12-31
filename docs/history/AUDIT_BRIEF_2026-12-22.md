@@ -42,7 +42,7 @@ Small and certain fixes go in separate branches and draft pull requests, one sub
 |---|---|---|
 | `fix/audit-p0` | The base: boot guard, rescue, driver patches `0001`-`0013`, `0019`, `0020`, `/pro/`, MQTT | Router, in the trial images |
 | `agent/T75-trial-11-2026-12-22` (93), `agent/T75-trial-12-2026-12-22` (96) | Trial images. Never to be merged | Router; CI |
-| `agent/T69-pro-ui-audit` (74) | `/pro/` control by control; read its `docs/reference/PRO_UI_AUDIT_6.12.md` | CI, most Wi-Fi settings on the router |
+| `agent/T69-pro-ui-audit` (74) | `/pro/` control by control; read its `docs/history/PRO_UI_AUDIT_6.12.md` | CI, most Wi-Fi settings on the router |
 | `agent/T66-wave600-interferer-param` | `0014`, a parameter to turn the interferer detection off | Router |
 | `agent/T87-recovery-vs-reload` (83) | `0018`: a recovery does not cross a Wi-Fi reload | Fake firmware |
 | `agent/T107-line-steering` (99) | Network load on the four CPUs in a line; `docs/reference/PACKET_STEERING_6.12.md` | Values set by hand on the router: 430-438 Mb/s |

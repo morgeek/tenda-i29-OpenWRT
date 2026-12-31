@@ -1,0 +1,49 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: tidy the length checks of a login frame and of the beacon elements
+
+wave600_dma_mgmt_rx() gives a login frame (EAPOL) to the network stack as an Ethernet frame: it now asks for the length of an
+Ethernet header first, whether the firmware has marked the frame or not.
+
+wave600_beacon_build() walks the elements of the beacon that hostapd gives. cfg80211 refuses a list with a cut element before
+the driver sees it (validate_ie_attr), so nothing changes there: the walk now says by itself how many bytes are left, instead
+of reading the length of an element before it is known to be there (W27).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index bbad2aa..cdd9e51 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -752,8 +752,10 @@ static int wave600_dma_mgmt_rx(struct wave600_dma *dma, int budget)
+ 			if (radio && measured_rssi != 0)
+ 				radio->sta_signal = measured_rssi;
+ 
+-			is_eapol = (frame_type == W600_FRAME_TYPE_EAPOL && type == 2) ||
+-				   wave600_dma_unmarked_eapol(data, len, ndev);
++			/* Marked or not, it starts with an Ethernet header */
++			is_eapol = len >= ETH_HLEN &&
++				   ((frame_type == W600_FRAME_TYPE_EAPOL && type == 2) ||
++				    wave600_dma_unmarked_eapol(data, len, ndev));
+ 
+ 			if (is_eapol) {
+ 				/* A handshake of one SSID must not reach the authenticator of another */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index ba73b90..00974d8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1922,12 +1922,13 @@ static int wave600_beacon_build(struct wave600_vif *vif, const struct cfg80211_b
+ 
+ 	ie = buf + beacon->head_len;
+ 	while (ie < buf + total) {
++		size_t left = buf + total - ie;
+ 		u8 id = ie[0];
+-		u16 ie_len = ie[1] + 2;
++		u16 ie_len = left < 2 ? 2 : ie[1] + 2;	/* cfg80211 refuses a cut one before (validate_ie_attr) */
+ 
+-		if (ie + ie_len > buf + total) {
+-			dev_err(wdev->dev, "Radio %u beacon template: wrong IE length (id %u len %u)\n",
+-				radio->radio_idx, id, ie[1]);
++		if (ie_len > left) {
++			dev_err(wdev->dev, "Radio %u beacon template: element %u is cut (%zu bytes left)\n",
++				radio->radio_idx, id, left);
+ 			dma_unmap_single(wdev->dev, dma, total, DMA_TO_DEVICE);
+ 			kfree(buf);
+ 			return -EINVAL;

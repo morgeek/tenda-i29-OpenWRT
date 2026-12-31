@@ -7,7 +7,7 @@
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB flash, 128 MiB RAM) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
 > [!WARNING]
-> **This is a test version.** It runs daily as the maintainer's main AP (17 devices on 2.4 GHz, up to 7 on 5 GHz). It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published (`v5.0.0` holds source only).
+> **This is a test version.** It runs daily as the maintainer's main AP (about 17 devices: up to 15 on 2.4 GHz and 7 on 5 GHz). It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published (`v5.0.0` holds source only).
 
 ## State
 
@@ -16,28 +16,28 @@ Tenda Stock (`4.9`) vs i29 Pro (`6.12.122`). Full measurements, dates and logs: 
 | Feature | Tenda Stock (`4.9`) | i29 Pro (`6.12.122`) |
 |---|---|---|
 | Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12` / `Linux 6.12.122`** + `apk` (`8,954` packages) |
-| 5 GHz Wi-Fi 6 (`HE80`) | Stock AX3000 (not benchmarked) | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** wired → 5 GHz |
+| 5 GHz Wi-Fi 6 (`HE80`) | 439 to 550 Mb/s from the Internet | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** wired → 5 GHz |
 | Wired switching | Hardware switch | **`929–941 Mb/s`** (hardware bridge offload on by default, `0` drops) |
-| Multi-SSID & IoT | Basic guest SSID | Multi-SSID on both bands + LAN isolation (`block_lan`) + **Local-Only IoT** + `HE160` opt-in |
-| Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, C thermal guard |
+| Multi-SSID & IoT | Basic guest SSID | Multi-SSID on both bands + LAN isolation (`block_lan`) + Local-Only IoT. On the i29: a second network on 2.4 GHz with the LAN blocked, one phone. The rest on virtual machines |
+| Safety & recovery | Stock U-Boot | Watchdog (a frozen system restarts within `35 s`), after 3 failed starts the **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, C thermal guard |
 | Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/`** (7-tab UI v5, HTTPS, TOTP, **Home Assistant MQTT**, persistent Stealth LED), settings-preserving upgrades |
 
 | Known limits / tracked items | |
 |---|---|
 | **Rare switch buffer loss on Wi-Fi recovery** | Recovery is freeze-free (`4.1 s`); any unreturned switch buffers are tracked in `/pro/` and reclaimed on reboot ([T257](docs/STATUS.md#open-defects)) |
-| **DFS radar channels (52–144) & country changes** | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
+| **DFS radar channels (52–140) & country changes** | `/pro/` refuses them, and 160 MHz, until their [trial](docs/guides/I29_TRIALS.md) has passed. Default: `HE80`, channels 36 to 48 |
 | **Router Mode & Wi-Fi Client Mode** | AP mode is the production target today; experimental Router Mode and Client Mode come after the `v6` release |
 
-**In progress:** `v6` validation (`EQM8/TMU q28` WAN egress buffering from upstream `alpha-7`), 72 h stability soak, and preparing the first complete binary release.
+**In progress:** one image of the current code on the i29, its long runs, then the first complete binary release (`v6.0.0`).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    UB["Stock U-Boot + LAN1 Recovery (0x5151/0x5252)"] --> BG["Boot Guard (3-boot auto-rollback)"]
+    UB["Stock U-Boot + LAN1 Recovery (0x5151/0x5252)"] --> BG["Boot Guard (counts failed starts)"]
     BG -->|3 failures| RS["SSH Rescue System (192.168.2.1)"]
     BG -->|Normal boot| K["OpenWrt 25.12 / Linux 6.12.122 LTS (GRX350)"]
-    K --> ROM["9 Wi-Fi Blobs in /rom (factory-reset safe)"]
+    K --> ROM["9 Wi-Fi files in /rom (put there by the owner)"]
     K --> HW["GSWIP-R Offload + EQM8/TMU q28 + WAV654 (tx_frames=2048)"]
     HW --> ISO["Per-Wi-Fi netdev IoT Isolation (offload preserved)"]
     K --> SVC["i29prod (C: getHealth, Mini-NDR) + i29-mqttd (C) + rpcd/i29pro"]
@@ -47,21 +47,25 @@ flowchart LR
 
 ## Install (English — HW V1.0 only)
 
-1. **Unlock (from stock Tenda web UI):** Flash `US_i29V1.0in_V1.0.0.8_telnet_access.bin` from [`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) over **wired Ethernet**. It opens LAN-only root Telnet (`root` / `Tenda` — change password at once with `passwd root`, then install SSH and close Telnet).
-2. **Install i29 Pro (`6.12` + `/pro/`):** Download the latest green `xrx500-6.12-i29-trim-research` artifact from [GitHub Actions](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), inject the 9 proprietary Wi-Fi blobs from Tenda's official `.bin` using [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (or [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)), and follow [the first-install guide](docs/guides/FIRST_FLASH_6.12.md). **No serial console required.**
-3. **Future updates:** Upload any new `tenda_i29-guard` image from **`/pro/` → Firmware** (or `sysupgrade`) — settings and Wi-Fi firmware are preserved automatically.
+**No 6.12 image is published yet:** the first one will be `v6.0.0`. The way to install it is written: **[the first-install guide](docs/guides/FIRST_FLASH_6.12.md)**, from the files to the first start. Read it whole before you begin.
+
+1. **You need a 3.3 V serial adapter, soldered to `J1`.** One block of the flash is written in about a second; if the power goes at that moment, nothing starts any more, and the console is the way back.
+2. **Your own files.** One command on your computer takes Tenda's official firmware, makes an unlocked copy of it **with a password of your own**, and puts the Wi-Fi files of your router in the image of i29 Pro. They cannot be published.
+3. **Future updates:** `/pro/`, *System & Startup*, *Firmware Upgrade & Factory Reset* (or `sysupgrade`). The settings and the Wi-Fi files are kept.
 
 ## Installation (Français — HW V1.0 uniquement)
 
-1. **Débloquer (depuis l'interface Tenda d'origine) :** Flashe `US_i29V1.0in_V1.0.0.8_telnet_access.bin` ([release `v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0)) en **câble Ethernet**. Cela ouvre Telnet root sur le LAN (`root` / `Tenda` — change le mot de passe aussitôt avec `passwd root`, puis installe SSH et ferme Telnet).
-2. **Installer i29 Pro (`6.12` + `/pro/`) :** Télécharge le dernier artefact vert `xrx500-6.12-i29-trim-research` ([GitHub Actions](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml)), injecte les 9 firmwares Wi-Fi propriétaires du `.bin` officiel Tenda avec [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) (ou [`tools/i29_wifi_fw.py`](tools/i29_wifi_fw.py)), et suis [le guide de première installation](docs/guides/FIRST_FLASH_6.12.md). **Aucune console série requise.**
-3. **Mises à jour suivantes :** Envoie la nouvelle image `tenda_i29-guard` depuis **`/pro/` → Firmware** (ou `sysupgrade`) — réglages et firmwares Wi-Fi sont conservés automatiquement.
+**Aucune image 6.12 n'est encore publiée :** la première sera `v6.0.0`. La marche à suivre est écrite, en anglais : **[le guide de première installation](docs/guides/FIRST_FLASH_6.12.md)**, des fichiers au premier démarrage. À lire en entier avant de commencer.
+
+1. **Il faut un adaptateur série 3,3 V, soudé sur `J1`.** Un bloc de la mémoire flash est écrit en une seconde environ ; si le courant est coupé à ce moment-là, plus rien ne démarre, et la console est le chemin du retour.
+2. **Tes propres fichiers.** Une commande sur ton ordinateur part du firmware officiel de Tenda, en fait une copie déverrouillée **avec un mot de passe à toi**, et met les fichiers Wi-Fi de ton routeur dans l'image d'i29 Pro. Ils ne peuvent pas être publiés.
+3. **Mises à jour suivantes :** `/pro/`, *Système & Démarrage*, *Mise à jour firmware & reset usine* (ou `sysupgrade`). Les réglages et les fichiers Wi-Fi sont conservés.
 
 > [!IMPORTANT]
 > **CI images contain no Wi-Fi firmware** (Tenda's proprietary blobs cannot be published). On subsequent upgrades, the i29 keeps the Wi-Fi files automatically and refuses any image that would leave it without Wi-Fi. **First boot has no password** — set one immediately.
 
 > [!WARNING]
-> **Prebuilt unlock image (`v1.0.0`):** Modified Tenda `V1.0.0.8` firmware repacked by `tools/tenda_unlock.py --b256` (unofficial, no warranty, HW **`V1.0` only**; a bad flash can brick the router). SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`.
+> **Prebuilt unlock image ([`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0)):** Tenda's `V1.0.0.8` firmware with Telnet open on the LAN, repacked by `tools/tenda_unlock.py --b256` (unofficial, no warranty, HW **`V1.0` only**; a bad flash can brick the router). The guide does not use it. **Its password is public (`root` / `Tenda`):** over a cable only, change it at once (`passwd root`), then install SSH and close Telnet. SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`.
 
 ## If it no longer answers
 

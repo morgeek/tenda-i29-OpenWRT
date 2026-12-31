@@ -12,7 +12,7 @@ M.AUD = {
 	setMacFilter=1, setBandSteering=1, configureGuestSsid=1, setSsidEnabled=1, uploadTlsCert=1, restoreBackup=1,
 	serviceAction=1, setSystemSettings=1, setButtonAction=1, setWifiSchedule=1, setLedSchedule=1,
 	manageKnownMacs=1, setLanDns=1, setWifiTuning=1, setWebhookUrl=1, setMetricsToken=1,
-	saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1,
+	saveCrontab=1, rebootSystem=1, createBackup=1, startIperf3=1,
 	setNasBackup=1, setMqtt=1, mqttAction=1,
 	setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
 	factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
@@ -28,6 +28,31 @@ M.NO_LOCK = {
 }
 
 M.READ_ACTIONS = { list=1, status=1, get=1 }
+
+-- The journal is in memory, and its copy in the flash outlives a power cut. A change is copied at once. What a program can
+-- send again and again (a command of Home Assistant, a request that is refused) waits for the next copy, one hour at the most
+-- between two: each copy writes the whole file, and the flash takes only so many (S18)
+M.LOG, M.COPY = "/tmp/i29pro_audit.log", "/etc/i29pro_audit.log"
+M.COPY_S = 3600
+
+function M.read_log(fs)
+	return fs.readfile(M.LOG) or fs.readfile(M.COPY) or ""
+end
+
+function M.write_log(ctx, action, detail, often)
+	local lines = {}
+	for line in M.read_log(ctx.fs):gmatch("[^\r\n]+") do lines[#lines + 1] = line end
+	local now = os.time()
+	local enc = ctx.json.stringify({ ts = now, action = tostring(action), detail = tostring(detail or "") })
+	if enc then lines[#lines + 1] = enc end
+	while #lines > 100 do table.remove(lines, 1) end
+	local text = table.concat(lines, "\n") .. "\n"
+	ctx.writefile_atomic(M.LOG, text, 600)
+	local copy = often and ctx.fs.stat(M.COPY)
+	local age = copy and now - (copy.mtime or 0)
+	if age and age >= 0 and age < M.COPY_S then return end
+	ctx.writefile_atomic(M.COPY, text, 600)
+end
 
 function M.safe_audit_summary(method, args, res, redact_url)
 	if method == "setPrimarySsid" then return string.format("band=%s ssid=%s", tostring(args.band or ""), tostring(args.ssid or ""))
@@ -71,7 +96,6 @@ function M.safe_audit_summary(method, args, res, redact_url)
 	elseif method == "rebootSystem" then return "reboot requested"
 	elseif method == "createBackup" then return "configuration backup exported (contains secrets)"
 	elseif method == "setNasBackup" then return "enabled=" .. tostring(args.enabled == true) .. ((res and res.key_tail) and (" key=..." .. tostring(res.key_tail)) or "")
-	elseif method == "reclaimApModules" then return "persist=" .. tostring(args.persist == true)
 	end
 	return "ok"
 end

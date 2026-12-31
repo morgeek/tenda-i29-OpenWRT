@@ -12,7 +12,7 @@ TRIGGERS = ("none", "timer", "default-on", "netdev")
 # (white, blue)
 WHITE, WHITE_BLINK = ("default-on", "none"), ("timer", "none")
 BLUE, BLUE_BLINK, DARK = ("none", "default-on"), ("none", "timer"), ("none", "none")
-BUTTON = os.path.join(os.path.dirname(os.path.dirname(GUARD)), "luci-app-i29-pro/etc/rc.button/reset")
+BUTTON = os.path.join(os.path.dirname(os.path.dirname(GUARD)), "research/kernel-6.12/files/etc/rc.button/reset")
 PING = "gateway: 3 packets transmitted, 3 packets received\n---PING_SPLIT---\n3 packets transmitted, %d packets received, x%% loss\n"
 
 
@@ -229,6 +229,8 @@ class LedTest(unittest.TestCase):
         src = read(BUTTON).replace("/sys/class/leds", os.path.join(self.d, "sys/class/leds"))
         src = re.sub(r"^\. /lib/functions.sh$", "", src, flags=re.M)
         src = src.replace("/dev/console", "/dev/null").replace("/etc/i29pro_button.mode", os.path.join(self.d, "nomode"))
+        src = src.replace("/etc/i29pro_platform", self.script)  # a file that is there: the image has /pro/
+        src = src.replace("/tmp/i29_", os.path.join(self.d, "tmp/i29_"))
         btn = os.path.join(self.d, "button.sh")
         write(btn, "uci() { :; }\n" + src)
         env = dict(os.environ, ACTION="released", SEEN="1", PATH=f"{self.d}/bin:" + os.environ["PATH"])

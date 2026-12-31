@@ -30,7 +30,7 @@ for try in 1 2 3 4; do
 	[ "$try" -lt 4 ] && sleep $((try * 5))
 done
 [ "$ok_apk" = 1 ] && ok "dependencies exist in OpenWrt 25.12: $DEPS" || { ko "apk add: $(grep -i 'error' /tmp/apk.log | tail -5)"; exit 1; }
-rm -rf /tmp/stage; sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
+rm -rf /tmp/stage; I29_COMMIT=0123456789abcdef0123456789abcdef01234567 sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
 cp -a /tmp/stage/. /
 [ ! -e /tmp/stage/etc/init.d/i29-https-guard ] && [ ! -e /tmp/stage/etc/rc.button ] && ok "no file of the stock system" || ko "stock files staged"
 
@@ -87,7 +87,28 @@ for m in $READ; do
 	esac
 done
 rpc "$SID" i29pro getStatus '{}' > /tmp/st
+grep -q '"commit":"0123456789abcdef0123456789abcdef01234567"' /tmp/st && ok "getStatus: the commit of the image" || ko "commit: $(grep -o '"commit[^,]*' /tmp/st)"
 grep -q '"platform":"owrt"' /tmp/st && ok "the plugin runs as the 6.12 one" || ko "platform not detected: $(cut -c1-200 /tmp/st)"
+
+echo "=== the read-only role"
+printf "\nconfig login\n\toption username 'viewer'\n\toption password '%s'\n\tlist read 'luci-app-i29-pro-viewer'\n" "$(uhttpd -m View-pass-1)" >> /etc/config/rpcd
+printf "config com2sec 'public'\n\toption community 'bench-word'\n" > /etc/config/snmpd
+mkdir -p /etc/crontabs; echo '0 4 * * 0 /usr/bin/bench-job' > /etc/crontabs/root
+killall rpcd; sleep 1; rpcd & sleep 1
+SID=$(login)
+V=$(rpc $NOBODY session login '{"username":"viewer","password":"View-pass-1"}' | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p')
+[ ${#V} = 32 ] && [ ${#SID} = 32 ] && ok "a viewer and the administrator are in" || ko "login: viewer '$V', root '$SID'"
+rpc "$V" i29pro setLed '{"mode":"none-such"}' | grep -q '"code":-32002\|"result":\[6\]' && ok "a viewer cannot change anything" || ko "setLed as a viewer: $(rpc "$V" i29pro setLed '{"mode":"none-such"}')"
+for m in getExtendedStatus:bench-word getSystemOverview:bench-job; do
+	rpc "$SID" i29pro "${m%:*}" '{}' | grep -q "${m#*:}" && ok "${m%:*}: whole for the administrator" || ko "${m%:*}: '${m#*:}' missing for the administrator"
+	r=$(rpc "$V" i29pro "${m%:*}" '{}')
+	case $r in
+	*"${m#*:}"*) ko "${m%:*}: a viewer sees what only the administrator may change" ;;
+	*'"result":[0,{'*) ok "${m%:*}: answers a viewer, without it" ;;
+	*) ko "${m%:*} as a viewer: $(echo "$r" | cut -c1-160)" ;;
+	esac
+done
+lua /usr/libexec/rpcd/i29pro call getSystemOverview </dev/null | grep -q bench-job && ok "whole for a root shell, which has no session" || ko "getSystemOverview from a shell"
 
 echo "=== settings"
 rpc "$SID" i29pro createBackup '{}' | grep -q '"result":\[0,{' && ok "createBackup" || ko "createBackup"
@@ -138,6 +159,23 @@ T=$(cat /etc/i29pro_metrics.token 2>/dev/null)
 [ ${#T} = 32 ] && [ "$(stat -c %a /etc/i29pro_metrics.token 2>/dev/null || ls -l /etc/i29pro_metrics.token | cut -c1-10)" != 644 ] && ok "token made at boot" || ko "no token"
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/cgi-bin/status.json)" = 401 ] && ok "status.json refused without token" || ko "status.json open"
 curl -s -H "Authorization: Bearer $T" http://127.0.0.1/cgi-bin/status.json | grep -q '^{' && ok "status.json with the token" || ko "status.json with the token"
+
+echo "=== the system that runs, as a file (T260): what uhttpd sends of it"
+# A small flash: a kernel of 1000 bytes and a root of 100 KiB. uhttpd gives no variable of ours to a program: a script does it.
+mkdir -p /tmp/flash /rom/etc /rom/usr/share /tmp/sysinfo; cp /etc/openwrt_release /rom/etc/; cp -r /usr/share/i29-pro /rom/usr/share/; echo tenda,i29-guard > /tmp/sysinfo/board_name
+printf 'mtd5: 00100000 00010000 "firmware"\n' > /tmp/mtd
+{ printf '\047\005\031\126\0\0\0\0\0\0\0\0\0\0\003\350'; head -c 65520 /dev/zero; printf 'hsqs'; head -c 36 /dev/zero; printf '\0\220\001\0\0\0\0\0'; head -c 983000 /dev/urandom; } > /tmp/flash/mtd5
+mv /www/cgi-bin/fw-download /tmp/fw-download
+printf '#!/bin/sh\nI29_PROC_MTD=/tmp/mtd I29_DEV=/tmp/flash exec /tmp/fw-download\n' > /www/cgi-bin/fw-download; chmod +x /www/cgi-bin/fw-download
+save() { curl -s -m 60 -D /tmp/head -o /tmp/system.bin -w '%{http_code}' -d '' -H "Authorization: Bearer $1" http://127.0.0.1/cgi-bin/fw-download; }
+head_of() { tr -d '\r' < /tmp/head | sed -n "s/^$1: //p"; }
+[ "$(save $NOBODY)" = 403 ] && [ "$(save "$S3")" = 403 ] && ok "refused without a session, and with one that was closed" || ko "given without a session"
+[ "$(save "$SID")" = 403 ] && grep -q TOTP_REQUIRED /tmp/system.bin && ok "refused to a session that has not given the code of 2FA" || ko "2FA: $(head -c 200 /tmp/system.bin)"
+date +%s > "/tmp/i29_totp_ok/$SID"
+[ "$(save "$SID")" = 200 ] && [ "$(head_of X-Image-Sha256)" = "$(sha256sum /tmp/system.bin | cut -d ' ' -f 1)" ] && ok "given whole to it once it has ($(wc -c < /tmp/system.bin) bytes)" || ko "download: $(cat /tmp/head)"
+[ "$(head_of Content-Length)" = "$(wc -c < /tmp/system.bin)" ] && ! grep -qi '^Transfer-Encoding' /tmp/head && ok "with its length: a browser refuses a file that was cut" || ko "$(cat /tmp/head)"
+head_of Content-Disposition | grep -q 'i29-pro-0123456.bin' && ok "with its name" || ko "$(cat /tmp/head)"
+mv /tmp/fw-download /www/cgi-bin/fw-download
 
 echo "=== what sysupgrade keeps"
 # shellcheck disable=SC2046

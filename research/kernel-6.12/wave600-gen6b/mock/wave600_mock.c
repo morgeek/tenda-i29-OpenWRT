@@ -23,9 +23,11 @@
  *            hold <radio> <station> <ms>           the data path has found this client, and works with it for so long
  *            level <sid> <a> <b> <c> <d>           what the four antennas measure from now on in the frames of this client, dBm
  *            hang                                  the firmware answers nothing any more, and says nothing
+ *            late <busy>                           a request is answered after its time limit, see cmd_late()
  *            load <n>                              n frames wait in the switch for the chip, which takes as many as it may
  *            sent <n>                              the chip gives n of its frames back, not in the order they came
  *            others <n>                            the rest of the machine has n frames of the switch
+ *            found 0                               the switch has those again that nobody gave back, as after a start of the i29
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   stats_ms   the same for its statistics only (0: answer_ms)
  *   boot_ms    time it takes to start again after a crash
@@ -46,7 +48,11 @@
  *   stops      so many times the firmware has stopped because the driver asked
  *   arrivals   1: while the chip is stopped, frames for it go on arriving in the switch
  *   pd_late    so many frames are back in the switch when the chip stops, and their descriptors not yet in its free list
- *   pd_bad     what its memory says when it stops is wrong: 1 a frame twice, 2 a free list without end, 3 not a frame of the switch
+ *   pd_early   so many frames have left while the port is open, with descriptors in the free list, and the switch waits for them: they
+ *              come when the port has been closed for a moment, and never from a chip that has stopped (T257)
+ *   pd_after   ms after which these come all the same from a chip that has stopped (0: never)
+ *   pd_bad     what its memory says when it stops is wrong: 1 a frame twice, 2 a free list without end, 3 not a frame of the switch,
+ *              4 the port has counted a frame that is nowhere, 5 the last place of the ring names a frame that is free
  */
 #include <linux/crc32.h>
 #include <linux/debugfs.h>
@@ -78,6 +84,9 @@ MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the hos
 static int fail_probe;
 module_param(fail_probe, int, 0444);
 MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash of the firmware, 2 = while its recovery waits for the next try");
+static int fail_map;
+module_param(fail_map, int, 0444);
+MODULE_PARM_DESC(fail_map, "the n-th buffer cannot be given to the chip, and the driver fails to load");
 
 /*
  * Up to the end of the shared RAM: the driver also writes the interrupt registers (0x238044, 0x2380bc, 0x270050). Past the
@@ -931,6 +940,15 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 
 #include "ipc_extract.h"
 
+/* mock_map.h */
+bool mock_map_fails(void) { return fail_map > 0 && !--fail_map; }
+void mock_ring_back(void)
+{
+	/* A scan goes on until its radio is gone, and the chip reads what waits in the rings */
+	if (mdev && (mdev->radios[0].wiphy || mdev->radios[1].wiphy))
+		violation("the memory of a ring goes back while there is still a radio");
+}
+
 /*
  * Wait for the answer the way wave600_ipc.c does: in one of the two command slots of the i29's firmware, which the recovery
  * aborts. A dead firmware never answers. A firmware that restarts belongs to the recovery: a request of anybody else then
@@ -956,8 +974,12 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 		ml("NO SLOT %04x\n", id);
 		return -EBUSY;
 	}
-	for (i = 0, busy = 1; i < WAVE600_IPC_MAX_MAN_REQS; i++)
+	for (i = 0, busy = 1; i < WAVE600_IPC_MAX_MAN_REQS; i++) {
 		busy += wdev->ipc.cmds[i].in_use;
+		/* The first request to a firmware that has just started */
+		if (id == WAVE600_UM_MAN_DATA_PATH_INIT_REQ && wdev->ipc.cmds[i].late)
+			violation("slot %d still waits for an answer of the firmware before", i);
+	}
 	if (busy > MOCK_SLOTS)
 		violation("message %04x is the one number %d that waits for its answer: the firmware has %d slots", id, busy, MOCK_SLOTS);
 	cmd->in_use = true;
@@ -1006,6 +1028,7 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 		WRITE_ONCE(waiting, 0);
 	ret = done ? cmd->status : dead || READ_ONCE(fw_dead) ? -ETIMEDOUT : 0;
 	spin_lock_irq(&wdev->ipc.lock);
+	cmd->late = !done && ret;
 	cmd->in_use = false;
 	spin_unlock_irq(&wdev->ipc.lock);
 	wake_up(&wdev->ipc_slot_wait);
@@ -1417,8 +1440,9 @@ static u16 sw_others[SW_FRAMES];	/* what the rest of the machine has, the oldest
 static u32 sw_old, sw_queue, sw_reads, arrivals;
 static DEFINE_SPINLOCK(sw_lock);
 /* The chip's side. Descriptors are numbered as it does: words of 32 bits from the start of the pool */
-static u32 pd_told, pd_free_first, pd_free_last, pd_ring, pd_late, pd_bad;
+static u32 pd_told, pd_free_first, pd_free_last, pd_ring, pd_late, pd_early, pd_after, pd_bad;
 static DECLARE_BITMAP(pd_used, PD_MOST);
+static u32 pd_due[SW_RING_SIZE], pd_dues;	/* has left, and the switch waits for it */
 
 static u32 sw_get(int res, u32 reg) { return __raw_readl(g_grx500_dp->base[res] + reg); }
 static void sw_set(int res, u32 reg, u32 val) { __raw_writel(val, g_grx500_dp->base[res] + reg); }
@@ -1590,10 +1614,47 @@ static void pd_reset(void)
 {
 	spin_lock_irq(&sw_lock);
 	pd_told = 0;
+	pd_dues = 0;
 	bitmap_zero(pd_used, PD_MOST);
 	memset_io(mdev->bar0 + PD_POOL, 0xa5, PD_FIRST + PD_MOST * PD_SIZE);
 	spin_unlock_irq(&sw_lock);
 }
+
+static void pd_free(u32 i)
+{
+	u32 at = (PD_FIRST + i * PD_SIZE) / 4;
+
+	__raw_writel(PD_NONE, pd_at(at) + PD_NEXT);
+	if (pd_free_first == PD_NONE)
+		pd_free_first = at;
+	else
+		__raw_writel(at, pd_at(pd_free_last) + PD_NEXT);
+	pd_free_last = at;
+}
+
+static bool sw_port_open(void) { return sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_CFG)) & GRX500_DQM_CPU_CFG_DQREQ; }
+
+/* The other order, which explains the losses of the i29 (T257): the descriptor is free, and the frame on its way to the switch */
+static void pd_leave(void)
+{
+	u32 i;
+
+	while (sw_port_open() && pd_dues < min(pd_early, SW_RING_SIZE) && !bitmap_empty(pd_used, PD_MOST)) {
+		i = find_first_bit(pd_used, PD_MOST);
+		pd_due[pd_dues++] = __raw_readl(pd_at((PD_FIRST + i * PD_SIZE) / 4) + PD_PAYLOAD);
+		__clear_bit(i, pd_used);
+		pd_free(i);
+	}
+}
+
+static void pd_arrive(struct work_struct *work)
+{
+	spin_lock_irq(&sw_lock);
+	while (pd_dues)
+		sw_back(pd_due[--pd_dues]);
+	spin_unlock_irq(&sw_lock);
+}
+static DECLARE_DELAYED_WORK(pd_arrives, pd_arrive);
 
 /* n frames leave by air, from here and there. The last "late" ones are back in the switch, and the chip has not yet noted that */
 static void pd_sent(u32 n, u32 late)
@@ -1609,14 +1670,8 @@ static void pd_sent(u32 n, u32 late)
 		at = (PD_FIRST + i * PD_SIZE) / 4;
 		sw_back(__raw_readl(pd_at(at) + PD_PAYLOAD));
 		__clear_bit(i, pd_used);
-		if (n-- <= late)
-			continue;
-		__raw_writel(PD_NONE, pd_at(at) + PD_NEXT);
-		if (pd_free_first == PD_NONE)
-			pd_free_first = at;
-		else
-			__raw_writel(at, pd_at(pd_free_last) + PD_NEXT);
-		pd_free_last = at;
+		if (n-- > late)
+			pd_free(i);
 	}
 }
 
@@ -1625,6 +1680,9 @@ static u32 pd_stop(void)
 	u32 a, b, first = PD_FIRST / 4, size = PD_SIZE / 4;
 
 	pd_sent(pd_late, pd_late);
+	pd_leave();
+	if (pd_dues && pd_after)
+		schedule_delayed_work(&pd_arrives, msecs_to_jiffies(pd_after));
 	a = find_first_bit(pd_used, PD_MOST);
 	b = find_next_bit(pd_used, PD_MOST, a + 1);
 	if (pd_bad == 1 && b < PD_MOST)
@@ -1875,6 +1933,16 @@ static void fw_look(struct work_struct *work)
 		}
 		stops++;
 		fw_crash();
+	} else if (dc && !READ_ONCE(fw_dead)) {
+		bool open;
+
+		spin_lock_irq(&sw_lock);
+		open = sw_port_open() && pd_early;
+		if (open)
+			pd_leave();
+		spin_unlock_irq(&sw_lock);
+		if (!open)
+			pd_arrive(NULL);
 	}
 	schedule_delayed_work(&fw_idle, msecs_to_jiffies(20));
 }
@@ -1990,11 +2058,107 @@ static int cmd_frames(const char *what, const char *number)
 		sw_queue = n;
 	else if (!strcmp(what, "sent"))
 		pd_sent(n, 0);
-	else
+	else if (!strcmp(what, "others"))
 		sw_others_have(n);
+	else
+		for (n = 0; n < SW_FRAMES; n++)
+			if (sw_owner[n] == SW_LOST)
+				sw_give(n);
 	sw_run();
 	spin_unlock_irq(&sw_lock);
 	return 0;
+}
+
+/*
+ * late <busy>: the real message queue (real_ipc.c), on a chip of its own that answers when we want. The first request gets no
+ * answer within its time, a second one is asked, then comes the answer to the first, then the one to the second. <busy>: the
+ * other slot is taken, so that the second request goes to the one of the first. The log says what each of the two got.
+ */
+int real_ipc_request(struct wave600_dev *w, u16 id, void *cfm, size_t len, unsigned long ms);
+void real_ipc_read(struct wave600_dev *w);
+
+#define LATE_FIRST	0x0441
+#define LATE_SECOND	0x0442
+
+struct late_request {
+	struct work_struct work;
+	struct wave600_dev *w;
+	int ret;
+	u8 got[8];
+};
+
+static void late_request_fn(struct work_struct *work)
+{
+	struct late_request *l = container_of(work, struct late_request, work);
+
+	l->ret = real_ipc_request(l->w, LATE_SECOND, l->got, sizeof(l->got), 3000);
+}
+
+static void late_answer(struct wave600_dev *w, u32 slot, u16 id, u8 value)
+{
+	void __iomem *at = w->bar0 + w->ipc.man_req_offset + slot * w->ipc.man_req_slot_size;
+	struct wave600_umi_msg_hdr hdr = { .msg_id = (__force u16)cpu_to_le16(id) };
+	u8 body[8];
+
+	memset(body, value, sizeof(body));
+	wave600_pas_put(at, &hdr, sizeof(hdr));
+	wave600_pas_put(at + sizeof(hdr), body, sizeof(body));
+	wave600_write32(w, w->ipc.ind_offset + w->ipc.ind_idx * 4, wave600_msg_to_descr(WAVE600_MSG_TYPE_MAN_REQ, slot, 0, 0));
+	wave600_write32(w, WAVE600_GEN6B_MBOX_COUNT, 1);
+	real_ipc_read(w);
+}
+
+static int cmd_late(const char *busy)
+{
+	struct wave600_dev *w = kzalloc(sizeof(*w), GFP_KERNEL);
+	struct late_request *second = kzalloc(sizeof(*second), GFP_KERNEL);
+	void *bar = kzalloc(BAR_SIZE, GFP_KERNEL);
+	u8 got[8] = { };
+	int i, slot, ret = -ENOMEM;
+
+	if (!w || !second || !bar)
+		goto out;
+	w->dev = mdev->dev;
+	w->bar0 = (void __iomem __force *)bar;
+	w->bar0_len = BAR_SIZE;
+	w->gen6b = true;
+	w->state = W600_STATE_RUNNING;
+	init_waitqueue_head(&w->ipc_slot_wait);
+	spin_lock_init(&w->ipc.lock);
+	spin_lock_init(&w->ipc.ind_lock);
+	w->ipc.wdev = w;
+	w->ipc.req_offset = 0x1000;
+	w->ipc.ind_offset = 0x1100;
+	w->ipc.man_req_offset = 0x2000;
+	w->ipc.req_num = w->ipc.ind_num = 16;
+	w->ipc.man_req_num = MOCK_SLOTS;
+	w->ipc.man_req_slot_size = WAVE600_GEN6B_MAN_SLOT;
+
+	ret = real_ipc_request(w, LATE_FIRST, got, sizeof(got), 50);
+	ml("LATE first %d\n", ret);
+	w->ipc.cmds[1].in_use = *busy == '1';
+	second->w = w;
+	INIT_WORK(&second->work, late_request_fn);
+	schedule_work(&second->work);
+	for (i = 0, slot = -1; i < 100 && slot < 0; i++) {
+		msleep(10);
+		for (slot = MOCK_SLOTS - 1; slot >= 0; slot--)
+			if (READ_ONCE(w->ipc.cmds[slot].in_use) && w->ipc.cmds[slot].req_id == LATE_SECOND)
+				break;
+	}
+	msleep(50);
+	late_answer(w, 0, LATE_FIRST, 0xaa);
+	msleep(100);
+	if (slot >= 0)
+		late_answer(w, slot, LATE_SECOND, 0xbb);
+	flush_work(&second->work);
+	ml("LATE slot %d second %d %02x first %02x\n", slot, second->ret, second->got[0], got[0]);
+	ret = 0;
+out:
+	kfree(bar);
+	kfree(second);
+	kfree(w);
+	return ret;
 }
 
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
@@ -2011,7 +2175,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		i++;
 	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
 	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold") && strcmp(tok[0], "level") && strcmp(tok[0], "load") &&
-	    strcmp(tok[0], "sent") && strcmp(tok[0], "others")) {
+	    strcmp(tok[0], "sent") && strcmp(tok[0], "others") && strcmp(tok[0], "found") && strcmp(tok[0], "late")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -2034,9 +2198,11 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_empty(tok[1], tok[2]) ?: n;
 	else if (!strcmp(tok[0], "hold") && i == 4)
 		ret = cmd_hold(tok[1], tok[2], tok[3]) ?: n;
+	else if (!strcmp(tok[0], "late") && i == 2)
+		ret = cmd_late(tok[1]) ?: n;
 	else if (!strcmp(tok[0], "level") && i == 6)
 		ret = cmd_level(tok) ?: n;
-	else if ((!strcmp(tok[0], "load") || !strcmp(tok[0], "sent") || !strcmp(tok[0], "others")) && i == 2)
+	else if ((!strcmp(tok[0], "load") || !strcmp(tok[0], "sent") || !strcmp(tok[0], "others") || !strcmp(tok[0], "found")) && i == 2)
 		ret = cmd_frames(tok[0], tok[1]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
@@ -2241,7 +2407,13 @@ static int __init mock_init(void)
 		g_grx500_dp->dcdp_ports[0].dma_ch_open = true;
 	}
 	ret = ret ?: wave600_dma_post_rx_pool(mdev);
-	ret = ret ?: wave600_dma_data_path_start(mdev);
+	if (ret) {	/* the driver gives back what it has, as after err_dma of wave600_pci.c */
+		wave600_recovery_cleanup(mdev);
+		wave600_dma_cleanup(mdev);
+		mock_free();
+		return ret;
+	}
+	ret = wave600_dma_data_path_start(mdev);
 	if (ret)
 		return ret;
 	/* probe order of wave600_pci.c */
@@ -2309,6 +2481,8 @@ static int __init mock_init(void)
 	debugfs_create_u32("stops", 0400, mdir, &stops);
 	debugfs_create_u32("arrivals", 0600, mdir, &arrivals);
 	debugfs_create_u32("pd_late", 0600, mdir, &pd_late);
+	debugfs_create_u32("pd_early", 0600, mdir, &pd_early);
+	debugfs_create_u32("pd_after", 0600, mdir, &pd_after);
 	debugfs_create_u32("pd_bad", 0600, mdir, &pd_bad);
 	debugfs_create_u32("pvt_temp", 0600, mdir, &pvt_temp);
 	platform_set_drvdata(mpdev, mdev);
@@ -2329,16 +2503,10 @@ static int __init mock_init(void)
 static void __exit mock_exit(void)
 {
 	debugfs_remove(mdir);
-	wave600_recovery_sysfs_remove(mdev);
 	cancel_delayed_work_sync(&fw_idle);
+	cancel_delayed_work_sync(&pd_arrives);
 	cancel_delayed_work_sync(&beacon_time);
-	/* remove order of wave600_pci.c */
-	wave600_recovery_cleanup(mdev);
-	cancel_delayed_work_sync(&mdev->telemetry_work);
-	wave600_stats_cleanup(mdev);
-	wave600_dma_stop_netdev(mdev);
-	wave600_dma_cleanup(mdev);
-	wave600_cfg80211_cleanup(mdev);
+	wave600_driver_removed(mdev);
 	cancel_delayed_work_sync(&beacon_time);
 	mock_free();
 }
