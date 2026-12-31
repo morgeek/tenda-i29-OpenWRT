@@ -15,6 +15,8 @@
     var copyBox = ctx.copyBox;
     var getTxBounds = ctx.getTxBounds;
     var hydrateHistory = ctx.hydrateHistory;
+    var hydrateGuestForm = ctx.hydrateGuestForm;
+    var loadExtendedParity = ctx.loadExtendedParity;
     var hydrateMacFilterForm = ctx.hydrateMacFilterForm;
     var hydratePrimarySsidForm = ctx.hydratePrimarySsidForm;
     var hydrateRadioCfgForm = ctx.hydrateRadioCfgForm;
@@ -34,6 +36,8 @@
     var renderPssidWpaWarn = ctx.renderPssidWpaWarn;
     var renderWalkTest = ctx.renderWalkTest;
     var saveAbSnap = ctx.saveAbSnap;
+    var netName = ctx.netName;
+    var saved = ctx.saved;
     var state = ctx.state;
     var stopPolling = ctx.stopPolling;
     var syncDeviceModeFields = ctx.syncDeviceModeFields;
@@ -46,33 +50,31 @@
     var wifiQrUri = ctx.wifiQrUri;
 
     // Guest SSID
-    function syncGuestIsoForm() {
-      var gi = state.guestIso;
-      if (!gi) return;
-      var gb = ($('guest-band') && $('guest-band').value) || '24g';
-      if ($('guest-block-lan')) $('guest-block-lan').checked = !!(gb === '5g' ? gi.block_5g : gi.block_24g);
-      if ($('guest-local-only')) $('guest-local-only').checked = !!(gb === '5g' ? gi.local_5g : gi.local_24g);
-      if ($('guest-allow-hosts')) $('guest-allow-hosts').value = Array.isArray(gi.allow_hosts) ? gi.allow_hosts.join(',') : '';
+    $('guest-band').addEventListener('change', function () { hydrateGuestForm(state.lastData, true); });
+    function guestSec(band) { return band === '5g' ? 'radio1_1' : 'radio0_1'; }
+    function guestExists(band) {
+      return ((state.lastData && state.lastData.ssids) || []).some(function (s) { return s.section === guestSec(band); });
     }
-    if ($('guest-band')) $('guest-band').addEventListener('change', syncGuestIsoForm);
     $('guest-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var band = $('guest-band').value, en = $('guest-en').checked;
       var ssid = $('guest-ssid').value.trim(), key = $('guest-key').value;
       var iso = $('guest-iso').checked, vlan = Number($('guest-vlan').value) || 0;
-      if (en && (!ssid || key.length < 8)) { toast(t('toast_guest_err'), true); return; }
-      var slot = band === '5g' ? 'radio1_1 (5 GHz)' : 'radio0_1 (2.4 GHz)';
-      var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: band === '5g' ? 'radio1_1' : 'radio0_1' });
+      if (en && (!ssid || (key ? key.length < 8 : !guestExists(band)))) { toast(t('toast_guest_err'), true); return; }
+      var slot = netName(guestSec(band));
+      var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: slot });
       askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
         if (!yes) return;
-        callApi('configureGuestSsid', {
-          band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan,
-          block_lan: $('guest-block-lan') ? $('guest-block-lan').checked : false,
-          local_only: $('guest-local-only') ? $('guest-local-only').checked : false,
-          allow_hosts: $('guest-allow-hosts') ? $('guest-allow-hosts').value.trim() : ''
-        }).then(function (r) {
+        var rq = { band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan };
+        if (state.guestIso) {   // not read yet: the boxes say nothing, and the i29 keeps what it has
+          rq.block_lan = $('guest-block-lan').checked;
+          rq.local_only = $('guest-local-only').checked;
+          rq.allow_hosts = $('guest-allow-hosts').value.trim();
+        }
+        callApi('configureGuestSsid', rq).then(function (r) {
+          if (r.ok) { $('guest-key').value = ''; saved('guest-form'); }
           toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
-          refreshAll(true);
+          refreshAll(true); loadExtendedParity();
         });
       });
     });
@@ -217,6 +219,7 @@
                 radio0_1: Number(($('qvlan-r01') && $('qvlan-r01').value) || 1)
               }
             }).then(function (r) {
+              if (r.ok) saved('qvlan-form');
               toast(r.ok ? t('toast_qvlan_ok') : (r.error || t('failed')), !r.ok);
               refreshAll(true);
             });
@@ -244,6 +247,7 @@
               callApi('setRtsThreshold', { radio: 'radio0', rts: rtsVal }).catch(function () {});
               callApi('setRtsThreshold', { radio: 'radio1', rts: rtsVal }).catch(function () {});
             }
+            if (r.ok) saved('wtune-form');
             toast(r.ok ? t('toast_wt_ok') : (r.error || t('failed')), !r.ok);
             refreshAll(true);
           });
@@ -381,6 +385,7 @@
       $('guest-qr-btn').addEventListener('click', function () {
         var ssid = $('guest-ssid').value.trim(), key = $('guest-key').value;
         if (!ssid) { toast(t('guest_qr_need_ssid'), true); return; }
+        if (!key) { toast(t('guest_qr_need_key'), true); return; }   // never read back; without it the code would say "open network"
         var uri = wifiQrUri(ssid, key), svg = makeQrSvg(uri);
         if (!svg) return;
         clearEl($('guest-qr-svg'));
@@ -474,7 +479,7 @@
             mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : ''
           }).then(function (r) {
             toast(r.ok ? t('toast_pssid_ok') : (r.error || t('failed')), !r.ok);
-            if (r.ok) { $('pssid-key').value = ''; refreshAll(true); }
+            if (r.ok) { $('pssid-key').value = ''; saved('primary-ssid-form'); refreshAll(true); }
           });
         });
       });
@@ -498,7 +503,7 @@
           if (withTx) rq.txpower = txp;
           callApi('setRadioConfig', rq).then(function (r) {
             toast(r.ok ? t('toast_rcfg_ok') : (r.error || t('failed')), !r.ok);
-            if (r.ok) refreshAll(true);
+            if (r.ok) { saved('radio-cfg-form'); refreshAll(true); }
           });
         });
       });
@@ -513,7 +518,7 @@
           if (!yes) return;
           callApi('csaSwitchChannel', { band: band, channel: ch, persist: true }).then(function (r) {
             toast(r.ok ? t('toast_csa_ok', { freq: r.freq || '', bw: r.bw_mhz || '' }) : (r.error || r.output || t('failed')), !r.ok);
-            if (r.ok) { loadRadioAdvanced(); refreshAll(true); }
+            if (r.ok) { saved('radio-cfg-form'); loadRadioAdvanced(); refreshAll(true); }
           });
         });
       });
@@ -523,11 +528,11 @@
         e.preventDefault();
         var sec = $('macf-sec').value, mode = $('macf-mode').value, macs = $('macf-macs').value.trim();
         var cnt = macs ? macs.split(/[\s,;]+/).filter(Boolean).length : 0;
-        askConfirm(t('dlg_macf_t'), t('dlg_macf_b', { sec: sec, mode: mode, n: cnt }), t('dlg_apply_wifi')).then(function (yes) {
+        askConfirm(t('dlg_macf_t'), t('dlg_macf_b', { sec: netName(sec), mode: mode, n: cnt }), t('dlg_apply_wifi')).then(function (yes) {
           if (!yes) return;
           callApi('setMacFilter', { section: sec, mode: mode, macs: macs }).then(function (r) {
             toast(r.ok ? t('toast_macf_ok') : (r.error || t('failed')), !r.ok);
-            if (r.ok) refreshAll(true);
+            if (r.ok) { saved('macf-form'); refreshAll(true); }
           });
         });
       });
@@ -663,10 +668,6 @@
       });
     }
 
-
-    return {
-      syncGuestIsoForm: syncGuestIsoForm
-    };
   }
 
   w.I29_FORMS = { init: init };

@@ -25,13 +25,17 @@ function M.configureGuestSsid(args, ctx)
 	end
 
 	local enabled = (args.enabled == true)
+	local set_key = ""
 	if enabled then
 		local ssid = tostring(args.ssid or "")
 		local key  = tostring(args.key or "")
 		if #ssid < 1 or #ssid > 32 or not ssid:match("^[%w%-%._ ]+$") then
 			return { ok = false, error = "Invalid SSID (1-32 chars, alphanumeric/._- space)" }
 		end
-		if #key < 8 or #key > 63 or not key:match("^[^'\r\n%z]+$") then
+		-- No key: the network keeps the one it has, as in setPrimarySsid
+		local kept = key == "" and #(exec_out("uci -q get wireless." .. sec .. ".key") or ""):gsub("%s+$", "") >= 8
+		if not kept then set_key = string.format(" && uci set wireless.%s.key='%s'", sec, key) end
+		if not kept and (#key < 8 or #key > 63 or not key:match("^[^'\r\n%z]+$")) then
 			return { ok = false, error = "Invalid WPA2 key (8-63 chars, no single quote)" }
 		end
 	end
@@ -84,9 +88,9 @@ function M.configureGuestSsid(args, ctx)
 		local bridge = string.format(" && uci set wireless.%s.bridge_isolate='%s'", sec, isolate)
 		local cmd = string.format(
 			"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='" .. O.P.enc_to_system("psk2-aes") .. "' && " ..
-			"uci set wireless.%s.key='%s' && uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
-			sec, tostring(args.ssid), sec, sec, tostring(args.key), sec, isolate, sec
-		) .. bridge
+			"uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
+			sec, tostring(args.ssid), sec, sec, isolate, sec
+		) .. set_key .. bridge
 		if vlanid > 0 then
 			cmd = cmd .. string.format(" && uci set wireless.%s.vlanid='%d'", sec, vlanid)
 		else

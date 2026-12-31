@@ -598,7 +598,7 @@
               <p class="muted" data-i18n="ext_port_desc">Automatic suits every healthy cable. Limit a port only to work around a bad cable or an old device: the link drops for a few seconds.</p>
               <div id="port-spd-badges" class="badges-wrap mb-10"></div>
               <form id="port-spd-form" class="row-gap">
-                <select id="port-spd-if" aria-label="LAN port" data-i18n-aria="th_port"><option value="eth0_4">LAN1</option><option value="eth1">LAN0/PoE</option></select>
+                <select id="port-spd-if" data-picks aria-label="LAN port" data-i18n-aria="th_port"><option value="eth0_4">LAN1</option><option value="eth1">LAN0/PoE</option></select>
                 <select id="port-spd-mode" aria-label="Speed" data-i18n-aria="ext_port_title"><option value="auto" data-i18n="ext_port_auto">Automatic (recommended)</option><option value="1000f">1000 Full</option><option value="100f">100 Full</option><option value="100h">100 Half</option><option value="10f">10 Full</option><option value="10h">10 Half</option></select>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
               </form>
@@ -656,7 +656,7 @@
               <div tabindex="0" role="region" aria-labelledby="ssid-cap" class="table-wrapper">
                 <table>
                   <caption id="ssid-cap" class="sr-only">Configured SSID and VLAN slots</caption>
-                  <thead><tr><th data-i18n="th_section">Section</th><th data-i18n="th_band">Band</th><th data-i18n="th_interface">Interface</th><th>SSID</th><th data-i18n="th_state">Status</th><th data-i18n="th_encryption">Encryption</th><th data-i18n="th_isolation">Isolation</th><th data-i18n="th_vlan_id">VLAN ID</th><th data-i18n="th_action">Action</th></tr></thead>
+                  <thead><tr><th data-i18n="th_net">Network</th><th>SSID</th><th data-i18n="th_state">Status</th><th data-i18n="th_encryption">Encryption</th><th data-i18n="th_isolation">Isolation</th><th data-i18n="th_vlan_id">VLAN ID</th><th data-i18n="th_action">Action</th></tr></thead>
                   <tbody id="ssid-tbody"></tbody>
                 </table>
               </div>
@@ -670,7 +670,7 @@
                   <button id="pssid-wpa-match-btn" type="button" class="btn btn-sm"></button>
                 </div>
                 <form id="primary-ssid-form" class="guest-grid">
-                  <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="pssid-band"><option value="5g">5 GHz (radio1_0)</option><option value="24g">2.4 GHz (radio0_0)</option></select></label>
+                  <label class="field"><span data-i18n="th_band">Band</span><select id="pssid-band" data-picks><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
                   <label class="field"><span>SSID</span><input id="pssid-ssid" type="text" maxlength="32" required></label>
                   <label class="field"><span data-i18n="th_encryption">Encryption</span>
                     <select id="pssid-enc">
@@ -701,7 +701,7 @@
                 <h2 data-i18n="radio_cfg_title">Radio Settings</h2>
                 <p class="muted" data-i18n="radio_cfg_desc">Configure radio channel, channel width (VHT20/40/80/160), and regulatory country.</p>
                 <form id="radio-cfg-form" class="guest-grid">
-                  <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
+                  <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band" data-picks><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
                   <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
                   <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
                   <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
@@ -744,7 +744,7 @@
               <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
               <p class="muted" data-i18n="guest_desc">Adds or edits a secondary network on one band without touching the main SSIDs. Use Client Isolation, Block Home LAN (IoT), Local Only, or an optional VLAN to isolate devices.</p>
               <form id="guest-form" class="guest-grid">
-                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (phy0-ap1)</option><option value="5g">5 GHz (phy1-ap1)</option></select></label>
+                <label class="field"><span data-i18n="th_band">Band</span><select id="guest-band" data-picks><option value="24g">2.4 GHz</option><option value="5g">5 GHz</option></select></label>
                 <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
                 <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
                 <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
@@ -761,7 +761,7 @@
                     <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
                   </div>
                 </div>
-                <p class="muted" data-i18n="guest_block_lan_note">Blocking the home LAN pauses hardware cable offloading (right_auto): cable-to-cable speed drops from ~930 to ~400 Mb/s for the whole network while enabled.</p>
+                <p class="muted col-full" data-i18n="guest_vlan_note">A VLAN ID pauses the hardware acceleration of the cables (right_auto): cable to cable, about 400 Mb/s instead of 930 for the whole network, as long as this network is on. The other options do not.</p>
               </form>
               <div id="guest-qr-box" class="qr-box" hidden>
                 <div id="guest-qr-svg" class="qr-svg"></div>
@@ -938,10 +938,10 @@
                   </select>
                 </label>
                 <label class="field"><span data-i18n="qvlan_lan1_vid">LAN1 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (phy1-ap0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (phy0-ap0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (phy1-ap1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (phy0-ap1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
                 <div class="row-gap">
                   <button id="qvlan-save-btn" type="submit" class="btn btn-primary" data-i18n="qvlan_apply_btn">Apply VLAN Matrix</button>
                 </div>
@@ -951,12 +951,12 @@
               <h2 data-untried data-i18n="macf_title">Wi-Fi MAC Access Filter (Allow / Deny)</h2>
               <p class="muted" data-i18n="macf_desc">Enforce MAC allowlist or blocklist per SSID (one MAC per line).</p>
               <form id="macf-form" class="guest-grid">
-                <label class="field"><span data-i18n="th_section">SSID Slot</span>
-                  <select id="macf-sec">
-                    <option value="radio1_0">5 GHz Primary (phy1-ap0)</option>
-                    <option value="radio0_0">2.4 GHz Primary (phy0-ap0)</option>
-                    <option value="radio1_1">5 GHz Guest (phy1-ap1)</option>
-                    <option value="radio0_1">2.4 GHz Guest (phy0-ap1)</option>
+                <label class="field"><span data-i18n="th_net">Network</span>
+                  <select id="macf-sec" data-picks>
+                    <option value="radio1_0" data-i18n="net_r10">Main 5 GHz</option>
+                    <option value="radio0_0" data-i18n="net_r00">Main 2.4 GHz</option>
+                    <option value="radio1_1" data-i18n="net_r11">Guest / IoT 5 GHz</option>
+                    <option value="radio0_1" data-i18n="net_r01">Guest / IoT 2.4 GHz</option>
                   </select>
                 </label>
                 <label class="field"><span data-i18n="macf_mode">Filter Policy</span>
@@ -979,12 +979,12 @@
               <p class="muted" data-i18n="mpsk_desc">Assign distinct revocable Wi-Fi passphrases on a single WPA2-PSK SSID without extra beacon overhead (hot-reloaded without dropping connected clients).</p>
               <div id="mpsk-status" class="badges-wrap mb-10"></div>
               <form id="mpsk-form" class="guest-grid">
-                <label class="field"><span data-i18n="th_section">SSID Slot</span>
-                  <select id="mpsk-sec">
-                    <option value="radio0_0">2.4 GHz Primary (phy0-ap0)</option>
-                    <option value="radio1_0">5 GHz Primary (phy1-ap0)</option>
-                    <option value="radio0_1">2.4 GHz Guest (phy0-ap1)</option>
-                    <option value="radio1_1">5 GHz Guest (phy1-ap1)</option>
+                <label class="field"><span data-i18n="th_net">Network</span>
+                  <select id="mpsk-sec" data-picks>
+                    <option value="radio0_0" data-i18n="net_r00">Main 2.4 GHz</option>
+                    <option value="radio1_0" data-i18n="net_r10">Main 5 GHz</option>
+                    <option value="radio0_1" data-i18n="net_r01">Guest / IoT 2.4 GHz</option>
+                    <option value="radio1_1" data-i18n="net_r11">Guest / IoT 5 GHz</option>
                   </select>
                 </label>
                 <label class="field"><span data-i18n="mpsk_label">Key Label</span><input id="mpsk-label" type="text" maxlength="32" placeholder="Guest_Tablet"></label>

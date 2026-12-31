@@ -527,7 +527,7 @@ end
 
 -- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
 -- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
--- Off unless block_lan=true is set on a guest SSID (keeps right_auto unaffected when unused).
+-- Off unless block_lan=true is set on a guest SSID. On the Wi-Fi interface, not on the bridge: right_auto goes on (offload/0003).
 local function read_guest_iso()
 	local raw = readfile("/etc/i29pro_guest_iso.conf") or ""
 	local allow = {}

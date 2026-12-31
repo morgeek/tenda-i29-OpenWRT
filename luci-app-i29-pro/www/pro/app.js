@@ -565,13 +565,25 @@
     return { ssid: s24, e24: e24, e5: e5 };
   }
 
+  // What someone types stays until it is saved. A refresh comes every three seconds: it put the old values back as soon as the
+  // focus had left the form, even while the question before "Apply" was on the screen. A list with data-picks only chooses
+  // what the form shows.
+  function noteEdit(e) {
+    var f = e.target.closest && e.target.closest('form');
+    if (f && !e.target.hasAttribute('data-picks')) f.dataset.edited = '1';
+  }
+  document.addEventListener('input', noteEdit);
+  document.addEventListener('change', noteEdit);
+  function editing(id) { var f = $(id); return !!f && (f.dataset.edited === '1' || f.contains(document.activeElement)); }
+  function saved(id) { if ($(id)) delete $(id).dataset.edited; }
+
   var wifiMod = window.I29_WIFI ? window.I29_WIFI.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     cap: cap, callApi: callApi, toast: toast, refreshAll: refreshAll,
     txDbmToPct: txDbmToPct, socketText: socketText, renderAbTable: renderAbTable,
     fmtClientHost: fmtClientHost, normalizePssidEnc: normalizePssidEnc,
     findSsidWpaMismatch: findSsidWpaMismatch, updateTxPowerReadout: updateTxPowerReadout,
-    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm
+    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm, editing: editing, saved: saved
   }) : null;
   function renderWifi(d) { if (wifiMod) wifiMod.renderWifi(d); }
   function renderMultiPsk(d) { if (wifiMod) wifiMod.renderMultiPsk(d); }
@@ -581,6 +593,8 @@
   function radarCheckSec(ch, width) { return wifiMod ? wifiMod.radarCheckSec(ch, width) : 0; }
   function syncRadioWidths() { if (wifiMod) wifiMod.syncRadioWidths(); }
   function hydrateRadioCfgForm(d, force) { if (wifiMod) wifiMod.hydrateRadioCfgForm(d, force); }
+  function hydrateGuestForm(d, force) { if (wifiMod) wifiMod.hydrateGuestForm(d, force); }
+  function netName(sec) { return wifiMod ? wifiMod.netName(sec) : sec; }
   function hydrateMacFilterForm(d, force) { if (wifiMod) wifiMod.hydrateMacFilterForm(d, force); }
   function renderRoamEvents() { if (wifiMod) wifiMod.renderRoamEvents(); }
   function renderNdrCard(d) {
@@ -752,7 +766,7 @@
   var securityMod = window.I29_SECURITY ? window.I29_SECURITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t,
     cap: cap, callApi: callApi, toast: toast,
-    askConfirm: askConfirm, refreshAll: refreshAll
+    askConfirm: askConfirm, refreshAll: refreshAll, editing: editing
   }) : null;
   function loadConfigDiff() { if (securityMod) securityMod.loadConfigDiff(); }
   function loadAuditLog() { if (securityMod) securityMod.loadAuditLog(); }
@@ -1300,7 +1314,7 @@
     if (isMobileNav()) {
       try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
     }
-    if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadAutoChannel(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
+    if (tab === 'wifi') { refreshAll(true); loadExtendedParity(); loadRadioAdvanced(); loadAutoChannel(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
     else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
     else if (tab === 'clients') { loadRoamEvents(); loadTrafficSummary(); }
     else if (tab === 'processes') loadProcessesTab();
@@ -1449,6 +1463,7 @@
   $('led-sched-form').addEventListener('submit', function (e) {
     e.preventDefault();
     callApi('setLedSchedule', { enabled: $('led-sched-en').checked, off_hour: Number($('led-off-h').value), on_hour: Number($('led-on-h').value) }).then(function (r) {
+      saved('led-sched-form');
       toast(t(r.led_schedule && r.led_schedule.enabled ? 'toast_led_sched_on' : 'toast_led_sched_off')); refreshAll(true);
     });
   });
@@ -1496,7 +1511,7 @@
     }).catch(function (err) { $('diag-out').textContent = t('lbl_err') + ' ' + err.message; }).finally(function () { btn.disabled = false; });
   });
 
-  var formsMod = window.I29_FORMS ? window.I29_FORMS.init({
+  if (window.I29_FORMS) window.I29_FORMS.init({
     $: $,
     AB_KEY: AB_KEY,
     applyData: applyData,
@@ -1509,10 +1524,12 @@
     computerTz: computerTz,
     copyBox: copyBox,
     getTxBounds: getTxBounds,
+    hydrateGuestForm: hydrateGuestForm,
     hydrateHistory: hydrateHistory,
     hydrateMacFilterForm: hydrateMacFilterForm,
     hydratePrimarySsidForm: hydratePrimarySsidForm,
     hydrateRadioCfgForm: hydrateRadioCfgForm,
+    loadExtendedParity: loadExtendedParity,
     loadHardwareOverview: loadHardwareOverview,
     loadNetworkAndRoutes: loadNetworkAndRoutes,
     loadRadioAdvanced: loadRadioAdvanced,
@@ -1528,7 +1545,9 @@
     renderOverview: renderOverview,
     renderPssidWpaWarn: renderPssidWpaWarn,
     renderWalkTest: renderWalkTest,
+    netName: netName,
     saveAbSnap: saveAbSnap,
+    saved: saved,
     state: state,
     stopPolling: stopPolling,
     syncDeviceModeFields: syncDeviceModeFields,
@@ -1539,13 +1558,13 @@
     ubusRpc: ubusRpc,
     updateTxPowerReadout: updateTxPowerReadout,
     wifiQrUri: wifiQrUri
-  }) : null;
-  function syncGuestIsoForm() { if (formsMod) formsMod.syncGuestIsoForm(); }
+  });
 
   var secToolsMod = window.I29_SEC_TOOLS ? window.I29_SEC_TOOLS.init({
     $: $,
     ALL_TABS: ALL_TABS,
     WIZ_KEY: WIZ_KEY,
+    saved: saved,
     askConfirm: askConfirm,
     callApi: callApi,
     cap: cap,
@@ -1581,7 +1600,7 @@
   var extParityMod = window.I29_EXT_PARITY ? window.I29_EXT_PARITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     callApi: callApi, toast: toast, askConfirm: askConfirm,
-    syncGuestIsoForm: syncGuestIsoForm, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
+    hydrateGuestForm: hydrateGuestForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
   }) : null;
   function syncPortMode() { if (extParityMod) extParityMod.syncPortMode(); }
   function loadExtendedParity() { if (extParityMod) extParityMod.loadExtendedParity(); }

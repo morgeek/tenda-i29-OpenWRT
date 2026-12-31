@@ -255,6 +255,7 @@
         if (ta && ta.value.toLowerCase().indexOf(s.mac.toLowerCase()) === -1) {
           ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + s.mac.toLowerCase();
         }
+        if ($('macf-form')) $('macf-form').dataset.edited = '1';   // not saved yet: the refresh leaves it
         var wb = document.querySelector('.nav-btn[data-tab="wifi"]'); if (wb) wb.click();
         if ($('macf-form')) $('macf-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
       });

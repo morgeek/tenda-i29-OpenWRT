@@ -253,11 +253,37 @@ async function main() {
     await page.click('#confirm-ok-btn');
     await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
     // A network switched off and on again: a success looks like one
-    const iot = page.locator('#ssid-tbody tr:has-text("radio0_1") button');
-    await iot.click();
+    const iot = page.locator('#ssid-tbody tr[data-section="radio0_1"]');
+    assert.match(await iot.innerText(), /Guest \/ IoT 2\.4 GHz/, 'a network has a name, not only a section');
+    await iot.locator('[data-act="toggle"]').click();
     await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" disabled' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#ssid-tbody tr:has-text("radio0_1") button:not(.btn-danger)').click();
+    await iot.locator('[data-act="toggle"]', { hasText: 'Enable' }).click();
     await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" enabled' }).waitFor({ state: 'visible', timeout: 5000 });
+    // "Edit" opens the form of that network, with its present settings; saved with one more box, the others stay
+    const guestForm = () => page.evaluate(() => {
+      const v = (id) => document.getElementById(id);
+      return [v('guest-band').value, v('guest-ssid').value, v('guest-vlan').value, v('guest-block-lan').checked, v('guest-local-only').checked, v('guest-allow-hosts').value, v('guest-key').placeholder];
+    });
+    await page.selectOption('#guest-band', '5g');
+    assert.deepEqual((await guestForm()).slice(0, 3), ['5g', '', '0'], 'no guest network on 5 GHz yet');
+    await iot.locator('[data-act="edit"]').click();
+    assert.deepEqual(await guestForm(), ['24g', 'IoT_Guest', '10', true, false, '192.168.1.10', 'Keep existing']);
+    await page.check('#guest-local-only');
+    await page.click('#page-title');
+    await page.waitForTimeout(3500);   // one refresh, at least, with the focus elsewhere
+    assert.equal(await page.isChecked('#guest-local-only'), true, 'a refresh does not undo what has just been chosen');
+    await page.click('#guest-qr-btn');
+    await page.locator('#toast-region', { hasText: 'passphrase first' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#guest-save-btn');
+    await page.waitForSelector('#confirm-dialog[open]');
+    await page.click('#confirm-ok-btn');
+    await page.locator('#toast-region .toast-ok', { hasText: 'SSID' }).last().waitFor({ state: 'visible', timeout: 5000 });
+    await page.waitForTimeout(500);
+    assert.deepEqual(await guestForm(), ['24g', 'IoT_Guest', '10', true, true, '192.168.1.10', 'Keep existing'], 'saved without its key: the VLAN and the rest stay');
+    await page.locator('#ssid-tbody tr[data-section="radio0_0"] [data-act="edit"]').click();
+    assert.equal(await page.inputValue('#pssid-band'), '24g');
+    await page.locator('#ssid-tbody tr[data-section="radio1_0"] [data-act="edit"]').click();
+    assert.equal(await page.inputValue('#pssid-band'), '5g');
     const outBox = await page.locator('#logout-btn').boundingBox();
     const pillBox = await page.locator('#live-pill').boundingBox();
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);

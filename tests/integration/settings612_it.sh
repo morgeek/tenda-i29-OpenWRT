@@ -191,6 +191,10 @@ uci -q get wireless.radio1_1 >/dev/null && ko "guest section already there" || o
 call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true}'; good "configureGuestSsid"; confirm
 ap radio1_1 "guest SSID" wpa_passphrase=guest-key-1 ap_isolate=1
 [ "$(uci -q get wireless.radio1_1.bridge_isolate)" = 1 ] && ok "isolated from the guests of the other band (guests612_it.sh)" || ko "no bridge_isolate"
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Visiteurs","key":"","isolate":true}'; good "renamed without its key"; confirm
+ap radio1_1 "it keeps its key" 'ssid2="Visiteurs"' wpa_passphrase=guest-key-1
+call configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Nouveau","key":"","isolate":true}'; bad "a new guest network needs a key" "Invalid WPA2 key"
+uci -q get wireless.radio0_1 >/dev/null && ko "something was written" || ok "nothing written"
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"x","mac":"","key":"other-key-1"}'; bad "several keys refused on a WPA3 SSID" "WPA2-PSK"
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; confirm
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Tablette","mac":"","key":"other-key-1"}'; good "manageMultiPsk"; confirm

@@ -62,6 +62,7 @@
           lrssi_2: Number($('steer-l2').value),
           rssi_delta: Number($('steer-delta').value)
         }).then(function (r) {
+          if (r.ok) ctx.saved('steer-form');
           toast(r.ok ? t('toast_bsteer_ok') : (r.error || t('failed')), !r.ok);
           refreshAll(true);
         });
@@ -73,6 +74,7 @@
         var en = $('wsched-en').checked, target = $('wsched-target').value;
         var offH = Number($('wsched-off').value), onH = Number($('wsched-on').value);
         callApi('setWifiSchedule', { enabled: en, target: target, off_hour: offH, on_hour: onH }).then(function (r) {
+          if (r.ok) ctx.saved('wsched-form');
           toast(r.ok ? t(en ? 'toast_wsched_on' : 'toast_wsched_off', { off: offH, on: onH }) : (r.error || t('failed')), !r.ok);
           refreshAll(true);
         });
@@ -185,6 +187,7 @@
           toast(r.ok ? t('toast_acme_saved') : (r.error || t('failed')), !r.ok);
           if (r.ok) {
             if ($('acme-token')) $('acme-token').value = '';
+            ctx.saved('acme-form');
             refreshAll(true);
           }
         });
