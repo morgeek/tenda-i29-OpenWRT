@@ -64,7 +64,7 @@ In this order, on the maintainer's word for that commit. The result is one secti
 | # | What | Must be seen | Line |
 |---|---|---|---|
 | **E1** | Before the installation, ten minutes after it, and after the last line of this table, below | `== 0 failure(s)`. The commit is the one of the CI | R12, R15 |
-| **E50** | The installation, from `/pro/` (*System*, *Maintenance*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before | R15, T260 |
+| **E50** | The installation, from `/pro/` (*System*, *Maintenance*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good` | R15, T260 |
 | **E83** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
 | **E45** | Two phones, one on the guest network of each band, *Block Home LAN* on. Then the Wi-Fi restarted (*Apply* on the same form), and the same again | Both have the Internet. Neither reaches the other, nor a device of the house. `right_auto` says `on` all along: only a VLAN ID makes it wait | W5, W6 |
 | **E87** | `/pro/`, *Wi-Fi*, *Edit* on *Main 5 GHz*, *Band*: *Both bands*, *Max Clients* 60, *Apply*, then *Confirm* once. The way back: do not confirm, or 64 in the same card | The Wi-Fi goes away once, not twice. *Edit* shows 60 on each band, and the names and passphrases are as before | U1 |
@@ -97,7 +97,7 @@ ssh root@ROUTER 'tail -n 5 /tmp/recoveries.log'                          # until
 ssh root@ROUTER 'grep ^tx_frames $(find /sys -name dc_diag); dmesg | grep -c "are lost for the switch"'
 ```
 
-`lost` above 0 is the known defect: `/pro/` shows the number and the health guard says it once. Write it down with `held`, `free` and `back`. A restart of the i29 gives them back. If the i29 stops, the last line of `J1`, `restart, step N`, says where.
+`lost` above 0 is the known defect: `/pro/` shows the number and the health guard says it once. Write it down with `held`, `free` and `back`, and with the line `step 3: out=` of `dmesg` (E88). A restart of the i29 gives them back. If the i29 stops, the last line of `J1`, `restart, step N`, says where.
 
 ## On any image, nothing is cut
 
@@ -241,6 +241,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E15** | An hour with `rx_csum` at 1, the mode that compares the verdict of the switch with the one of the processor: [the counters](../reference/HARDWARE_MAX_6.12.md#test-on-the-i29). `missed` and `false_alarm` must stay at 0. Then back to 2 | Nothing expected. The processors work more | S7 |
 | **E66** | Channel 52, below. `J1` connected | 5 GHz, about three minutes in all | W7 |
 | **E86** | The RTS threshold, below | Nothing expected | W25 |
+| **E88** | The buffers of the Wi-Fi chip with `tx_frames_late`, below. An image with `datapath/0030`. `J1` recorded | The Wi-Fi, for 5 s at each of up to 30 restarts | T257 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -315,6 +316,25 @@ dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as 
 
 Off, 500, off: three times `iperf3 -c SERVER -R -t 20` on the phone each time, then the same on 2.4 GHz (`phy0`). It must not be slower at 2 m by more than a tenth, and every device stays connected. Then `caps.rts` can be true in `rpcd/i29pro`, and `/pro/` offers the setting, empty at the start. A gain is not needed for that: Tenda's page has the setting.
 
+**E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
+
+```sh
+P=/sys/module/wave600_wifi/parameters/tx_frames_late; cat $P            # 0
+grep ^tx_frames $(find /sys -name dc_diag)                             # note lost=
+(trap "" HUP; sh /tmp/recoveries.sh 10 > /tmp/recoveries.log 2>&1 < /dev/null &)
+tail -n 3 /tmp/recoveries.log                                          # until "== end"
+grep ^tx_frames $(find /sys -name dc_diag); dmesg | grep 'step 3: out='
+```
+
+The end of that last line decides:
+
+- `tx_frames_late=2 would give them back`: the cause is the one of the simulator. Go on.
+- `they do not add up`: it is another one. Write the whole line down, and stop here: 1 or 2 would not help.
+- No such line and `lost` unchanged: nothing was lost this time. Ten more, or leave it as it is.
+
+Then ten with 1, and ten with 2: `echo 1 > $P`, the four last commands again, `echo 2 > $P`, and again. `lost` must not move any more. With 1 there must be no new line `step 3: out=`; with 2 a crash of the firmware by itself is covered too, which this trial does not provoke.
+The way back: `echo 0 > $P`, at any time. A restart of the i29 puts 0 back too, and gives back what was lost.
+
 ## With a phone
 
 What the maintainer does in `/pro/`, without a command. The form *Confirm within 60 seconds* is the way back of each Wi-Fi change.
@@ -371,7 +391,7 @@ On one image, unchanged, with its defaults. They are the [release criteria](../S
 | # | What | How | Line |
 |---|---|---|---|
 | **E60** | 24 h on 2.4 GHz, 24 h on 5 GHz, 24 h on both | E2 with `86400`, and a device that downloads on the band | R5, G3 |
-| **E61** | 100 restarts of the Wi-Fi chip | [`recoveries.sh`](../../tools/hwtest/recoveries.sh) as in E82, with `100`: two hours at most. After T257: `buffers` must not fall round after round | R8, G4 |
+| **E61** | 100 restarts of the Wi-Fi chip | [`recoveries.sh`](../../tools/hwtest/recoveries.sh) as in E82, with `100`: two hours at most. After E88, with `tx_frames_late` as it was there: `buffers` must not fall round after round | R8, G4 |
 | **E62** | 12 h of `iperf3` between the cables, then to the Wi-Fi | `iperf3 -c SERVER -t 43200`, with E2 beside it | R11, G4 |
 | **E63** | 30 cold starts | Below | R1, G2 |
 | **E64** | An hour with both bands and the cables loaded | E2 with `3600 60`: under 100 °C | G1, R13 |
@@ -411,7 +431,7 @@ Pressed too late, the main system starts with the button held, and letting it go
 | Change of channel without a cut | The driver does not offer it to `hostapd` | W7, after E66 |
 | `short_path` 3, `shortcut` 2 | The network stopped with the first (D14), the second gives received buffers to an output in the same way. Both off for good | — |
 | `flow_offloading_hw` | Never in this configuration: it takes routed traffic only | F12 |
-| `tx_frames` above 2048 | No gain (HWF §63), more buffers at risk | T257 |
+| `tx_frames` above 2048 | No gain (HWF §63), more buffers at risk | E88 |
 | Channel "Auto (ACS)" | Would switch the band off | F4 |
 | Factory reset, 5 s on the button | The last trial of all, with the maintainer | E70 |
 | A kernel stuck on purpose, a chip heated to 120 °C, `/overlay` broken on purpose, the network driver removed | Tried on virtual machines. On the i29 the risk is for nothing | — |

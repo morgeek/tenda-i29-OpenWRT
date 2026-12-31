@@ -2138,15 +2138,71 @@ if GEN6B == "1" and DC == "1":
         now = frames()
         check(back and had["chip"] == 1500 and now["lost"] == start["lost"] + 1500 and "are lost" in words[0] and violations() == begun,
               f"its memory says {what}: the driver gives back none", (start, had, now, words))
-    for wrong, expect in ((4, "step 3 rejected: out="), (5, "rejected: addr=")):
-        knob("pd_bad", wrong)
-        cmd("load 1500")
-        had, back, words = again()
+    def tail():
         text = sh("dmesg")[1]
-        tail = text[text.rindex("triggering hardware fault recovery"):]
-        check(back and expect in tail and "(-71)" in " ".join(words) and "step 4:" not in tail and violations() == begun,
-              f"step 3 -71 ({expect}): skips step 4 and logs the reason (T228)", (had, words, tail[-400:]))
+        return text[text.rindex("triggering hardware fault recovery"):]
+
+    for wrong, told, what in ((4, 2048, "a frame counted that is nowhere"), (5, 32, "a free frame in the last place of the ring")):
+        set_param("tx_frames", told)
+        knob("pd_bad", 0)
+        cmd("found 0")
+        again()
+        knob("pd_bad", wrong)
+        cmd("load 2500")
+        had, back, words = again()
+        seen = tail()
+        check(back and "they do not add up" in seen and "(-71)" in " ".join(words) and "step 4:" not in seen and violations() == begun,
+              f"{what}: step 3 says so, and step 4 does not come (T228)", (had, words, seen[-400:]))
     knob("pd_bad", 0)
+
+    print("=== the frames that have left when the chip stops, and that the switch does not have yet (datapath/0030)")
+
+    def late(told, how, load, *then, by_hand=False, after=0):
+        """A restart with three such frames. What the chip had, what the switch has lost, whether all went well, and the driver's words."""
+        for name, value in (("tx_frames", told), ("tx_frames_late", how)):
+            set_param(name, value)
+        cmd("load 0")
+        cmd("found 0")
+        again()
+        start = frames()
+        knob("pd_after", after)
+        for one in (f"load {load}", *then):
+            cmd(one)
+        knob("pd_early", 3)
+        time.sleep(0.2)
+        had, back, words = again(by_hand)
+        knob("pd_early", 0)
+        knob("pd_after", 0)
+        cmd("others 300")
+        now = frames()
+        said = [line for line in tail().splitlines() if "frames of the chip" in line or "Wi-Fi restart" in line]
+        return had["chip"] + had["ring"], now["lost"] - start["lost"], back and violations() == begun, "\n".join(said)
+
+    # 50 frames, the last of which has come back with six others: 3 have left without that, and 40 are in the chip
+    had, lost, well, words = late(2048, 0, 50, "sent 7")
+    check(had == 43 and lost == 43 and well and "out=43, read=40 of 40, unread=0 " in words and "about to come back=3, older=0: tx_frames_late=2 would" in words,
+          "as on the i29 (HWF 60, restart 6): 43 lost for 3 of them, and the driver says which", (had, lost, well, words))
+    had, lost, well, words = late(2048, 2, 50, "sent 7")
+    check(had == 43 and lost == 0 and well and "43 frames of the chip are back" in words, "tx_frames_late=2: the 43 are back, and each once", (had, lost, well, words))
+    had, lost, well, words = late(32, 2, 64)
+    check(had == 64 and lost == 0 and well and "read=29 of 29, unread=32 " in words and "64 frames of the chip are back" in words,
+          "the same with frames in the ring that the chip has not read", (had, lost, well, words))
+    had, lost, well, words = late(2048, 0, 43, by_hand=True)
+    check(lost == 43 and well, "a restart by hand loses them too", (had, lost, well, words))
+    had, lost, well, words = late(2048, 1, 43, by_hand=True)
+    check(lost == 0 and well and "40 frames of the chip are back" in words and "step 3: out" not in words,
+          "tx_frames_late=1: they are back before the chip is asked to stop", (had, lost, well, words))
+    had, lost, well, words = late(2048, 2, 43, after=20)
+    check(lost == 0 and well and "40 frames of the chip are back" in words, "they come by themselves just after the stop: none goes back twice", (had, lost, well, words))
+    had, lost, well, words = late(2048, 2, 150, "sent 107", "others 9112")
+    check(had == 43 and lost == 0 and well and "about to come back=3, older=" in words and "older=0" not in words and "43 frames of the chip are back" in words,
+          "others have some that left long before: they are not taken for the missing ones", (had, lost, well, words))
+    for how in (0, 2):
+        # Everything that is free changes hands, down to the frame that came back last
+        had, lost, well, words = late(2048, how, 10, "sent 7", "others 9216", "others 8000", "others 9216")
+        check(had == 3 and lost == 3 and well and "they do not add up" in words,
+              f"tx_frames_late={how}: others have the frames that left before. Nobody can say which are missing, and none of theirs is touched", (had, lost, well, words))
+    set_param("tx_frames_late", 0)
     set_param("tx_frames", 0)
     again()
     check(frames()["told"] == 32, "without the parameter again: 32", frames())

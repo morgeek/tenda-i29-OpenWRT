@@ -230,7 +230,9 @@
     if ($('fw-flash-btn')) {
       $('fw-flash-btn').addEventListener('click', function () {
         if (!state.fwSha) { toast(t('fw_check_first'), true); return; }
-        askConfirm(t('ext_fw_flash'), t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
+        var alerts = (state.lastData && state.lastData.health && state.lastData.health.alerts) || [];
+        var hurt = alerts.some(function (a) { return /rescue system/i.test(a); });
+        askConfirm(t('ext_fw_flash'), (hurt ? t('alt_rescue_w') + ' ' : '') + t('fw_flash_ask', { sha: state.fwSha.slice(0, 12) }), t('ext_fw_flash')).then(function (yes) {
           if (!yes) return;
           setFwBusy(true);
           callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {

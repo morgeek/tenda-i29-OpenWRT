@@ -512,6 +512,41 @@ if [ -n "$_back" ]; then
 	mv /etc/i29_net_stall.txt /etc/i29_net_stall.told
 fi
 
+# 6-quater. The rescue system starts by itself after three failed starts. It has been in the flash since the installation and nobody
+# reads it before that day, so read it once a day, with the checks of the boot guard (guard.c, image_ok): the checksum of its
+# header, then the one of its content (T260). BusyBox has no crc32, but what gzip writes ends with one. Bad twice in a row
+# before it is said. /tmp/i29_rescue.alert holds the message while it lasts, as for the Wi-Fi.
+crc32() { gzip -c | tail -c 8 | hexdump -v -n 4 -e '4/1 "%02x "' | awk '{ print $4 $3 $2 $1 }'; }
+rescue_good() {	# $1 = its place in the flash, $2 = the size of that place
+	_h=$(head -c 64 "$1" 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	case "${#_h}:$_h" in 128:27051956*) ;; *) return 1 ;; esac
+	_n=$((0x$(echo "$_h" | cut -c25-32)))
+	[ "$_n" -gt 0 ] && [ "$_n" -le $(($2 - 64)) ] || return 1
+	[ "$({ head -c 4 "$1"; printf '\0\0\0\0'; head -c 64 "$1" | tail -c 56; } 2>/dev/null | crc32)" = "$(echo "$_h" | cut -c9-16)" ] || return 1
+	[ "$(tail -c +65 "$1" 2>/dev/null | head -c "$_n" | crc32)" = "$(echo "$_h" | cut -c49-56)" ]
+}
+_rp=$(sed -n 's/^\(mtd[0-9]*\): \([0-9a-f]*\) .*"rescue"$/\1 \2/p' "${I29_PROC_MTD:-/proc/mtd}" 2>/dev/null)
+if [ -n "$_rp" ]; then	# not with the flash layout of Tenda
+	read -r _rok _rat 2>/dev/null < /tmp/i29_rescue.state || { _rok=new; _rat=0; }
+	if [ "$_rok" != good ] && [ "$_rok" != bad ] || [ $((${_up:-0} - _rat)) -ge 86400 ]; then
+		if rescue_good "${I29_DEV:-/dev}/${_rp% *}" $((0x${_rp#* })); then
+			rm -f /tmp/i29_rescue.alert
+			_rok=good
+		elif [ "$_rok" = new ] || [ "$_rok" = good ]; then
+			_rok=again
+		else
+			_rok=bad
+			if [ ! -s /tmp/i29_rescue.alert ]; then
+				echo "Rescue system damaged, no update before a repair" > /tmp/i29_rescue.alert
+				logger -t i29-health "WARNING: the rescue system in the flash is damaged. The i29 works, but after a failed update it would not repair itself"
+				send_once "Rescue system damaged, no update before a repair"
+			fi
+		fi
+		echo "$_rok ${_up:-0}" > /tmp/i29_rescue.state
+	fi
+	[ ! -s /tmp/i29_rescue.alert ] || ALERT=1
+fi
+
 # 7. Keep the result of this run for the LED check made every minute (led_refresh)
 echo "$ALERT" > /tmp/i29_health.alert
 

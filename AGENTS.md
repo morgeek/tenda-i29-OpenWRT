@@ -46,7 +46,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 10. **For each new check, show that it fails** on a program broken on purpose. Suspect the simulator first: half of the failures were its own.
 11. **Bound every run** with `timeout`, name your containers and stop them before you leave. A test that hangs is not a pass. Read `/proc/mounts` before an `rm -rf` near a chroot.
 12. **Report in the text of the pull request**, under "Done", "Left" and "Question for the maintainer", with what the router must confirm: commands, expected result, way back. Without a pull request: the same three headings in your last commit. The maintainer also gets a summary in French, conclusion first.
-13. Commits: `fix(acme): ...`, `test(i29prod): ...`. A push that touches `research/kernel-6.12/` starts an image build of two hours: test here first, group your pushes.
+13. Commits: `fix(acme): ...`, `test(i29prod): ...`. A push that touches `research/kernel-6.12/` starts an image build of two hours and a half. So does every later push to a pull request that touches it, even of a page, and it cancels the build under way: test here first, group your pushes.
 
 **Lead agent only** (propose the change in your pull request): `.github/workflows/*`, `VERIFIED_FACTS.md`, `docs/AGENT_NEXT.md`. **Edited by many:** `luci-app-i29-pro/usr/libexec/rpcd/i29pro`, `www/pro/app.js`, `i18n.js`: small edits, never reorder the keys.
 

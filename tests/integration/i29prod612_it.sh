@@ -107,6 +107,23 @@ guard; [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" = "Wi-Fi: 2.4 GHz without phy0
 sleep 12; ubus call i29prod getFast | grep -q "2.4 GHz without phy0-ap1" && ok "among the health alerts of i29prod" || ko "health: $(ubus call i29prod getFast | jsonfilter -e '@.health')"
 ip link set xphy0ap1 up; sleep 1; guard; [ ! -e /tmp/i29_wifi.alert ] && ok "gone when the network is back" || ko "alert stays: $(cat /tmp/i29_wifi.alert)"
 
+echo "=== the rescue system in the flash, read by the health guard with the programs of BusyBox (T260)"
+export I29_PROC_MTD=/tmp/mtd I29_DEV=/tmp/flash; mkdir -p /tmp/flash
+printf 'dev:    size   erasesize  name\nmtd5: 00010000 00010000 "rescue"\n' > /tmp/mtd
+rescue() {	# $1 = its content; the checksums are those of the first one
+	{ printf '\047\005\031V\063\024\301^\000\000\000\000\000\000\000\036\200\000 \000\200\000 \000\311\033G\333\005\005\002\003test'; head -c 28 /dev/zero; printf "$1"; head -c 65536 /dev/zero | tr '\0' '\377'; } | head -c 65536 > /tmp/flash/mtd5
+	rm -f /tmp/i29_rescue.state
+}
+rescue 'The rescue system, for a test\n'; guard; guard
+[ ! -e /tmp/i29_rescue.alert ] && grep -q '^good ' /tmp/i29_rescue.state && ok "a good one: $(cat /tmp/i29_rescue.state)" || ko "a good one: '$(cat /tmp/i29_rescue.state)', alert '$(cat /tmp/i29_rescue.alert 2>/dev/null)'"
+rescue 'The rescue system, for a tesu\n'; guard
+[ ! -e /tmp/i29_rescue.alert ] && ok "one bad reading is not enough" || ko "too early: $(cat /tmp/i29_rescue.alert)"
+guard; [ -s /tmp/i29_rescue.alert ] && ok "$(cat /tmp/i29_rescue.alert)" || ko "nothing said: '$(cat /tmp/i29_rescue.state)'"
+sleep 12; ubus call i29prod getFast | grep -q "Rescue system damaged" && ok "among the health alerts of i29prod" || ko "health: $(ubus call i29prod getFast | jsonfilter -e '@.health')"
+ubus call i29pro getFastStatus | grep -q "Rescue system damaged" && ok "and of the plugin" || ko "plugin: $(ubus call i29pro getFastStatus | jsonfilter -e '@.health')"
+rescue 'The rescue system, for a test\n'; guard; [ ! -e /tmp/i29_rescue.alert ] && ok "gone when it is good again" || ko "alert stays: $(cat /tmp/i29_rescue.state)"
+unset I29_PROC_MTD I29_DEV
+
 echo "=== the programs that i29prod starts (the action on the radios when it is hot, the copy of the settings)"
 # The copy of the settings is the one that runs without a radio. Same source, with short delays.
 cp -r "$SRC/src/i29prod" /tmp/quick

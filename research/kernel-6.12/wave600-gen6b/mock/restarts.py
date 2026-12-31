@@ -48,6 +48,7 @@ def state():
     if DC == "1":
         cmd("load 0")
         cmd("sent 9216")
+        cmd("sent 9216")  # those that waited in the ring
     return {"mapped": number(DMA + "nr_total_entries") - number(DMA + "num_free_entries"), "slab": memory()[1], "available": memory()[0],
             "frames": number(DBG + "frames_free")}
 
@@ -63,6 +64,7 @@ print(f"=== {TIMES} crashes of the firmware, with {2 * PER_BAND} clients")
 SWITCH = GEN6B == "1" and DC == "1"
 if SWITCH:  # from the next start of the firmware
     set_param("tx_frames", TX_FRAMES)
+    set_param("tx_frames_late", 2)
     print(f"  tx_frames={TX_FRAMES}")
 check(open(DMA + "disabled").read().strip() == "N" and not number(DMA + "error_count"), "the kernel follows the DMA mappings")
 proc = start_hostapd(HEAD + OTHERS, FIVE_AX)
@@ -75,8 +77,11 @@ for nth in range(TIMES + 1):
         if SWITCH:
             cmd(f"load {2000 + nth}")
             cmd(f"sent {nth * 5}")
+            knob("pd_early", nth % 4)  # these have left, and the switch does not have them yet
         cmd("crash")
         back = wait_said("RECOVERY COMPLETED", 60)
+        if SWITCH:
+            knob("pd_early", 0)
         if back is None or not all(on_air(name) for name in (*NAMES, "wlan1")):
             bad.append((nth, "the networks do not come back", said()))
             break
@@ -93,7 +98,7 @@ for nth in range(TIMES + 1):
     if len(bad) > 3:
         break
 last = state()
-check(not bad and nth == TIMES and violations() == 0, f"{nth} times: the networks, the {2 * PER_BAND} clients and a frame each way ({time.time() - begin:.0f} s)", (violations(), bad))
+check(not bad and nth == TIMES and violations() == 0, f"{nth} times: the networks, the {2 * PER_BAND} clients and a frame each way ({time.time() - begin:.0f} s)", ("\n".join(re.findall("VIOLATION.*", sh("cat /tmp/dmesg.all; dmesg")[1])[-5:]), bad))
 check(first and last["mapped"] == first["mapped"], "as many DMA mappings as after the first five", (first, last))
 check(first and last["frames"] == first["frames"], "as many free frames in the switch" + (", with 2000 in the chip at each crash" if SWITCH else ""), (first, last))
 check(first and last["slab"] - first["slab"] < 2 * (TIMES - FIRST) + 300, "the kernel does not keep more memory", (first, last))

@@ -20,6 +20,14 @@ static inline int ltq_dma_chan_irq_disable(u32 ch) { return 0; }
 static inline int ltq_dma_chan_irq_callback_cfg(u32 ch, irq_handler_t h, void *d) { return 0; }
 H
 echo '#define mmiowb() wmb()' > "$M/include/mips_compat.h"
+# The test of the whole system (iwlwav/vm) has stand-ins for the functions of the switch, and comes after two hours of image build:
+# they are checked here against the header of the driver, each function and its parameters
+N=/tmp/noswitch; rm -rf "$N"; mkdir -p "$N"; cp "$HERE/../../iwlwav/vm/no_switch.c" "$N/"
+printf 'obj-m := no_switch.o\nccflags-y := -I%s/include\n' "$M" > "$N/Makefile"
+make -s -C /linux M="$N" modules || { echo "iwlwav/vm/no_switch.c does not follow grx500-dcdp.h"; exit 1; }
+for f in $(grep -o '\bgrx500_[a-z0-9_]*(' "$DCDP_H" | tr -d '(' | sort -u); do
+	grep -q "^EXPORT_SYMBOL_GPL($f);" "$N/no_switch.c" || { echo "iwlwav/vm/no_switch.c has no $f, which grx500-dcdp.h declares"; exit 1; }
+done
 # The switch and DMA channel functions under test come from the real drivers, not from a copy
 extract() { python3 - "$@" <<'PY'
 import re, sys
@@ -30,7 +38,7 @@ for name in sys.argv[2:]:
 PY
 }
 extract "$DATAPATH" grx500_dcdp_rx_netdev grx500_dcdp_bind_netdev grx500_dcdp_unbind_netdev grx500_cbm_frame_base grx500_cbm_cpu_return \
-	grx500_dcdp_reset_dqm_cpu_port grx500_dcdp_frames_out grx500_dcdp_frames_free grx500_dcdp_mark_free grx500_dcdp_mark_back \
+	grx500_dcdp_reset_dqm_cpu_port grx500_dcdp_frames_out grx500_dcdp_frames_free grx500_dcdp_mark_free grx500_dcdp_frame_at grx500_dcdp_mark_back \
 	grx500_dcdp_quiesce_tx_locked grx500_dcdp_quiesce_tx grx500_dcdp_frames_back grx500_dcdp_reset_port > "$M/dcdp_extract.h"
 # and so do its registers and its pools of frames
 python3 - "$DATAPATH" > "$M/regs_extract.h" <<'PY'

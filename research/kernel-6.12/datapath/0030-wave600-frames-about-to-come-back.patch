@@ -1,0 +1,285 @@
+From: i29 Pro contributors
+Subject: [PATCH] net: grx500, wave600: find the frames that a stopped chip was about to give back (T257)
+
+Two restarts of six on the i29 lost all the frames of the chip, 5 and 43,
+with -EPROTO: the switch counted 3 more than were found, and the last place
+of the ring named a frame that was free already (HWF 60 and 63).
+
+What explains both: the chip frees the descriptor of a frame that has left a
+moment before it gives the frame back to the switch. One that stops in
+between has frames that are neither in its descriptors nor in the ring. With
+this order the simulated chip gives the same numbers and the same message.
+The driver knew the other order only. Nobody has seen this one on the i29
+yet: the new line in the kernel log will say.
+
+- Always: the frames of the freed descriptors are read too, the last one
+  first. A frame of the ring that is among them has been read by the chip,
+  so it is not taken for one that waits. Before, a frame that somebody else
+  had received since could go back in place of a missing one, and was then
+  in use twice. When the numbers do not add up, one line says what was
+  found where, and whether tx_frames_late=2 would have been enough.
+- tx_frames_late=1: before the driver asks the chip to stop, it waits until
+  the switch has had nothing back for 50 ms, and no longer than 300 ms.
+- tx_frames_late=2: also, the frames about to come back go back, if they are
+  exactly as many as the switch misses. The switch lends its frames in the
+  order they came back: those that others have again begin with the oldest,
+  so the search ends at 32 in a row that the switch still has.
+
+Default 0. Tested on a simulated chip and switch only: 100 restarts, each
+with up to three such frames, at tx_frames 32, 2048 and 8192, none lost. Not
+tested on the i29. With all descriptors in use, a freed one is used again at
+once and says nothing any more: then all are lost, as before.
+
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index 01f6272..0eae17c 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -5119,15 +5119,23 @@ static int grx500_dcdp_mark_free(struct grx500_datapath *dp, unsigned long *free
+ 	return -EAGAIN;
+ }
+ 
+-/* 1: this frame goes back, 0: it is free already */
+-static int grx500_dcdp_mark_back(struct grx500_datapath *dp, const unsigned long *free, unsigned long *back, u32 addr)
++/* Which ordinary frame this address is in */
++static int grx500_dcdp_frame_at(struct grx500_datapath *dp, u32 addr)
+ {
+ 	phys_addr_t frame;
+-	u32 at;
+ 
+ 	if (grx500_cbm_frame_base(dp, addr, &frame) != GRX500_STANDARD_POOL)
+ 		return -ERANGE;
+-	at = (frame - dp->pool_phys[GRX500_STANDARD_POOL]) / grx500_pool_alignment[GRX500_STANDARD_POOL];
++	return (frame - dp->pool_phys[GRX500_STANDARD_POOL]) / grx500_pool_alignment[GRX500_STANDARD_POOL];
++}
++
++/* 1: this frame goes back, 0: it is free already */
++static int grx500_dcdp_mark_back(struct grx500_datapath *dp, const unsigned long *free, unsigned long *back, u32 addr)
++{
++	int at = grx500_dcdp_frame_at(dp, addr);
++
++	if (at < 0)
++		return at;
+ 	if (test_bit(at, free))
+ 		return 0;
+ 	return __test_and_set_bit(at, back) ? -EEXIST : 1;
+@@ -5168,13 +5176,18 @@ EXPORT_SYMBOL_GPL(grx500_dcdp_quiesce_tx);
+  * Give back to the switch what a chip that has stopped still had: the @n frames at @held, which it had read, and those
+  * that wait in the ring. The caller resets the port afterwards. A frame given back twice would be used by two at once:
+  * at the first contradiction none goes back, and they stay lost until the next start of the i29.
++ *
++ * Behind them, up to @all, are the frames of the descriptors that the chip has freed, the last one first. The switch has
++ * them again, except those that the chip was about to give back when it stopped (T257): they go back too with @late, if
++ * they are as many as the count of the switch says. Others of them may be in use by somebody else since: the switch lends
++ * its frames in the order they came back, so that begins with the oldest, and never after 32 in a row that it still has.
+  */
+-int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 *out_lost)
++int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 all, bool late, u32 *out_lost)
+ {
+ 	const u32 frames = grx500_pool_size[GRX500_STANDARD_POOL] / grx500_pool_alignment[GRX500_STANDARD_POOL];
+ 	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
+-	unsigned long *free, *back;
+-	u32 out, at, i, had = 0, back_ok = 0, back_fail = 0;
++	u32 out, at, i, had = 0, unread, due = 0, older = 0, in_a_row = 0, back_ok = 0, back_fail = 0;
++	unsigned long *free, *back, *freed;
+ 	void __iomem *regs;
+ 	int ret, tries = 3;
+ 
+@@ -5182,7 +5195,8 @@ int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32
+ 		return -ENODEV;
+ 	free = bitmap_alloc(frames, GFP_KERNEL);
+ 	back = bitmap_zalloc(frames, GFP_KERNEL);
+-	if (!free || !back) {
++	freed = bitmap_zalloc(frames, GFP_KERNEL);
++	if (!free || !back || !freed) {
+ 		ret = -ENOMEM;
+ 		goto out_free;
+ 	}
+@@ -5211,28 +5225,51 @@ int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32
+ 			goto out_unlock;
+ 		had += ret;
+ 	}
++	for (i = n; i < all; i++) {
++		ret = grx500_dcdp_frame_at(dp, held[i]);
++		if (ret < 0)
++			continue;	/* no frame yet since this chip has started */
++		if (test_bit(ret, free) || test_bit(ret, back) || __test_and_set_bit(ret, freed)) {
++			in_a_row++;
++			continue;
++		}
++		if (older || in_a_row >= port->tx_in.entries) {
++			older++;
++			continue;
++		}
++		due++;
++		in_a_row = 0;
++	}
+ 	pr_info("grx500: Wi-Fi restart, step 3: the ring of the chip is read\n");
+-	/* The others are the last ones that the port has written in its ring */
++	/* The last ones that the port has written in its ring, up to the first that the chip has read */
+ 	out = grx500_dcdp_frames_out(port);
+ 	if (out_lost)
+ 		*out_lost = out;
+-	if (out < had || out - had > port->tx_in.entries) {
+-		pr_info("grx500: Wi-Fi restart, step 3 rejected: out=%u had=%u ring=%u\n",
+-			out, had, port->tx_in.entries);
+-		ret = -EPROTO;
+-		goto out_unlock;
+-	}
+ 	at = (__raw_readl(regs + GRX500_DQM_CPU_DPTR) >> 16) & 0x1f;
+-	for (i = 1; i <= out - had; i++) {
+-		u32 addr = __raw_readl(regs + GRX500_DQM_CPU_DESC + ((at - i) & 0x1f) * 16 + 8);
+-
+-		ret = grx500_dcdp_mark_back(dp, free, back, addr);
+-		if (ret <= 0) {
+-			pr_info("grx500: Wi-Fi restart, step 3 ring slot %u (at=%u out=%u had=%u) rejected: addr=0x%08x ret=%d\n",
+-				(at - i) & 0x1f, at, out, had, addr, ret);
+-			ret = ret ?: -EPROTO;
++	for (unread = 0; unread < port->tx_in.entries && had + unread < out; unread++) {
++		u32 addr = __raw_readl(regs + GRX500_DQM_CPU_DESC + ((at - 1 - unread) & 0x1f) * 16 + 8);
++
++		ret = grx500_dcdp_frame_at(dp, addr);
++		if (ret < 0)
++			goto out_unlock;
++		if (test_bit(ret, freed) || grx500_dcdp_mark_back(dp, free, back, addr) <= 0)
++			break;
++	}
++	if (had + unread != out) {
++		bool all_found = had + unread + due == out;
++
++		pr_info("grx500: Wi-Fi restart, step 3: out=%u, read=%u of %u, unread=%u (at=%u), about to come back=%u, older=%u%s\n",
++			out, had, n, unread, at, due, older, !all_found ? ": they do not add up" : late ? "" : ": tx_frames_late=2 would give them back");
++		if (!all_found || !late) {
++			ret = -EPROTO;
+ 			goto out_unlock;
+ 		}
++		/* The same walk as above, up to the last of them */
++		for (i = n; due && i < all; i++) {
++			ret = grx500_dcdp_frame_at(dp, held[i]);
++			if (ret >= 0 && !test_bit(ret, free) && !__test_and_set_bit(ret, back))
++				due--;
++		}
+ 	}
+ 
+ 	pr_info("grx500: Wi-Fi restart, step 4: %u buffers go back\n", out);
+@@ -5259,6 +5296,7 @@ int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32
+ out_unlock:
+ 	mutex_unlock(&dp->dcdp_lock);
+ out_free:
++	bitmap_free(freed);
+ 	bitmap_free(back);
+ 	bitmap_free(free);
+ 	return ret;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index 0627b00..ce11262 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -59,6 +59,14 @@ static uint tx_frames;
+ module_param(tx_frames, uint, 0644);
+ MODULE_PARM_DESC(tx_frames, "DirectConnect: most frames that the chip may hold to send, from its next start: up to 8192, and 2048 always stay for the cables (default 0: 32, the places of the ring)");
+ 
++/*
++ * The chip notes that a frame has left a moment before it gives it back to the switch. One that stops in between loses it, and
++ * the count of the switch is right only with it: two restarts of six on the i29, for 2 and 3 frames, lost all of them (T257).
++ */
++static uint tx_frames_late;
++module_param(tx_frames_late, uint, 0644);
++MODULE_PARM_DESC(tx_frames_late, "DirectConnect: 1: before a restart by hand, wait until the chip has given back what has left (at most 300 ms). 2: also find those that a chip that has stopped was about to give back (default 0: neither)");
++
+ /*
+  * Group frames (broadcast, multicast) through DirectConnect carry the group flag of DW0 (W600_DC_MCF), as the vendor
+  * driver of the i29's generation sets it (iwlwav ugw_8.4.2, mtlk_df_user.c). Without it the firmware reads them as
+@@ -1554,12 +1562,14 @@ static void wave600_dma_tx_frames_tell(struct wave600_dev *wdev)
+  * each, in a pool, and gives the head of the list of the free ones with its last words: the frames are in the others.
+  * As Intel's driver does (iwlwav ugw_8.4.2, wave_mmb_build_pdpool_return_list()), and as Tenda's has with this firmware.
+  * Numbers and links count in words of 32 bits from the start of the pool.
++ * Behind those come, up to @told, the frames that the free descriptors had last: a freed one goes to the end of the list, and
++ * they are here from that end.
+  */
+ static int wave600_dma_tx_frames_held(struct wave600_dev *wdev, u32 told, u32 *held)
+ {
+ 	const struct wave600_chi_pd_pool_gen6b *pd = &wdev->chi_pd;
+ 	void __iomem *pool = wdev->bar0 + pd->pool_base_addr + pd->data_pd_pool_offset;
+-	u32 at = wdev->first_free_pd & pd->next_pd_ptr_mask, i, n;
++	u32 at = wdev->first_free_pd & pd->next_pd_ptr_mask, i, n = told;
+ 	unsigned long *free;
+ 
+ 	if (!pd->pd_size || (u64)pd->pool_base_addr + pd->data_pd_pool_offset + (u64)told * pd->pd_size > wdev->bar0_len)
+@@ -1575,6 +1585,7 @@ static int wave600_dma_tx_frames_held(struct wave600_dev *wdev, u32 told, u32 *h
+ 			bitmap_free(free);
+ 			return -EPROTO;
+ 		}
++		held[--n] = __raw_readl(pool + off + pd->payload_offset);
+ 		at = __raw_readl(pool + off + pd->next_pd_ptr_offset) & pd->next_pd_ptr_mask;
+ 	}
+ 	n = 0;
+@@ -1584,6 +1595,21 @@ static int wave600_dma_tx_frames_held(struct wave600_dev *wdev, u32 told, u32 *h
+ 	return n;
+ }
+ 
++/* Until the switch has had nothing back from the chip for 50 ms, and no longer than 300 ms */
++static void wave600_dma_tx_frames_settle(struct grx500_dcdp_port *port)
++{
++	unsigned long end = jiffies + msecs_to_jiffies(300), still = jiffies + msecs_to_jiffies(50);
++	u32 out = grx500_dcdp_frames_out(port), now;
++
++	while (out && time_before(jiffies, end) && time_before(jiffies, still)) {
++		schedule_timeout_uninterruptible(1);
++		now = grx500_dcdp_frames_out(port);
++		if (now != out)
++			still = jiffies + msecs_to_jiffies(50);
++		out = now;
++	}
++}
++
+ /* The control word of the upper processor, behind those of the two lower ones (vector area, extension 2) */
+ #define WAVE600_FW_CORE_UM	2
+ #define WAVE600_FW_CORE_STOP	BIT(0)
+@@ -1609,6 +1635,12 @@ void wave600_dma_tx_frames_ask(struct wave600_dev *wdev)
+ 	val = wave600_read32(wdev, at);
+ 	if (val == U32_MAX)	/* nobody there */
+ 		return;
++	if (READ_ONCE(tx_frames_late) && wdev->dcdp_port) {
++		wave600_dma_tx_frames_settle(wdev->dcdp_port);
++		if (READ_ONCE(wdev->first_free_known))
++			return;
++		end = jiffies + msecs_to_jiffies(2000);
++	}
+ 	dev_info(wdev->dev, "the chip is asked to stop, and which frames it has\n");
+ 	wave600_write32(wdev, at, val | WAVE600_FW_CORE_STOP);
+ 	mmiowb();
+@@ -1620,6 +1652,7 @@ void wave600_dma_tx_frames_ask(struct wave600_dev *wdev)
+ void wave600_dma_tx_frames_back(struct wave600_dev *wdev)
+ {
+ 	struct grx500_dcdp_port *port = wdev->dcdp_port;
++	bool late = READ_ONCE(tx_frames_late) >= 2;
+ 	u32 told = wdev->tx_frames, out, lost;
+ 	int ret = -ENODATA;
+ 	u32 *held;
+@@ -1632,11 +1665,13 @@ void wave600_dma_tx_frames_back(struct wave600_dev *wdev)
+ 		return;
+ 	lost = out;
+ 	if (wdev->first_free_known) {
++		if (late)	/* what still comes by itself must not go back a second time */
++			wave600_dma_tx_frames_settle(port);
+ 		dev_info(wdev->dev, "restart, step 1: the memory of the chip is read\n");
+ 		held = kvmalloc_array(told, sizeof(*held), GFP_KERNEL);
+ 		ret = held ? wave600_dma_tx_frames_held(wdev, told, held) : -ENOMEM;
+ 		if (ret >= 0)
+-			ret = grx500_dcdp_frames_back(port, held, ret, &lost);
++			ret = grx500_dcdp_frames_back(port, held, ret, told, late, &lost);
+ 		kvfree(held);
+ 	}
+ 	if (ret >= 0) {
+diff --git a/target/linux/lantiq/files/include/linux/grx500-dcdp.h b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+index f62e16c..09cbba1 100644
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -69,7 +69,7 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port);
+ void grx500_dcdp_quiesce_tx(struct grx500_dcdp_port *port);
+ u32 grx500_dcdp_frames_out(struct grx500_dcdp_port *port);
+ u32 grx500_dcdp_frames_free(void);
+-int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 *out_lost);
++int grx500_dcdp_frames_back(struct grx500_dcdp_port *port, const u32 *held, u32 n, u32 all, bool late, u32 *out_lost);
+ int grx500_dcdp_bind_netdev(struct grx500_dcdp_port *port,
+ 			    struct net_device *ndev,
+ 			    grx500_dcdp_get_subif_fn get_subif,

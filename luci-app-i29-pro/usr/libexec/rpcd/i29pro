@@ -2230,6 +2230,9 @@ local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb, cron
 	-- Settings that could not be put back after an installation (i29-cfgbackup). The answer: setSettingsCopy
 	local back = ((fs.readfile("/tmp/i29_restore.alert") or ""):match("^[^\r\n]+"))
 	if back then alerts[#alerts + 1] = back end
+	-- The rescue system that starts after three failed starts: damaged in the flash
+	local rescue = ((fs.readfile("/tmp/i29_rescue.alert") or ""):match("^[^\r\n]+"))
+	if rescue then alerts[#alerts + 1] = rescue end
 	return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
 end
 

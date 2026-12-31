@@ -27,6 +27,7 @@
  *            load <n>                              n frames wait in the switch for the chip, which takes as many as it may
  *            sent <n>                              the chip gives n of its frames back, not in the order they came
  *            others <n>                            the rest of the machine has n frames of the switch
+ *            found 0                               the switch has those again that nobody gave back, as after a start of the i29
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   stats_ms   the same for its statistics only (0: answer_ms)
  *   boot_ms    time it takes to start again after a crash
@@ -47,7 +48,11 @@
  *   stops      so many times the firmware has stopped because the driver asked
  *   arrivals   1: while the chip is stopped, frames for it go on arriving in the switch
  *   pd_late    so many frames are back in the switch when the chip stops, and their descriptors not yet in its free list
- *   pd_bad     what its memory says when it stops is wrong: 1 a frame twice, 2 a free list without end, 3 not a frame of the switch
+ *   pd_early   so many frames have left while the port is open, with descriptors in the free list, and the switch waits for them: they
+ *              come when the port has been closed for a moment, and never from a chip that has stopped (T257)
+ *   pd_after   ms after which these come all the same from a chip that has stopped (0: never)
+ *   pd_bad     what its memory says when it stops is wrong: 1 a frame twice, 2 a free list without end, 3 not a frame of the switch,
+ *              4 the port has counted a frame that is nowhere, 5 the last place of the ring names a frame that is free
  */
 #include <linux/crc32.h>
 #include <linux/debugfs.h>
@@ -1429,8 +1434,9 @@ static u16 sw_others[SW_FRAMES];	/* what the rest of the machine has, the oldest
 static u32 sw_old, sw_queue, sw_reads, arrivals;
 static DEFINE_SPINLOCK(sw_lock);
 /* The chip's side. Descriptors are numbered as it does: words of 32 bits from the start of the pool */
-static u32 pd_told, pd_free_first, pd_free_last, pd_ring, pd_late, pd_bad;
+static u32 pd_told, pd_free_first, pd_free_last, pd_ring, pd_late, pd_early, pd_after, pd_bad;
 static DECLARE_BITMAP(pd_used, PD_MOST);
+static u32 pd_due[SW_RING_SIZE], pd_dues;	/* has left, and the switch waits for it */
 
 static u32 sw_get(int res, u32 reg) { return __raw_readl(g_grx500_dp->base[res] + reg); }
 static void sw_set(int res, u32 reg, u32 val) { __raw_writel(val, g_grx500_dp->base[res] + reg); }
@@ -1602,10 +1608,47 @@ static void pd_reset(void)
 {
 	spin_lock_irq(&sw_lock);
 	pd_told = 0;
+	pd_dues = 0;
 	bitmap_zero(pd_used, PD_MOST);
 	memset_io(mdev->bar0 + PD_POOL, 0xa5, PD_FIRST + PD_MOST * PD_SIZE);
 	spin_unlock_irq(&sw_lock);
 }
+
+static void pd_free(u32 i)
+{
+	u32 at = (PD_FIRST + i * PD_SIZE) / 4;
+
+	__raw_writel(PD_NONE, pd_at(at) + PD_NEXT);
+	if (pd_free_first == PD_NONE)
+		pd_free_first = at;
+	else
+		__raw_writel(at, pd_at(pd_free_last) + PD_NEXT);
+	pd_free_last = at;
+}
+
+static bool sw_port_open(void) { return sw_get(GRX500_DQM, SW_DQM(GRX500_DQM_CPU_CFG)) & GRX500_DQM_CPU_CFG_DQREQ; }
+
+/* The other order, which explains the losses of the i29 (T257): the descriptor is free, and the frame on its way to the switch */
+static void pd_leave(void)
+{
+	u32 i;
+
+	while (sw_port_open() && pd_dues < min(pd_early, SW_RING_SIZE) && !bitmap_empty(pd_used, PD_MOST)) {
+		i = find_first_bit(pd_used, PD_MOST);
+		pd_due[pd_dues++] = __raw_readl(pd_at((PD_FIRST + i * PD_SIZE) / 4) + PD_PAYLOAD);
+		__clear_bit(i, pd_used);
+		pd_free(i);
+	}
+}
+
+static void pd_arrive(struct work_struct *work)
+{
+	spin_lock_irq(&sw_lock);
+	while (pd_dues)
+		sw_back(pd_due[--pd_dues]);
+	spin_unlock_irq(&sw_lock);
+}
+static DECLARE_DELAYED_WORK(pd_arrives, pd_arrive);
 
 /* n frames leave by air, from here and there. The last "late" ones are back in the switch, and the chip has not yet noted that */
 static void pd_sent(u32 n, u32 late)
@@ -1621,14 +1664,8 @@ static void pd_sent(u32 n, u32 late)
 		at = (PD_FIRST + i * PD_SIZE) / 4;
 		sw_back(__raw_readl(pd_at(at) + PD_PAYLOAD));
 		__clear_bit(i, pd_used);
-		if (n-- <= late)
-			continue;
-		__raw_writel(PD_NONE, pd_at(at) + PD_NEXT);
-		if (pd_free_first == PD_NONE)
-			pd_free_first = at;
-		else
-			__raw_writel(at, pd_at(pd_free_last) + PD_NEXT);
-		pd_free_last = at;
+		if (n-- > late)
+			pd_free(i);
 	}
 }
 
@@ -1637,6 +1674,9 @@ static u32 pd_stop(void)
 	u32 a, b, first = PD_FIRST / 4, size = PD_SIZE / 4;
 
 	pd_sent(pd_late, pd_late);
+	pd_leave();
+	if (pd_dues && pd_after)
+		schedule_delayed_work(&pd_arrives, msecs_to_jiffies(pd_after));
 	a = find_first_bit(pd_used, PD_MOST);
 	b = find_next_bit(pd_used, PD_MOST, a + 1);
 	if (pd_bad == 1 && b < PD_MOST)
@@ -1887,6 +1927,16 @@ static void fw_look(struct work_struct *work)
 		}
 		stops++;
 		fw_crash();
+	} else if (dc && !READ_ONCE(fw_dead)) {
+		bool open;
+
+		spin_lock_irq(&sw_lock);
+		open = sw_port_open() && pd_early;
+		if (open)
+			pd_leave();
+		spin_unlock_irq(&sw_lock);
+		if (!open)
+			pd_arrive(NULL);
 	}
 	schedule_delayed_work(&fw_idle, msecs_to_jiffies(20));
 }
@@ -2002,8 +2052,12 @@ static int cmd_frames(const char *what, const char *number)
 		sw_queue = n;
 	else if (!strcmp(what, "sent"))
 		pd_sent(n, 0);
-	else
+	else if (!strcmp(what, "others"))
 		sw_others_have(n);
+	else
+		for (n = 0; n < SW_FRAMES; n++)
+			if (sw_owner[n] == SW_LOST)
+				sw_give(n);
 	sw_run();
 	spin_unlock_irq(&sw_lock);
 	return 0;
@@ -2115,7 +2169,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		i++;
 	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
 	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold") && strcmp(tok[0], "level") && strcmp(tok[0], "load") &&
-	    strcmp(tok[0], "sent") && strcmp(tok[0], "others") && strcmp(tok[0], "late")) {
+	    strcmp(tok[0], "sent") && strcmp(tok[0], "others") && strcmp(tok[0], "found") && strcmp(tok[0], "late")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -2142,7 +2196,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_late(tok[1]) ?: n;
 	else if (!strcmp(tok[0], "level") && i == 6)
 		ret = cmd_level(tok) ?: n;
-	else if ((!strcmp(tok[0], "load") || !strcmp(tok[0], "sent") || !strcmp(tok[0], "others")) && i == 2)
+	else if ((!strcmp(tok[0], "load") || !strcmp(tok[0], "sent") || !strcmp(tok[0], "others") || !strcmp(tok[0], "found")) && i == 2)
 		ret = cmd_frames(tok[0], tok[1]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
@@ -2421,6 +2475,8 @@ static int __init mock_init(void)
 	debugfs_create_u32("stops", 0400, mdir, &stops);
 	debugfs_create_u32("arrivals", 0600, mdir, &arrivals);
 	debugfs_create_u32("pd_late", 0600, mdir, &pd_late);
+	debugfs_create_u32("pd_early", 0600, mdir, &pd_early);
+	debugfs_create_u32("pd_after", 0600, mdir, &pd_after);
 	debugfs_create_u32("pd_bad", 0600, mdir, &pd_bad);
 	debugfs_create_u32("pvt_temp", 0600, mdir, &pvt_temp);
 	platform_set_drvdata(mpdev, mdev);
@@ -2443,6 +2499,7 @@ static void __exit mock_exit(void)
 	debugfs_remove(mdir);
 	wave600_recovery_sysfs_remove(mdev);
 	cancel_delayed_work_sync(&fw_idle);
+	cancel_delayed_work_sync(&pd_arrives);
 	cancel_delayed_work_sync(&beacon_time);
 	/* remove order of wave600_pci.c */
 	wave600_recovery_cleanup(mdev);

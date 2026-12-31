@@ -70,6 +70,8 @@
 #define UPLINK_ALERT_PATH     "/tmp/i29_uplink.alert"
 /* Written by i29-cfgbackup while the settings could not be put back after an installation (Linux 6.12) */
 #define RESTORE_ALERT_PATH    "/tmp/i29_restore.alert"
+/* Written by i29-health-guard.sh while the rescue system in the flash is damaged (Linux 6.12) */
+#define RESCUE_ALERT_PATH     "/tmp/i29_rescue.alert"
 
 struct radio_info {
 	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
@@ -2560,6 +2562,7 @@ static void eval_health(void)
 		owrt_eval_health();
 		alert_from_file(WIFI_ALERT_PATH);
 		alert_from_file(RESTORE_ALERT_PATH);
+		alert_from_file(RESCUE_ALERT_PATH);
 		return;
 	}
 
