@@ -107,7 +107,7 @@ cp "$k/antibrick/i29-state" "$k/antibrick/i29-cfgbackup" "$k/antibrick/main/i29-
 
 # The /pro/ interface and its back end, in both images (DEVICE_PACKAGES). Needs the "packages" and "luci" feeds for nixio and jsonc.
 mkdir -p "$port/package/i29-pro/files" "$port/package/i29-pro/src"
-cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
+cp "$repo/src/i29prod/i29prod.c" "$repo/src/i29prod/"*.inc "$port/package/i29-pro/src/"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 
