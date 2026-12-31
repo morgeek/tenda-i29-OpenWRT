@@ -14,14 +14,18 @@ static void append_health_fields(void)
 	sub = blobmsg_open_table(&b, "checks");
 	blobmsg_add_u8(&b, "thermal_guard", g.chk_thermal_guard);
 	blobmsg_add_u8(&b, "temp_ok", g.chk_temp_ok);
-	blobmsg_add_u8(&b, "ppa_lan", g.chk_ppa_lan);
-	blobmsg_add_u8(&b, "ppa_wan", g.chk_ppa_wan);
+	if (!g.owrt) {	/* Tenda's system only: always true here, and the plugin does not have them */
+		blobmsg_add_u8(&b, "ppa_lan", g.chk_ppa_lan);
+		blobmsg_add_u8(&b, "ppa_wan", g.chk_ppa_wan);
+		blobmsg_add_u8(&b, "ucloud_stopped", g.chk_ucloud_stopped);
+	}
 	blobmsg_add_u8(&b, "watchdog", g.chk_watchdog);
 	blobmsg_add_u8(&b, "steerd", g.chk_steerd);
 	blobmsg_add_u8(&b, "mem_ok", g.chk_mem_ok);
 	blobmsg_add_u8(&b, "overlay_ok", g.chk_overlay_ok);
-	blobmsg_add_u8(&b, "ucloud_stopped", g.chk_ucloud_stopped);
 	blobmsg_add_u8(&b, "cron_clean", g.chk_cron_clean);
+	if (g.owrt)
+		blobmsg_add_u8(&b, "settings_kept", g.chk_settings_kept);
 	blobmsg_close_table(&b, sub);
 }
 

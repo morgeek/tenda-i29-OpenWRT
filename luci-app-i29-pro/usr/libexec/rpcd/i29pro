@@ -33,7 +33,7 @@ local function writefile_atomic(path, val, mode)
 	-- In /tmp two requests may write the same answer at once: a name for each (A38). In /etc O.change_lock makes them wait
 	local tmp = path .. ((path:sub(1, 5) == "/tmp/" and nixio.getpid) and "." .. nixio.getpid() or "") .. ".tmp"
 	local function failed()
-		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
+		if path:sub(1, 5) == "/etc/" and path ~= O.A.COPY then O.write_failed = path end
 		return false
 	end
 	local f = io.open(tmp, "w")
@@ -75,24 +75,16 @@ end
 
 -- ---------------------------------------------------------------------------------------------
 -- Platform layer (2026-12-16, port to Linux 6.12, docs/history/FEATURE_PORT_INVENTORY.md).
--- The same plugin runs on two systems:
---   "stock": the factory Linux 4.9.206 image (mtlk tools, Intel PPA, switch_cli, steerd,
---            limitTemperature.sh, iptables/ebtables). Every stock branch below runs the exact
---            commands this file ran before the port.
---   "owrt" : OpenWrt 25.12 on Linux 6.12 (research/kernel-6.12): nl80211, hostapd over ubus,
---            DSA ports lan0/lan1, hwmon, nftables (fw4).
--- Anything that is not clearly the 6.12 image is "stock". I29_PLATFORM=stock|owrt forces one,
--- and I29_SYSROOT prefixes the /sys paths read on the owrt side: both are for tests only.
+-- OpenWrt 25.12 on Linux 6.12 (research/kernel-6.12): nl80211, hostapd over ubus, DSA ports lan0/lan1, hwmon, nftables (fw4).
+-- Tenda's 4.9 system has its own plugin on the branch legacy. I29_SYSROOT prefixes the /sys paths: for the tests only.
 --
--- Names seen by /pro/ stay the stock ones on both systems: the SSID slots wlan0.1 (2.4 GHz),
--- wlan2.1 (5 GHz), wlan0.2, wlan2.2, and the netdev key "eth1" for the LAN0 (PoE) socket. On
--- owrt, wifi_real() turns a slot name into the interface hostapd really runs (phy1-ap0...), found
+-- Names seen by /pro/ stay those of Tenda's system: the SSID slots wlan0.1 (2.4 GHz),
+-- wlan2.1 (5 GHz), wlan0.2, wlan2.2, and the netdev key "eth1" for the LAN0 (PoE) socket.
+-- wifi_real() turns a slot name into the interface hostapd really runs (phy1-ap0...), found
 -- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1
 -- (research/kernel-6.12/files/usr/libexec/i29-wifi-compat gives them these names).
 -- ---------------------------------------------------------------------------------------------
--- Linux 4.9 ("stock") support was retired after tag stock-4.9-final (90cd7ed).
--- This plugin now targets OpenWrt 25.12 / Linux 6.12 exclusively ("owrt").
-local PLATFORM = "owrt"
+local PLATFORM = "owrt"	-- in the answers, and in the backups: one of the 4.9 system is not restored here
 O.watch_uci = true
 local SYSROOT = os.getenv("I29_SYSROOT") or ""
 
@@ -158,13 +150,6 @@ end
 -- Primary SSID interface of a band ("24g" | "5g"), as a /pro/ name.
 local function wifi_primary(band)
 	return (band == "5g") and "wlan2.1" or "wlan0.1"
-end
-
--- Is this /pro/ name one of our running AP interfaces?
-local function wifi_is_ap(name)
-	name = tostring(name or "")
-	local w = owrt_wifi()
-	return w.ap[wifi_real(name)] == true
 end
 
 local function wifi_band_label(name)
@@ -779,7 +764,6 @@ function O.caps()
 	return {
 		router_mode  = O.router_enabled(),
 		ppa          = false,
-		ap_modules   = false,
 		wmm_switch   = false,
 		frag         = false,
 		rts          = false, -- see setRtsThreshold
@@ -792,7 +776,6 @@ function O.caps()
 		updates      = false, -- the published release is the stock 4.9 image
 		tx_scale     = false, -- one power control, the limit card
 		qos_lan      = false,
-		luci         = fs.stat("/www/cgi-bin/luci") ~= nil,
 		snmp         = O.has_cmd("snmpd"),
 		acme         = O.has_cmd("i29acme"),
 		sta_bridge   = false, -- client mode never proven on this driver, and a client cannot join br-lan without WDS
@@ -809,8 +792,8 @@ end
 
 -- Can the wave600 radio start on this channel and width? Returns nil and the reason, or the width in MHz and the
 -- radar check in seconds: the band is silent for that long (EN 301 893: 60 s, 600 s around channels 120 to 128).
--- "auto" needs dump_survey, which the driver does not have: hostapd logs "ACS: Failed to get survey data" and
--- disables the interface. Above channel 128 the block of 80 MHz (and 40 MHz on 140) leaves the European band.
+-- "auto" waits for W24 (docs/PLAN.md): without neighbours seen, hostapd has nothing to choose with, and on the driver before
+-- patch 0059 it disabled the interface ("ACS: Failed to get survey data"). Above channel 128 the block of 80 MHz (and 40 MHz on 140) leaves the European band.
 function O.radio_plan(band, ch, ht)
 	local n = tonumber(ch)
 	if not n then return nil, "This Wi-Fi driver cannot choose a channel by itself: the band would stay off. Pick a channel." end
@@ -1001,19 +984,9 @@ local function apply_ebtables_pause(list)
 	return owrt_apply_pause(list)
 end
 
-local function audit_log(action, detail)
-	local path = "/etc/i29pro_audit.log"
-	local raw = fs.readfile(path) or ""
-	local lines = {}
-	for line in raw:gmatch("[^\r\n]+") do
-		lines[#lines + 1] = line
-	end
-	local enc = json.stringify({ ts = os.time(), action = tostring(action), detail = tostring(detail or "") })
-	if enc then lines[#lines + 1] = enc end
-	while #lines > 100 do
-		table.remove(lines, 1)
-	end
-	writefile_atomic(path, table.concat(lines, "\n") .. "\n", 600)
+-- "often": nothing was changed, or a program did it. See i29pro/audit.lua
+local function audit_log(action, detail, often)
+	O.A.write_log({ fs = fs, json = json, writefile_atomic = writefile_atomic }, action, detail, often)
 end
 
 -- Server-side 2FA state (all runtime state lives in tmpfs: zero flash writes).
@@ -1341,21 +1314,6 @@ local function write_cache(path, tbl)
 	end
 end
 
-local function parse_switch_port(dev, port_id, name, role)
-	local out = exec_out(string.format("switch_cli dev=%d GSW_PORT_LINK_CFG_GET nPortId=%d", dev, port_id))
-	local elink = tonumber(out:match("eLink:%s*(%d+)"))
-	local speed = tonumber(out:match("eSpeed:%s*(%d+)"))
-	local duplex = tonumber(out:match("eDuplex:%s*(%d+)"))
-	local up = (elink == 0)
-	return {
-		name   = name,
-		role   = role,
-		up     = up,
-		speed  = up and speed or 0,
-		duplex = (duplex == 0) and "Full" or "Half"
-	}
-end
-
 local function read_leds()
 	local g_trig = readfile("/sys/class/leds/green_led/trigger") or ""
 	local active_trig = g_trig:match("%[([^%]]+)%]") or "none"
@@ -1426,10 +1384,6 @@ local function read_ssid_slots()
 		end
 	end
 	return res
-end
-
-local function read_eth1_rmon()
-	return owrt_netdev_counters("lan0")
 end
 
 local function read_netdev()
@@ -1664,66 +1618,6 @@ local function list_active_radios()
 	return radios
 end
 
-local function read_mtlk_peer_flow(ifname)
-	local res = {}
-	local raw = fs.readfile("/proc/net/mtlk/" .. ifname .. "/PeerFlowStatus")
-	if not raw or raw == "" then return res end
-
-	local cur = nil
-	for line in raw:gmatch("[^\r\n]+") do
-		local mac = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*:%s*STA MAC")
-		if mac then
-			cur = {}
-			res[mac:lower()] = cur
-		elseif cur then
-			local v = line:match("^%s*([%d%.]+)%s*:%s*Last data transmit rate")
-			if v then
-				local mbps = tonumber(v)
-				if mbps and mbps > 0 then cur.tx_mbps = math.floor((mbps / 100) * 10 + 0.5) / 10 end
-			end
-			v = line:match("^%s*([%d%.]+)%s*:%s*Last data receive rate")
-			if v then
-				local mbps = tonumber(v)
-				if mbps and mbps > 0 then cur.rx_mbps = math.floor((mbps / 100) * 10 + 0.5) / 10 end
-			end
-			v = line:match("^%s*(-?%d+)%s*:%s*Short%-term RSSI average per antenna")
-			if v then
-				local rssi = tonumber(v)
-				if rssi and rssi > -128 and (not cur.rssi or rssi > cur.rssi) then
-					cur.rssi = rssi
-				end
-			end
-			v = line:match("^%s*(%d+)%s*:%s*Signal to Noise ratio per antenna")
-			if v then
-				local snr = tonumber(v)
-				if snr and snr > 0 and (not cur.snr_db or snr > cur.snr_db) then
-					cur.snr_db = snr
-				end
-			end
-		end
-	end
-	return res
-end
-
-local function enrich_station_mtlk(st, pflow)
-	if not st or not pflow then return end
-	local pf = pflow[st.mac]
-	if not pf then return end
-	if pf.tx_mbps and pf.tx_mbps > 0 then
-		st.tx_mbps = pf.tx_mbps
-		st.tx_bitrate = string.format("%.1f MBit/s", pf.tx_mbps)
-	end
-	if pf.rx_mbps and pf.rx_mbps > 0 then
-		st.rx_mbps = pf.rx_mbps
-	end
-	if pf.snr_db and pf.snr_db > 0 then
-		st.snr_db = pf.snr_db
-	end
-	if (st.signal == nil or st.signal <= -128) and pf.rssi and pf.rssi > -128 then
-		st.signal = pf.rssi
-	end
-end
-
 local function read_stations(radios)
 	local arp = {}
 	local arp_txt = fs.readfile("/proc/net/arp") or ""
@@ -1738,14 +1632,12 @@ local function read_stations(radios)
 	local stations = {}
 	local ip_list = {}
 	for _, r in ipairs(radios) do
-		local pflow = {}
 		local dump = exec_out("iw dev " .. (r.dev or r.ifname) .. " station dump")
 		local st = nil
 		for line in dump:gmatch("[^\n]+") do
 			local mac = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
 			if mac then
 				if st then
-					enrich_station_mtlk(st, pflow)
 					stations[#stations + 1] = st
 				end
 				local ml = mac:lower()
@@ -1778,7 +1670,6 @@ local function read_stations(radios)
 			end
 		end
 		if st then
-			enrich_station_mtlk(st, pflow)
 			stations[#stations + 1] = st
 		end
 	end
@@ -1938,7 +1829,6 @@ local function read_security_info()
 	local https_on = exec_out("uci -q get uhttpd.main.listen_https"):find("443", 1, true) ~= nil
 	local redir_https = (unquote(exec_out("uci -q get uhttpd.main.redirect_https"):gsub("%s+$", "")) == "1")
 	local syncookies = (readfile("/proc/sys/net/ipv4/tcp_syncookies") == "1")
-	local rp_filter = ((tonumber(readfile("/proc/sys/net/ipv4/conf/all/rp_filter")) or 0) > 0)
 	local tok_st = fs.stat("/etc/i29pro_metrics.token")
 	local metrics_auth = (tok_st ~= nil and (tok_st.size or 0) > 0)
 
@@ -2130,7 +2020,6 @@ local function read_mac_filter()
 	local u = exec_out("uci show wireless")
 	local res = {}
 	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
-		local en = unquote(u:match("wireless%." .. sec .. "%.macfilter_en=([^\n]+)"))
 		local mf = unquote(u:match("wireless%." .. sec .. "%.macfilter=([^\n]+)")):lower()
 		local ml_raw = u:match("wireless%." .. sec .. "%.maclist=([^\n]+)") or ""
 		local macs, seen = {}, {}
@@ -2305,28 +2194,22 @@ local function read_rollback_status()
 	return { armed = true, remaining_sec = rem }
 end
 
-local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb, cron_clean)
-	-- 6.12: the i29 is an access point (maintainer, 2026-12-16), so flow offload only matters
-	-- in router mode; band steering only when it is switched on; no Tenda cloud exists.
-	local router = (exec_out("uci -q get network.wan.device") ~= "" or exec_out("uci -q get network.wan.ifname") ~= "")
+local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb, cron_clean)
+	-- Band steering matters only when it is switched on
 	local steer_on = exec_out("uci -q show usteer"):find("enabled='1'", 1, true) ~= nil
 		or exec_out("uci -q show dawn"):find("enabled='1'", 1, true) ~= nil
 	local checks = {
 		thermal_guard  = services.thermal == true,
 		temp_ok        = (thermal.temp_c ~= nil and thermal.temp_c < 95),
-		ppa_lan        = (not router) or ppa.lan_enabled == true,
-		ppa_wan        = (not router) or ppa.wan_enabled == true,
 		watchdog       = services.watchdog == true,
 		steerd         = (not steer_on) or services.steerd == true,
 		mem_ok         = (mem_avail_kb >= 15360),
 		overlay_ok     = (overlay_avl_kb >= 300),
-		ucloud_stopped = true,
 		cron_clean     = (cron_clean ~= false)
 	}
 	local alerts = {}
 	if not checks.thermal_guard then alerts[#alerts + 1] = "i29-thermal stopped" end
 	if not checks.temp_ok then alerts[#alerts + 1] = "Radio temperature >= 95C or unreadable" end
-	if not checks.ppa_lan or not checks.ppa_wan then alerts[#alerts + 1] = "Hardware flow offload disabled" end
 	if not checks.watchdog then alerts[#alerts + 1] = "procd not running" end
 	if not checks.steerd then alerts[#alerts + 1] = "Band steering daemon stopped" end
 	if not checks.mem_ok then alerts[#alerts + 1] = "Low available RAM (< 15 MiB)" end
@@ -2421,7 +2304,7 @@ local function build_fast_status(cron_clean)
 		return list
 	end
 
-	local health = eval_health(thermal, med.ppa, services, mem_avail, ov_avl, cron_clean)
+	local health = eval_health(thermal, services, mem_avail, ov_avl, cron_clean)
 	local nd = read_netdev()
 	local hist = append_history(nd, thermal.temp_c, cpu_pct, #hw.stations)
 
@@ -2441,6 +2324,7 @@ local function build_fast_status(cron_clean)
 		last_reset     = O.read_last_reset(),
 		system         = {
 			uptime_sec     = uptime_s,
+			commit         = (readfile("/usr/share/i29-pro/commit") or ""):match("^%x+"),	-- of the image (pro/stage.sh)
 			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
 			cpus           = cpus,
 			cpu_pct        = cpu_pct,
@@ -3031,12 +2915,6 @@ local methods = {
 			return O.load_mod("misc_methods").setStormControl(args, { owrt_apply_storm = owrt_apply_storm, owrt_storm_state = owrt_storm_state, writefile_atomic = writefile_atomic })
 		end
 	},
-	reclaimApModules = {
-		args = { persist = "boolean" },
-		call = function(args)
-			return { ok = false, error = "Nothing to reclaim: this image does not load Tenda's unused modules" }
-		end
-	},
 	manageKnownMacs = {
 		args = { action = "string", mac = "string" },
 		call = function(args)
@@ -3052,7 +2930,7 @@ local methods = {
 	restoreBackup = {
 		args = { b64 = "string" },
 		call = function(args)
-			return O.load_mod("security_methods").restoreBackup(args, { O = O, PLATFORM = PLATFORM, backup_platform = backup_platform, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, nixio = nixio, writefile_atomic = writefile_atomic })
+			return O.load_mod("security_methods").restoreBackup(args, { O = O, PLATFORM = PLATFORM, backup_platform = backup_platform, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, writefile_atomic = writefile_atomic })
 		end
 	},
 	setHttpsRedirect = {
@@ -3103,7 +2981,7 @@ local methods = {
 		end
 	},
 	setIpv6Config = {
-		args = { mode = "string", ip6addr = "string", ip6gw = "string", accept_ra = "boolean" },
+		args = { mode = "string", ip6addr = "string", ip6gw = "string" },
 		call = function(args)
 			return O.load_mod("network_methods").setIpv6Config(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, owrt_bridge_section = owrt_bridge_section })
 		end
@@ -3220,7 +3098,7 @@ local methods = {
 	},
 	getAuditLog = {
 		call = function()
-			local raw = fs.readfile("/etc/i29pro_audit.log") or ""
+			local raw = O.A.read_log(fs)
 			local entries = {}
 			for line in raw:gmatch("[^\r\n]+") do
 				local ok, obj = pcall(json.parse, line)
@@ -3462,6 +3340,12 @@ methods.applyFirmwareUpgrade = {
 	args = { path = "string", keep_config = "boolean", confirm = "string", sha256 = "string" },
 	call = function(args)
 		return O.load_mod("ext_methods").applyFirmwareUpgrade(args, { O = O, fs = fs, readfile = readfile, exec_out = exec_out })
+	end
+}
+
+methods.getFirmwareUpgrade = {
+	call = function()
+		return O.load_mod("ext_methods").getFirmwareUpgrade({ O = O, fs = fs, readfile = readfile })
 	end
 }
 
@@ -3723,7 +3607,7 @@ elseif arg[1] == "call" then
 		local last = tonumber(readfile(stamp) or "") or 0
 		if os.time() - last >= 60 then
 			writefile_atomic(stamp, tostring(os.time()), 600)
-			audit_log(arg[2], totp_state() == "broken" and "BLOCKED: the 2FA key is damaged" or "BLOCKED: session without 2FA verification")
+			audit_log(arg[2], totp_state() == "broken" and "BLOCKED: the 2FA key is damaged" or "BLOCKED: session without 2FA verification", true)
 		end
 		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
 		os.exit(0)
@@ -3749,7 +3633,7 @@ elseif arg[1] == "call" then
 			audit_log(arg[2], O.A.safe_audit_summary(arg[2], args, res, O.V.redact_url))
 		elseif res.ok == false then
 			-- Failed admin attempts matter too (e.g. wrong 2FA codes, refused restores).
-			audit_log(arg[2], "FAILED: " .. tostring(res.error or "error"):sub(1, 96))
+			audit_log(arg[2], "FAILED: " .. tostring(res.error or "error"):sub(1, 96), true)
 		end
 	end
 	print(json.stringify(res))

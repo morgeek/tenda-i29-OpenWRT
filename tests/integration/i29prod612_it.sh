@@ -74,12 +74,16 @@ is "counters under the stock keys" /tmp/d.json '@.netdev["eth1"].hw_rmon' ""
 is "no radio temperature made up" /tmp/d.json '@.thermal.rf5_temp_c' ""
 
 echo "=== same answer as the plugin"
-for q in '@.ports[*].name' '@.ports[*].up' '@.ports[*].role' '@.ppa.backend' '@.health.checks.ppa_lan' '@.health.checks.steerd' '@.health.checks.ucloud_stopped' '@.health.checks.thermal_guard'; do
+for q in '@.ports[*].name' '@.ports[*].up' '@.ports[*].role' '@.ppa.backend' '@.health.alerts[*]' '@.health.checks.settings_kept' '@.health.checks.steerd' '@.health.checks.thermal_guard'; do
 	[ "$(j /tmp/d.json "$q")" = "$(j /tmp/p.json "$q")" ] && ok "$q: $(j /tmp/d.json "$q")" || ko "$q: i29prod '$(j /tmp/d.json "$q")', plugin '$(j /tmp/p.json "$q")'"
 done
 for q in '@.radios[*].ifname' '@.stations[*].mac' '@.stations[*].ifname'; do
 	[ "$(j /tmp/d.json "$q" | tr ' ' '\n' | sort | tr '\n' ' ')" = "$(j /tmp/p.json "$q" | tr ' ' '\n' | sort | tr '\n' ' ')" ] && ok "$q: $(j /tmp/d.json "$q")" || ko "$q: i29prod '$(j /tmp/d.json "$q")', plugin '$(j /tmp/p.json "$q")'"
 done
+
+# The same checks, not one more: the plugin lost those of Tenda's system (PPA, ucloud) and i29prod went on giving them
+names() { j "$1" '@.health.checks' | grep -o '"[a-z_]*"' | sort | tr '\n' ' '; }
+[ -n "$(names /tmp/d.json)" ] && [ "$(names /tmp/d.json)" = "$(names /tmp/p.json)" ] && ok "health checks: $(names /tmp/d.json)" || ko "health checks: i29prod '$(names /tmp/d.json)', plugin '$(names /tmp/p.json)'"
 
 echo "=== a cable pulled out and put back"
 ip link set xlan0 down; sleep 4; ip link set xlan0 up; sleep 4

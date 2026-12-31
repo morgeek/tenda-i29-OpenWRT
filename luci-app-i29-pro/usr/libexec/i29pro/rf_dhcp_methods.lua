@@ -85,11 +85,11 @@ function M.getModeStatus(ctx)
 	return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
 end
 
--- Closed (caps.rts): the driver has the command since patch 0060, but gives the value only to the networks on the air at
--- that moment. It would be lost at the next Wi-Fi reload, while /pro/ shows it as set.
+-- Closed (caps.rts) until trial E86 has passed on the i29. The driver has the command since patch 0060, and since patch 0068
+-- each network that starts gets the value too; both ran on the simulated chip only.
 function M.setRtsThreshold(args, ctx)
 	if not ctx.O.caps().rts then
-		return { ok = false, refused = "rts", error = "The Wi-Fi driver of the i29 does not keep an RTS threshold" }
+		return { ok = false, refused = "rts", error = "An RTS threshold has not been tried on the i29 yet" }
 	end
 	local r = tostring(args.radio or "")
 	if r ~= "radio0" and r ~= "radio1" then

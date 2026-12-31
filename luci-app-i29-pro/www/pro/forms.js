@@ -337,16 +337,6 @@
         });
       });
     }
-    if ($('apmod-reclaim-btn')) {
-      $('apmod-reclaim-btn').addEventListener('click', function () {
-        $('apmod-reclaim-btn').disabled = true;
-        callApi('reclaimApModules', { persist: !!($('apmod-persist') && $('apmod-persist').checked) }).then(function (r) {
-          toast(r.ok ? t('toast_apmod_ok', { mem: Math.round((r.mem_avail_kb || 0) / 1024) }) : t('failed'), !r.ok);
-          loadHardwareOverview(); refreshAll(false);
-        }).catch(function () { $('apmod-reclaim-btn').disabled = false; });
-      });
-    }
-
     if ($('roam-refresh-btn')) $('roam-refresh-btn').addEventListener('click', loadRoamEvents);
     if ($('ab-save-a')) $('ab-save-a').addEventListener('click', function () { saveAbSnap('A'); });
     if ($('ab-save-b')) $('ab-save-b').addEventListener('click', function () { saveAbSnap('B'); });
@@ -655,7 +645,6 @@
         var isSt = (m === 'static');
         $('ipv6-addr').disabled = !isSt;
         $('ipv6-gw').disabled = !isSt;
-        $('ipv6-ra').disabled = (m === 'disabled');
       });
     }
     if ($('ipv6-cfg-form')) {
@@ -664,10 +653,9 @@
         var mode = $('ipv6-mode').value;
         var addr = $('ipv6-addr').value.trim();
         var gw = $('ipv6-gw').value.trim();
-        var ra = $('ipv6-ra').checked;
         askConfirm(t('dlg_ipv6_t'), t('dlg_ipv6_b', { mode: mode }), t('apply')).then(function (yes) {
           if (!yes) return;
-          callApi('setIpv6Config', { mode: mode, ip6addr: addr, ip6gw: gw, accept_ra: ra }).then(function (r) {
+          callApi('setIpv6Config', { mode: mode, ip6addr: addr, ip6gw: gw }).then(function (r) {
             toast(r.ok ? t('toast_ipv6_ok') : (r.error || t('failed')), !r.ok);
             if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
           });

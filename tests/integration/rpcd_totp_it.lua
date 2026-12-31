@@ -120,7 +120,7 @@ r = call("getTotpStatus", { ubus_rpc_session = SID })
 assert(r.enabled == false and r.broken == nil and not gated(call("setLed", { ubus_rpc_session = SID, mode = "bogus" })), "repaired: 2FA is off")
 
 -- Audit trail: blocked password-only attempt and failed 2FA codes are recorded
-local af = io.open("/etc/i29pro_audit.log"); local audit = af and af:read("*a") or ""; if af then af:close() end
+local af = io.open("/tmp/i29pro_audit.log"); local audit = af and af:read("*a") or ""; if af then af:close() end
 assert(audit:find("BLOCKED: session without 2FA verification", 1, true), "2FA denial not audited")
 assert(audit:find("BLOCKED: the 2FA key is damaged", 1, true), "damaged key not audited")
 assert(audit:find('"action":"manageTotp","detail":"FAILED: Invalid 6-digit TOTP code"', 1, true)

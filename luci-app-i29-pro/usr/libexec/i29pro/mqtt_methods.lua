@@ -66,7 +66,7 @@ function M.haCommand(args, ctx)
 	res = type(res) == "table" and res or {}
 	local ok = (res.ok == true)
 	audit_log("haCommand", string.format("%s %s%s from Home Assistant: %s", cmd, on and "on" or "off",
-		mac ~= "" and (" " .. mac) or "", ok and "done" or ("FAILED " .. tostring(res.error or "error"):sub(1, 60))))
+		mac ~= "" and (" " .. mac) or "", ok and "done" or ("FAILED " .. tostring(res.error or "error"):sub(1, 60))), true)
 	return { ok = ok, error = (not ok) and tostring(res.error or "failed") or nil }
 end
 

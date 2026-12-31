@@ -10,7 +10,6 @@ ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
 SRC=${I29_REPO_ROOT:-/src}
 PLUGIN=$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro
-export I29_PLATFORM=owrt
 
 echo "=== OpenWrt 25.12 with the packages of the image"
 mkdir -p /var/lock /var/run/ubus /var/run/hostapd /tmp/log /tmp/resolv.conf.d /tmp/apk-cache

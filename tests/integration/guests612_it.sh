@@ -23,7 +23,6 @@ for try in 1 2 3 4; do
 done
 [ "$ok_apk" = 1 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
-export I29_PLATFORM=owrt
 # In a container this loop of netifd's scripts never sees the end of the file that lists the drivers
 sed -i -e 's/while (!f.error()) {/for (let l = f.read("line"); length(l); l = f.read("line")) {/' -e 's/let data = trim(f.read("line"));/let data = trim(l);/' /lib/netifd/utils.uc
 cat > /lib/netifd/wireless/fake.sh <<'S'

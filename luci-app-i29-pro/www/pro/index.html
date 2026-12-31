@@ -63,8 +63,6 @@
         <button id="fpw-btn" type="button" class="btn btn-primary btn-block" data-i18n="fpw_btn">Save and continue</button>
       </div>
       <div class="login-foot">
-        <a data-cap="luci" href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
-        <span data-cap="luci" aria-hidden="true">•</span>
         <span class="muted">Linux 6.12 LTS • AX3000</span>
       </div>
     </form>
@@ -99,7 +97,6 @@
       </nav>
       <div class="side-foot">
         <button id="wizard-open-btn" type="button" class="side-link side-btn" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
-        <a data-cap="luci" class="side-link" href="/cgi-bin/luci/" data-i18n="classic_luci">Classic LuCI</a>
         <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics_short">Prometheus /metrics</a>
         <a class="side-link" href="/cgi-bin/status.json" target="_blank" rel="noopener" data-i18n="json_api_short">JSON /status.json</a>
       </div>
@@ -555,7 +552,6 @@
               <label class="field"><span data-i18n="ipv6_addr_lbl">IPv6 Address / Prefix</span><input id="ipv6-addr" type="text" maxlength="49" placeholder="fd00::7/64"></label>
               <label class="field"><span data-i18n="ipv6_gw_lbl">IPv6 Gateway (optional)</span><input id="ipv6-gw" type="text" maxlength="45" placeholder="fe80::1"></label>
               <div class="row-gap">
-                <label class="check-lbl"><input id="ipv6-ra" type="checkbox" checked> <span data-i18n="ipv6_ra_lbl">Accept Router Advertisements (RA)</span></label>
                 <button id="ipv6-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
               </div>
             </form>
@@ -1269,6 +1265,7 @@
             </article>
             <article class="card">
               <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
+              <p id="fw-commit" class="muted" hidden></p>
               <div class="row-gap mb-10">
                 <input id="fw-file-in" type="file" accept=".bin">
                 <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
@@ -1310,14 +1307,6 @@
                 <button type="submit" class="btn btn-sm" data-i18n="save">Save</button>
               </form>
             </article>
-            <article class="card" data-cap="ap_modules">
-              <h2 data-i18n="apmod_title">AP-Mode Kernel RAM Reclaim</h2>
-              <p id="apmod-summary" class="muted mono">—</p>
-              <div class="row-gap">
-                <label class="check-lbl"><input id="apmod-persist" type="checkbox" checked> <span data-i18n="apmod_persist">Persist at boot (/etc/rc.local)</span></label>
-                <button id="apmod-reclaim-btn" type="button" class="btn btn-sm" data-i18n="apmod_btn">Reclaim Unused Modules</button>
-              </div>
-            </article>
           </div>
           <article class="card" data-cap="snmp">
             <h2 data-cap="snmp">SNMP</h2>
@@ -1347,7 +1336,7 @@
             <div class="grid-2">
               <article class="card">
                 <h2 data-untried data-i18n="pw_title">Change Root Password</h2>
-                <p class="muted" data-i18n="pw_desc">Updates SSH &amp; LuCI password via passwd root (never logged in arguments).</p>
+                <p class="muted" data-i18n="pw_desc">Updates the password of SSH and of this page via passwd root (never logged in arguments).</p>
                 <form id="pw-form" class="diag-form">
                   <input id="pw-new" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="New root password (12–64 chars)" data-i18n-placeholder="pw_new_ph" required>
                   <input id="pw-conf" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="Confirm password" data-i18n-placeholder="pw_conf_ph" required>
@@ -1465,7 +1454,6 @@
                 <div class="row-gap">
                   <button id="bk-btn" type="button" class="btn btn-primary" data-i18n="bk_btn">Download Backup (.tar.gz)</button>
                   <button id="diag-anon-btn" type="button" class="btn" data-i18n="diag_anon_btn">Export Anonymized Diag</button>
-                  <a data-cap="luci" href="/cgi-bin/luci/admin/system/flashops" class="btn" data-i18n="flash_luci">Flash Firmware (LuCI)</a>
                   <button id="reboot-btn" type="button" class="btn btn-danger" data-i18n="reboot_btn">Reboot Router</button>
                 </div>
                 <div class="led-row">

@@ -4,6 +4,7 @@ local M = {}
 
 local FW_UPLOAD = "/tmp/i29_fw_upload.bin"
 local FW_APPLY = "/tmp/i29_fw_apply.bin"
+local FW_LOG = "/tmp/i29_upgrade.log"
 
 local function fw_board(readfile)
 	return readfile("/tmp/sysinfo/board_name") or ""
@@ -417,8 +418,20 @@ function M.applyFirmwareUpgrade(args, ctx)
 		os.execute("/usr/sbin/i29-cfgbackup save >/dev/null 2>&1")
 	end
 	os.execute(string.format("logger -t i29-upgrade 'starting sysupgrade sha256=%s keep_config=%s'; sync", want, tostring(args.keep_config ~= false)))
-	os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >/tmp/i29_upgrade.log 2>&1 || rm -f %s) </dev/null &' ", flag, FW_APPLY, O.FW_LOCK))
+	-- If it stops, the i29 goes on as before: the memory of the image is free again, and getFirmwareUpgrade says why. The lock
+	-- goes last: without it the rest is there. Nothing of it holds the output of this call: rpcd answers the page when that closes
+	os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >%s 2>&1 || { rc=$?; " ..
+		"logger -t i29-upgrade \"sysupgrade stopped with code $rc\"; echo \"i29rc=$rc\" >>%s; rm -f %s; rm -f %s; }) </dev/null >/dev/null 2>&1 &' ",
+		flag, FW_APPLY, FW_LOG, FW_LOG, FW_APPLY, O.FW_LOCK))
 	return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
+end
+
+-- What became of the upgrade that applyFirmwareUpgrade has started. One that works answers nothing: the i29 restarts
+function M.getFirmwareUpgrade(ctx)
+	if ctx.fs.stat(ctx.O.FW_LOCK) then return { ok = true, running = true, failed = false } end
+	local out = ctx.readfile(FW_LOG) or ""
+	local text, rc = out:match("^(.-)%s*i29rc=(%d+)%s*$")
+	return { ok = true, running = false, failed = rc ~= nil, code = tonumber(rc), sysupgrade_msg = text and text:sub(-1500) }
 end
 
 function M.setUplinkWatchdog(args, ctx)

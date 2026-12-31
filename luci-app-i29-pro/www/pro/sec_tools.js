@@ -62,7 +62,7 @@
           lrssi_2: Number($('steer-l2').value),
           rssi_delta: Number($('steer-delta').value)
         }).then(function (r) {
-          toast(r.ok ? t('toast_steer_ok') : (r.error || t('failed')), !r.ok);
+          toast(r.ok ? t('toast_bsteer_ok') : (r.error || t('failed')), !r.ok);
           refreshAll(true);
         });
       });

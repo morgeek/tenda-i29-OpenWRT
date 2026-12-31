@@ -421,11 +421,11 @@ static void owrt_eval_health(void)
 	g.chk_overlay_ok = g.ov_avl_kb >= 300;
 	g.chk_ucloud_stopped = true;
 	g.chk_cron_clean = g.cron_clean;
+	g.chk_settings_kept = !g.owrt || owrt_settings_kept();
 	{
 		const struct { bool ok; const char *msg; } c[] = {
 			{ g.chk_thermal_guard, "i29-thermal stopped" },
 			{ g.chk_temp_ok, "Radio temperature >= 95C or unreadable" },
-			{ g.chk_ppa_lan && g.chk_ppa_wan, "Hardware flow offload disabled" },
 			{ g.chk_watchdog, "procd not running" },
 			{ g.chk_steerd, "Band steering daemon stopped" },
 			{ g.chk_mem_ok, "Low available RAM (< 15 MiB)" },
@@ -437,7 +437,7 @@ static void owrt_eval_health(void)
 			if (!c[i].ok)
 				str_copy(g.alerts[n++], 64, c[i].msg);
 	}
-	if (g.owrt && !owrt_settings_kept() && n < MAX_ALERTS)
+	if (!g.chk_settings_kept && n < MAX_ALERTS)
 		str_copy(g.alerts[n++], 64, "Settings in RAM only (/overlay not mounted)");
 	{
 		char ub[64];

@@ -62,7 +62,6 @@
 #define MAX_HOSTS             256
 #define MAX_ALERTS            12
 #define CMD_BUF_SZ            32768
-#define FILE_BUF_SZ           32768
 #define PROM_TMP_PATH         "/tmp/i29prod.prom.tmp"
 #define PROM_PATH             "/tmp/i29prod.prom"
 /* Written by i29-health-guard.sh while a Wi-Fi band is down: one line, the alert text */
@@ -360,6 +359,7 @@ struct i29_state {
 	bool chk_overlay_ok;
 	bool chk_ucloud_stopped;
 	bool chk_cron_clean;
+	bool chk_settings_kept;
 	char alerts[MAX_ALERTS][64];
 	int n_alerts;
 

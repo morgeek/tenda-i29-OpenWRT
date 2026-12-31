@@ -183,9 +183,6 @@
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
     syncCsaBtn();
   }
-  function showLoginLuci(on) {
-    document.querySelectorAll('#login-view [data-cap="luci"]').forEach(function (el) { el.classList.toggle('cap-off', !on); });
-  }
   function csaPossible(band) { return cap(band === '5g' ? 'csa_5' : 'csa_24'); }
   function syncCsaBtn() {
     if ($('rcfg-csa-btn') && $('rcfg-band')) $('rcfg-csa-btn').hidden = !csaPossible($('rcfg-band').value);
@@ -399,6 +396,7 @@
     });
     state.sid = '';
     state.pendingSid = '';
+    state.fwFlashing = false;
     try { sessionStorage.removeItem(SID_KEY); } catch (e) {}
     $('app-shell').hidden = true;
     $('login-view').hidden = false;
@@ -1042,7 +1040,6 @@
     state.lastData = Object.assign({}, state.lastData || {}, d);
     if (d.caps) applyCaps();
     if (d.utc_offset) renderClockHint(d.utc_offset);
-    if (d.security) { try { localStorage.setItem('i29_luci', cap('luci') ? '1' : '0'); } catch (e) {} }
     if (d.web_timeout_s != null) state.idleSec = Number(d.web_timeout_s) || 0;
     calcStaRates(state.lastData.stations || [], Date.now());
     recordClientHistory(state.lastData.stations || []);
@@ -1076,6 +1073,7 @@
   }
 
   function onPollOk(d) {
+    if (state.fwFlashing) { applyData(d); return; }   // it answers until the upgrade restarts it: the banner stays
     if (state.failCount >= 2) toast(t('toast_reconn_ok'));
     state.failCount = 0; state.failSince = 0;
     if ($('reconn-banner')) $('reconn-banner').hidden = true;
@@ -1597,8 +1595,7 @@
     if (!state.sid || !state.idleSec) return;
     if (Date.now() - state.lastInput >= state.idleSec * 1000) logout(t('idle_out'));
   }, 5000);
-  // The login page cannot ask the router whether LuCI is installed: it goes by the last sign-in from this browser.
-  try { showLoginLuci(localStorage.getItem('i29_luci') === '1'); } catch (e) { showLoginLuci(false); }
+  try { localStorage.removeItem('i29_luci'); } catch (e) {}   // kept by the versions that had a link to LuCI
 
   // Boot
   (function initLoginAndSidebarUi() {

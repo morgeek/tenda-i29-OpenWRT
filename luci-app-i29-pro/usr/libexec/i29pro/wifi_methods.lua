@@ -470,7 +470,6 @@ function M.manageMultiPsk(args, ctx)
 
 	local w = exec_out("uci show wireless")
 	local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
-	local pfile_uci = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
 	local target = psk_file_path(sec)
 	local entries = O.psk_entries(sec, w, true)
 
@@ -625,11 +624,10 @@ function M.csaSwitchChannel(args, ctx)
 		return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
 	end
 
-	local ri, bw
+	local bw
 	local info = exec_out("iw dev " .. wifi_real(ifn) .. " info 2>/dev/null")
 	bw = tonumber(info:match("width:%s*(%d+)")) or ((band == "5g") and 80 or 20)
 	local cf1 = freq
-	local mode_flag = (band == "5g") and "vht" or "ht"
 	if band == "24g" then
 		bw = 20
 	elseif bw >= 80 then

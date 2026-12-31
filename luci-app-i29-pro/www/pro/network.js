@@ -124,11 +124,9 @@
         $('ipv6-mode').value = v6.mode || 'slaac';
         $('ipv6-addr').value = v6.ip6addr || '';
         $('ipv6-gw').value = v6.ip6gw || '';
-        $('ipv6-ra').checked = (v6.accept_ra !== false);
         var isStaticV6 = ($('ipv6-mode').value === 'static');
         $('ipv6-addr').disabled = !isStaticV6;
         $('ipv6-gw').disabled = !isStaticV6;
-        $('ipv6-ra').disabled = ($('ipv6-mode').value === 'disabled');
       }
 
       var htb = $('hosts-tbody'); clearEl(htb);
@@ -248,14 +246,6 @@
       if ($('btn-mode-sel') && document.activeElement !== $('btn-mode-sel')) {
         $('btn-mode-sel').value = r.button_mode || 'led_stealth';
       }
-      var am = r.ap_modules || {};
-      if ($('apmod-summary')) {
-        $('apmod-summary').textContent = t('apmod_status', { n: am.loaded_count || 0, kb: am.reclaimable_kb || 0 });
-      }
-      if ($('apmod-reclaim-btn')) {
-        $('apmod-reclaim-btn').disabled = !(am.loaded_count > 0);
-      }
-
       var tl = r.tx_limit || {};
       var txb = $('txlim-badges');
       if (txb) {

@@ -8,7 +8,6 @@ fail=0
 ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
 SRC=${I29_REPO_ROOT:-/src}
-export I29_PLATFORM=owrt
 if ! command -v lua >/dev/null; then
 	mkdir -p /tmp/apk-cache
 	apk update >/dev/null 2>&1 || true

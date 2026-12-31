@@ -7,7 +7,6 @@ fail=0
 ok() { echo "  ok   $*"; }
 ko() { echo "  FAIL $*"; fail=1; }
 SRC=${I29_REPO_ROOT:-/src}
-export I29_PLATFORM=owrt
 if ! { command -v openssl >/dev/null && command -v lua >/dev/null; }; then
 	mkdir -p /tmp/apk-cache
 	apk update >/dev/null 2>&1 || true
@@ -186,10 +185,14 @@ case "$r" in *very-secret-token*) ko "a token is shown" ;; *Bearer*) ok "a token
 echo "=== the log of the changes"
 r=$(call getAuditLog)
 [ "$(field "$r" 'entries[0].action')" = setSnmpConfig ] && ok "the last change comes first" || ko "$(field "$r" 'entries[0]')"
-case "$(cat /etc/i29pro_audit.log)" in *$T*|*secret-topic*|*secret-key*|*cf-token*|*"PRIVATE KEY"*) ko "a secret is in the log" ;; *) ok "no secret in the log" ;; esac
+case "$(cat /tmp/i29pro_audit.log /etc/i29pro_audit.log)" in *$T*|*secret-topic*|*secret-key*|*cf-token*|*"PRIVATE KEY"*) ko "a secret is in the log" ;; *) ok "no secret in the log" ;; esac
 for a in setLedSchedule setMetricsToken setWebhookUrl uploadTlsCert manageNdr saveConfigBaseline setAcmeConfig; do grep -q "\"$a\"" /etc/i29pro_audit.log || ko "$a is not in the log"; done
-n=$(field "$r" 'entries[*].action' | grep -c .); echo 'not json {' >> /etc/i29pro_audit.log
+n=$(field "$r" 'entries[*].action' | grep -c .); echo 'not json {' >> /tmp/i29pro_audit.log
 [ "$(field "$(call getAuditLog)" 'entries[*].action' | grep -c .)" = "$n" ] && ok "a damaged line does no harm" || ko "damaged line"
+# S18: a change is in the flash at once, a refusal within the hour
+A=$(sha256sum < /etc/i29pro_audit.log); call setQosConfig '{"enabled":true,"down_kbps":-1}' >/dev/null; call setQosConfig '{"enabled":true,"down_kbps":-1}' >/dev/null
+[ "$(field "$(call getAuditLog)" 'entries[*].detail' | head -n 2 | grep -c ^FAILED)" = 2 ] && [ "$(sha256sum < /etc/i29pro_audit.log)" = "$A" ] && ok "two refusals: in the log, and nothing written in the flash" || ko "refusals: $(tail -n 3 /tmp/i29pro_audit.log)"
+rm /tmp/i29pro_audit.log; [ "$(field "$(call getAuditLog)" 'entries[*].action' | grep -c .)" -ge 7 ] && ok "after a restart the log goes on from the flash" || ko "$(call getAuditLog)"
 
 echo "=== the limit of speed"
 r=$(call getQosConfig)

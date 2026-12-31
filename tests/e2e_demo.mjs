@@ -472,7 +472,7 @@ async function main() {
     await page.locator('#health-alerts-detail .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
     const alertCnt = await page.locator('#health-alerts-detail .alert-item').count();
     assert(alertCnt >= 2, `Expected >= 2 alert explanation cards, got ${alertCnt}`);
-    await page.locator('#health-alerts-detail', { hasText: 'steerd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Band Steering Stopped' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: 'Settings Not Kept' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -487,7 +487,7 @@ async function main() {
     await page.click('#health-explain-btn');
     await page.locator('#health-alerts-detail').waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#lang-select', 'fr');
-    await page.locator('#health-alerts-detail', { hasText: 'Band-Steering (steerd) arrêté' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Aiguillage de bande arrêté' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#lang-select', 'en');
     await page.locator('#health-alerts-detail .alert-item button:has-text("Admin & Security")').click();
     await page.locator('#ndr-tbody .ndr-ev-exp').waitFor({ state: 'visible', timeout: 5000 });
@@ -602,7 +602,7 @@ async function main() {
     await o.waitForSelector('#app-shell:not([hidden])');
     await o.locator('#kpi-link', { hasText: 'LAN0/PoE' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(!(await o.isVisible('#kpi-ppa')), '6.12: the PPA tile is shown');
-    assert.equal(await o.locator('a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: a dead LuCI link is shown');
+    assert.equal(await o.locator('a[href*="cgi-bin/luci"]').count(), 0, 'A link to LuCI, which is not in the image');
     // No page may speak of what only the stock system has, nor give a number the driver does not measure.
     const STOCK_ONLY = /\bPPA\b|EIP-?97|GSWIP|MTLK|iwlwav|steerd|limitTemperature|ap_watchdog|ucloud|Tenda ?UI|\b4\.9\b|SNR|OpenWrt Pro|undefined|NaN|\bnull\b/i;
     const seen = async (where) => {
@@ -699,13 +699,14 @@ async function main() {
     await steer(true);
     assert.equal(await o.evaluate(() => window.lastSteer && window.lastSteer.en_btm), true, '6.12: a box that nobody sees switches 802.11v off');
     await steer(false);
-    await shown('system', ['#uplink-form', '#btn-mode-form', '#cpu-prof-form'], ['#snmp-form', '#cpu-prof-na', '#apmod-reclaim-btn']);
+    await shown('system', ['#uplink-form', '#btn-mode-form', '#cpu-prof-form'], ['#snmp-form', '#cpu-prof-na']);
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
     await o.check('#up-en');
     await o.click('#uplink-form button[type=submit]');
     await o.locator('#uplink-badges', { hasText: 'Connection up' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(/0123456(?!7)/.test(await o.locator('#fw-commit').innerText()), '6.12: the page does not say which image runs');
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
     await shown('security', ['#sec-subtabs', '#webto-form'], []);
@@ -727,13 +728,37 @@ async function main() {
       document.querySelector('#fw-check-btn').click();
     });
     await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
+    // An upgrade that stops (A50): the banner stays as long as it runs, although the i29 answers; then the page says why
+    await o.click('#fw-check-btn');
+    await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.evaluate(() => {
+      const before = window.fetch;
+      window.fwAsked = 0;
+      window.fetch = (url, opts) => {
+        const q = opts && opts.body && typeof opts.body === 'string' ? JSON.parse(opts.body) : {};
+        if (!q.params || q.params[2] !== 'getFirmwareUpgrade') return before(url, opts);
+        window.fwAsked++;
+        const stopped = window.fwAsked > 2;
+        if (stopped) window.fetch = before;
+        const r = stopped ? { ok: true, running: false, failed: true, code: 3, sysupgrade_msg: 'Failed to write the archive' } : { ok: true, running: true, failed: false };
+        return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, r] }), { status: 200 }));
+      };
+    });
+    await o.click('#fw-flash-btn');
+    await o.waitForSelector('#confirm-dialog[open]');
+    await o.click('#confirm-ok-btn');
+    for (let i = 0; i < 150 && await o.evaluate(() => window.fwAsked) < 2; i++) await o.waitForTimeout(100);   // waitForFunction needs eval, which the page forbids
+    assert.equal(await o.locator('#reconn-banner').isVisible(), true, 'The banner is gone while the upgrade runs');
+    assert.equal(await o.isDisabled('#fw-flash-btn'), true, 'A second upgrade can be asked for while one runs');
+    await o.locator('#fw-check-out', { hasText: /has stopped[\s\S]*Failed to write the archive/ }).waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await o.locator('#reconn-banner').isVisible(), false, 'The page still waits for a restart after the upgrade has stopped');
+    assert.equal(await o.isDisabled('#fw-check-btn'), false, 'No new try after an upgrade that stopped');
     await o.click('.nav-btn[data-tab="security"]');
     await o.click('#ssub-tab-posture');
     await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
     await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
     await o.click('#webto-form button[type=submit]');
     await o.waitForSelector('#login-view:not([hidden])', { timeout: 15000 });
-    assert.equal(await o.locator('#login-view a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: LuCI link on the login page');
     // Sign-in: the page says why it is refused, from what the web server and the router answer
     const refused = async (answers, words) => {
       await o.evaluate((a) => {

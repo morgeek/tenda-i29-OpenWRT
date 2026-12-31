@@ -182,6 +182,22 @@
         if ($(id)) $(id).disabled = !!busy;
       });
     }
+    // The i29 goes on answering for a moment, then restarts. If it still answers and nothing runs any more, sysupgrade has stopped
+    function watchUpgrade() {
+      if (!state.fwFlashing) return;
+      callApi('getFirmwareUpgrade', undefined, 5000).then(function (r) {
+        if (r.running) return;
+        state.fwFlashing = false;
+        setFwBusy(false);
+        if (!r.failed) return;
+        state.failCount = 0; state.failSince = 0;
+        if ($('reconn-banner')) $('reconn-banner').hidden = true;
+        if ($('fw-check-out')) $('fw-check-out').textContent = t('fw_res_stopped') + (r.sysupgrade_msg ? '\nsysupgrade: ' + r.sysupgrade_msg : '');
+        toast(t('fw_res_stopped'), true);
+      }).catch(function () {}).then(function () {
+        if (state.fwFlashing) setTimeout(watchUpgrade, 3000);
+      });
+    }
     if ($('fw-upload-btn') && $('fw-file-in')) {
       $('fw-upload-btn').addEventListener('click', function () {
         var f = $('fw-file-in').files && $('fw-file-in').files[0];
@@ -227,10 +243,12 @@
             }
             toast(t('ok'), false);
             // Show live reconnect banner immediately while sysupgrade flashes and reboots.
+            state.fwFlashing = true;
             state.failCount = 2;
             state.failSince = Date.now();
             if ($('reconn-banner')) $('reconn-banner').hidden = false;
             if ($('reconn-sec')) $('reconn-sec').textContent = '0';
+            setTimeout(watchUpgrade, 3000);
           }).catch(function () { setFwBusy(false); toast(t('failed'), true); });
         });
       });

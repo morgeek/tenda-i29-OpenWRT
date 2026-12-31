@@ -40,7 +40,7 @@
   var txLimit = { tx24: 20, tx5: 23, live_24_dbm: 20, live_5_dbm: 23, eu_24_max: 20, eu_5_max: 23 };
   var health = {
     ok: !demoAlert,
-    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot', 'Settings in RAM only (/overlay not mounted)', 'Settings not put back after the installation'] : [],
+    alerts: demoAlert ? ['Band steering daemon stopped', 'Wi-Fi: switched off, too hot', 'Settings in RAM only (/overlay not mounted)', 'Settings not put back after the installation'] : [],
     checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: !demoAlert, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true }
   };
   var ndrRogueCount = demoAlert ? 1 : 0;
@@ -135,7 +135,7 @@
     radio0_1: { section: 'radio0_1', enabled: false, supported: true, encryption: 'psk2-aes', entries: [] }
   };
   var lanCfg = { proto: 'static', ipaddr: '192.168.1.7', netmask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.1' };
-  var ipv6Cfg = { mode: 'slaac', enabled: true, accept_ra: true, ip6addr: '', ip6gw: '' };
+  var ipv6Cfg = { mode: 'slaac', enabled: true, ip6addr: '', ip6gw: '' };
   var vlanCfg = { enabled: true, trunk_port: 'lan0', lan0_trunkflag: true, lan0_vlanid: 1, lan1_trunkflag: false, lan1_vlanid: 10, mgr_vlan: 1, pvid: 1, vlanlist: '1 10' };
   var ssidVlans = { radio1_0: 1, radio0_0: 1, radio0_1: 10, radio1_1: 10 };
   var ssidDisabled = { radio1_0: false, radio0_0: false, radio0_1: false, radio1_1: true };
@@ -206,7 +206,6 @@
         tx_limit: txLimit,
         cpufreq: { profile: cpuProfile, governor: cpuProfile === 'performance' ? 'performance' : 'conservative', cur_mhz: cpuProfile === 'eco' ? 150 : 800, min_mhz: cpuProfile === 'performance' ? 800 : (cpuProfile === 'eco' ? 150 : 600), max_mhz: 800, avail_mhz: [150, 600, 800] },
         rf_thermals: { soc_c: 76, rf24_c: 82, rf5_c: 83 },
-        ap_modules: { loaded_count: 0, reclaimable_kb: 0 },
         gswip_macs: [{ mac: 'a4:83:e7:11:22:33', port: 0, port_label: 'Wi-Fi / PPA', ip: '192.168.1.10', hostname: 'workstation-pro.lan', age: 4, is_static: false }, { mac: '00:11:32:99:88:77', port: 15, port_label: 'eth1 (Uplink)', ip: '192.168.1.1', hostname: 'gateway.lan', age: 1, is_static: false }]
       };
     }
@@ -292,7 +291,7 @@
       return { ok: true, guard_armed: true };
     }
     if (obj === 'i29pro' && method === 'setIpv6Config') {
-      ipv6Cfg = { mode: args.mode || 'slaac', enabled: args.mode !== 'disabled', accept_ra: args.accept_ra !== false, ip6addr: args.ip6addr || '', ip6gw: args.ip6gw || '' };
+      ipv6Cfg = { mode: args.mode || 'slaac', enabled: args.mode !== 'disabled', ip6addr: args.ip6addr || '', ip6gw: args.ip6gw || '' };
       return { ok: true, mode: ipv6Cfg.mode, guard_armed: true };
     }
     if (obj === 'i29pro' && method === 'setHttpsRedirect') {
@@ -533,8 +532,8 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
-      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
+      router_mode: false, ppa: false, wmm_switch: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
@@ -546,7 +545,7 @@
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
   };
-  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
@@ -580,7 +579,7 @@
       var r = body.radios[b]; body.radios[b] = { ifname: r.ifname, channel: r.channel, freq: r.freq, bw_mhz: r.bw_mhz, tx_ant: r.tx_ant, rx_ant: r.rx_ant, dfs_chan: false, dfs_radar_events: [] };
     });
     if (body.ppa) body.ppa = { lan_enabled: false, wan_enabled: false };
-    if (body.system && body.system.cpus) body.system.cpus = 4;
+    if (body.system && body.system.cpus) { body.system.cpus = 4; body.system.commit = '0123456789abcdef0123456789abcdef01234567'; }
     if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
     if (m === 'getStatus') {
       body.caps = OW.caps; body.web_timeout_s = OW.webTimeout; body.utc_offset = OW.utc;
@@ -608,6 +607,7 @@
       if (m === 'getExtendedStatus') extra = { conntrack_count: 142, conntrack_max: 2048, conntrack: [{ proto: 'tcp', src: '192.168.1.10', dst: '1.1.1.1', dport: '443', state: 'ESTABLISHED' }], mounts: [{ dev: '/dev/mtdblock7', total_kb: 3072, used_kb: 1944, avail_kb: 1128, use_pct: '63%', mount: '/overlay' }], dhcp_pool: { enabled: true, start: 100, limit: 150, leasetime: '12h' }, wan_mac: '', port_forwards: [] };
       else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
       else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
+      else if (m === 'getFirmwareUpgrade') extra = { ok: true, running: false, failed: false };
       else if (m === 'setSettingsCopy') {
         health.alerts = health.alerts.filter(function (x) { return x.indexOf('not put back') === -1; });
         extra = { ok: true, reboot: a.action === 'retry' };

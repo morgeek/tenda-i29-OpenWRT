@@ -170,22 +170,6 @@ function M.hardware_overview(ctx)
 		irq_total = eip_irqs
 	}
 
-	local AP_SAFE = {
-		xfrm4_tunnel = true, xfrm4_mode_tunnel = true, xfrm4_mode_transport = true,
-		xfrm4_mode_beet = true, ipcomp = true, ah4 = true, xfrm_user = true,
-		af_key = true, bonding = true, vxlan = true, ip_tunnel = true, veth = true,
-		fuse = true, speed_test = true, network_topology = true, os_identify = true
-	}
-	local ap_list, ap_kb = {}, 0
-	for line in mods_txt:gmatch("[^\n]+") do
-		local mname, msz, mref = line:match("^(%S+)%s+(%d+)%s+(%d+)")
-		if mname and AP_SAFE[mname] and mref == "0" then
-			local kb = math.floor((tonumber(msz) or 0) / 1024 + 0.5)
-			ap_kb = ap_kb + kb
-			ap_list[#ap_list + 1] = { name = mname, kb = kb }
-		end
-	end
-
 	local bmode = readfile("/etc/i29pro_button.mode") or "led_stealth"
 	return {
 		gswip_macs   = macs,
@@ -195,12 +179,7 @@ function M.hardware_overview(ctx)
 		button_mode  = bmode,
 		tx_limit     = ctx.read_tx_limit(),
 		cpufreq      = ctx.read_cpufreq_info(),
-		rf_thermals  = ctx.owrt_temps(),
-		ap_modules   = {
-			loaded_count   = #ap_list,
-			reclaimable_kb = ap_kb,
-			loaded         = ap_list
-		}
+		rf_thermals  = ctx.owrt_temps()
 	}
 end
 
