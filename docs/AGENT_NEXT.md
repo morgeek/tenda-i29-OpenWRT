@@ -36,4 +36,4 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T263, Wi-Fi patch `0064` (`0063` is the draft `#232`), packet path patch `0030`, trial E85, lines W27, S19, A50 and G11.
+Branches start from `dev`. Next free: task T263, Wi-Fi patch `0064` (`0063` is the draft `#232`), packet path patch `0030`, trial E85, lines W28, S19, A52 and G12.

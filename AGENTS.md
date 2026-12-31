@@ -74,7 +74,7 @@ Run what applies to the files you touched, on Linux or in a container, and give 
 | Documents | `python3 tests/test_docs.py`: links, one line for each piece of work, no order of work and no "image on the i29" outside their page |
 | A whole image: upgrade, way back, settings | `tests/vm/i29_vm.py`, `tests/vm/i29_upgrade_paths.py`, with the image of the CI |
 
-Line endings are LF everywhere. With GCC 12 or older on WSL2 and recent systems, the address sanitizer can hang at the start at 100 % CPU: use GCC 13 or newer, or `setarch "$(uname -m)" -R /tmp/t`, always under `timeout 120`.
+Line endings are LF everywhere. With GCC 12 or older on WSL2 and recent systems, the address sanitizer can hang at the start at 100 % CPU: use GCC 13 or newer, or `setarch "$(uname -m)" -R /tmp/t`, always under `timeout 120`. The kernel of WSL2 has no `bridge` family in `nftables`: `guests612_it.sh` and `settings612_it.sh` fail there on that alone; the kernel of the CI has it.
 
 ## 5. Name, and work offered to OpenWrt
 
