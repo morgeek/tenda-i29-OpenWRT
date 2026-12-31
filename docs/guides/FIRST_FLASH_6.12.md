@@ -167,7 +167,7 @@ free
 On the console: the boot loader, `guard: ...`, then Linux. White light: the system. Blue light that blinks: the rescue system.
 
 1. Wait 4 minutes. After two, the system tells the guard that it works.
-2. Connect the i29 to your home network: the data socket of the injector, or LAN1. The i29 asks your home router for an address, under the name `OpenWrt`: look for it in the list of devices of that router. It is not there? A computer that is cabled to the i29 reaches it at `169.254.29.29` too (give yourself `169.254.29.2/16` if it has no address).
+2. Connect the i29 to your home network: the data socket of the injector, or LAN1. The i29 asks your home router for an address, under the name `OpenWrt`: look for it in the list of devices of that router. It is not there? A computer that is cabled to the i29 reaches it at `169.254.29.29` too (give yourself `169.254.29.2/16` if it has no address). **This address and `fe80::29` are the same on every i29**, so that they can be written here. With two i29 on one network they answer for either: connect the computer to one i29 alone, with its cable to the network taken out, or use the address that the home router gave to each.
 3. **It has no password yet.** Open `https://<address>/pro/` at once: it asks you to choose one. The browser warns once about the certificate, which the router made itself.
 4. In the page: both Wi-Fi networks, the name of the router. **Leave the country and the channels as they are.** Then a phone on each band.
 5. On the console: `i29-state status` must say `main system, 0 attempt(s) not confirmed`. Then `i29-cfgbackup save`: a copy of the settings outside the place where they live.

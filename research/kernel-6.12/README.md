@@ -195,6 +195,26 @@ The port follows OpenWrt 25.12.6. [`port/openwrt-update.sh`](port/openwrt-update
 OpenWrt has corrected since then to 25.12.7, the web server first (a hole that needs no password), and the kernel from 6.12.112 to 6.12.122 (T184).
 Before the next kernel, read K7 in [`port/apply.sh`](port/apply.sh). The build stops on any other version.
 
+### What the port has changed since our commit
+
+Our base is `04bbf10` (2026-12-13), between its alpha 5 and its alpha 6. Read up to **alpha 10** (`abb4fdc`, 2026-12-31). The port has the same processor and Wi-Fi chip, with another firmware (`gen6`, ours is `gen6b`). A change is taken by itself: our patches do not apply on its present head ([why](../../docs/history/SIMILAR_PROJECTS.md#upstream-fixes-since-our-base), with its former commit numbers).
+
+| Commit | What it does | Here |
+|---|---|---|
+| `28563bb`, `802c1d7`, `82dc8bf` | Several networks, reload and restart of the firmware | Ours: `0002`, `0009` |
+| `c710671` | Statuses, locks, scan, beacons | Ours: `0031` to `0052`, read point by point |
+| `8899e18` | Upload from the Wi-Fi to the cable | Taken: `0013`, `datapath/0006` |
+| `9d25500` | Group frames | Ours: `0010`, with the bit of our chip |
+| `90d9760` | Flow table read again when a network appears | Not needed: `flow_offloading` is off, the i29 is a bridge |
+| `26851e8` | Bytes, retries and failures of each device, counted by the firmware | To compare with ours (`0022`, `0029`, `0030`, `0057`): what is missing goes with W9 |
+| `f0c88c3` | The chip stops before its memory is given back | W30 |
+| `25029e5` | VLANs of the switch | **To take: W29** |
+| `ff1f0b9`, `e2669d7` | Client mode; the bridge behind a client is off there, its firmware refuses it | W12 |
+| `89fc2d5`, `abb4fdc` | Hardware table for routed traffic, PPPoE | F12: the i29 routes nothing |
+| OpenWrt 25.12.7 | Security updates | Taken by `openwrt-update.sh`, above |
+
+The numbers W and F are lines of [the plan](../../docs/PLAN.md).
+
 ### The same bytes twice
 
 Two builds of one commit give the same images (T185). Anybody can build again the image that runs on an i29, and check that it holds nothing

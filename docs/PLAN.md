@@ -6,7 +6,7 @@ The goal, the order, and **the only list of open work**. State: 2026-12-31. What
 
 One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install. The i29 is an access point; a router mode may come after the release (F12).
 
-**Eight objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. The first seven are for the release `v6.0.0`, the eighth comes after it. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it. HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section.
+**Eight objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. The first seven, and in the eighth all that Tenda's system does, are for the release `v6.0.0`; what comes from OpenWrt follows it. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it. HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section.
 
 | # | Objective | Reached when | Today | Lines |
 |---|---|---|---|---|
@@ -17,21 +17,22 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 | **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | 64 devices per band, transmit power, another country, protection against heat: done (HWF §52, §55). Left: the radar channels, the slow clock for an hour | W7, W14, S11 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Most of it passed on image 15 (HWF §52, §53). Left: what needs a phone, a button or a power cut | U1, U4, W5, W10, B4, A3, S11 |
 | **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | GitHub and a PC build the same bytes. The [guide](guides/FIRST_FLASH_6.12.md) and the [folder to publish](../research/kernel-6.12/README.md#the-folder-of-a-release) are written, tried by nobody else. No download yet | A16, G10, G12 |
-| **8** | **Every function that Tenda's system had, but its cloud and its controller, and the ones wanted from OpenWrt** (maintainer, 2026-12-25): 802.11r, client mode, channel load, RTS threshold; router mode if the memory allows it | Each line of [the comparison](STATUS.md#compared-with-tendas-system) is proven on the i29, or taken out by the maintainer | [After the release](#after-the-release) | F1, F2, F4, F7, F8, F9, F11, F12, W8, W12, W25, W28 |
+| **8** | **Every function that Tenda's system had, but its cloud and its controller, and the ones wanted from OpenWrt** (maintainer, 2026-12-25): 802.11r, client mode, channel load, RTS threshold; router mode if the memory allows it | Each line of [the comparison](STATUS.md#compared-with-tendas-system) is proven on the i29, or taken out by the maintainer | [Before the release](#what-tendas-system-does-and-ours-does-not-yet) for Tenda's functions, [after it](#after-the-release) for the others | Tenda's: F4, F7b, F8, F9, W8, W11, W12, W25, W28, W29. The others: F1, F2, F7, F12 |
 
 ## The order
 
-**Before everything: a defect seen on the i29.** Then one image that holds all of `dev`, and its long runs. What is new waits for the release (maintainer, 2026-12-25). An image is named by its version and its commit; the numbers (13 to 18.3) are those of the trials until 2026-12-28.
+**Before everything: a defect seen on the i29.** Then as few images as possible, because each one takes two hours and a half to build (maintainer, 2026-12-31): one now, for the defects; one with all that Tenda's system does and ours does not yet; the long runs on that one. **A function that waits for its trial is in the image, closed, and is opened on the i29 itself:** no image is built only to open it. An image is named by its version and its commit; the numbers (13 to 18.3) are those of the trials until 2026-12-28.
 
 | Stage | What it is | It ends when |
 |---|---|---|
 | **1. One image of `dev` on the i29** | Today the i29 has the kernel of `v6.2` and newer pages put in by hand (R15). `dev` holds the corrections of [the audit](../CHANGELOG.md) (T262), D18 among them | [The checks of a new image](guides/I29_TRIALS.md#with-each-new-image) pass |
-| **2. The long runs**, on that image, unchanged | [The release criteria](STATUS.md#release-criteria) | Each one is proven, or accepted as a limit by the maintainer |
-| **3. The release `v6.0.0`** | With [`tools/make_release.py`](../tools/make_release.py), after G12 | The maintainer publishes it |
+| **2. One image with Tenda's missing functions** | [The list](#what-tendas-system-does-and-ours-does-not-yet), on one branch | Each one has passed its trial on the i29, or the maintainer has taken it out |
+| **3. The long runs**, on that image, unchanged | [The release criteria](STATUS.md#release-criteria) | Each one is proven, or accepted as a limit by the maintainer |
+| **4. The release `v6.0.0`** | With [`tools/make_release.py`](../tools/make_release.py), after G12 | The maintainer publishes it |
 
 - **A change of the packet path or of the Wi-Fi is on by default once its trial has passed,** one at a time, never before. What is on today: [`STATUS.md`](STATUS.md#what-runs).
 - Nothing restarts, reloads or cuts the Wi-Fi during a watch.
-- `main` follows `dev` when its CI is green. The gate `round612` upgrades from the latest green build of `dev` and goes back to it, not from the image that the i29 has.
+- `main` follows `dev` when the CI of `dev` is green, by a pull request that the agent named by the maintainer merges (2026-12-31). The gate `round612` upgrades from the latest green build of `dev` and goes back to it, not from the image that the i29 has.
 
 ## What is left
 
@@ -62,7 +63,6 @@ An hour or two at a time, in any order, but one at a time. What the maintainer d
 | W9 | P2 | Renewal of an address, a speaker or a television found by a phone. Group frames passed (HWF §52), but 2 or 3 questions of 30 for the printer have no answer from the Wi-Fi, all 30 by the cable (HWF §43): not explained | E20, E36 |
 | T163, W23 | P2 | Band steering for a night with a signal that moves (`stats_period`, on by default). And a device that does nothing keeps 0 failed frames (`0057`) | E79 |
 | W24 | P2 | **A scan finds one network only**: the answers to our probes come in, no beacon does (T226). Not read since `0058`, which waits longer on each channel. `scan_param_d4` = 1 writes in the request the byte that Intel's driver writes. Without three neighbours in a scan, no automatic channel (F4) | E85 |
-| W25 | P2 | The RTS threshold, kept by the driver since `0068`. `/pro/` offers it once its trial has passed: `caps.rts` in `rpcd/i29pro` | E86 |
 | W15 | P2 | The phone far away: the "before" is in HWF §44, the "after" is missing | E69 |
 | U4 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours typed by hand, the question before a factory reset (answer "no") | By hand |
 | S15 | P3 | `copy_prepare`, on by default since image 18.2: 100 MB without a damaged byte (HWF §55). Left: a large file over ten minutes | E78 |
@@ -93,7 +93,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | T257 | P0 | **The buffers lost at some restarts of the Wi-Fi chip**, with `tx_frames` raised. Two restarts of six ended in `-71` on image 18.1, with 5 and 43 buffers lost; they come back at the next reboot only (HWF §63). **A cause that explains both, and its correction (`datapath/0030`), in the simulator:** the chip frees the descriptor of a frame a moment before it gives the frame back, and stops in between. With this order the simulator gives the message of the i29, number for number. 100 restarts with 32, 2048 and 8192 frames: none lost. `tx_frames_late` is off at the start. Left: the i29, where nobody has seen that order yet; the new line of the kernel log says it at the first loss | E88, then 100 restarts on the i29 with nothing lost (E61). Then `tx_frames_late=2` in the image |
 | T260 | P1 | **The update from `/pro/`, with a safe way back.** Written: the upload, the check, the boot guard, the end of an update that fails (T262), the warning when the rescue system is damaged, and [the present system saved as a file before each update](guides/ANTIBRICK_DESIGN.md#the-way-back-to-the-image-before-t260) (the maintainer's choice, 2026-12-31). Left: the i29, and the cases of the next column that no test has yet. Each update also writes `VFS: Busy inodes after unmount of jffs2` in the kernel log (HWF §40, §54): no effect seen, not looked into. No change to the guard or the rescue of units already installed | On the virtual machine: a good image, a refused one, one that does not start, a cut during the writing, a damaged rescue. Then once on the i29, with the maintainer's word |
 | G10 | P1 | **The start of an image on the virtual machine fails from time to time in the CI** ("the main image starts with its own scripts"): red on `main`, green on `dev` with the same code. The red run (`52896581022`, step 29, 2026-12-31) stopped at "installed once more, SSH stopped: SSH answers": the console shows a normal start up to the bridge, but SSH gave no answer in 400 s, where the same start had passed a minute before. One defect of the test can do that, and T264 corrects it: all commands share one SSH connection, and if that one dies while the network is being set up, every later try went through it (shown with a frozen connection: never again before, back after 45 s now). Whether it was the cause of that run is not known: its console was not kept. Since T262 the consoles are kept, and the failed check is on the page of the run; since T264 the last answer of SSH is printed too | The cause is written, 20 starts in a row pass |
-| G12 | P1 | **Before the release, by hand**, three tests that the CI does not run; the last two need Tenda's file, which cannot be there: [`test_install_vm.py`](../research/kernel-6.12/antibrick/test_install_vm.py), [`test_install_tenda_vm.py`](../research/kernel-6.12/antibrick/test_install_tenda_vm.py), [`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py) | They pass on the files of the release candidate, with their last lines in its pull request |
 | A15 | P2 | The CI takes the port from the repository of `mordesku` only: if it goes away, nothing can be built. A copy with our commit exists since 2026-12-29 (`morgeek/openwrt-tp-link-ax50`) | The two workflows take the copy when the first one does not answer, shown with a wrong address |
 | A55 | P2 | **What is left of the 4.9 system in the code**: the stock paths of `i29prod.c` (`g.owrt` false, `ppa`, `mtlk`, `gswip`) with their tests, the stock mode of `/pro/` and of the demo (`cap('ppa')`, `_ow` texts), `getTrafficSummary` of `i29prod` that nobody calls, the `i29_ppa_*` series of `/cgi-bin/metrics` with their panel in Grafana, always at 0, three tools (`verify_core.py`, `mdis.py`, `f12_router_bench.sh`), and the readings of Tenda's system in `tests/fixtures/stock-2026-12-16/`, of which the tests read three files only | They are gone, the tests pass, the page and `i29prod` are smaller |
 | W22 | P2 | The Wi-Fi driver looks a client up for each frame that goes through the processors, and waits for the memory (`sync`) once for each place of its table: compare the address first. Written in the draft `#232` (`0063`), without the switch that the rules ask for. What it brings is not measured | `net_bench.sh` before and after, on the i29 |
@@ -102,36 +101,53 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | To decide |
 |---|---|---|
-| A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
+| A59 | P1 | Two limits were accepted for `v6.0.0` on 2026-12-31, before the word on parity: 64 devices per band where Tenda's system takes 127 (W8), and a short cut of the Wi-Fi when the channel changes (W28). Do they still hold? |
 
 | ID | Prio | To do |
 |---|---|---|
 | A16, G7 | P1 | **Somebody outside the project installs with the pages alone**: [the guide](guides/FIRST_FLASH_6.12.md), then [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release). Both are written and tried on virtual machines (T192). A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) |
-| N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day: 9 times in 22 h 57 on image 15, the other machine too each time (HWF §47, §49). Another matter: `lan1`, the cable of the Mac, was lost five times for 4 to 5 s, never explained (§32, §39, §42, §47). To read again with another cable |
+| N4 | P3 | `lan1`, the cable of the Mac, was lost five times for 4 to 5 s, never explained (HWF §32, §39, §42, §47). To read again with another cable |
 | O1, O2 | P2 | Send the [patches](upstream/patches/README.md) and the [`usteer` report](upstream/usteer-dialog-token.md) |
 | O4 | P3 | Tenda's GPL sources: asked, no answer recorded |
 
+**Last of all, on the files of the release:**
+
+| ID | Prio | What is left | Done when |
+|---|---|---|---|
+| G12 | P1 | **Before the release, by hand**, three tests that the CI does not run; the last two need Tenda's file, which cannot be there: [`test_install_vm.py`](../research/kernel-6.12/antibrick/test_install_vm.py), [`test_install_tenda_vm.py`](../research/kernel-6.12/antibrick/test_install_tenda_vm.py), [`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py) | They pass on the files of the release candidate, with their last lines in its pull request |
+
+### What Tenda's system does and ours does not yet
+
+**Before the release** (maintainer, 2026-12-31): at least every function of Tenda's system ([the comparison](STATUS.md#compared-with-tendas-system)). For the agents, all on one branch and in one image. Each one is off or hidden at the start, and [is opened on the i29 itself](#the-order) once its trial has passed.
+
+| ID | Prio | What is left | Done when |
+|---|---|---|---|
+| W25 | P1 | **The RTS threshold.** The driver keeps it since `0068`, `/pro/` has its field, closed (`caps.rts` in `rpcd/i29pro`) | E86, then open |
+| F9 | P1 | **The other switches of Tenda's pages** that `/pro/` lacks or hides: network mode (b/g/n/ax), WMM, fragmentation, receiver mode, preamble. MU-MIMO, OFDMA and air time: [never on](reference/TENDA_WIFI_COMMANDS.md#in-short) in Tenda's own files, so nothing is lost without them. Each one must act, not only be shown | On the simulated radios, then a line in `I29_TRIALS.md` |
+| W29 | P1 | **A VLAN for each network, and tagged frames on the cables.** The switch of the i29 looks its VLAN table up by the number of the VLAN; our driver writes it by place, with the tags the wrong way round. Corrected on the same chip by the port (`25029e5`, alpha 10, tried there on an AX50). To take over without a change for who has no VLAN | On the simulated switch, then E22 with a tagged VLAN |
+| W12 | P1 | Client mode: the i29 joins another access point. The upstream commit `ff1f0b9` of `mordesku` (`VSTA`, 12 files of the driver) is a candidate | Simulated, then a line in `I29_TRIALS.md` |
+| F4, F11 | P1 | The automatic channel at night (`i29-auto-channel`: written, off, never run), after W24. `/pro/` hides it until then (`caps.night_channel`). The load and the noise of the channel come from the driver (`iw survey dump`, HWF §63), and `/pro/` advises a channel | It chooses a better channel than the one it leaves |
+| F7b | P1 | SNMP: a small agent in the image, off at the start. `/pro/` has its page, hidden until the program is there | A reading from a computer, in a container, then on the i29. Its size in the flash is written |
+| F8 | P1 | *Connection Watch* that acts, as Tenda's uplink check: the Wi-Fi restarted, or the i29, when neither address answers. Written (T205), off by default: the Wi-Fi twice at most for one outage, half an hour apart, or the i29 once. It has never had to act | It acts on a virtual machine, and not in a loop; then a line in `I29_TRIALS.md` |
+| W11 | P1 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
+| W28 | P2 | A change of channel without a cut (CSA): the driver does not announce it, so `/pro/` refuses it. Needed by the radar channels too, to leave one without losing the devices | The devices follow, on simulated radios, then on the i29 |
+| W8 | P2 | 127 devices per band, as Tenda's system takes. 64 today | 127 on simulated radios, then the memory measured on the i29 |
+| W30 | P2 | When the driver is removed or fails to start, the Wi-Fi chip still runs while its memory goes. The port now stops the chip first (`f0c88c3`, alpha 10); ours only puts the networks first (`0070`). Nothing on the i29 removes the driver | The simulated chip refuses the old order |
+
 ### After the release
 
-Nobody starts one of these before the release. **What Tenda's system did and we lack is obligatory, and so are F1, F9, F11 and W12** ([decision](#decisions-in-force)): none of these lines leaves this list without its proof on the i29.
+Nobody starts one of these before the release. **F1 is obligatory** ([decision](#decisions-in-force)): it does not leave this list without its proof on the i29.
 
 | ID | What | Done when |
 |---|---|---|
 | F1 | [Roaming between two i29](history/FEATURES_6.12_PLAN.md#f1-fast-roaming-between-access-points-80211r-k-v), then 802.11r. Between the bands of one i29 it works | Two virtual access points |
 | F2 | [Isolated IoT network](history/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6, **by the filter of the i29 only** ([decision](#decisions-in-force)): *Block Home LAN*, up to four addresses stay reachable. It is in the image, and the cables keep their speed. Left: who may see whom, then real devices | Home Assistant and the broker answer, nothing else of the home does, and `right_auto` says `on` all along |
 | F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
-| F4, F11 | The automatic channel at night (`i29-auto-channel`: written, off, never run), after W24. `/pro/` hides it until then (`caps.night_channel`). The load and the noise of the channel come from the driver (`iw survey dump`, HWF §63), and `/pro/` advises a channel | It chooses a better channel than the one it leaves |
 | F6 | Schedule and limit for each guest network, after W5. The QR code is there | A guest that joins, a limit that is reached, the schedule at its hour |
-| F7 | `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP. `/pro/` hides all three until their program is there | In the image, tried in a container, then on the i29 |
-| F8 | *Connection Watch* that acts, as Tenda's uplink check: the Wi-Fi restarted, or the i29, when neither address answers. Written (T205), off by default: the Wi-Fi twice at most for one outage, half an hour apart, or the i29 once. It has never had to act | It acts on a virtual machine, and not in a loop; then a line in `I29_TRIALS.md` |
-| W12 | Client mode: the i29 joins another access point. The upstream commit `ff1f0b9` of `mordesku` (`VSTA`, 12 files of the driver) is a candidate | Simulated, then a line in `I29_TRIALS.md` |
-| F9 | The switches of Tenda's pages that `/pro/` lacks or hides: network mode, WMM, MU-MIMO, OFDMA, air time, RTS threshold (W25). Each one must act, not only be shown | The same |
+| F7 | The [fleet](history/FLEET_TLS_PINNING_DESIGN.md) of several i29: it needs `i29-acme` with mbedTLS 3.6. `/pro/` hides it until then | In the image, tried in a container, then on the i29 |
 | F10 | OpenWrt's packages on the i29: which ones install from its servers, and how to get a kernel module from our build ([what is known](guides/OPENWRT_PACKAGES_AND_ROUTER.md)). Then `bpf()`, against the size of the kernel | A page that says what installs, tried in a virtual machine |
-| F12 | Router mode. In the image and in the CI: `nftables`, `dnsmasq`, PPPoE, `setDeviceMode`. **Nothing of it has run on an i29**: the switch between the modes, a real WAN, the hardware table for routed traffic (off today), the memory under load ([what it must do](guides/OPENWRT_PACKAGES_AND_ROUTER.md)) | On a second i29: WAN, NAT, speed and memory measured |
-| W28 | A change of channel without a cut (CSA): the driver does not announce it, so `/pro/` refuses it. Needed by the radar channels too, to leave one without losing the devices | The devices follow, on simulated radios, then on the i29 |
-| W8 | 127 devices per band, as Tenda's system takes. 64 today | 127 on simulated radios, then the memory measured on the i29 |
+| F12 | Router mode. In the image and in the CI: `nftables`, `dnsmasq`, PPPoE, `setDeviceMode`. The port has corrected the hardware table since (`89fc2d5`, and PPPoE in `abb4fdc`): to take over then. **Nothing of it has run on an i29**: the switch between the modes, a real WAN, the hardware table for routed traffic (off today), the memory under load ([what it must do](guides/OPENWRT_PACKAGES_AND_ROUTER.md)) | On a second i29: WAN, NAT, speed and memory measured |
 | A58 | **One file that Tenda's own page would take**, so that the first installation needs no console (idea of the maintainer, 2026-12-31: for later, not urgent). Never tried, and today's files are refused there: that page wants the header, the product number and the checksum of Tenda ([`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) §3), and `make_image.py --tenda` writes the header for the recovery of U-Boot only. On paper it fits: the page writes up to 14 MiB from `0x100000` on and never U-Boot; the guard, the rescue system and the main system take 12.1 MiB at most. What is lost against `i29-install`: nobody checks the boot loader before, and a power cut in the first 3 MiB leaves no rescue system | In a virtual machine, with the programs of Tenda's page: installed, and the power cut at each step. Then on an i29 with `J1` connected. Until then the console stays required |
-| W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
 | S9 | [What the hardware could do next](history/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): presence by room, priorities by the chip, beam forming, 160 MHz (one trial passed, HWF §64; `/pro/` refuses it) | Ask before you start one |
 
 ## Decisions in force
@@ -140,9 +156,9 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 
 - **Linux 6.12 only** (2026-12-21). The 4.9 system is frozen on `legacy`; no i29 is left in service on it, nothing is corrected there.
 - **In the end, at least all that Tenda's system did must be there and really work: it is obligatory** (2026-12-25). Shown in `/pro/` or simulated is not enough. The list, with what is missing: [the comparison](STATUS.md#compared-with-tendas-system).
-  The order does not change: corrections until the release, the missing functions after it.
+  **Before the release `v6.0.0`, not after it** (2026-12-31): the advanced settings too, the RTS threshold among them.
 - **Tenda's cloud and Tenda's controller are forbidden** (2026-12-25), not only left out.
-- **From OpenWrt, wanted as well** (2026-12-25): fast roaming 802.11r (F1), client mode (W12), the measure of how busy the channels are (F11), the RTS threshold (F9).
+- **From OpenWrt, wanted as well** (2026-12-25): fast roaming 802.11r (F1), client mode (W12), the measure of how busy the channels are (F11), the RTS threshold (W25).
 - **Router mode is wanted if the memory is better managed first** (2026-12-25; until then: access point only, since 2026-12-16). 128 MiB may be too tight: F12 measures before anything is written. LAN/WAN tests do not apply until then.
 - **`/pro/` is the page of the product**, not LuCI. Its second factor protects `/pro/` only, not SSH.
 - **Several networks per radio are not needed for the first release** (2026-12-23). One guest network is tried all the same, since `/pro/` offers it.
@@ -154,13 +170,15 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **One exception, the releases `v1.0.0` and `v3.0.0`** (maintainer, 2026-12-31): the modified images of Tenda's system stay published there. `v1.0.0` opens the way to the first installation. No other release takes such a file.
 - **No image is kept as a way back** (maintainer, 2026-12-31). An older one is built again from its commit.
 - **Cutting the guests off from the LAN is an option**, switched on or off by the person who runs the i29 (maintainer, 2026-12-31). Off is not a defect.
-- **Limits accepted for `v6.0.0`** (2026-12-31): 64 devices per band (W8), and a short cut of the Wi-Fi when the channel changes (W28). Objective 3 is reached as it was measured, without a night of watching.
+- **Limits accepted for `v6.0.0`** (2026-12-31, asked again since: A59): 64 devices per band (W8), and a short cut of the Wi-Fi when the channel changes (W28). Objective 3 is reached as it was measured, without a night of watching.
 - **The first installation needs the serial console** (2026-12-31), unless A58 is proven one day.
 - **`v6.2` to `v6.60` are names of trials** (2026-12-31). The first version for others is `v6.0.0`.
 - **Connected objects: the filter of the i29, no VLAN** (2026-12-31). A VLAN would take the cables from 930 to about 400 Mb/s for everybody.
 - **`/pro/` hides what cannot be trusted yet** (2026-12-31): the automatic channel at night (F4), the fleet (F7).
 - **An `SPDX` line in each new file, not in the old ones** (2026-12-31). A patch gets its `Subject:` line when it is sent (O1).
 - **The repository is public**, and its history is not rewritten. The checksums and the places of the speed tests that the pages already hold stay (2026-12-31).
+- **The second addresses are the same on every i29, on purpose** (2026-12-31): `169.254.29.29` and `fe80::29` are written in the guide, to reach an i29 that has no other. [What to do with two of them](guides/FIRST_FLASH_6.12.md#7-first-start).
+- **The changes of the port are read at each of its versions** (2026-12-31): [what was read](../research/kernel-6.12/README.md#what-the-port-has-changed-since-our-commit).
 - **`flow_offloading_hw` stays off**: it takes routed traffic only, and the i29 is a bridge.
 - **The boot guard and the rescue system of an i29 already installed are not replaced** (2026-12-26): a new version goes to new installations only.
 - **Protection against heat: accepted as tried on a virtual machine** (2026-12-26). Nobody heats an i29 to 120 °C on purpose. The radios are turned down at 110 °C and off at 120, the processor goes to 150 MHz at 115, and the i29 restarts at 125.

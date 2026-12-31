@@ -64,7 +64,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 ## Compared with Tenda's system
 
-[Objective 8](PLAN.md#the-goal) is read here: what Tenda's system does, and where ours stands. All of it is due in the end, but its cloud and its controller. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](history/STOCK_UI_PARITY.md), our code.
+[Objective 8](PLAN.md#the-goal) is read here: what Tenda's system does, and where ours stands. **All of it is due before `v6.0.0`** (maintainer, 2026-12-31), but its cloud and its controller. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](history/STOCK_UI_PARITY.md), our code.
 
 | Function of Tenda's system | Ours | Line |
 |---|---|---|
@@ -74,17 +74,19 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | 127 clients per band | 64, accepted by the maintainer for `v6.0.0` | W8 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
 | Client mode: joins another access point | None | W12 |
-| SNMP | Not in the image | F7 |
+| SNMP | Not in the image | F7b |
 | Uplink check that restarts the Wi-Fi or the i29 | Written, off by default. It has never had to act | F8 |
 | Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
 | Read-only account | In the image, nobody has signed in with it | U1 |
 | Network mode (b/g/n/ax), MU-MIMO, OFDMA, air time | No control. Air time and MU-MIMO were [never on](reference/TENDA_WIFI_COMMANDS.md#in-short) in Tenda's own files | F9 |
 | WMM, U-APSD | In `/pro/`, without a trial | W11 |
+| A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch is written the wrong way: read in the code, corrected by the port on the same chip | W29 |
+| RTS threshold | In the driver and in `/pro/`, closed until its trial | W25 |
 | Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 
-**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), the load of the channels (there), the RTS threshold (kept by the driver since `0068`, hidden: W25), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
+**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
 **Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
 **Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 
