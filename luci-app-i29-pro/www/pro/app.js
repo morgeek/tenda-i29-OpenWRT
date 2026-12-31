@@ -536,7 +536,7 @@
     $: $, ce: ce, clearEl: clearEl, t: t, state: state, U: U,
     cap: cap, askConfirm: askConfirm, callApi: callApi,
     fmtClientHost: fmtClientHost, fmtDur: fmtDur, getSavedNames: getSavedNames,
-    hydrateMacFilterForm: hydrateMacFilterForm, lookupVendor: lookupVendor,
+    openNet: openNet, lookupVendor: lookupVendor,
     refreshAll: refreshAll, renderClientSpark: renderClientSpark,
     saveClientName: saveClientName, staRate: staRate, staRetries: staRetries,
     staTraffic: staTraffic, toast: toast
@@ -586,16 +586,17 @@
     syncCsaBtn: syncCsaBtn, askConfirm: askConfirm, editing: editing, saved: saved
   }) : null;
   function renderWifi(d) { if (wifiMod) wifiMod.renderWifi(d); }
-  function renderMultiPsk(d) { if (wifiMod) wifiMod.renderMultiPsk(d); }
   function renderPssidWpaWarn(d) { if (wifiMod) wifiMod.renderPssidWpaWarn(d); }
-  function hydratePrimarySsidForm(d, force) { if (wifiMod) wifiMod.hydratePrimarySsidForm(d, force); }
   function radioTopWidth(ch) { return wifiMod ? wifiMod.radioTopWidth(ch) : 80; }
   function radarCheckSec(ch, width) { return wifiMod ? wifiMod.radarCheckSec(ch, width) : 0; }
   function syncRadioWidths() { if (wifiMod) wifiMod.syncRadioWidths(); }
   function hydrateRadioCfgForm(d, force) { if (wifiMod) wifiMod.hydrateRadioCfgForm(d, force); }
   function hydrateGuestForm(d, force) { if (wifiMod) wifiMod.hydrateGuestForm(d, force); }
-  function netName(sec) { return wifiMod ? wifiMod.netName(sec) : sec; }
-  function hydrateMacFilterForm(d, force) { if (wifiMod) wifiMod.hydrateMacFilterForm(d, force); }
+  function openNet(sec, part) { if (wifiMod) wifiMod.openNet(sec, part); }
+  function eachNet(call) { return wifiMod.eachNet(call); }
+  function netNames() { return wifiMod.netNames(); }
+  function netSecs() { return wifiMod.netSecs(); }
+  function secBand(sec) { return wifiMod.secBand(sec); }
   function renderRoamEvents() { if (wifiMod) wifiMod.renderRoamEvents(); }
   function renderNdrCard(d) {
     var nb = $('ndr-badges'), nab = $('ndr-allow-badges'), ntb = $('ndr-tbody');
@@ -1524,10 +1525,7 @@
     computerTz: computerTz,
     copyBox: copyBox,
     getTxBounds: getTxBounds,
-    hydrateGuestForm: hydrateGuestForm,
     hydrateHistory: hydrateHistory,
-    hydrateMacFilterForm: hydrateMacFilterForm,
-    hydratePrimarySsidForm: hydratePrimarySsidForm,
     hydrateRadioCfgForm: hydrateRadioCfgForm,
     loadExtendedParity: loadExtendedParity,
     loadHardwareOverview: loadHardwareOverview,
@@ -1540,12 +1538,14 @@
     radioTopWidth: radioTopWidth,
     refreshAll: refreshAll,
     renderAbTable: renderAbTable,
-    renderMultiPsk: renderMultiPsk,
     renderNasBackup: renderNasBackup,
     renderOverview: renderOverview,
     renderPssidWpaWarn: renderPssidWpaWarn,
     renderWalkTest: renderWalkTest,
-    netName: netName,
+    eachNet: eachNet,
+    netNames: netNames,
+    netSecs: netSecs,
+    secBand: secBand,
     saveAbSnap: saveAbSnap,
     saved: saved,
     state: state,

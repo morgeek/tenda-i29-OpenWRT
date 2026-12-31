@@ -537,7 +537,7 @@ section > * + * { margin-top: 16px; }
 .card h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; letter-spacing: -0.015em; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .card-head h2 { margin: 0; }
-h2[data-untried]::after {
+:is(h2, summary)[data-untried]::after {
   content: var(--untried, none);
   display: inline-block;
   margin-inline-start: 8px;
@@ -764,6 +764,8 @@ button.badge:hover { border-color: var(--border-strong); background: var(--surfa
   padding: 10px 14px;
   background: var(--surface-2);
 }
+#net-card > .adv-details { margin-top: 12px; }
+#net-title:focus { outline: none; }
 .adv-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); user-select: none; }
 .adv-details[open] > summary { margin-bottom: 10px; color: var(--text); }
 

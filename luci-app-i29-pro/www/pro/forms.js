@@ -15,10 +15,7 @@
     var copyBox = ctx.copyBox;
     var getTxBounds = ctx.getTxBounds;
     var hydrateHistory = ctx.hydrateHistory;
-    var hydrateGuestForm = ctx.hydrateGuestForm;
     var loadExtendedParity = ctx.loadExtendedParity;
-    var hydrateMacFilterForm = ctx.hydrateMacFilterForm;
-    var hydratePrimarySsidForm = ctx.hydratePrimarySsidForm;
     var hydrateRadioCfgForm = ctx.hydrateRadioCfgForm;
     var loadHardwareOverview = ctx.loadHardwareOverview;
     var loadNetworkAndRoutes = ctx.loadNetworkAndRoutes;
@@ -30,13 +27,12 @@
     var radioTopWidth = ctx.radioTopWidth;
     var refreshAll = ctx.refreshAll;
     var renderAbTable = ctx.renderAbTable;
-    var renderMultiPsk = ctx.renderMultiPsk;
     var renderNasBackup = ctx.renderNasBackup;
     var renderOverview = ctx.renderOverview;
     var renderPssidWpaWarn = ctx.renderPssidWpaWarn;
     var renderWalkTest = ctx.renderWalkTest;
     var saveAbSnap = ctx.saveAbSnap;
-    var netName = ctx.netName;
+    var eachNet = ctx.eachNet, netNames = ctx.netNames, netSecs = ctx.netSecs, secBand = ctx.secBand;
     var saved = ctx.saved;
     var state = ctx.state;
     var stopPolling = ctx.stopPolling;
@@ -50,28 +46,26 @@
     var wifiQrUri = ctx.wifiQrUri;
 
     // Guest SSID
-    $('guest-band').addEventListener('change', function () { hydrateGuestForm(state.lastData, true); });
-    function guestSec(band) { return band === '5g' ? 'radio1_1' : 'radio0_1'; }
-    function guestExists(band) {
-      return ((state.lastData && state.lastData.ssids) || []).some(function (s) { return s.section === guestSec(band); });
+    function netExists(sec) {
+      return ((state.lastData && state.lastData.ssids) || []).some(function (s) { return s.section === sec; });
     }
     $('guest-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      var band = $('guest-band').value, en = $('guest-en').checked;
+      var en = $('guest-en').checked;
       var ssid = $('guest-ssid').value.trim(), key = $('guest-key').value;
       var iso = $('guest-iso').checked, vlan = Number($('guest-vlan').value) || 0;
-      if (en && (!ssid || (key ? key.length < 8 : !guestExists(band)))) { toast(t('toast_guest_err'), true); return; }
-      var slot = netName(guestSec(band));
+      if (en && (!ssid || (key ? key.length < 8 : !netSecs().every(netExists)))) { toast(t('toast_guest_err'), true); return; }
+      var slot = netNames();
       var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: slot });
       askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
         if (!yes) return;
-        var rq = { band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan };
+        var rq = { enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan };
         if (state.guestIso) {   // not read yet: the boxes say nothing, and the i29 keeps what it has
           rq.block_lan = $('guest-block-lan').checked;
           rq.local_only = $('guest-local-only').checked;
           rq.allow_hosts = $('guest-allow-hosts').value.trim();
         }
-        callApi('configureGuestSsid', rq).then(function (r) {
+        eachNet(function (sec) { return callApi('configureGuestSsid', Object.assign({ band: secBand(sec) }, rq)); }).then(function (r) {
           if (r.ok) { $('guest-key').value = ''; saved('guest-form'); }
           toast(r.ok ? t('toast_guest_ok') : r.reason === 'vlan_off' ? t('guest_vlan_off') : (r.error || t('failed')), !r.ok);
           refreshAll(true); loadExtendedParity();
@@ -402,7 +396,6 @@
       $('guest-qr-hide').addEventListener('click', function () { $('guest-qr-box').hidden = true; });
     }
 
-    if ($('pssid-band')) $('pssid-band').addEventListener('change', function () { hydratePrimarySsidForm(state.lastData, true); });
     ['pssid-ssid', 'pssid-enc', 'pssid-en'].forEach(function (id) {
       var el = $(id);
       if (el) el.addEventListener(id === 'pssid-ssid' ? 'input' : 'change', function () { renderPssidWpaWarn(state.lastData); });
@@ -427,17 +420,14 @@
         updateTxPowerReadout(pct);
       });
     });
-    if ($('macf-sec')) $('macf-sec').addEventListener('change', function () { hydrateMacFilterForm(state.lastData, true); });
-    if ($('mpsk-sec')) $('mpsk-sec').addEventListener('change', function () { renderMultiPsk(state.lastData); });
     if ($('mpsk-form')) {
       $('mpsk-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        var sec = $('mpsk-sec').value;
         var lbl = ($('mpsk-label').value || '').trim();
         var mac = ($('mpsk-mac').value || '').trim();
         var key = $('mpsk-key').value || '';
         if (key.length < 8 || key.length > 63) { toast(t('toast_pssid_err'), true); return; }
-        callApi('manageMultiPsk', { section: sec, action: 'add', label: lbl, mac: mac, key: key }).then(function (r) {
+        eachNet(function (sec) { return callApi('manageMultiPsk', { section: sec, action: 'add', label: lbl, mac: mac, key: key }); }).then(function (r) {
           toast(r.ok ? t(r.hot_reloaded ? 'toast_mpsk_hot' : 'toast_mpsk_guard') : (r.error || t('failed')), !r.ok);
           if (r.ok) { $('mpsk-label').value = ''; $('mpsk-mac').value = ''; $('mpsk-key').value = ''; refreshAll(true); }
         });
@@ -445,10 +435,9 @@
     }
     if ($('mpsk-clear-btn')) {
       $('mpsk-clear-btn').addEventListener('click', function () {
-        var sec = $('mpsk-sec').value;
-        askConfirm(t('dlg_mpsk_clr_t'), t('dlg_mpsk_clr_b', { sec: sec }), t('mpsk_clear_btn')).then(function (yes) {
+        askConfirm(t('dlg_mpsk_clr_t'), t('dlg_mpsk_clr_b', { sec: netNames() }), t('mpsk_clear_btn')).then(function (yes) {
           if (!yes) return;
-          callApi('manageMultiPsk', { section: sec, action: 'clear' }).then(function (r) {
+          eachNet(function (sec) { return callApi('manageMultiPsk', { section: sec, action: 'clear' }); }).then(function (r) {
             toast(r.ok ? t('toast_mpsk_clr') : (r.error || t('failed')), !r.ok);
             if (r.ok) refreshAll(true);
           });
@@ -466,18 +455,19 @@
     if ($('primary-ssid-form')) {
       $('primary-ssid-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        var band = $('pssid-band').value, ssid = $('pssid-ssid').value.trim();
+        var ssid = $('pssid-ssid').value.trim();
         var enc = $('pssid-enc').value, key = $('pssid-key').value;
         if (!ssid || (key && (key.length < 8 || key.length > 63))) { toast(t('toast_pssid_err'), true); return; }
-        askConfirm(t('dlg_pssid_t'), t('dlg_pssid_b', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ssid: ssid, enc: enc }), t('dlg_apply_wifi')).then(function (yes) {
+        askConfirm(t('dlg_pssid_t'), t('dlg_pssid_b', { band: netSecs().map(function (s) { return secBand(s) === '5g' ? '5 GHz' : '2.4 GHz'; }).join(' + '), ssid: ssid, enc: enc }), t('dlg_apply_wifi')).then(function (yes) {
           if (!yes) return;
-          callApi('setPrimarySsid', {
-            band: band, ssid: ssid, encryption: enc, key: key,
+          var rq = {
+            ssid: ssid, encryption: enc, key: key,
             maxassoc: Number($('pssid-max').value) || Number($('pssid-max').max) || 64,
             disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked,
             ft: $('pssid-ft') ? $('pssid-ft').checked : false,
             mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : ''
-          }).then(function (r) {
+          };
+          eachNet(function (sec) { return callApi('setPrimarySsid', Object.assign({ band: secBand(sec) }, rq)); }).then(function (r) {
             toast(r.ok ? t('toast_pssid_ok') : (r.error || t('failed')), !r.ok);
             if (r.ok) { $('pssid-key').value = ''; saved('primary-ssid-form'); refreshAll(true); }
           });
@@ -526,11 +516,11 @@
     if ($('macf-form')) {
       $('macf-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        var sec = $('macf-sec').value, mode = $('macf-mode').value, macs = $('macf-macs').value.trim();
+        var mode = $('macf-mode').value, macs = $('macf-macs').value.trim();
         var cnt = macs ? macs.split(/[\s,;]+/).filter(Boolean).length : 0;
-        askConfirm(t('dlg_macf_t'), t('dlg_macf_b', { sec: netName(sec), mode: mode, n: cnt }), t('dlg_apply_wifi')).then(function (yes) {
+        askConfirm(t('dlg_macf_t'), t('dlg_macf_b', { sec: netNames(), mode: mode, n: cnt }), t('dlg_apply_wifi')).then(function (yes) {
           if (!yes) return;
-          callApi('setMacFilter', { section: sec, mode: mode, macs: macs }).then(function (r) {
+          eachNet(function (sec) { return callApi('setMacFilter', { section: sec, mode: mode, macs: macs }); }).then(function (r) {
             toast(r.ok ? t('toast_macf_ok') : (r.error || t('failed')), !r.ok);
             if (r.ok) { saved('macf-form'); refreshAll(true); }
           });
