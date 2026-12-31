@@ -70,10 +70,7 @@ class VM(w.VM):
              "-drive", "file=%s,format=raw,if=virtio" % image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
              "-netdev", "user,id=n,net=192.168.1.0/24,host=192.168.1.2,dns=192.168.1.3,hostfwd=tcp:127.0.0.1:2261-192.168.1.1:22",
              "-device", "virtio-net-pci,netdev=n"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-        time.sleep(1)
-        self.s = socket.create_connection(("127.0.0.1", 4601))
-        self.s.settimeout(1)
-        self.text = ""
+        self.listen()
 
     def cut(self):
         self.p.kill()
@@ -172,7 +169,7 @@ def watch(vm):
         if now.split()[1] == first:
             up = int(now.split()[0])
         last = now.split()[1]
-    w.check(last != first and up >= 595, "the machine has restarted, after %d s" % up)
+    w.check(last != first and up >= 595, "the machine has restarted, after %d s" % up + ("" if last != first else ". Its console:\n" + vm.text[-3000:]))
     w.check(vm.until(ON_AIR, "^2$", 200) is not None, "its Wi-Fi is on, though nothing answers")
     vm.until(UPTIME, "^(7[5-9]|[89][0-9])[0-9]$", 1000)
     w.check(vm.sh("cat /proc/sys/kernel/random/boot_id") == last, "no second restart: " + str(vm.sh(UPTIME)) + " s after the start")

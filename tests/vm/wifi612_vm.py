@@ -24,6 +24,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -52,20 +53,32 @@ class VM:
              "-drive", "file=%s,format=raw,if=virtio" % image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
              "-netdev", "user,id=n,net=192.168.1.0/24,host=192.168.1.2,dns=192.168.1.3,hostfwd=tcp:127.0.0.1:2261-192.168.1.1:22",
              "-device", "virtio-net-pci,netdev=n"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        self.listen()
+
+    def listen(self):
+        """The console is read all the time, for the last words of a machine that does not come back. Two of them hung at their restart
+        while nobody read it (2026-12-31), none since: why is not known."""
         time.sleep(1)
         self.s = socket.create_connection(("127.0.0.1", 4601))
-        self.s.settimeout(1)
         self.text = ""
+
+        def read(s):
+            while True:
+                try:
+                    data = s.recv(65536)
+                except OSError:
+                    return
+                if not data:
+                    return
+                self.text += data.decode("latin1")
+        threading.Thread(target=read, args=(self.s,), daemon=True).start()
 
     def console(self, pattern, timeout):
         end = time.time() + timeout
         while time.time() < end:
-            try:
-                self.text += self.s.recv(65536).decode("latin1")
-            except socket.timeout:
-                pass
             if re.search(pattern, self.text):
                 return True
+            time.sleep(1)
         return False
 
     def boot(self):
@@ -159,7 +172,11 @@ def prepare(vm, work):
         deps = re.search(r"DEPENDS:=(.*)", fh.read())[1].replace("+", "").split()
     pkgs = [p for p in re.search(r"DEVICE_PACKAGES := (.*)", mk)[1].split() if not p.startswith("kmod-") and p not in ("i29-pro", "i29-mqttd")]  # ours, not in OpenWrt
     pkgs += [d for d in deps if not d.startswith("libub")] + ["kmod-mac80211-hwsim", "wpa-cli"]
-    out = vm.sh("apk update >/dev/null 2>&1; apk add %s 2>&1 | tail -2" % " ".join(pkgs), timeout=900)
+    for _ in range(4):    # the server of the packages does not always answer the first time
+        out = vm.sh("apk update >/dev/null 2>&1; apk add %s 2>&1 | tail -2" % " ".join(pkgs), timeout=900)
+        if "OK:" in out:
+            break
+        time.sleep(15)
     check("OK:" in out, "installed: " + " ".join(pkgs) + ("" if "OK:" in out else " -> " + out))
     stage = os.path.join(work, "stage")
     subprocess.run(["sh", os.path.join(REPO, "research/kernel-6.12/pro/stage.sh"), REPO, stage], check=True)
@@ -178,6 +195,8 @@ def prepare(vm, work):
         if vm.sh("true", quiet=True) is not None:
             break
         time.sleep(12)
+    else:
+        raise SystemExit("no SSH after the restart. Its console:\n" + vm.text[-3000:])
     vm.sh("uci delete wireless.radio2; uci delete wireless.default_radio2; uci commit wireless; wifi reload")    # the client's radio
     print("      radios: " + vm.sh("ls /sys/class/ieee80211").replace("\n", " "))
     check("enabled='0'" in vm.sh("uci show usteer") and "radio1_0=wifi-iface" in vm.sh("uci show wireless"), "first start: steering off, SSIDs under their stock names")
@@ -282,8 +301,15 @@ def settings(vm):
         vm.rpc("configGuard", {"action": "confirm"})
     if not check(vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 90) is not None, "both access points on the air"):
         return
-    devs = {r["band"]: r.get("dev") or r["ifname"] for r in vm.rpc("getFastStatus").get("radios", [])}
-    two, five = devs.get("2.4 GHz", "phy0-ap0"), devs.get("5 GHz", "phy1-ap0")
+    devs = {}
+    for _ in range(20):    # an access point that has just started has no channel yet, and the answer is kept a few seconds
+        devs = {r["band"]: r.get("dev") or r["ifname"] for r in vm.rpc("getFastStatus").get("radios", []) if "band" in r}
+        if len(devs) == 2:
+            break
+        time.sleep(2)
+    if not check(len(devs) == 2, "/pro/ gives both bands: %s" % devs):
+        return
+    two, five = devs["2.4 GHz"], devs["5 GHz"]
     vm.sh("iw phy phy2 interface add sta0 type managed; ip link set sta0 up; mkdir -p /var/run/wpas-client")
 
     print("=== the tuning, as the client receives it", flush=True)
