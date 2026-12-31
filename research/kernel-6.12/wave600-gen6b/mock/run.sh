@@ -30,7 +30,7 @@ for name in sys.argv[2:]:
 PY
 }
 extract "$DATAPATH" grx500_dcdp_rx_netdev grx500_dcdp_bind_netdev grx500_dcdp_unbind_netdev grx500_cbm_frame_base grx500_cbm_cpu_return \
-	grx500_dcdp_reset_dqm_cpu_port grx500_dcdp_frames_out grx500_dcdp_frames_free grx500_dcdp_mark_free grx500_dcdp_mark_back \
+	grx500_dcdp_reset_dqm_cpu_port grx500_dcdp_frames_out grx500_dcdp_frames_free grx500_dcdp_mark_free grx500_dcdp_frame_at grx500_dcdp_mark_back \
 	grx500_dcdp_quiesce_tx_locked grx500_dcdp_quiesce_tx grx500_dcdp_frames_back grx500_dcdp_reset_port > "$M/dcdp_extract.h"
 # and so do its registers and its pools of frames
 python3 - "$DATAPATH" > "$M/regs_extract.h" <<'PY'

@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-Updated on 2026-12-31 (T262, the audit; T263, the card of a Wi-Fi network; their handoff).
+Updated on 2026-12-31 (T262, the audit; T263, the card of a Wi-Fi network; their handoff; T257).
 
 ## In one minute
 
@@ -32,8 +32,9 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **Two draft pull requests, to rebase on `dev`:**
    - **`#232` (`0063`, W22):** the address is compared before the memory is waited for. With the corrections of `#261`, the whole scenario of the simulated chip passes (`1:1`, 2026-12-31). Missing: its row in the [README of the patches](../research/kernel-6.12/wave600-gen6b/README.md), and a measure before and after.
-   - **`#233` (T257):** the case `-71` provoked in the simulator. Its test asserts that the defect exists: it must be turned round with the correction, not merged alone. It passes with `tx_frames=32` only. With 2048, the default of the image, it fails on its own branch too (`restarts.py`, 12 restarts): the ring is empty, so the wrong place in it is not read.
-5. **T257 (P0)**, then the lines of [the plan](PLAN.md#without-the-router) that need no router.
+   - **`#233` (T257):** the case `-71` provoked in the simulator. Its test asserts that the defect exists: it must be turned round with the correction, not merged alone. It passes with `tx_frames=32` only. With 2048, the default of the image, it fails on its own branch too (`restarts.py`, 12 restarts): the ring is empty, so the wrong place in it is not read. **Not needed any more with item 5**, whose tests provoke the same message and correct it: to close then.
+5. **T257 (P0): `agent/T257-lost-buffers`**, on top of `agent/T262-handoff`. No pull request yet: nobody was signed in to GitHub. To open after the merge of `#261`; its text is the message of the last commit. It needs an image of the CI, then E88 on the i29.
+6. Then the lines of [the plan](PLAN.md#without-the-router) that need no router.
 
 **Do not touch `0010-wave600-dc-group-frames-flag.patch`:** the correction of group frames of AX50 Alpha 9 is in it already, with the bit of our chip (`BIT(13)`, not `BIT(14)`).
 
@@ -41,4 +42,4 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T264, Wi-Fi patch `0070` (`0063` is the draft `#232`), packet path patch `0030`, trial E88, lines W28, S19, A56, U13 and G12. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T264, Wi-Fi patch `0070` (`0063` is the draft `#232`), packet path patch `0031`, trial E89, lines W28, S19, A56, U13 and G12. A number that `docs/history/` has used is not free again.

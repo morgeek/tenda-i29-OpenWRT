@@ -39,4 +39,5 @@ Direction (maintainer, 2026-12-21): all development and validation tasks for Lin
   - **The image knows its commit**, and `/pro/` shows it.
   - **Tools and CI:** `deploy_ui.sh` writes beside, then renames; a fuzz target for what comes from the broker; a time limit for each job; the check that failed on the virtual machine is written on the page of the run; a mirror that does not answer once no longer makes a test red.
   - **Out:** the files, checks and texts that only Tenda's 4.9 system used, in the plugin, the page and the tests. What is left of it: A55 of [the plan](docs/PLAN.md#without-the-router).
+- **2026-12-31, the buffers lost when the Wi-Fi chip restarts (T257, `datapath/0030`).** Simulator only: a cause that explains the two losses of the i29, and `tx_frames_late`, off by default, that finds these buffers. Always on: a buffer that somebody else has received since is no longer given back in place of a missing one, and the kernel log says what was missing.
 - The 4.9 system, until v4.3.0: [`docs/history/CHANGELOG_4.9.md`](docs/history/CHANGELOG_4.9.md).
