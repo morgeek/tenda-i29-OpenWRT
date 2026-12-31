@@ -288,17 +288,17 @@ call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed
 uci show wireless | grep -q wifi-station && ko "keys left" || ok "none left"
 
 echo "=== nobody confirms: the list of the keys and the isolation of the guests go back with the network"
-back() { call configGuard '{"action":"rollback"}'; good "$1"; sleep 2; }
+undone() { call configGuard '{"action":"rollback"}'; good "$1"; sleep 2; }
 keys() { call getStatus '{}'; echo "$R" > /tmp/psk.json; echo "$(jsonfilter -i /tmp/psk.json -e '@.multi_psk.radio1_0.entries[*].label' | tr '\n' ' ')$(uci show wireless | grep -c =wifi-station)"; }
-call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; good "a first key"; back "not confirmed"
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; good "a first key"; undone "not confirmed"
 [ ! -e /etc/hostapd.psk.radio1_0 ] && [ "$(keys)" = 0 ] && ok "no key, and no list" || ko "$(keys), $(ls /etc/hostapd.psk.radio1_0)"
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; confirm
-call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; back "not confirmed"
+call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; undone "not confirmed"
 [ "$(keys)" = "Essai 1" ] && ok "the key works again, and the page shows it" || ko "a key that works and that nobody sees: $(keys)"
 call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; confirm
 call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"block_lan":true,"allow_hosts":"192.168.77.9"}'; confirm
 cp /etc/i29pro_guest_iso.conf /tmp/iso0; grep -qx block_5g=1 /tmp/iso0 || ko "no isolation to begin with"
-call configureGuestSsid '{"band":"5g","enabled":false}'; good "the guests switched off"; back "not confirmed"
+call configureGuestSsid '{"band":"5g","enabled":false}'; good "the guests switched off"; undone "not confirmed"
 [ "$(uci -q get wireless.radio1_1.disabled)" = 0 ] && cmp -s /tmp/iso0 /etc/i29pro_guest_iso.conf && ok "they are back, still kept out of the home network" || ko "back without their isolation: $(tr '\n' ' ' < /etc/i29pro_guest_iso.conf)"
 
 echo "=== more networks on a band (W31): 7 on 2.4 GHz, 4 on 5 GHz"
@@ -309,7 +309,7 @@ done
 [ "$(uci show wireless | grep -c '^wireless.radio[01]_[0-9]=wifi-iface')" = 11 ] && ok "eleven networks" || ko "$(uci show wireless | grep '=wifi-iface')"
 for s in radio0_6 radio1_3; do ap $s "the last one, $s" "ssid2=\"Net ${s#*_}\"" wpa_passphrase=net-key-${s#*_} ap_isolate=1; done
 call manageMultiPsk '{"section":"radio0_4","action":"add","label":"Capteur","mac":"","key":"other-key-4"}'; good "a key of its own"; confirm; call setQosConfig '{"section":"radio0_4","up_kbps":900}'; good "a speed limit"
-call configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; good "removed, but not confirmed"; [ ! -e /etc/hostapd.psk.radio0_4 ] && [ ! -s /etc/i29pro_qos.conf ] || ko "its keys or its limit stay"; back "not confirmed"
+call configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; good "removed, but not confirmed"; [ ! -e /etc/hostapd.psk.radio0_4 ] && [ ! -s /etc/i29pro_qos.conf ] || ko "its keys or its limit stay"; undone "not confirmed"
 [ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && grep -q other-key-4 /etc/hostapd.psk.radio0_4 && grep -qx radio0_4=0,900,0,0 /etc/i29pro_qos.conf && ok "it is back, with its own keys and its limit" || ko "back without its keys or its limit: $(uci -q get wireless.radio0_4.ssid) $(cat /etc/i29pro_qos.conf)"
 call configureGuestSsid '{"band":"24g","slot":3,"remove":true}'; confirm; cp /etc/config/wireless /tmp/w3
 uci -q get wireless.radio0_3 >/dev/null && ko "not removed" || ok "one in the middle removed"

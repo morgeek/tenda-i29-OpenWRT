@@ -842,6 +842,15 @@ async function main() {
     await o.click('#wsub-tab-rf');
     assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')) && !(await o.isVisible('#wtune-uapsd')), '6.12: ignored tuning options offered');
+    // What is saved holds the fields that the page shows, and no value for a box that nobody sees
+    const tuned = async (p) => {
+      await p.click('#wtune-form button[type=submit]');
+      await p.click('#confirm-ok-btn');
+      for (let i = 0; i < 50 && !(await p.evaluate(() => !!window.lastTuning)); i++) await p.waitForTimeout(100);
+      return p.evaluate(() => Object.keys(window.lastTuning || {}).sort());
+    };
+    const always = ['beacon_int', 'bss_transition', 'dtim_period', 'max_inactivity', 'short_preamble'];
+    assert.deepEqual(await tuned(o), always, '6.12: a hidden tuning option is saved');
     assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
     assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
     // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
@@ -991,6 +1000,7 @@ async function main() {
     assert(!(await opened.isVisible('#net-add-btn')), 'a twelfth network is offered');
     await opened.click('#wsub-tab-rf');
     assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts') && await opened.isVisible('#wtune-uapsd'), 'WMM, U-APSD and the RTS threshold: still closed');
+    assert.deepEqual(await tuned(opened), [...always, 'rts_threshold', 'uapsd', 'wmm'].sort(), 'an open tuning option is not saved');
     await opened.close();
     // 64 or 127 devices for each band: what 127 costs is read before the choice, and said again in the question
     const crowd = await oCtx.newPage();
