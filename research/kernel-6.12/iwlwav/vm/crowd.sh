@@ -8,7 +8,7 @@ mem() { awk "/^$1:/ {print \$2}" /proc/meminfo; }
 here() { for d in $(iw dev | awk '/Interface/ {print $2}'); do echo "$d $(iw dev $d station dump | grep -c ^Station)"; done; }
 least() { here | awk '{if (n == "" || $2 < n) n = $2} END {print n + 0}'; }
 N=$(cat /etc/i29pro_max_clients 2>/dev/null || echo 64)
-full() { for i in $(seq 1 60); do [ "$(least)" -ge "$N" ] && break; sleep 2; done; }
+full() { for t in $(seq 1 60); do [ "$(least)" -ge "$N" ] && break; sleep 2; done; }
 size() { awk '/^VmRSS/ {print $2}' "/proc/$(pidof "$1" | cut -d ' ' -f 1)/status"; }
 
 sleep 25
@@ -26,7 +26,9 @@ set wireless.radio1_0.disabled=0
 set wireless.radio1_0.ssid=Maison
 set network.lan.ipaddr=192.168.7.1
 set network.lan.netmask=255.255.0.0
+set network.@device[0].bridge_empty=1
 EOT
+# bridge_empty: no cable here. netifd takes a bridge away with its last network; on the i29 its two sockets always keep it
 uci commit
 /etc/init.d/network reload
 wifi up
