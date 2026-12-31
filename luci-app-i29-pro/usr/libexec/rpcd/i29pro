@@ -606,13 +606,14 @@ local function owrt_apply_guest_iso(cfg)
 				if #cfg.allow_hosts > 0 then
 					lines[#lines + 1] = "\t\tip daddr @allow_v4 accept"
 				end
-				lines[#lines + 1] = "\t\tip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } counter drop"
+				-- 169.254.0.0/16 too: the i29 always has an address there (hotplug.d/iface/30-i29-addresses)
+				lines[#lines + 1] = "\t\tip daddr { 10.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } counter drop"
 			end
 			lines[#lines + 1] = "\t}"
 		end
 		lines[#lines + 1] = "}"
 	end
-	local tmp = "/tmp/i29_guest_iso.nft"
+	local tmp = os.tmpname() -- a name of its own: hotplug calls this once for each interface
 	local f = io.open(tmp, "w")
 	if not f then return false end
 	f:write(table.concat(lines, "\n") .. "\n")
@@ -764,6 +765,15 @@ function O.wifi_files_added()
 	return false
 end
 
+-- May this session call METHOD? A viewer reads the same answers as an administrator, without what only an administrator may
+-- see. A root shell has no session; no answer from rpcd is a no.
+function O.may_call(sid, method)
+	if sid == nil or sid == "" then return true end
+	if not O.V.valid_ubus_sid(sid) then return false end
+	return exec_out("ubus call session access '{\"ubus_rpc_session\":\"" .. sid .. "\",\"scope\":\"ubus\",\"object\":\"i29pro\",\"function\":\"" ..
+		method .. "\"}' 2>/dev/null"):find('"access": true', 1, true) ~= nil
+end
+
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	return {
@@ -772,7 +782,7 @@ function O.caps()
 		ap_modules   = false,
 		wmm_switch   = false,
 		frag         = false,
-		rts          = false, -- see setWifiTuning
+		rts          = false, -- see setRtsThreshold
 		btm_switch   = false, -- without 802.11v usteer has nothing to do, see owrt_steering_cmds
 		acs          = false, -- see O.radio_plan
 		radar        = false, -- channels 52 to 140 and 160 MHz, see O.radio_refused
@@ -1315,7 +1325,8 @@ end
 local function read_cache(path, ttl)
 	local st = fs.stat(path)
 	if not st or not st.mtime then return nil end
-	if (os.time() - st.mtime) > ttl then return nil end
+	local age = os.time() - st.mtime
+	if age < 0 or age > ttl then return nil end -- younger than now: the clock went back
 	local raw = fs.readfile(path)
 	if not raw or raw == "" then return nil end
 	local ok, data = pcall(json.parse, raw)
@@ -2903,9 +2914,9 @@ local methods = {
 		end
 	},
 	getSystemOverview = {
-		call = function()
+		call = function(_, req)
 			return O.load_mod("overview_rpc").system_overview({
-				fs = fs, json = json, O = O,
+				fs = fs, json = json, O = O, sid = req and req.sid,
 				exec_out = exec_out, readfile = readfile, unquote = unquote,
 				nas_status = nas_status, read_slow_cached = read_slow_cached
 			})
@@ -3367,8 +3378,8 @@ methods.mqttAction = {
 }
 
 methods.getExtendedStatus = {
-	call = function()
-		return O.load_mod("ext_methods").getExtendedStatus({ readfile = readfile, exec_out = exec_out, unquote = unquote, O = O, read_guest_iso = read_guest_iso })
+	call = function(_, req)
+		return O.load_mod("ext_methods").getExtendedStatus({ sid = req and req.sid, readfile = readfile, exec_out = exec_out, unquote = unquote, O = O, read_guest_iso = read_guest_iso })
 	end
 }
 
@@ -3520,14 +3531,20 @@ function O.guest_iso_unhooked(cfg)
 		unhooked(cfg.block_5g or cfg.local_5g, w["wlan2.2"] or "phy1-ap1") or false
 end
 
+-- "i29pro --reapply-guest": the rules of the guest networks alone, as soon as their interface exists.
+--
 -- What lives only in the running kernel or in hostapd: paused clients, storm limit, rate limit, 802.11k
 -- neighbours. "i29pro --reapply" (not a ubus method) puts back what is missing: after a boot or a Wi-Fi
 -- reload (hotplug.d/net/30-i29-reapply), every 5 minutes (i29-health-guard.sh) and after a rollback.
+function O.reapply_guest_iso()
+	local gi = read_guest_iso()
+	if (gi.block_24g or gi.block_5g or gi.local_24g or gi.local_5g) and O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
+end
+
 function O.reapply()
 	local paused = read_paused_macs()
 	if #paused > 0 and exec_out("nft list table bridge i29_pause"):find("paused", 1, true) == nil then owrt_apply_pause(paused) end
-	local gi = read_guest_iso()
-	if (gi.block_24g or gi.block_5g or gi.local_24g or gi.local_5g) and O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
+	O.reapply_guest_iso()
 	local s = readfile("/etc/i29pro_storm.conf") or ""
 	local bc, mc = s:match("broadcast=(%d)") == "1", s:match("multicast=(%d)") == "1"
 	if bc or mc then
@@ -3629,7 +3646,7 @@ methods.getModeStatus = {
 methods.setRtsThreshold = {
 	args = { radio = "string", rts = "string" },
 	call = function(args)
-		return O.load_mod("rf_dhcp_methods").setRtsThreshold(args)
+		return O.load_mod("rf_dhcp_methods").setRtsThreshold(args, { O = O })
 	end
 }
 
@@ -3678,6 +3695,8 @@ O.READ_ACTIONS = O.A.READ_ACTIONS
 
 if arg[1] == "--reapply" then
 	O.reapply()
+elseif arg[1] == "--reapply-guest" then
+	O.reapply_guest_iso()
 elseif arg[1] == "--rollback" and tostring(arg[2]):match("^[%w-]+$") then
 	-- Called by the guard only: the state that was known to be good, unless a newer change has taken over (the token)
 	O.change_lock(60)

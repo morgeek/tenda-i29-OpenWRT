@@ -120,6 +120,10 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 		ip -n "$p" -6 addr add "fd00:29::${n}0/64" dev "c-$p" nodad
 		n=$((n + 1))
 	done
+	# The address that the i29 always has (hotplug.d/iface/30-i29-addresses), and a machine that chose one beside it
+	ip -4 addr add 169.254.29.29/16 dev br-lan
+	ip -n guest0 addr add 169.254.1.2/16 dev c-guest0
+	ip -n guest1 addr add 169.254.1.3/16 dev c-guest1
 	ip -n lan0 addr add 203.0.113.1/24 dev c-lan0
 	ip -n guest0 addr add 203.0.113.2/24 dev c-guest0
 	can4() { ip netns exec "$1" ping -c 1 -W 1 "$2" >/dev/null 2>&1; }
@@ -143,6 +147,8 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	no4  guest1 192.168.10.20 "guest 5 GHz blocked from other LAN host (IPv4)"
 	no4  guest0 192.168.10.40 "guest 2.4 GHz blocked from guest 5 GHz (RFC1918)"
 	no4  guest0 192.168.10.254 "guest blocked from i29 admin IP (input)"
+	no4  guest0 169.254.29.29 "guest 2.4 GHz blocked from the link-local address of the i29"
+	no4  guest1 169.254.29.29 "guest 5 GHz blocked from the link-local address of the i29"
 	no6  guest0 fd00:29::10   "guest 2.4 GHz blocked from HA/MQTT host (IPv6)"
 	no6  guest0 fd00:29::20   "guest 2.4 GHz blocked from other LAN host (IPv6)"
 	no6  guest1 fd00:29::254  "guest 5 GHz blocked from i29 admin IP (IPv6)"
@@ -160,6 +166,7 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	# What Linux 6.12 leaves after a Wi-Fi reload: the table is there, and nothing is hooked on the interface
 	nft delete table netdev i29_guest_iso; nft add table netdev i29_guest_iso
 	yes4 guest0 192.168.10.20 "an empty table blocks nothing"
+	yes4 guest0 169.254.29.29 "nor the link-local address of the i29"
 	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 	no4  guest0 192.168.10.20 "--reapply: an empty table is filled again (2.4 GHz)"
 	no4  guest1 192.168.10.20 "--reapply: an empty table is filled again (5 GHz)"
@@ -168,6 +175,17 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	no4  guest1 192.168.10.20 "--reapply: rules missing on one band only come back"
 	H1=$(nft -a list table netdev i29_guest_iso); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 	[ "$H1" = "$(nft -a list table netdev i29_guest_iso)" ] && ok "--reapply leaves good rules alone" || ko "--reapply wrote good rules again"
+
+	# A new interface (boot, Wi-Fi reload): the rules are there when the hotplug script returns, not 10 s later with the rest
+	nft delete table netdev i29_guest_iso
+	sed 's/sleep 10;/sleep 600;/' "$SRC/research/kernel-6.12/files/etc/hotplug.d/net/30-i29-reapply" > /tmp/30-i29-reapply
+	grep -q 'sleep 600;' /tmp/30-i29-reapply || ko "30-i29-reapply: the wait that this test makes longer is gone"
+	ACTION=add INTERFACE=eth0 sh /tmp/30-i29-reapply
+	nft list table netdev i29_guest_iso >/dev/null 2>&1 && ko "hotplug: rules written for an interface that is not Wi-Fi" || ok "hotplug: another interface changes nothing"
+	ACTION=add INTERFACE=phy0-ap1 sh /tmp/30-i29-reapply
+	no4  guest0 192.168.10.20 "hotplug: 2.4 GHz blocked at once"
+	no4  guest1 192.168.10.20 "hotplug: 5 GHz blocked at once"
+	ls /tmp/lua_* /tmp/i29_guest_iso.nft >/dev/null 2>&1 && ko "a temporary file of the rules stays in /tmp" || ok "no temporary file left"
 
 	# Disable isolation: table removed and LAN reachable again
 	guest_lan 24g guest0 false ''

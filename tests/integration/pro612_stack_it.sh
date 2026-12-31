@@ -89,6 +89,26 @@ done
 rpc "$SID" i29pro getStatus '{}' > /tmp/st
 grep -q '"platform":"owrt"' /tmp/st && ok "the plugin runs as the 6.12 one" || ko "platform not detected: $(cut -c1-200 /tmp/st)"
 
+echo "=== the read-only role"
+printf "\nconfig login\n\toption username 'viewer'\n\toption password '%s'\n\tlist read 'luci-app-i29-pro-viewer'\n" "$(uhttpd -m View-pass-1)" >> /etc/config/rpcd
+printf "config com2sec 'public'\n\toption community 'bench-word'\n" > /etc/config/snmpd
+mkdir -p /etc/crontabs; echo '0 4 * * 0 /usr/bin/bench-job' > /etc/crontabs/root
+killall rpcd; sleep 1; rpcd & sleep 1
+SID=$(login)
+V=$(rpc $NOBODY session login '{"username":"viewer","password":"View-pass-1"}' | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p')
+[ ${#V} = 32 ] && [ ${#SID} = 32 ] && ok "a viewer and the administrator are in" || ko "login: viewer '$V', root '$SID'"
+rpc "$V" i29pro setLed '{"mode":"none-such"}' | grep -q '"code":-32002\|"result":\[6\]' && ok "a viewer cannot change anything" || ko "setLed as a viewer: $(rpc "$V" i29pro setLed '{"mode":"none-such"}')"
+for m in getExtendedStatus:bench-word getSystemOverview:bench-job; do
+	rpc "$SID" i29pro "${m%:*}" '{}' | grep -q "${m#*:}" && ok "${m%:*}: whole for the administrator" || ko "${m%:*}: '${m#*:}' missing for the administrator"
+	r=$(rpc "$V" i29pro "${m%:*}" '{}')
+	case $r in
+	*"${m#*:}"*) ko "${m%:*}: a viewer sees what only the administrator may change" ;;
+	*'"result":[0,{'*) ok "${m%:*}: answers a viewer, without it" ;;
+	*) ko "${m%:*} as a viewer: $(echo "$r" | cut -c1-160)" ;;
+	esac
+done
+lua /usr/libexec/rpcd/i29pro call getSystemOverview </dev/null | grep -q bench-job && ok "whole for a root shell, which has no session" || ko "getSystemOverview from a shell"
+
 echo "=== settings"
 rpc "$SID" i29pro createBackup '{}' | grep -q '"result":\[0,{' && ok "createBackup" || ko "createBackup"
 R=$(rpc "$SID" i29pro setButtonAction '{"mode":"led_stealth"}'); echo "$R" | grep -q '"ok":true' && ok "setButtonAction" || ko "setButtonAction: $R"

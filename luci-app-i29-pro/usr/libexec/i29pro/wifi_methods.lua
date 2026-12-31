@@ -294,8 +294,8 @@ function M.setWifiTuning(args, ctx)
 	end
 	-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
 	-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
-	-- RTS: the wave600 driver has no set_wiphy_params, so hostapd gives up ("Could not set RTS threshold for
-	-- kernel driver") and the band stays down, whatever the value, 2347 included (seen on the i29, 2026-12-22).
+	-- RTS: on the driver before patch 0060 hostapd gave up ("Could not set RTS threshold for kernel driver") and the band
+	-- stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). Since then: see setRtsThreshold.
 	local out = {}
 	for _, c in ipairs(cmds) do
 		if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true) and not c:find("rts_threshold", 1, true)

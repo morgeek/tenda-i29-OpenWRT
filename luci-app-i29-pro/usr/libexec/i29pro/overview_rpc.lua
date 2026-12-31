@@ -25,7 +25,8 @@ function M.system_overview(ctx)
 	local ntp_srv = table.concat(ntp_list, " ")
 
 	local cron_lines = {}
-	for line in (fs.readfile("/etc/crontabs/root") or ""):gmatch("[^\r\n]+") do
+	local cron_txt = O.may_call(ctx.sid, "saveCrontab") and fs.readfile("/etc/crontabs/root") or "" -- a viewer does not see it
+	for line in cron_txt:gmatch("[^\r\n]+") do
 		if line ~= "" then cron_lines[#cron_lines + 1] = line end
 	end
 

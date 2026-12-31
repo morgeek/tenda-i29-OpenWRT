@@ -107,7 +107,7 @@ function M.getExtendedStatus(ctx)
 		enabled      = (unquote(snmp_raw:match("snmpd%.@agent%[0%]%.enabled=([^\n]+)")) == "1"),
 		sys_name     = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysName=([^\n]+)")),
 		sys_location = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysLocation=([^\n]+)")),
-		ro_community = unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)"))
+		ro_community = O.may_call(ctx.sid, "setSnmpConfig") and unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)")) or nil
 	}
 	local sta_bridge = {
 		wpa_supplicant = (exec_out("pidof wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),

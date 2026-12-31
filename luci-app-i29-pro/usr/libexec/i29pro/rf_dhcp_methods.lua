@@ -85,7 +85,12 @@ function M.getModeStatus(ctx)
 	return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
 end
 
-function M.setRtsThreshold(args)
+-- Closed (caps.rts): the driver has the command since patch 0060, but gives the value only to the networks on the air at
+-- that moment. It would be lost at the next Wi-Fi reload, while /pro/ shows it as set.
+function M.setRtsThreshold(args, ctx)
+	if not ctx.O.caps().rts then
+		return { ok = false, refused = "rts", error = "The Wi-Fi driver of the i29 does not keep an RTS threshold" }
+	end
 	local r = tostring(args.radio or "")
 	if r ~= "radio0" and r ~= "radio1" then
 		return { ok = false, error = "Invalid radio (expected radio0 or radio1)" }
