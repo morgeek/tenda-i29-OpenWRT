@@ -31,8 +31,8 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 2. **One image of `dev` on the i29**, on the maintainer's word, checksum compared before. It ends the state "image of one commit, pages of another". The checks: [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §65.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **Two draft pull requests, to rebase on `dev`:**
-   - **`#232` (`0063`, W22):** the address is compared before the memory is waited for. Missing: its row in the [README of the patches](../research/kernel-6.12/wave600-gen6b/README.md), and a measure before and after.
-   - **`#233` (T257):** the case `-71` provoked in the simulator. Its test asserts that the defect exists: it must be turned round with the correction, not merged alone.
+   - **`#232` (`0063`, W22):** the address is compared before the memory is waited for. With the corrections of `#261`, the whole scenario of the simulated chip passes (`1:1`, 2026-12-31). Missing: its row in the [README of the patches](../research/kernel-6.12/wave600-gen6b/README.md), and a measure before and after.
+   - **`#233` (T257):** the case `-71` provoked in the simulator. Its test asserts that the defect exists: it must be turned round with the correction, not merged alone. It passes with `tx_frames=32` only. With 2048, the default of the image, it fails on its own branch too (`restarts.py`, 12 restarts): the ring is empty, so the wrong place in it is not read.
 5. **T257 (P0)**, then the lines of [the plan](PLAN.md#without-the-router) that need no router.
 
 **Do not touch `0010-wave600-dc-group-frames-flag.patch`:** the correction of group frames of AX50 Alpha 9 is in it already, with the bit of our chip (`BIT(13)`, not `BIT(14)`).
