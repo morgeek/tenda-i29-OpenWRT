@@ -3323,97 +3323,22 @@ local function mqtt_status()
 	return (ok and type(st) == "table") and st or { state = "off" }
 end
 
-local function valid_broker_host(h)
-	return type(h) == "string" and #h >= 1 and #h <= 128 and h:match("^[%w%.%-:]+$") ~= nil
-end
-
 methods.haState = {
 	call = function()
-		local st = ha_state()
-		st.ok = true
-		return st
+		return O.load_mod("mqtt_methods").haState({ ha_state = ha_state })
 	end
 }
 
 methods.haCommand = {
 	args = { cmd = "string", on = "boolean", mac = "string", ifname = "string", source = "string" },
 	call = function(args)
-		local cmd = tostring(args.cmd or "")
-		local known = false
-		for _, c in ipairs(MQTT_CMDS) do if c == cmd then known = true end end
-		if not known then return { ok = false, error = "unknown command" } end
-		-- Checked again here: the switches of /pro/ hold even if someone calls this method directly
-		if not mqtt_cmd_enabled(cmd) then return { ok = false, error = "disabled" } end
-		local on = (args.on == true)
-		local mac = tostring(args.mac or ""):lower()
-		local res
-
-		if cmd == "led" then
-			res = methods.setLed.call({ mode = on and "on" or "off" })
-		elseif cmd == "guest_wifi" then
-			local secs = {}
-			for _, s in ipairs({ "radio0_1", "radio1_1" }) do
-				if uget("wireless." .. s .. ".ssid") ~= "" then secs[#secs + 1] = s end
-			end
-			if #secs == 0 then return { ok = false, error = "no guest network: set it up in /pro/ first" } end
-			local c = {}
-			for _, s in ipairs(secs) do c[#c + 1] = string.format("uci set wireless.%s.disabled=%s", s, on and "0" or "1") end
-			exec_out(table.concat(c, " && ") .. " && uci commit wireless")
-			O.wifi_reload()
-			res = { ok = true }
-		elseif cmd == "radio_24" or cmd == "radio_5" then
-			local r, other = "radio0", "radio1"
-			if cmd == "radio_5" then r, other = "radio1", "radio0" end
-			if not on and not radio_on(other) then return { ok = false, error = "last radio" } end
-			exec_out(string.format("uci set wireless.%s.disabled=%s && uci commit wireless", r, on and "0" or "1"))
-			O.wifi_reload()
-			res = { ok = true }
-		elseif cmd == "client_disconnect" then
-			res = methods.kickStation.call({ ifname = tostring(args.ifname or ""), mac = mac })
-		elseif cmd == "client_block" then
-			res = methods.managePausedMacs.call({ action = on and "pause" or "resume", mac = mac })
-		elseif cmd == "config_backup" then
-			if not fs.access("/usr/sbin/i29-cfgbackup") then return { ok = false, error = "no settings backup on this image" } end
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/sbin/i29-cfgbackup save >/dev/null 2>&1")
-			res = { ok = true }
-		elseif cmd == "reboot" then
-			res = methods.rebootSystem.call()
-		end
-		res = type(res) == "table" and res or {}
-		local ok = (res.ok == true)
-		audit_log("haCommand", string.format("%s %s%s from Home Assistant: %s", cmd, on and "on" or "off",
-			mac ~= "" and (" " .. mac) or "", ok and "done" or ("FAILED " .. tostring(res.error or "error"):sub(1, 60))))
-		return { ok = ok, error = (not ok) and tostring(res.error or "failed") or nil }
+		return O.load_mod("mqtt_methods").haCommand(args, { MQTT_CMDS = MQTT_CMDS, mqtt_cmd_enabled = mqtt_cmd_enabled, methods = methods, uget = uget, exec_out = exec_out, O = O, radio_on = radio_on, fs = fs, audit_log = audit_log })
 	end
 }
 
 methods.getMqtt = {
 	call = function()
-		local cfg = {
-			enabled = uget("i29mqtt.main.enabled") == "1",
-			host = uget("i29mqtt.main.host"),
-			port = tonumber(uget("i29mqtt.main.port")) or 1883,
-			username = uget("i29mqtt.main.username"),
-			has_password = uget("i29mqtt.main.password") ~= "",
-			name = uget("i29mqtt.main.name"),
-			interval_fast = tonumber(uget("i29mqtt.main.interval_fast")) or 30,
-			interval_slow = tonumber(uget("i29mqtt.main.interval_slow")) or 300,
-			consider_home = tonumber(uget("i29mqtt.main.consider_home")) or 180,
-			trackers = uget("i29mqtt.main.trackers"),
-			allow = {}, events = {}, commands = {}
-		}
-		if cfg.trackers == "" then cfg.trackers = "all" end
-		if cfg.name == "" then cfg.name = "Tenda i29" end
-		for m in exec_out("uci -q get i29mqtt.main.allow"):gmatch("%S+") do cfg.allow[#cfg.allow + 1] = m end
-		for _, e in ipairs(MQTT_EVENTS) do cfg.events[e] = uget("i29mqtt.events." .. e) ~= "0" end
-		for _, c in ipairs(MQTT_CMDS) do cfg.commands[c] = mqtt_cmd_enabled(c) end
-		-- Wi-Fi health per device (off by default)
-		cfg.health = {
-			enabled = uget("i29mqtt.health.enabled") == "1",
-			weak_rssi = tonumber(uget("i29mqtt.health.weak_rssi")) or -80,
-			reconnect_limit = tonumber(uget("i29mqtt.health.reconnect_limit")) or 6
-		}
-		return { ok = true, installed = fs.access(MQTTD) and true or false, platform = PLATFORM, config = cfg, status = mqtt_status() }
+		return O.load_mod("mqtt_methods").getMqtt({ uget = uget, exec_out = exec_out, MQTT_EVENTS = MQTT_EVENTS, MQTT_CMDS = MQTT_CMDS, mqtt_cmd_enabled = mqtt_cmd_enabled, fs = fs, MQTTD = MQTTD, PLATFORM = PLATFORM, mqtt_status = mqtt_status })
 	end
 }
 
@@ -3423,431 +3348,87 @@ methods.setMqtt = {
 		consider_home = "number", trackers = "string", allow = "string", events = "table", commands = "table",
 		health = "table" },
 	call = function(args)
-		local host = tostring(args.host or "")
-		if args.enabled == true and not valid_broker_host(host) then return { ok = false, error = "Invalid broker address" } end
-		if host ~= "" and not valid_broker_host(host) then return { ok = false, error = "Invalid broker address" } end
-		local port = math.floor(tonumber(args.port) or 1883)
-		if port < 1 or port > 65535 then return { ok = false, error = "Invalid port" } end
-		local user = tostring(args.username or "")
-		if #user > 64 or user:match("[%c'\"\\%s]") then return { ok = false, error = "Invalid user name" } end
-		local pw = args.password
-		if pw ~= nil then
-			pw = tostring(pw)
-			if #pw > 128 or pw:match("[%c]") then return { ok = false, error = "Invalid password" } end
-		end
-		local name = tostring(args.name or "Tenda i29")
-		if #name < 1 or #name > 48 or name:match("[%c'\"\\]") then return { ok = false, error = "Invalid name" } end
-		local function clamp(v, lo, hi, def)
-			v = math.floor(tonumber(v) or def)
-			return (v < lo) and lo or ((v > hi) and hi or v)
-		end
-		local trackers = tostring(args.trackers or "all")
-		if trackers ~= "all" and trackers ~= "allowlist" and trackers ~= "off" then return { ok = false, error = "Invalid tracker mode" } end
-		local allow = {}
-		for tok in tostring(args.allow or ""):gmatch("[^%s,;]+") do
-			local m = tok:lower():match("^(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)$")
-			if not m then return { ok = false, error = "Invalid MAC address: " .. tok:sub(1, 20) } end
-			if #allow < 64 then allow[#allow + 1] = m end
-		end
-
-		local c = {
-			"uci -q get i29mqtt.main >/dev/null || { touch /etc/config/i29mqtt; uci set i29mqtt.main=mqtt; }",
-			"uci -q get i29mqtt.events >/dev/null || uci set i29mqtt.events=events",
-			"uci -q get i29mqtt.commands >/dev/null || uci set i29mqtt.commands=commands",
-			"uci set i29mqtt.main.enabled=" .. ((args.enabled == true) and "1" or "0"),
-			"uci set i29mqtt.main.host=" .. sq(host),
-			"uci set i29mqtt.main.port=" .. port,
-			"uci set i29mqtt.main.username=" .. sq(user),
-			"uci set i29mqtt.main.name=" .. sq(name),
-			"uci set i29mqtt.main.interval_fast=" .. clamp(args.interval_fast, 10, 3600, 30),
-			"uci set i29mqtt.main.interval_slow=" .. clamp(args.interval_slow, 60, 86400, 300),
-			"uci set i29mqtt.main.consider_home=" .. clamp(args.consider_home, 30, 3600, 180),
-			"uci set i29mqtt.main.trackers=" .. trackers,
-			"uci -q delete i29mqtt.main.allow || true"
-		}
-		for _, m in ipairs(allow) do c[#c + 1] = "uci add_list i29mqtt.main.allow=" .. m end
-		if args.clear_password == true then
-			c[#c + 1] = "uci -q delete i29mqtt.main.password || true"
-		elseif pw ~= nil and pw ~= "" then
-			c[#c + 1] = "uci set i29mqtt.main.password=" .. sq(pw)
-		end
-		if type(args.events) == "table" then
-			for _, e in ipairs(MQTT_EVENTS) do
-				if args.events[e] ~= nil then c[#c + 1] = string.format("uci set i29mqtt.events.%s=%s", e, args.events[e] == true and "1" or "0") end
-			end
-		end
-		if type(args.commands) == "table" then
-			for _, k in ipairs(MQTT_CMDS) do
-				if args.commands[k] ~= nil then c[#c + 1] = string.format("uci set i29mqtt.commands.%s=%s", k, args.commands[k] == true and "1" or "0") end
-			end
-		end
-		if type(args.health) == "table" then
-			local h = args.health
-			c[#c + 1] = "uci -q get i29mqtt.health >/dev/null || uci set i29mqtt.health=health"
-			c[#c + 1] = "uci set i29mqtt.health.enabled=" .. ((h.enabled == true) and "1" or "0")
-			c[#c + 1] = "uci set i29mqtt.health.weak_rssi=" .. clamp(h.weak_rssi, -95, -50, -80)
-			c[#c + 1] = "uci set i29mqtt.health.reconnect_limit=" .. clamp(h.reconnect_limit, 2, 16, 6)
-		end
-		c[#c + 1] = "chmod 600 /etc/config/i29mqtt && uci commit i29mqtt"
-		exec_out(table.concat(c, " && "))
-		if fs.access("/etc/init.d/i29-mqttd") then
-			os.execute("/etc/init.d/i29-mqttd enable >/dev/null 2>&1; /etc/init.d/i29-mqttd restart >/dev/null 2>&1")
-		end
-		return { ok = true }
+		return O.load_mod("mqtt_methods").setMqtt(args, { sq = sq, MQTT_EVENTS = MQTT_EVENTS, MQTT_CMDS = MQTT_CMDS, exec_out = exec_out, fs = fs })
 	end
 }
 
 methods.testMqtt = {
 	args = { host = "string", port = "number", username = "string", password = "string" },
 	call = function(args)
-		if not fs.access(MQTTD) then return { ok = false, error = "i29-mqttd is not installed" } end
-		local host = tostring(args.host or "")
-		if not valid_broker_host(host) then return { ok = false, error = "Invalid broker address" } end
-		local port = math.floor(tonumber(args.port) or 1883)
-		if port < 1 or port > 65535 then return { ok = false, error = "Invalid port" } end
-		local user, pw = tostring(args.username or ""), tostring(args.password or "")
-		if #user > 64 or user:match("[%c'\"\\%s]") or #pw > 128 or pw:match("%c") then return { ok = false, error = "Invalid login" } end
-		-- Empty password field: test with the saved one. A typed one goes through a file only root can read, never a
-		-- command line (visible in /proc to every process).
-		local env = string.format("I29_MQTT_HOST=%s I29_MQTT_PORT=%d I29_MQTT_USER=%s", sq(host), port, sq(user))
-		local pwfile
-		if pw ~= "" then
-			pwfile = string.format("/tmp/i29-mqtt-test-%d.pw", nixio.getpid())
-			if not writefile_atomic(pwfile, pw, 600) then return { ok = false, error = "cannot write /tmp" } end
-			env = env .. " I29_MQTT_PASS_FILE=" .. pwfile
-		end
-		local out = exec_out(env .. " " .. MQTTD .. " -T")
-		if pwfile then fs.remove(pwfile) end
-		local ok, res = pcall(json.parse, out)
-		return (ok and type(res) == "table") and res or { ok = false, error = "no answer" }
+		return O.load_mod("mqtt_methods").testMqtt(args, { fs = fs, MQTTD = MQTTD, sq = sq, nixio = nixio, writefile_atomic = writefile_atomic, exec_out = exec_out, json = json })
 	end
 }
 
 methods.mqttAction = {
 	args = { action = "string" },
 	call = function(args)
-		local act = tostring(args.action or "")
-		local pid = tonumber(exec_out("pidof i29-mqttd"):match("%d+") or "")
-		if act == "republish" then
-			if not pid then return { ok = false, error = "the link is off" } end
-			os.execute("kill -USR2 " .. pid)
-			return { ok = true }
-		elseif act == "remove" then
-			-- The daemon removes every entity it announced, then stops; switched off so procd does not start it again
-			exec_out("uci -q set i29mqtt.main.enabled=0 && uci commit i29mqtt")
-			if pid then os.execute("kill -USR1 " .. pid) end
-			return { ok = true, was_running = pid ~= nil }
-		end
-		return { ok = false, error = "Invalid action (expected republish or remove)" }
+		return O.load_mod("mqtt_methods").mqttAction(args, { exec_out = exec_out })
 	end
 }
 
 methods.getExtendedStatus = {
 	call = function()
-		local ct_cnt = tonumber((readfile("/proc/sys/net/netfilter/nf_conntrack_count") or "0"):match("%d+")) or 0
-		local ct_max = tonumber((readfile("/proc/sys/net/netfilter/nf_conntrack_max") or "0"):match("%d+")) or 0
-		local conns = {}
-		local cf = io.open("/proc/net/nf_conntrack", "r") or io.open("/proc/net/ip_conntrack", "r")
-		if cf then
-			for line in cf:lines() do
-				if #conns >= 40 then break end
-				local proto = line:match("^%S+%s+%d+%s+(%S+)") or ""
-				local src = line:match("src=(%d+%.%d+%.%d+%.%d+)") or line:match("src=([%x:]+)") or "-"
-				local dst = line:match("dst=(%d+%.%d+%.%d+%.%d+)") or line:match("dst=([%x:]+)") or "-"
-				local dport = line:match("dport=(%d+)") or "-"
-				local state = line:match("tcp%s+%d+%s+%d+%s+([A-Z_]+)") or (line:find("[ASSURED]", 1, true) and "ASSURED" or "-")
-				conns[#conns + 1] = { proto = proto, src = src, dst = dst, dport = dport, state = state }
-			end
-			cf:close()
-		end
-		local mounts = {}
-		local df_out = exec_out("df -k 2>/dev/null")
-		for line in df_out:gmatch("[^\n]+") do
-			local dev, total, used, avail, pct, mp = line:match("^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%S+)%s+(.+)$")
-			if dev and total and mp and mp:sub(1, 1) == "/" then
-				mounts[#mounts + 1] = {
-					dev = dev, total_kb = tonumber(total) or 0,
-					used_kb = tonumber(used) or 0, avail_kb = tonumber(avail) or 0,
-					use_pct = pct, mount = mp
-				}
-			end
-		end
-		local du = exec_out("uci show dhcp.lan 2>/dev/null")
-		local dhcp_pool = {
-			enabled   = (unquote(du:match("dhcp%.lan%.ignore=([^\n]+)")) ~= "1"),
-			start     = tonumber(unquote(du:match("dhcp%.lan%.start=([^\n]+)"))) or 100,
-			limit     = tonumber(unquote(du:match("dhcp%.lan%.limit=([^\n]+)"))) or 150,
-			leasetime = unquote(du:match("dhcp%.lan%.leasetime=([^\n]+)"))
-		}
-		if dhcp_pool.leasetime == "" then dhcp_pool.leasetime = "12h" end
-		local wan_mac = unquote(exec_out("uci -q get network.wan.macaddr 2>/dev/null"):gsub("%s+$", ""))
-		local fw_u = exec_out("uci show firewall 2>/dev/null")
-		local pf_sections, pf_order = {}, {}
-		for sec, key, val in fw_u:gmatch("firewall%.([^.=]+)%.([^=]+)=([^\n]+)") do
-			if pf_sections[sec] then pf_sections[sec][key] = unquote(val) end
-		end
-		for sec in fw_u:gmatch("firewall%.([^.=]+)=redirect") do
-			pf_sections[sec] = { section = sec }
-			pf_order[#pf_order + 1] = sec
-		end
-		local pfs = {}
-		for _, sec in ipairs(pf_order) do
-			local e = pf_sections[sec]
-			for key, val in fw_u:gmatch("firewall%." .. sec:gsub("%-", "%%-") .. "%.([^=]+)=([^\n]+)") do
-				e[key] = unquote(val)
-			end
-			pfs[#pfs + 1] = {
-				section   = sec,
-				name      = e.name or sec,
-				proto     = e.proto or "tcp",
-				src_dport = tonumber(e.src_dport) or 0,
-				dest_ip   = e.dest_ip or "",
-				dest_port = tonumber(e.dest_port) or tonumber(e.src_dport) or 0
-			}
-		end
-		local uplink = O.uplink_conf()
-		local web_to = O.web_timeout()
-		local lb_raw = readfile("/etc/i29pro_loadbal.conf") or ""
-		local load_balance = {
-			enabled         = (lb_raw:match("enabled=(%d)") == "1"),
-			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or O.MAX_STA,
-			kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
-		}
-		local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
-		local snmp = {
-			installed    = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= ""),
-			enabled      = (unquote(snmp_raw:match("snmpd%.@agent%[0%]%.enabled=([^\n]+)")) == "1"),
-			sys_name     = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysName=([^\n]+)")),
-			sys_location = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysLocation=([^\n]+)")),
-			ro_community = unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)"))
-		}
-		local sta_bridge = {
-			wpa_supplicant = (exec_out("pidof wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
-			ssid           = unquote(exec_out("uci -q get wireless.i29sta.ssid 2>/dev/null"):gsub("%s+$", "")),
-			enabled        = (unquote(exec_out("uci -q get wireless.i29sta.disabled 2>/dev/null"):gsub("%s+$", "")) == "0")
-		}
-		return {
-			conntrack_count = ct_cnt,
-			conntrack_max   = ct_max,
-			conntrack       = conns,
-			mounts          = mounts,
-			dhcp_pool       = dhcp_pool,
-			wan_mac         = wan_mac,
-			port_forwards   = pfs,
-			guest_iso       = read_guest_iso(),
-			uplink          = uplink,
-			web_timeout_s   = web_to,
-			load_balance    = load_balance,
-			snmp            = snmp,
-			sta_bridge      = sta_bridge,
-			lan_ports       = O.lan_ports(),
-			tx_frames       = (function()
-				local d = readfile("/sys/bus/pci/devices/0000:01:00.0/dc_diag") or ""
-				local p, h, f, b, l = d:match("tx_frames param=(%d+) told=%d+ held=(%d+) free=(%d+) back=(%d+) lost=(%d+)")
-				if not p then return nil end
-				return { param = tonumber(p), held = tonumber(h), free = tonumber(f), back = tonumber(b), lost = tonumber(l) }
-			end)() or nil
-		}
+		return O.load_mod("ext_methods").getExtendedStatus({ readfile = readfile, exec_out = exec_out, unquote = unquote, O = O, read_guest_iso = read_guest_iso })
 	end
 }
 
 methods.setDhcpPool = {
 	args = { enabled = "boolean", start = "number", limit = "number", leasetime = "string" },
 	call = function(args)
-		if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
-		local en = (args.enabled ~= false) and "0" or "1"
-		local st = math.floor(tonumber(args.start) or 100)
-		local lm = math.floor(tonumber(args.limit) or 150)
-		local lt = tostring(args.leasetime or "12h"):gsub("^%s+", ""):gsub("%s+$", "")
-		if st < 1 or st > 253 then return { ok = false, error = "Invalid DHCP start (1-253)" } end
-		if lm < 1 or lm > 254 then return { ok = false, error = "Invalid DHCP limit (1-254)" } end
-		if not lt:match("^%d+[smhd]$") then return { ok = false, error = "Invalid lease time (e.g. 12h, 24h, 60m)" } end
-		do_config_guard("arm")
-		exec_out(string.format(
-			"uci set dhcp.lan.ignore='%s' && uci set dhcp.lan.start='%d' && uci set dhcp.lan.limit='%d' && uci set dhcp.lan.leasetime='%s' && uci commit dhcp",
-			en, st, lm, lt
-		))
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/dnsmasq restart >/dev/null 2>&1 </dev/null &")
-		return { ok = true, enabled = (en == "0"), start = st, limit = lm, leasetime = lt, guard_armed = true }
+		return O.load_mod("ext_methods").setDhcpPool(args, { O = O, do_config_guard = do_config_guard, exec_out = exec_out })
 	end
 }
 
 methods.managePortForward = {
 	args = { action = "string", section = "string", name = "string", proto = "string", src_dport = "number", dest_ip = "string", dest_port = "number" },
 	call = function(args)
-		if not O.router_enabled() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
-		local act = tostring(args.action or "")
-		if act == "add" then
-			local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
-			if #nm < 1 then nm = "pf" end
-			local proto = tostring(args.proto or "tcp")
-			if proto ~= "tcp" and proto ~= "udp" and proto ~= "tcp udp" then
-				return { ok = false, error = "Invalid proto (tcp, udp, or tcp udp)" }
-			end
-			local sdp = math.floor(tonumber(args.src_dport) or 0)
-			local dpt = math.floor(tonumber(args.dest_port) or sdp)
-			local dip = tostring(args.dest_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			if sdp < 1 or sdp > 65535 or dpt < 1 or dpt > 65535 then
-				return { ok = false, error = "Invalid port (1-65535)" }
-			end
-			if not O.V.valid_host_ipv4(dip) then
-				return { ok = false, error = "Invalid destination IPv4 address" }
-			end
-			local sec = "i29pf_" .. sdp .. "_" .. proto:gsub("%s+", "")
-			do_config_guard("arm")
-			exec_out(string.format(
-				"uci set firewall.%s=redirect && uci set firewall.%s.name='%s' && uci set firewall.%s.src='wan' && uci set firewall.%s.dest='lan' && " ..
-				"uci set firewall.%s.target='DNAT' && uci set firewall.%s.proto='%s' && uci set firewall.%s.src_dport='%d' && " ..
-				"uci set firewall.%s.dest_ip='%s' && uci set firewall.%s.dest_port='%d' && uci commit firewall",
-				sec, sec, nm, sec, sec, sec, sec, proto, sec, sdp, sec, dip, sec, dpt
-			))
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/firewall restart >/dev/null 2>&1 </dev/null &")
-			return { ok = true, section = sec, guard_armed = true }
-		elseif act == "delete" then
-			local sec = tostring(args.section or "")
-			if not sec:match("^[%w_]+$") then
-				return { ok = false, error = "Invalid firewall redirect section" }
-			end
-			-- Only a port forward: never a zone, a default or a rule (anonymous cfgXXXXXX sections match the pattern above)
-			if (exec_out(string.format("uci -q get firewall.%s", sec)):gsub("%s+$", "")) ~= "redirect" then
-				return { ok = false, error = "Not a port forward: " .. sec }
-			end
-			do_config_guard("arm")
-			exec_out(string.format("uci -q delete firewall.%s && uci commit firewall", sec))
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/firewall restart >/dev/null 2>&1 </dev/null &")
-			return { ok = true, deleted = sec, guard_armed = true }
-		end
-		return { ok = false, error = "Invalid action (expected add or delete)" }
+		return O.load_mod("ext_methods").managePortForward(args, { O = O, do_config_guard = do_config_guard, exec_out = exec_out })
 	end
 }
 
 methods.setWanMacClone = {
 	args = { mac = "string" },
 	call = function(args)
-		if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
-		local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
-		if mac ~= "" and not O.V.valid_mac(mac) then
-			return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
-		end
-		backup_once("network")
-		do_config_guard("arm")
-		if mac == "" then
-			exec_out("uci -q delete network.wan.macaddr || true; uci commit network")
-		else
-			exec_out(string.format("uci set network.wan.macaddr='%s' && uci commit network", mac))
-		end
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(ifup wan >/dev/null 2>&1 || true)' </dev/null &")
-		return { ok = true, mac = mac, guard_armed = true }
+		return O.load_mod("ext_methods").setWanMacClone(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out })
 	end
 }
 
 methods.setLanPortSpeed = {
 	args = { iface = "string", mode = "string" },
 	call = function(args)
-		local iface = tostring(args.iface or "")
-		local mode = tostring(args.mode or "auto")
-		if iface ~= "lan0" and iface ~= "lan1" then return { ok = false, error = "Invalid socket (lan0 or lan1)" } end
-		local m = O.LAN_MODES[mode]
-		if not m and mode ~= "auto" then return { ok = false, error = "Invalid speed mode" } end
-		backup_once("network")
-		do_config_guard("arm")
-		local sec = O.port_section(iface)
-		local cmds = {}
-		if not sec then
-			sec = "i29port_" .. iface
-			cmds[#cmds + 1] = string.format("uci set network.%s=device && uci set network.%s.name='%s'", sec, sec, iface)
-		end
-		-- "auto" keeps autoneg=1 without a speed: netifd then announces every speed again
-		cmds[#cmds + 1] = string.format("uci set network.%s.autoneg='1'", sec)
-		for i, o in ipairs({ "speed", "duplex" }) do
-			cmds[#cmds + 1] = m and string.format("uci set network.%s.%s='%d'", sec, o, m[i])
-				or string.format("{ uci -q delete network.%s.%s || true; }", sec, o)
-		end
-		cmds[#cmds + 1] = "uci commit network"
-		exec_out("sh -c " .. shq(table.concat(cmds, " && ")))
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
-		return { ok = true, iface = iface, mode = mode, guard_armed = true }
+		return O.load_mod("ext_methods").setLanPortSpeed(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, shq = shq })
 	end
 }
 
 methods.factoryReset = {
 	args = { confirm = "string" },
 	call = function(args)
-		if tostring(args.confirm or "") ~= "RESET_FACTORY" then
-			return { ok = false, error = "Confirmation string RESET_FACTORY required" }
-		end
-		-- The copy of the settings outside /overlay (6.12) holds the passwords and keys too: it goes first
-		local kept
-		if fs.access("/usr/sbin/i29-cfgbackup") then
-			local rc = os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin i29-cfgbackup forget >/dev/null 2>&1")
-			kept = (rc ~= 0 and rc ~= true) or nil
-		end
-		-- firstboot alone deletes the files, but what they held stays in the flash
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; if command -v i29-factory-reset; then i29-factory-reset yes; else firstboot -y && reboot; fi) >/dev/null 2>&1 </dev/null &' ")
-		return { ok = true, scheduled = true, copy_kept = kept }
+		return O.load_mod("ext_methods").factoryReset(args, { fs = fs })
 	end
 }
 
--- The answer to "Settings not put back" (A43): once more, then a restart is needed; or today's settings are the good ones
 methods.setSettingsCopy = {
 	args = { action = "string" },
 	call = function(args)
-		local act = tostring(args.action or "")
-		if act ~= "retry" and act ~= "keep" then return { ok = false, error = "Invalid action" } end
-		if not fs.access("/usr/sbin/i29-cfgbackup") then return { ok = false, error = "no settings backup on this image" } end
-		local rc = os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin i29-cfgbackup " .. act .. " >/dev/null 2>&1")
-		return { ok = rc == 0 or rc == true, reboot = act == "retry" or nil }
+		return O.load_mod("ext_methods").setSettingsCopy(args, { fs = fs })
 	end
 }
 
 methods.getQosConfig = {
 	call = function()
-		local c = O.qos_conf()
-		return {
-			enabled = c.enabled, iface = c.iface, down_kbps = c.down_kbps, up_kbps = 0, ppa_active = false, ppa_note = "",
-			live = c.enabled and O.qos_live(c.iface) or false
-		}
+		return O.load_mod("ext_methods").getQosConfig({ O = O })
 	end
 }
 
 methods.setQosConfig = {
 	args = { enabled = "boolean", iface = "string", down_kbps = "number", up_kbps = "number" },
 	call = function(args)
-		local en = (args.enabled == true)
-		local iface = tostring(args.iface or "wlan0.1")
-		if iface ~= "br-lan" and iface ~= "wlan0.1" and iface ~= "wlan2.1" then
-			return { ok = false, error = "Invalid interface (br-lan, wlan0.1, or wlan2.1)" }
-		end
-		local down = math.floor(tonumber(args.down_kbps) or 0)
-		local up = math.floor(tonumber(args.up_kbps) or 0)
-		if down < 0 or down > 1000000 or up < 0 or up > 1000000 then
-			return { ok = false, error = "Invalid rate (0-1000000 kbps)" }
-		end
-		if iface == "br-lan" then return { ok = false, error = "Choose a Wi-Fi band: a limit on br-lan would only slow this page down" } end
-		if en and down < 1000 then return { ok = false, error = "Invalid rate (1000-1000000 kbps)" } end
-		writefile_atomic("/etc/i29pro_qos.conf", string.format("enabled=%d\niface=%s\ndown_kbps=%d\n", en and 1 or 0, iface, down), 600)
-		local applied, why = O.apply_qos({ enabled = en, iface = iface, down_kbps = down })
-		return { ok = applied, error = why, enabled = en, iface = iface, down_kbps = down, up_kbps = 0,
-			live = en and O.qos_live(iface) or false }
+		return O.load_mod("ext_methods").setQosConfig(args, { O = O, writefile_atomic = writefile_atomic })
 	end
 }
 
--- Firmware from /pro/: only on the Linux 6.12 image with the boot guard (board "tenda,i29-guard"). There, sysupgrade checks
--- the image's metadata against the board, writes the "firmware" partition only, and the guard starts the rescue system
--- after three failed starts. On Tenda's system, what its sysupgrade would write was never checked: its own web upgrade is
--- the way, and nothing here may risk a brick (AGENTS.md rule 4). The image is checked by sysupgrade's exit code, and the
--- one flashed is the one checked: same SHA-256, moved aside first so that a new upload cannot replace it.
-local FW_UPLOAD = "/tmp/i29_fw_upload.bin"
-local FW_APPLY = "/tmp/i29_fw_apply.bin"
+-- Keep firmware helpers on O for unit tests & lock path stability.
 O.FW_LOCK = "/tmp/i29_fw_upgrading"
-
-local function fw_board()
-	return readfile("/tmp/sysinfo/board_name") or ""
-end
-
-local function fw_sha256(p)
-	return exec_out("sha256sum " .. p):match("^(%x+)") or ""
-end
 
 function O.fw_mem_avail_kb()
 	local m = readfile("/proc/meminfo") or ""
@@ -3859,294 +3440,59 @@ function O.fw_is_reg_nosym(p)
 	return lst and lst.type == "reg", lst
 end
 
-local function fw_sysupgrade_test(p, flag)
-	local out = exec_out("sysupgrade " .. (flag or "") .. "-T " .. p .. " 2>&1; echo \"i29rc=$?\"")
-	local rc = tonumber(out:match("i29rc=(%d+)%s*$"))
-	return rc == 0, (out:gsub("i29rc=%d+%s*$", ""):gsub("%s+$", ""))
-end
-
--- What to tell the page: the refusal of platform.sh that has a remedy gets its own reason, shown in the user's language
-local function fw_refusal(msg)
-	if msg:find("no Wi-Fi firmware in this image", 1, true) then
-		return "This image has no Wi-Fi firmware for the i29", "no_wifi"
-	end
-	return "sysupgrade refuses this image", nil
-end
-
 methods.checkFirmwareImage = {
 	args = { path = "string" },
 	call = function(args)
-		local p = tostring(args.path or FW_UPLOAD)
-		if p ~= FW_UPLOAD then
-			return { ok = false, error = "Only " .. FW_UPLOAD .. " is allowed" }
-		end
-		if fs.stat(O.FW_LOCK) then
-			return { ok = false, error = "Firmware upgrade already in progress" }
-		end
-		local board = fw_board()
-		if board ~= "tenda,i29-guard" then
-			return { ok = false, board = board, error = "Firmware from /pro/ only on the Linux 6.12 image with the boot guard; on Tenda's system use its own web upgrade" }
-		end
-		local ok_reg, st = O.fw_is_reg_nosym(p)
-		if not ok_reg then
-			return { ok = false, error = "Firmware image not found at " .. FW_UPLOAD }
-		end
-		if st.size < 4194304 or st.size > 16777216 then
-			return { ok = false, error = "Invalid firmware size (expected 4-16 MiB)" }
-		end
-		local passed, msg = fw_sysupgrade_test(p)
-		local err, reason
-		if not passed then err, reason = fw_refusal(msg) end
-		return {
-			ok             = passed,
-			error          = err,
-			reason         = reason,
-			size           = st.size,
-			sha256         = fw_sha256(p),
-			board          = board,
-			sysupgrade_msg = msg
-		}
+		return O.load_mod("ext_methods").checkFirmwareImage(args, { O = O, fs = fs, readfile = readfile, exec_out = exec_out })
 	end
 }
 
 methods.applyFirmwareUpgrade = {
 	args = { path = "string", keep_config = "boolean", confirm = "string", sha256 = "string" },
 	call = function(args)
-		if tostring(args.confirm or "") ~= "FLASH_FIRMWARE" then
-			return { ok = false, error = "Confirmation string FLASH_FIRMWARE required" }
-		end
-		local p = tostring(args.path or FW_UPLOAD)
-		if p ~= FW_UPLOAD then
-			return { ok = false, error = "Only " .. FW_UPLOAD .. " is allowed" }
-		end
-		if fw_board() ~= "tenda,i29-guard" then
-			return { ok = false, error = "Firmware from /pro/ only on the Linux 6.12 image with the boot guard; on Tenda's system use its own web upgrade" }
-		end
-		if fs.stat(O.FW_LOCK) then
-			return { ok = false, error = "Firmware upgrade already in progress" }
-		end
-		local want = tostring(args.sha256 or ""):lower()
-		if not want:match("^" .. string.rep("%x", 64) .. "$") then
-			return { ok = false, error = "Check the image first: its SHA-256 is required" }
-		end
-		local mem_kb = O.fw_mem_avail_kb()
-		if mem_kb and mem_kb < 12288 then
-			return { ok = false, error = "Not enough MemAvailable for safe sysupgrade (need >= 12 MiB free after upload)" }
-		end
-		local ok_reg, st = O.fw_is_reg_nosym(p)
-		if not ok_reg or st.size < 4194304 or st.size > 16777216 then
-			return { ok = false, error = "Valid firmware image missing at " .. FW_UPLOAD }
-		end
-		-- Refuse if boot guard state tool exists but cannot read bootstate.
-		if fs.access("/usr/sbin/i29-state") then
-			local brc = os.execute("/usr/sbin/i29-state status >/dev/null 2>&1")
-			if brc ~= 0 and brc ~= true then
-				return { ok = false, error = "Boot guard state unreadable: refusing flash" }
-			end
-		end
-		-- Atomic exclusive upgrade lock (prevents double-click / parallel sysupgrade).
-		local lrc = os.execute("sh -c 'set -C; : > " .. O.FW_LOCK .. "' 2>/dev/null")
-		if lrc ~= 0 and lrc ~= true then
-			return { ok = false, error = "Firmware upgrade already in progress" }
-		end
-		fs.remove(FW_APPLY)
-		if not os.rename(p, FW_APPLY) then
-			fs.remove(O.FW_LOCK)
-			return { ok = false, error = "Could not set the image aside" }
-		end
-		if fw_sha256(FW_APPLY) ~= want then
-			fs.remove(FW_APPLY)
-			fs.remove(O.FW_LOCK)
-			return { ok = false, error = "The image changed since it was checked: upload and check it again" }
-		end
-		-- With the options of the upgrade itself: Wi-Fi files kept with the settings do not count when the settings are dropped
-		local flag = (args.keep_config == false) and "-n " or ""
-		local passed, msg = fw_sysupgrade_test(FW_APPLY, flag)
-		if not passed then
-			fs.remove(FW_APPLY)
-			fs.remove(O.FW_LOCK)
-			local err, reason = fw_refusal(msg)
-			return { ok = false, error = err, reason = reason, sysupgrade_msg = msg }
-		end
-		-- Snapshot settings outside /overlay before flashing (best effort, never blocks upgrade if partition missing).
-		if fs.access("/usr/sbin/i29-cfgbackup") then
-			os.execute("/usr/sbin/i29-cfgbackup save >/dev/null 2>&1")
-		end
-		os.execute(string.format("logger -t i29-upgrade 'starting sysupgrade sha256=%s keep_config=%s'; sync", want, tostring(args.keep_config ~= false)))
-		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >/tmp/i29_upgrade.log 2>&1 || rm -f %s) </dev/null &' ", flag, FW_APPLY, O.FW_LOCK))
-		return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
+		return O.load_mod("ext_methods").applyFirmwareUpgrade(args, { O = O, fs = fs, readfile = readfile, exec_out = exec_out })
 	end
 }
 
 methods.setUplinkWatchdog = {
 	args = { enabled = "boolean", ip1 = "string", ip2 = "string", interval_s = "number", action = "string", fails_before_action = "number" },
 	call = function(args)
-		local en = (args.enabled == true)
-		local ip1 = tostring(args.ip1 or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		local ip2 = tostring(args.ip2 or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		local iv = math.floor(tonumber(args.interval_s) or 60)
-		local act = tostring(args.action or "alert")
-		if act ~= "alert" and act ~= "wifi_restart" and act ~= "reboot" then
-			return { ok = false, error = "Invalid action (expected 'alert', 'wifi_restart', or 'reboot')" }
-		end
-		local fa = math.floor(tonumber(args.fails_before_action) or 3)
-		if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
-		if en and not O.V.valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
-		if ip1 ~= "" and not O.V.valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
-		if ip2 ~= "" and not O.V.valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
-		if iv < 60 then iv = 60 elseif iv > 3600 then iv = 3600 end	-- checked from cron, every minute at most
-		writefile_atomic("/etc/i29pro_uplink.conf",
-			string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\naction=%s\nfails_before_action=%d\n",
-				en and 1 or 0, ip1, ip2, iv, act, fa), 600)
-		for _, f in ipairs({ "state", "fails", "alert", "actions", "last_action" }) do fs.remove("/tmp/i29_uplink." .. f) end
-		fs.remove("/etc/i29_uplink_reboots")
-		return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv, action = act, fails_before_action = fa }
+		return O.load_mod("ext_methods").setUplinkWatchdog(args, { O = O, fs = fs, writefile_atomic = writefile_atomic })
 	end
 }
 
 methods.setWebTimeout = {
 	args = { timeout_s = "number" },
 	call = function(args)
-		-- /pro/ signs out after this many seconds without a click or a key; 0 = never.
-		-- Never rpcd's own "timeout": that is how long a command may run, and rpcd refuses to START above
-		-- 600 s ("Invalid execution timeout specified"), which would lock everyone out of /pro/ at the next boot.
-		local to = math.floor(tonumber(args.timeout_s) or 0)
-		if to ~= 0 and (to < 60 or to > 86400) then return { ok = false, error = "Invalid timeout (0 = never, or 60-86400 s)" } end
-		if not writefile_atomic("/etc/i29pro_webtimeout", to .. "\n", 644) then
-			return { ok = false, error = "Failed to write /etc/i29pro_webtimeout" }
-		end
-		-- Undo what an earlier version of this page may have written
-		if (tonumber((exec_out("uci -q get rpcd.@rpcd[0].timeout"):gsub("%s+$", ""))) or 0) > 600 then
-			exec_out("uci set rpcd.@rpcd[0].timeout='30' && uci commit rpcd")
-		end
-		return { ok = true, timeout_s = to }
+		return O.load_mod("ext_methods").setWebTimeout(args, { writefile_atomic = writefile_atomic, exec_out = exec_out })
 	end
 }
 
 methods.setRadiusSsid = {
 	args = { band = "string", auth_server = "string", auth_port = "number", auth_secret = "string" },
 	call = function(args)
-		local band = tostring(args.band or "")
-		local sec = (band == "5g") and "radio1_0" or ((band == "24g") and "radio0_0" or nil)
-		if not sec then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
-		local srv = tostring(args.auth_server or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		local port = math.floor(tonumber(args.auth_port) or 1812)
-		local secret = tostring(args.auth_secret or "")
-		if not O.V.valid_ipv4(srv) then return { ok = false, error = "Invalid RADIUS IPv4 address" } end
-		if port < 1 or port > 65535 then return { ok = false, error = "Invalid RADIUS port (1-65535)" } end
-		if #secret < 1 or #secret > 64 or secret:match("['\r\n%z`$\\]") then
-			return { ok = false, error = "Invalid RADIUS shared secret (1-64 chars)" }
-		end
-		if not O.caps().radius then
-			return { ok = false, error = "This hostapd was built without WPA-Enterprise" }
-		end
-		backup_once("wireless")
-		do_config_guard("arm")
-		exec_out(string.format(
-			"uci set wireless.%s.encryption='wpa2' && uci set wireless.%s.ieee8021x='1' && " ..
-			"uci set wireless.%s.auth_server='%s' && uci set wireless.%s.auth_port='%d' && " ..
-			"uci set wireless.%s.auth_secret='%s' && uci commit wireless",
-			sec, sec, sec, srv, sec, port, sec, secret
-		))
-		O.wifi_reload()
-		return { ok = true, band = band, auth_server = srv, auth_port = port, guard_armed = true }
+		return O.load_mod("ext_methods").setRadiusSsid(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out })
 	end
 }
 
 methods.setLoadBalance = {
 	args = { enabled = "boolean", max_clients = "number", kick_below_rssi = "number" },
 	call = function(args)
-		local en = (args.enabled == true)
-		local mc = math.floor(tonumber(args.max_clients) or O.MAX_STA)
-		local rssi = math.floor(tonumber(args.kick_below_rssi) or -82)
-		local top = O.MAX_STA
-		if mc < 1 or mc > top then return { ok = false, error = "Invalid max_clients (1-" .. top .. ")" } end
-		if rssi < -95 or rssi > -50 then return { ok = false, error = "Invalid RSSI threshold (-95 to -50 dBm)" } end
-		writefile_atomic("/etc/i29pro_loadbal.conf", string.format("enabled=%d\nmax_clients=%d\nkick_below_rssi=%d\n", en and 1 or 0, mc, rssi), 600)
-		-- Limit: hostapd's max_num_sta on the two main SSIDs. Weak clients: i29-health-guard.sh, every minute.
-		fs.remove("/tmp/i29_weak.txt")
-		fs.remove("/tmp/i29_weak.sent")
-		local want = en and mc or O.MAX_STA
-		local w = exec_out("uci show wireless")
-		local cmds = {}
-		for _, sec in ipairs({ "radio0_0", "radio1_0" }) do
-			local cur = tonumber((w:match("wireless%." .. sec .. "%.maxassoc='?(%d+)'?"))) or O.MAX_STA
-			if cur ~= want and w:find("wireless." .. sec .. "=", 1, true) then
-				cmds[#cmds + 1] = string.format("uci set wireless.%s.maxassoc='%d'", sec, want)
-			end
-		end
-		if #cmds > 0 then
-			backup_once("wireless")
-			do_config_guard("arm")
-			exec_out("sh -c " .. shq(table.concat(cmds, " && ") .. " && uci commit wireless"))
-			fs.remove("/tmp/i29_slow.json")
-			O.wifi_reload()
-			return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi, guard_armed = true }
-		end
-		return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi }
+		return O.load_mod("ext_methods").setLoadBalance(args, { O = O, fs = fs, writefile_atomic = writefile_atomic, exec_out = exec_out, backup_once = backup_once, do_config_guard = do_config_guard, shq = shq })
 	end
 }
 
 methods.setSnmpConfig = {
 	args = { enabled = "boolean", sys_name = "string", sys_location = "string", ro_community = "string" },
 	call = function(args)
-		local en = (args.enabled == true)
-		local name = tostring(args.sys_name or "i29"):gsub("[^%w%-%._ ]", ""):sub(1, 48)
-		local loc  = tostring(args.sys_location or ""):gsub("[^%w%-%._ ]", ""):sub(1, 64)
-		local comm = tostring(args.ro_community or "public"):gsub("[^%w%-%_]", ""):sub(1, 32)
-		if comm == "" then comm = "public" end
-		local installed = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= "")
-		if en and not installed then
-			return { ok = false, installed = false, error = "snmpd binary not installed (free flash or rebuild firmware first)" }
-		end
-		if installed then
-			exec_out(string.format(
-				"uci set snmpd.@agent[0].enabled='%s' && uci set snmpd.@system[0].sysName='%s' && " ..
-				"uci set snmpd.@system[0].sysLocation='%s' && uci set snmpd.public.community='%s' && uci commit snmpd",
-				en and "1" or "0", name, loc, comm
-			))
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/snmpd restart >/dev/null 2>&1 </dev/null &")
-		end
-		return { ok = true, installed = installed, enabled = en, sys_name = name, sys_location = loc, ro_community = comm }
+		return O.load_mod("ext_methods").setSnmpConfig(args, { exec_out = exec_out })
 	end
 }
 
 methods.setStaBridge = {
 	args = { enabled = "boolean", band = "string", ssid = "string", key = "string" },
 	call = function(args)
-		local en = (args.enabled == true)
-		local band = tostring(args.band or "5g")
-		local dev = (band == "5g") and "radio1" or ((band == "24g") and "radio0" or nil)
-		if not dev then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
-		local ssid = tostring(args.ssid or ""):gsub("['\r\n%z`$\\]", ""):sub(1, 32)
-		local key = tostring(args.key or "")
-		if key ~= "" and (#key < 8 or #key > 63 or key:match("['\r\n%z`$\\]")) then
-			return { ok = false, error = "Invalid passphrase (8-63 chars)" }
-		end
-		local has_wpa = (exec_out("which wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= "")
-		if en and not has_wpa then
-			return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
-		end
-		if en and not O.caps().sta_bridge then
-			return { ok = false, error = "Client mode is not offered: it was never proven with this Wi-Fi driver" }
-		end
-		if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
-		backup_once("wireless")
-		do_config_guard("arm")
-		if en then
-			exec_out(string.format(
-				"uci set wireless.i29sta=wifi-iface && uci set wireless.i29sta.device='%s' && uci set wireless.i29sta.mode='sta' && " ..
-				"uci set wireless.i29sta.network='lan' && uci set wireless.i29sta.ssid='%s' && uci set wireless.i29sta.disabled='0' && " ..
-				"%suci commit wireless",
-				dev, ssid, key ~= "" and string.format("uci set wireless.i29sta.encryption='psk2' && uci set wireless.i29sta.key='%s' && ", key) or ""
-			))
-		else
-			exec_out("uci -q set wireless.i29sta.disabled='1' || true; uci commit wireless")
-		end
-		if has_wpa then
-			O.wifi_reload()
-		end
-		return { ok = true, wpa_supplicant = has_wpa, enabled = en, band = band, ssid = ssid, guard_armed = true }
+		return O.load_mod("ext_methods").setStaBridge(args, { O = O, exec_out = exec_out, backup_once = backup_once, do_config_guard = do_config_guard })
 	end
 }
 
@@ -4238,35 +3584,20 @@ end
 
 methods.getRadioSurvey = {
 	call = function()
-		return {
-			ok = true,
-			radio0 = O.parse_iw_survey("phy0-ap0"),
-			radio1 = O.parse_iw_survey("phy1-ap0")
-		}
+		return O.load_mod("rf_dhcp_methods").getRadioSurvey({ O = O })
 	end
 }
 
 methods.getAutoChannel = {
 	call = function()
-		local f = io.open("/etc/i29pro_autochannel.conf", "r")
-		local raw = f and f:read("*a") or ""
-		if f then f:close() end
-		local en = (raw:match("enable=([01])") == "1")
-		return { ok = true, enabled = en }
+		return O.load_mod("rf_dhcp_methods").getAutoChannel()
 	end
 }
 
 methods.setAutoChannel = {
 	args = { enabled = true },
 	call = function(args)
-		local en = (args.enabled == true or args.enabled == 1 or args.enabled == "1")
-		local f = io.open("/etc/i29pro_autochannel.conf", "w")
-		if not f then return { ok = false, error = "cannot write /etc/i29pro_autochannel.conf" } end
-		f:write("enable=" .. (en and "1" or "0") .. "\n" ..
-			"start_hour=2\nend_hour=5\nmin_gain_pct=15\nmax_clients=0\n" ..
-			"chans_2g=\"1 6 11\"\nchans_5g=\"36 40 44 48\"\n")
-		f:close()
-		return { ok = true, enabled = en }
+		return O.load_mod("rf_dhcp_methods").setAutoChannel(args)
 	end
 }
 
@@ -4285,81 +3616,20 @@ end
 
 methods.getTrafficSummary = {
 	call = function()
-		local f = io.open("/proc/net/nf_conntrack", "r")
-		if not f then
-			return { ok = true, flows = 0, total_bytes = 0, categories = {}, clients = {} }
-		end
-		local cats, clis = {}, {}
-		local flows, total_bytes = 0, 0
-		for line in f:lines() do
-			local proto = line:match("^%S+%s+%d+%s+(%S+)")
-			local src = line:match("src=([%x%.:]+)")
-			local dport = tonumber(line:match("dport=(%d+)")) or 0
-			local bsum = 0
-			for bs in line:gmatch("bytes=(%d+)") do bsum = bsum + (tonumber(bs) or 0) end
-			if proto then
-				flows = flows + 1
-				total_bytes = total_bytes + bsum
-				local cat = O.classify_proto(proto, dport)
-				local ce = cats[cat] or { name = cat, flows = 0, bytes = 0 }
-				ce.flows = ce.flows + 1
-				ce.bytes = ce.bytes + bsum
-				cats[cat] = ce
-				if src and src ~= "" then
-					local cl = clis[src] or { ip = src, flows = 0, bytes = 0 }
-					cl.flows = cl.flows + 1
-					cl.bytes = cl.bytes + bsum
-					clis[src] = cl
-				end
-			end
-		end
-		f:close()
-		local cat_list, cli_list = {}, {}
-		for _, v in pairs(cats) do cat_list[#cat_list + 1] = v end
-		table.sort(cat_list, function(a, b) return a.bytes > b.bytes end)
-		for _, v in pairs(clis) do cli_list[#cli_list + 1] = v end
-		table.sort(cli_list, function(a, b) return a.bytes > b.bytes end)
-		local top_cli = {}
-		for i = 1, math.min(#cli_list, 10) do top_cli[i] = cli_list[i] end
-		return { ok = true, flows = flows, total_bytes = total_bytes, categories = cat_list, clients = top_cli }
+		return O.load_mod("rf_dhcp_methods").getTrafficSummary({ O = O })
 	end
 }
 
 methods.getModeStatus = {
 	call = function()
-		if not fs.access("/usr/sbin/i29-mode") then
-			return { ok = true, mode = O.router_enabled() and "router" or "ap", sta_supported = false, wpa_supplicant = false }
-		end
-		local out = exec_out("/usr/sbin/i29-mode status 2>/dev/null") or ""
-		local mode = out:match("mode=([%w_]+)") or "ap"
-		local sta = out:match("sta_supported=(%w+)") == "yes"
-		local supp = out:match("wpa_supplicant=(%w+)") == "on"
-		return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
+		return O.load_mod("rf_dhcp_methods").getModeStatus({ fs = fs, O = O, exec_out = exec_out })
 	end
 }
 
 methods.setRtsThreshold = {
 	args = { radio = "string", rts = "string" },
 	call = function(args)
-		local r = tostring(args.radio or "")
-		if r ~= "radio0" and r ~= "radio1" then
-			return { ok = false, error = "Invalid radio (expected radio0 or radio1)" }
-		end
-		local val = tostring(args.rts or ""):lower():gsub("%s+", "")
-		local is_off = (val == "off" or val == "0" or val == "")
-		local num = tonumber(val)
-		if not is_off and (not num or num < 1 or num > 2347 or num ~= math.floor(num)) then
-			return { ok = false, error = "Invalid RTS threshold (expected 'off' or 1-2347)" }
-		end
-		if is_off then
-			os.execute("uci -q delete wireless." .. r .. ".rts; uci commit wireless")
-		else
-			os.execute(string.format("uci set wireless.%s.rts='%d'; uci commit wireless", r, num))
-		end
-		local phy = (r == "radio1") and "phy1" or "phy0"
-		local arg_val = is_off and "off" or tostring(num)
-		local rc = os.execute("iw phy " .. phy .. " set rts " .. arg_val .. " >/dev/null 2>&1")
-		return { ok = true, radio = r, rts = is_off and "off" or num, applied_live = (rc == 0 or rc == true) }
+		return O.load_mod("rf_dhcp_methods").setRtsThreshold(args)
 	end
 }
 
@@ -4389,53 +3659,14 @@ end
 
 methods.getDhcpLeases = {
 	call = function()
-		local active, static = O.parse_dhcp_leases()
-		return { ok = true, active = active, static = static }
+		return O.load_mod("rf_dhcp_methods").getDhcpLeases({ O = O })
 	end
 }
 
 methods.manageDhcpLease = {
 	args = { action = "string", section = "string", name = "string", mac = "string", ip = "string" },
 	call = function(args)
-		if not O.router_enabled() then
-			return { ok = false, error = O.NOT_ON_AP }
-		end
-		local act = tostring(args.action or "")
-		if act == "delete" then
-			local sec = tostring(args.section or "")
-			if not sec:match("^i29host_[%w_]+$") then
-				return { ok = false, error = "Invalid lease section" }
-			end
-			os.execute("uci -q delete dhcp." .. sec .. " && uci commit dhcp && /etc/init.d/dnsmasq reload >/dev/null 2>&1")
-			return { ok = true, deleted = sec }
-		elseif act == "add" then
-			local mac = tostring(args.mac or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-			local ip = tostring(args.ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			local name = tostring(args.name or ""):gsub("[^%w%-_]", "")
-			if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
-				return { ok = false, error = "Invalid MAC address" }
-			end
-			if not O.V.valid_host_ipv4(ip) then
-				return { ok = false, error = "Invalid IPv4 address" }
-			end
-			if #name > 32 then name = name:sub(1, 32) end
-			local sec = "i29host_" .. mac:gsub(":", "")
-			local f = io.popen("uci -q batch >/dev/null 2>&1", "w")
-			if not f then return { ok = false, error = "uci batch failed" } end
-			f:write("set dhcp." .. sec .. "=host\n")
-			f:write("set dhcp." .. sec .. ".mac='" .. mac .. "'\n")
-			f:write("set dhcp." .. sec .. ".ip='" .. ip .. "'\n")
-			if name ~= "" then
-				f:write("set dhcp." .. sec .. ".name='" .. name .. "'\n")
-			else
-				f:write("delete dhcp." .. sec .. ".name\n")
-			end
-			f:write("commit dhcp\n")
-			f:close()
-			os.execute("/etc/init.d/dnsmasq reload >/dev/null 2>&1")
-			return { ok = true, section = sec, mac = mac, ip = ip, name = name }
-		end
-		return { ok = false, error = "Invalid action (expected 'add' or 'delete')" }
+		return O.load_mod("rf_dhcp_methods").manageDhcpLease(args, { O = O })
 	end
 }
 
