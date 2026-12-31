@@ -225,6 +225,18 @@ static void test_clients(void)
 	m = find("i29/i29_020000000029/client/aabbcc000002");
 	CHECK(m && !strcmp(m->payload, "not_home"), "B not_home");
 
+	/* The clock goes back a day while B is there; B leaves: gone after consider_home, not a day later */
+	reset();
+	f = fast_with(STA_A "," STA_B5, true, 0, 80);
+	mq_snapshot(&c, &s, f, NULL, t + 200, false, pub, NULL);
+	json_object_put(f);
+	f = fast_with(STA_A, true, 0, 80);
+	mq_snapshot(&c, &s, f, NULL, t - 86400, false, pub, NULL);
+	CHECK(count_events("client_leave") == 0, "clock back: not a leave by itself");
+	mq_snapshot(&c, &s, f, NULL, t - 86400 + 180, false, pub, NULL);
+	json_object_put(f);
+	CHECK(count_events("client_leave") == 1, "clock back: leave after consider_home");
+
 	/* Allowlist: only A stays; B removed from HA with empty retained payloads */
 	c.trackers = TRACK_ALLOWLIST;
 	snprintf(c.allow[0], MQ_MAC_LEN, "aa:bb:cc:00:00:01");
@@ -342,6 +354,9 @@ static void test_commands(void)
 	CHECK(CMD("reboot", "PRESS", t + 20) == 0, "reboot when switched on");
 	CHECK(CMD("reboot", "PRESS", t + 300) != 0 && !strcmp(err, "rate"), "one reboot per 10 min");
 	CHECK(CMD("reboot", "PRESS", t + 700) == 0, "reboot again later");
+	CHECK(CMD("led", "ON", t - 86400) == 0, "the clock went back a day: commands still pass");
+	CHECK(CMD("reboot", "PRESS", t - 86400 + 2) != 0 && !strcmp(err, "rate"), "and a reboot is still one per 10 min");
+	CHECK(CMD("reboot", "PRESS", t - 86400 + 700) == 0, "counted from the new time");
 	c.cmd[CMD_CLIENT_BLOCK] = true;
 	CHECK(CMD("client_block/aabbcc000001", "ON", t + 800) == 0 && a.on, "block A");
 	CHECK(s.refused >= 10, "refusals counted: %lu", s.refused);

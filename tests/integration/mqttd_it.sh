@@ -303,6 +303,27 @@ n=$(grep -c in "$W/drop.log")
 [ "$n" -ge 3 ] && [ "$n" -le 5 ] && ok "tries again after 2, 4, 8 s: $n times in 25 s" || ko "came back $n times in 25 s: $(cat "$W/d7.log" "$W/drop.log" | tail -5)"
 sed -i "s/option port .*/option port '$PORT'/" "$W/cfg/i29mqtt"
 
+echo "=== a broker that does not answer at all (machine off)"
+# A listener whose queue is full: the kernel drops the next SYN, as a machine that is off would
+sed -i "s/option port .*/option port '$((PORT + 2))'/" "$W/cfg/i29mqtt"
+cat > "$W/mute.py" <<'PY'
+import socket, sys, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(0)
+q = []
+for _ in range(4):
+    c = socket.socket(); c.setblocking(False); c.connect_ex(("127.0.0.1", int(sys.argv[1]))); q.append(c)
+print("full", flush=True); time.sleep(60)
+PY
+python3 "$W/mute.py" $((PORT + 2)) > "$W/mute.log" 2>&1 & MUTE=$!
+sleep 1
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" > "$W/d8.log" 2>&1 & DPID=$!
+sleep 5
+grep -q '"state":"connecting","reason":"[^"]*timed out' "$W/status" && ok "said within 5 s: $(python3 -c "import json;print(json.load(open('$W/status'))['reason'])")" || ko "mute broker: $(cat "$W/status") $(cat "$W/mute.log")"
+T0=$(date +%s); kill -TERM $DPID; wait $DPID 2>/dev/null; T1=$(date +%s)
+[ $((T1 - T0)) -le 4 ] && ok "and a stop is obeyed ($((T1 - T0)) s)" || ko "stopped after $((T1 - T0)) s"
+kill $MUTE 2>/dev/null
+sed -i "s/option port .*/option port '$PORT'/" "$W/cfg/i29mqtt"
+
 echo "=== off"
 sed -i "s/option enabled '1'/option enabled '0'/" "$W/cfg/i29mqtt"
 "$BIN" -n "$NET" -C "$W/cfg" -s "$W/status"; rc=$?
