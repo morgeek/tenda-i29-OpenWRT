@@ -1,5 +1,7 @@
 # Wired packet steering on Linux 6.12: the line, and what is left to check
 
+> **Archived.** Nothing here is a task or a state. The steering is in every image since image 13; its result is in the [hardware log](../reference/HW_FINDINGS_2026-12-20.md) §30.8, §30.9.
+
 [`packet-steering.sh`](../../research/kernel-6.12/files/usr/libexec/platform/packet-steering.sh) shares the work on the wired frames between the four CPUs at each start, and again each time the network or the firewall changes.
 
 | Mask | Value | Work |

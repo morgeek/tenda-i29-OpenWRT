@@ -1,5 +1,7 @@
 # `/pro/` on Linux 6.12: does every control really work?
 
+> **Archived.** Nothing here is a task or a state. Now: [`STATUS.md`](../STATUS.md#functions).
+
 **Past.** An audit of 2026-12-21/22 and what came of it until 2026-12-26, kept for its reasons: some controls have changed since (64 clients per band, the RTS threshold in the driver, the page in modules). What has never run on the i29 today: [the trials](../guides/I29_TRIALS.md#what-has-never-run-there).
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `dev` (then called `fix/audit-p0`) at `c122001`. The fixes are in `dev`.

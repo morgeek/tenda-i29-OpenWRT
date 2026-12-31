@@ -1,5 +1,7 @@
 # Completed agent task rows and briefs (2026-12-21)
 
+> **Archived.** Nothing here is a task or a state. Now: [`PLAN.md`](../PLAN.md) and [`STATUS.md`](../STATUS.md).
+
 Completed rows and detailed briefs moved from the active queue in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md). They remain here as a dated record. Evidence links are preserved; detailed briefs follow the completion table.
 
 | ID | Title | Area | Size | Status at archive |

@@ -1,5 +1,7 @@
 # Changelog of the 4.9 system
 
+> **Archived.** Nothing here is a task or a state. The 4.9 system only.
+
 The Pro stack on Tenda's own system, stopped by the maintainer on 2026-12-21. The changes of the 6.12 system: [`CHANGELOG.md`](../../CHANGELOG.md).
 
 ## v4.3.0 - "audit hardening" (unreleased; discontinued by maintainer decision)

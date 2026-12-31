@@ -1,5 +1,7 @@
 # OpenWrt `lantiq/xrx500` — Tenda i29 V1.0 Status Report (2026-12-20, updated 2026-12-21)
 
+> **Archived.** Nothing here is a task or a state. Now: [`STATUS.md`](../STATUS.md).
+
 Ready-to-share summary for the OpenWrt forum / `mordesku/openwrt-tp-link-ax50` port maintainers. Zero secrets, zero vendor binaries, zero personal identifiers.
 
 > **Update, 2026-12-24:** the i29 runs unchanged CI images since 2026-12-22, now `eaf5e5e`. Since then, broadcast and multicast reach Wi-Fi clients, `reboot` works after a firmware recovery, and a phone on 5 GHz reaches 267.8 down / 289.2 Mb/s up. One new open defect: on 2026-12-23 the packet hardware stopped while Linux ran on, 11 h 24 after an experimental fast path was switched on; cause not proven ([D14](../reference/NETWORK_STOP_2026-12-23.md)). Items 3, 5, 6 and 7 below are updated; the rest is the state of 2026-12-20/21.
