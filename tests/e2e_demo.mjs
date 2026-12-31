@@ -760,7 +760,7 @@ async function main() {
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await o.click('.nav-btn[data-tab="wifi"]');
     await o.click('#wsub-tab-ssids');
-    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
+    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn', '#rcfg-mode']);
     for (const [sec, mark] of [['radio0_1', 'none'], ['radio1_0', '"not tried on the i29 yet"']]) {
       await o.locator(`#ssid-tbody tr[data-section="${sec}"] [data-act="edit"]`).click();
       assert.equal(await untried('#net-title'), mark, `${sec}: tried on the i29 or not`);
@@ -844,6 +844,48 @@ async function main() {
       document.querySelector('#fw-check-btn').click();
     });
     await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
+    // Opened by a line of /etc/i29pro_trials.conf: the network mode, which limits the width, WMM and the RTS threshold (T265)
+    const opened = await oCtx.newPage();
+    opened.on('pageerror', (x) => pageErrs.push('owrt, trials: ' + x.message));
+    await opened.goto(baseUrl + '?owrt=1&demo_trials=1', { waitUntil: 'networkidle' });
+    await opened.click('.nav-btn[data-tab="wifi"]');
+    await opened.click('#wsub-tab-ssids');
+    const widths = () => opened.locator('#rcfg-ht option:not([disabled])').evaluateAll((e) => e.map((x) => x.value));
+    assert.equal(await opened.inputValue('#rcfg-mode'), 'anacax', 'the mode in use is not the one shown');
+    await opened.selectOption('#rcfg-mode', 'an');
+    assert.deepEqual([await widths(), await opened.inputValue('#rcfg-ht')], [['VHT20', 'VHT40', 'auto'], 'VHT40'], 'Wi-Fi 4 with more than 40 MHz');
+    await opened.selectOption('#rcfg-mode', 'a');
+    assert.deepEqual([await widths(), await opened.inputValue('#rcfg-ht')], [['VHT20', 'auto'], 'VHT20'], '802.11a with more than 20 MHz');
+    await opened.selectOption('#rcfg-band', '24g');
+    assert.equal(await opened.inputValue('#rcfg-mode'), 'gnax', 'the mode of 2.4 GHz is not the one in use');
+    assert.deepEqual(await opened.locator('#rcfg-mode option').evaluateAll((e) => e.map((x) => x.value)), ['bgnax', 'gnax', 'bgn', 'gn', 'bg', 'g', 'b'], 'a mode of 2.4 GHz is missing');
+    await opened.selectOption('#rcfg-mode', 'bg');
+    await opened.evaluate(() => {
+      const before = window.fetch;
+      window.fetch = (url, opts) => {
+        const q = opts && opts.body ? JSON.parse(opts.body) : {};
+        if (q.params && /^set(RadioConfig|PrimarySsid)$/.test(q.params[2])) window.asked = q.params[3];
+        return before(url, opts);
+      };
+    });
+    // Not waitForFunction: the page forbids eval, which it needs when the answer does not come at once
+    const asked = async () => { for (let i = 0; i < 50 && !(await opened.evaluate(() => !!window.asked)); i++) await opened.waitForTimeout(100); };
+    await opened.click('#radio-cfg-form button[type=submit]');
+    await opened.click('#confirm-ok-btn');
+    await asked();
+    assert.deepEqual(await opened.evaluate(() => [window.asked.band, window.asked.mode, window.asked.htmode]), ['24g', 'bg', 'VHT20'], 'the request does not hold the mode');
+    // The time between two keys of a network: 0 is never, not a missing value
+    await opened.locator('#ssid-tbody tr[data-section="radio1_0"] [data-act="edit"]').click();
+    assert.equal(await opened.inputValue('#pssid-rekey'), '86400', 'a network without its own value: a day');
+    await opened.fill('#pssid-rekey', '0');
+    await opened.evaluate(() => { window.asked = null; });
+    await opened.click('#primary-ssid-form button[type=submit]');
+    await opened.click('#confirm-ok-btn');
+    await asked();
+    assert.equal(await opened.evaluate(() => window.asked.rekey), 0, 'never renew the key: not asked');
+    await opened.click('#wsub-tab-rf');
+    assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts'), 'WMM and the RTS threshold: still closed');
+    await opened.close();
     // The rescue system in the flash is damaged (T260): the question before an update says it first
     const hurt = await oCtx.newPage();
     hurt.on('pageerror', (x) => pageErrs.push('owrt, alerts: ' + x.message));

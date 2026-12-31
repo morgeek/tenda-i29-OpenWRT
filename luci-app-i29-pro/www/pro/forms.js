@@ -45,6 +45,9 @@
     var updateTxPowerReadout = ctx.updateTxPowerReadout;
     var wifiQrUri = ctx.wifiQrUri;
 
+    // An empty field is a day, as hostapd does by itself
+    function rekeyOf(id) { return $(id).value.trim() === '' ? 86400 : Number($(id).value); }
+
     // Guest SSID
     function netExists(sec) {
       return ((state.lastData && state.lastData.ssids) || []).some(function (s) { return s.section === sec; });
@@ -59,7 +62,7 @@
       var msg = en ? t('dlg_guest_b_on', { slot: slot, ssid: ssid }) : t('dlg_guest_b_off', { slot: slot });
       askConfirm(t('dlg_guest_t'), msg, t('dlg_apply_wifi')).then(function (yes) {
         if (!yes) return;
-        var rq = { enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan };
+        var rq = { enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan, rekey: rekeyOf('guest-rekey') };
         if (state.guestIso) {   // not read yet: the boxes say nothing, and the i29 keeps what it has
           rq.block_lan = $('guest-block-lan').checked;
           rq.local_only = $('guest-local-only').checked;
@@ -406,6 +409,7 @@
     }
     if ($('rcfg-band')) $('rcfg-band').addEventListener('change', function () { hydrateRadioCfgForm(state.lastData, true); });
     if ($('rcfg-ch')) $('rcfg-ch').addEventListener('change', syncRadioWidths);
+    $('rcfg-mode').addEventListener('change', syncRadioWidths);
     if ($('rcfg-txp')) $('rcfg-txp').addEventListener('input', function () { updateTxPowerReadout(); });
     document.querySelectorAll('.txp-preset').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -460,7 +464,8 @@
             maxassoc: Number($('pssid-max').value) || Number($('pssid-max').max) || 64,
             disabled: !$('pssid-en').checked, hidden: $('pssid-hid').checked, isolate: $('pssid-iso').checked,
             ft: $('pssid-ft') ? $('pssid-ft').checked : false,
-            mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : ''
+            mobility_domain: $('pssid-md') ? $('pssid-md').value.trim() : '',
+            rekey: rekeyOf('pssid-rekey')
           };
           eachNet(function (sec) { return callApi('setPrimarySsid', Object.assign({ band: secBand(sec) }, rq)); }).then(function (r) {
             toast(r.ok ? t('toast_pssid_ok') : (r.error || t('failed')), !r.ok);
@@ -486,6 +491,7 @@
           if (!yes) return;
           var rq = { band: band, channel: ch, htmode: ht, country: cty };
           if (withTx) rq.txpower = txp;
+          if (cap('modes')) rq.mode = $('rcfg-mode').value;
           callApi('setRadioConfig', rq).then(function (r) {
             toast(r.ok ? t('toast_rcfg_ok') : (r.error || t('failed')), !r.ok);
             if (r.ok) { saved('radio-cfg-form'); refreshAll(true); }

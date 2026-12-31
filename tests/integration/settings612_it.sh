@@ -182,6 +182,43 @@ call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
 [ "$(uci -q get wireless.radio1.rts)" = 500 ] && ok "the Config Guard puts the threshold back" || ko "$(uci show wireless.radio1)"
 call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":2347}'; confirm
 rm /etc/i29pro_trials.conf
+# The network mode, 802.11b, WMM and the renewal of the key (F9), up to the file that hostapd reads: the radio part of it too
+mkdir -p /tmp/nl; cat > /tmp/nl/nl80211.uc <<'EOF'
+// What the i29's driver answers for a radio, as far as OpenWrt's scripts look: Wi-Fi 4, 5 and 6
+let ap = { iftypes: { ap: true }, he_cap_mac: [ 0, 0, 0, 0, 0, 0 ], he_cap_phy: [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
+let band = { ht_capa: 0x63, vht_capa: 0x20, iftype_data: [ ap ] };
+let constants = { NL80211_CMD_GET_WIPHY: 1, NLM_F_DUMP: 0x300 };
+export { constants as 'const' };
+export function request() { return { wiphy_bands: [ band, band ], extended_features: [], cipher_suites: [] }; };
+EOF
+radio_conf() { ucode -L /tmp/nl -L /usr/share/ucode "$SRC/tests/integration/radio612.uc" "$1" > /tmp/radio.conf 2>&1; }
+has() { local what=$1 l; shift; for l in "$@"; do case $l in !*) grep -q "^${l#!}" /tmp/radio.conf && { ko "$what: '${l#!}' is there"; return; } ;; *) grep -qx -- "$l" /tmp/radio.conf || { ko "$what: no line '$l'"; cat /tmp/radio.conf; return; } ;; esac; done; ok "$what"; }
+echo modes > /etc/i29pro_trials.conf
+OFDM="supported_rates=60 90 120 180 240 360 480 540"
+radio_conf radio0; has "2.4 GHz as it starts: Wi-Fi 4 and 6, without 802.11b" ieee80211n=1 ieee80211ax=1 "$OFDM" "basic_rates=60 120 240"
+mode() { call setRadioConfig "{\"band\":\"$1\",\"channel\":\"$2\",\"htmode\":\"$3\",\"mode\":\"$4\",\"country\":\"FR\"}"; good "mode $4"; confirm; }
+mode 24g 6 VHT20 bgnax; radio_conf radio0; has "b/g/n/ax" ieee80211n=1 ieee80211ax=1 !supported_rates !basic_rates
+mode 24g 6 VHT40 bgn; radio_conf radio0; has "b/g/n" ieee80211n=1 !ieee80211ax=1 !supported_rates; grep -q '^ht_capab=\[HT40+\]' /tmp/radio.conf && ok "on 40 MHz" || ko "$(grep ht_capab /tmp/radio.conf)"
+mode 24g 6 VHT20 bg; radio_conf radio0; has "b/g" !ieee80211n=1 !ieee80211ax=1 !supported_rates
+mode 24g 6 VHT20 b; radio_conf radio0; has "802.11b alone" !ieee80211n=1 "supported_rates=10 20 55 110" "basic_rates=10 20"
+mode 24g 6 VHT20 g; radio_conf radio0; has "802.11g alone: no rate of 802.11b is left" !ieee80211n=1 "$OFDM"
+mode 5g 36 VHT80 anac; radio_conf radio1; has "a/n/ac" ieee80211n=1 ieee80211ac=1 vht_oper_chwidth=1 !ieee80211ax=1
+mode 5g 36 VHT40 an; radio_conf radio1; has "a/n" ieee80211n=1 !ieee80211ac=1 !ieee80211ax=1
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"wmm":false}'; bad "WMM off is refused with Wi-Fi 4" '"refused":"wmm"'
+mode 5g 36 VHT20 a; radio_conf radio1; has "802.11a" !ieee80211n=1 !ieee80211ac=1 !ieee80211ax=1
+ap radio1_0 "WMM is on" wmm_enabled=1
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"wmm":false}'; good "WMM off"; confirm
+ap radio1_0 "WMM off is the last word" wmm_enabled=0; [ "$(grep '^wmm_enabled' /tmp/ap.conf | tail -1)" = wmm_enabled=0 ] && ok "after OpenWrt's own line" || ko "$(grep wmm /tmp/ap.conf)"
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"wmm":false}'; confirm; [ "$(uci -q get wireless.radio1_0.hostapd_bss_options)" = "wmm_enabled=0" ] && ok "asked twice, written once" || ko "$(uci show wireless.radio1_0)"
+mode 5g 36 VHT80 anacax; mode 24g 6 VHT20 gnax
+uci show wireless | grep -qE 'hostapd_bss_options|legacy_rates|supported_rates|basic_rates' && ko "left: $(uci show wireless | grep -E 'bss_options|_rates')" || ok "back to the start: nothing is left of the other modes"
+[ "$(uci get wireless.radio0.htmode) $(uci get wireless.radio1.htmode)" = "HE20 HE80" ] && ok "HE20 and HE80 again" || ko "$(uci show wireless | grep htmode)"
+rm /etc/i29pro_trials.conf
+ap radio1_0 "no renewal of its own: hostapd's day"; grep -q wpa_group_rekey /tmp/ap.conf && ko "$(grep rekey /tmp/ap.conf)"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"rekey":3600}'; good "a new key every hour"; confirm
+ap radio1_0 "the renewal reaches hostapd" wpa_group_rekey=3600
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"rekey":86400}'; confirm
+[ -z "$(uci -q get wireless.radio1_0.wpa_group_rekey)" ] && ok "a day: nothing in the settings" || ko "$(uci show wireless.radio1_0)"
 # OpenWrt gives a threshold to the driver and never takes it back: wifi-scripts/i29.uc does, before the radio starts
 mkdir -p /tmp/iw; cp "$SRC/research/kernel-6.12/wifi-scripts/i29.uc" /usr/share/ucode/wifi/
 printf '#!/bin/sh\n[ "$*" = "phy phy1 info" ] && cat /tmp/iw/info\n' > /tmp/iw/iw; chmod 755 /tmp/iw/iw

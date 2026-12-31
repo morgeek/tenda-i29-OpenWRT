@@ -704,6 +704,7 @@
                     </div>
                   </label>
                   <label class="field"><span data-i18n="max_clients_lbl">Max Clients</span><input id="pssid-max" type="number" min="1" max="128" value="64"></label>
+                  <label class="field"><span data-i18n="rekey_lbl">Key Renewal (s, 0 = never)</span><input id="pssid-rekey" type="number" min="0" max="99999" value="86400"></label>
                   <label class="field"><span data-i18n="ft_md_lbl">802.11r Domain (4 hex)</span><input id="pssid-md" type="text" maxlength="4" placeholder="29a0"></label>
                   <div class="row-gap">
                     <label class="check-lbl"><input id="pssid-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
@@ -720,6 +721,7 @@
                   <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
                   <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
                   <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
+                  <label class="field"><span data-i18n="rekey_lbl">Key Renewal (s, 0 = never)</span><input id="guest-rekey" type="number" min="0" max="99999" value="86400"></label>
                   <label class="field"><span data-i18n="guest_allow_hosts">Allowed LAN IPs (HA/MQTT, max 4)</span><input id="guest-allow-hosts" type="text" maxlength="80" placeholder="192.168.1.10,192.168.1.20"></label>
                   <div class="guest-actions">
                     <div class="row-gap">
@@ -800,6 +802,7 @@
                   <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band" data-picks><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
                   <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
                   <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
+                  <label class="field" data-cap="modes"><span data-i18n="netmode_lbl">Network Mode</span><select id="rcfg-mode"></select></label>
                   <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
                   <details id="rcfg-tx-adv" class="adv-details col-full" data-cap="tx_scale">
                     <summary data-i18n="rcfg_tx_adv_lbl">Advanced: Driver TX Scaling (%)</summary>

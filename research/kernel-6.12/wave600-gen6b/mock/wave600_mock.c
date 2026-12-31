@@ -151,6 +151,8 @@ static struct {
 		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
 		u8 tids;	/* most kinds of traffic (TIDs) in one frame that the beacon allows. 0: not a Wi-Fi 6 beacon */
 		u32 caps;	/* checksum of what the beacon announces */
+		u8 modes;	/* Wi-Fi 4 (1), 5 (2) and 6 (4), in the beacon */
+		bool cck;	/* its rates have one of 802.11b */
 		/* The beacon that it sends, read again for each one, and the one that takes its place: see fw_beacon_time() */
 		struct mock_beacon { const u8 *at; u32 len, sum; } bcn, bcn_new;
 	} vap[16];
@@ -541,6 +543,37 @@ static void fw_band_caps(int r, const struct ieee80211_supported_band *band)
 		fw_announced(r, "driver", "HE", (const u8 *)&he->he_cap_elem, intel[r].he, 17);
 }
 
+/* A list of rates with its length in front, or an element: one of 802.11b in it? */
+static bool fw_cck_in(const u8 *rates, int len)
+{
+	while (len-- > 0)
+		if (memchr("\x02\x04\x0b\x16", rates[len] & 0x7f, 4))
+			return true;
+	return false;
+}
+
+static bool fw_cck(const u8 *ie)
+{
+	return ie && fw_cck_in(ie + 2, ie[1]);
+}
+
+/*
+ * SET_BSS says to the firmware what the beacon says to the clients: Intel's driver reads it there (beacon_manager.c). Bytes of the
+ * message of the AX50, before wave600_gen6b.c: rates 7, how many 39, Wi-Fi 4 40, Wi-Fi 5 50, Wi-Fi 6 58, flags 67
+ */
+static void fw_bss_modes(int r, u32 vap, const u8 *p)
+{
+	int len = min_t(int, p[39], 32);
+
+	ml("MODES %d.%u flags=%x rates=%*phN mcs=%*phN %*phN %*phN\n", r, vap, p[67], len, p + 7, 2, p + 40, 8, p + 50, 8, p + 58);
+	if ((p[67] & 7) != fw[r].vap[vap].modes)
+		violation("SET_BSS %d.%u with the modes %x, its beacon has %x", r, vap, p[67] & 7, fw[r].vap[vap].modes);
+	if (fw_cck_in(p + 7, len) != fw[r].vap[vap].cck)
+		violation("SET_BSS %d.%u: 802.11b %d, in its beacon %d", r, vap, fw_cck_in(p + 7, len), fw[r].vap[vap].cck);
+	if (!(p[67] & 1) != !(p[40] | p[41]) || !(p[67] & 4) != (p[58] == 0xff))
+		violation("SET_BSS %d.%u: flags %x and modulations do not agree", r, vap, p[67]);
+}
+
 /* A beacon. Its elements go to the log when they change */
 static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
 {
@@ -551,6 +584,9 @@ static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *
 	const u8 *he = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, bcn + 36, len - 36);
 	u32 caps = 0;
 
+	fw[r].vap[vap].modes = !!ht | !!vht << 1 | !!he << 2;
+	fw[r].vap[vap].cck = fw_cck(cfg80211_find_ie(WLAN_EID_SUPP_RATES, bcn + 36, len - 36)) ||
+			     fw_cck(cfg80211_find_ie(WLAN_EID_EXT_SUPP_RATES, bcn + 36, len - 36));
 	fw[r].vap[vap].tids = he ? 1 + FIELD_GET(IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_MASK, he[4]) : 0;
 	if (ht)
 		caps = jhash(ht, 2 + ht[1], caps);
@@ -775,6 +811,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("SET_BSS %d.%u with protection mode %u", r, vap, p[5]);
 		if (p[5])
 			ml("PROTECTION %d.%u %u\n", r, vap, p[5]);
+		fw_bss_modes(r, vap, p);
 		if (!fw_beaconing(r))
 			fw[r].on_air = fw[r].primary;
 		fw[r].vap[vap].bss = true;

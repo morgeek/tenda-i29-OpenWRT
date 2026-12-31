@@ -1624,6 +1624,52 @@ check(moves == ["STA_ADD 0.0", "STA_REMOVE 1.0"], "a client that changes band: a
 stop(proc)
 log()
 
+print("=== the modes of a network (0071)")
+TWO = f"interface=wlan0\ndriver=nl80211\ncountry_code=FR\nhw_mode=g\nchannel=6\nssid=Home\nbssid={HOME}\n"
+FIVE_A = "interface=wlan1\ndriver=nl80211\ncountry_code=FR\nieee80211d=1\nhw_mode=a\nchannel=36\nssid=Home\n"
+OFDM = "supported_rates=60 90 120 180 240 360 480 540\nbasic_rates=60 120 240\n"  # OpenWrt without "legacy_rates"
+N, AC, AX = "ieee80211n=1\n", "ieee80211ac=1\n", "ieee80211ax=1\n"
+USUAL, ALL_G, ONLY_B = "8c129824b048606c", "02040b160c1218243048606c", "02040b16"
+NONE = "f" * 16
+VHT, HE_2, HE_5 = "faff0000" * 2, "faff" * 2 + "f" * 8, "faff" * 4
+MODES = [  # settings of 2.4 GHz, of 5 GHz, and what the chip must be told: flags, rates, modulations of Wi-Fi 4, 5 and 6
+    ("802.11g/n/ax and a/n/ac/ax, as OpenWrt starts", OFDM + N + AX, N + AC + AX, (5, USUAL, "ffff", NONE, HE_2), (7, USUAL, "ffff", VHT, HE_5)),
+    ("802.11b/g/n/ax and a/n/ac", N + AX, N + AC, (5, ALL_G, "ffff", NONE, HE_2), (3, USUAL, "ffff", VHT, NONE)),
+    ("802.11b/g/n and a/n", N, N, (1, ALL_G, "ffff", NONE, NONE), (1, USUAL, "ffff", NONE, NONE)),
+    ("802.11b/g and a", "wmm_enabled=1\n", "", (0, ALL_G, "0000", NONE, NONE), (0, USUAL, "0000", NONE, NONE)),
+    ("802.11b alone", "supported_rates=10 20 55 110\nbasic_rates=10 20\n", "", (0, ONLY_B, "0000", NONE, NONE), (0, USUAL, "0000", NONE, NONE)),
+    ("802.11g alone", OFDM, "", (0, USUAL, "0000", NONE, NONE), (0, USUAL, "0000", NONE, NONE)),
+]
+
+
+def modes(lines):
+    return {int(r): (int(flags, 16), *rest) for r, flags, *rest in
+            re.findall(r"^MODES (\d)\.0 flags=(\w+) rates=(\w+) mcs=(\w+) (\w+) (\w+)$", "\n".join(lines), re.M)}
+
+
+def wmm_of(sta, extra=ie(221, bytes.fromhex("0050f202000100"))):
+    """What the chip is told about the priorities of a client."""
+    seen = re.findall(rf"^STA_ADD 0\.0 sid=\d+ {sta} flags=(\w+)", "\n".join(associate(0, HOME, sta, "Home", False, 0, extra)), re.M)
+    return [int(value, 16) & 2 for value in seen]
+
+
+begun = violations()
+for name, two, five, *wanted in MODES:
+    log()
+    proc = start_hostapd(TWO + two, FIVE_A + five)
+    told = modes(log())
+    check(told == dict(enumerate(wanted)), f"{name}: the chip is told what the beacons say", (told, wanted))
+    if "b/g and a" in name:
+        cmd("crash")
+        lines = until(lambda new: count(after_restart(new), r"^MODES [01]\.0 ") == 2)
+        check(modes(after_restart(lines)) == dict(enumerate(wanted)), "and once more after a restart of the firmware", lines[-30:])
+        check(wmm_of(PHONE) == [2] and wmm_of(LAMP, b"") == [0], "a client without WMM is not taken for one that has it", log())
+    if "g alone" in name:
+        check(wmm_of(PHONE) == [0], "nor one that has it, when WMM is switched off", log())
+    stop(proc)
+check(violations() == begun, "and nothing out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])[-8:]))
+log()
+
 if GEN6B == "1":
     print("=== a client that says nothing (0044)")
     # hostapd looks after 12 s, then again up to 20 s later, and sends a silent client away 4 s after that

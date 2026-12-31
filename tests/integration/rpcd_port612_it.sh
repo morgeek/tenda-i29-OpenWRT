@@ -325,6 +325,38 @@ t setWifiTuning "{$W,\"rts_threshold\":500}"; ran "RTS threshold: 2.4 GHz" "uci 
 t setWifiTuning "{$W,\"rts_threshold\":2347}"; ran "RTS threshold: 2347 takes it away" "uci -q delete wireless.radio1.rts"; notran "RTS threshold: 2347 is not written" "rts=2347"
 t setWifiTuning "{$W}"; notran "RTS threshold: a request without it leaves it alone" "radio1.rts "; notran "the same, 2.4 GHz" "radio0.rts "
 rm -f /etc/i29pro_trials.conf
+# The network mode and WMM off: closed until their trial too (E91)
+printf "%s\n" "wireless.radio0.htmode='HE20'" "wireless.radio1.htmode='HE80'" "wireless.radio0_0=wifi-iface" "wireless.radio0_0.device='radio0'" "wireless.radio0_1.device='radio0'" "wireless.radio1_0.device='radio1'" | answer 'uci show wireless'
+M='"country":"FR"'
+t setRadioConfig "{\"band\":\"24g\",\"channel\":\"6\",\"htmode\":\"VHT20\",\"mode\":\"bgnax\",$M}"; want "network mode closed" 'not been tried'; notran "network mode closed: nothing written" "uci set"
+t setRadioConfig "{\"band\":\"24g\",\"channel\":\"6\",\"htmode\":\"VHT20\",\"mode\":\"gnax\",$M}"; want "the mode in use is no change" '"ok":true'; ran "and stays" "radio0.htmode=HE20"; notran "802.11b left alone" "legacy_rates"
+t setWifiTuning "{$W,\"wmm\":false}"; notran "WMM closed" "wmm_enabled=0"
+echo modes > /etc/i29pro_trials.conf
+t getStatus '{}'; want "the mode of 2.4 GHz is shown" '"mode":"gnax"'; want "the one of 5 GHz too" '"mode":"anacax"'
+t setRadioConfig "{\"band\":\"24g\",\"channel\":\"6\",\"htmode\":\"VHT20\",\"mode\":\"bgnax\",$M}"; ran "802.11b joins" "uci set wireless.radio0.legacy_rates=1"; ran "with Wi-Fi 6" "radio0.htmode=HE20"
+t setRadioConfig "{\"band\":\"24g\",\"channel\":\"6\",\"htmode\":\"VHT40\",\"mode\":\"bgn\",$M}"; ran "b/g/n on 40 MHz" "radio0.htmode=HT40"
+t setRadioConfig "{\"band\":\"24g\",\"channel\":\"6\",\"htmode\":\"VHT20\",\"mode\":\"b\",$M}"; ran "802.11b alone: its rates" "uci add_list wireless.radio0.supported_rates=11000"; ran "without Wi-Fi 4" "radio0.htmode=NOHT"; notran "two rates that every device must have, not four" "basic_rates=5500"
+t setRadioConfig "{\"band\":\"5g\",\"channel\":\"36\",\"htmode\":\"VHT80\",\"mode\":\"an\",$M}"; want "Wi-Fi 4 has no 80 MHz" '40 MHz at most'; notran "nothing written then" "uci set"
+t setRadioConfig "{\"band\":\"5g\",\"channel\":\"36\",\"htmode\":\"auto\",\"mode\":\"an\",$M}"; ran "its widest by itself" "radio1.htmode=HT40"
+t setRadioConfig "{\"band\":\"5g\",\"channel\":\"36\",\"htmode\":\"VHT80\",\"mode\":\"anac\",$M}"; ran "Wi-Fi 5" "radio1.htmode=VHT80"; notran "no 802.11b on 5 GHz" "radio1.legacy_rates=1"
+for no in bgnax ax '$(reboot)'; do t setRadioConfig "{\"band\":\"5g\",\"channel\":\"36\",\"htmode\":\"VHT20\",\"mode\":\"$no\",$M}"; want "5 GHz: no mode $no" 'Invalid network mode'; notran "nothing written for $no" "uci set"; done
+t setWifiTuning "{$W,\"wmm\":false}"; want "WMM off refused with Wi-Fi 6" '"refused":"wmm"'; notran "nothing written then" "uci set"
+printf "%s\n" "wireless.radio0.htmode='NOHT'" "wireless.radio0.legacy_rates='1'" "wireless.radio1.htmode='NOHT'" "wireless.radio0_0.device='radio0'" "wireless.radio0_1.device='radio0'" "wireless.radio1_0.device='radio1'" | answer 'uci show wireless'
+t getStatus '{}'; want "b/g is shown" '"mode":"bg"'; want "802.11a is shown" '"mode":"a"'
+t setRadioConfig "{\"band\":\"5g\",\"channel\":\"36\",\"htmode\":\"VHT80\",$M}"; ran "a request without a mode keeps the one in use" "radio1.htmode=NOHT"
+t setWifiTuning "{$W,\"wmm\":false}"; for s in radio0_0 radio0_1 radio1_0; do ran "WMM off for $s" "uci add_list wireless.$s.hostapd_bss_options=wmm_enabled=0"; done
+t setWifiTuning "{$W,\"wmm\":true}"; ran "WMM on again" "uci -q del_list wireless.radio0_1.hostapd_bss_options=wmm_enabled=0"; notran "without a new line" "add_list"
+t setRadioConfig "{\"band\":\"24g\",\"channel\":\"6\",\"htmode\":\"VHT20\",\"mode\":\"bgnax\",$M}"; ran "Wi-Fi 6 brings WMM back" "uci -q del_list wireless.radio0_1.hostapd_bss_options=wmm_enabled=0"; notran "on its band only" "del_list wireless.radio1_0"
+printf "%s\n" "wireless.radio0.htmode='NOHT'" "wireless.radio0.supported_rates='1000' '2000' '5500' '11000'" | answer 'uci show wireless'
+t getStatus '{}'; want "802.11b alone is shown" '"mode":"b"'
+: | answer 'uci show wireless'; rm -f /etc/i29pro_trials.conf
+# The time between two keys of a network
+N='"band":"5g","ssid":"x","encryption":"psk2-aes","key":"secret-key-1"'
+t setPrimarySsid "{$N,\"rekey\":3600}"; ran "key renewal: an hour" "uci set wireless.radio1_0.wpa_group_rekey=3600"
+t setPrimarySsid "{$N,\"rekey\":0}"; ran "key renewal: never" "uci set wireless.radio1_0.wpa_group_rekey=0"
+t setPrimarySsid "{$N,\"rekey\":86400}"; ran "key renewal: a day is hostapd's own" "uci -q delete wireless.radio1_0.wpa_group_rekey"
+t setPrimarySsid "{$N}"; notran "key renewal: a request without it leaves it alone" "wpa_group_rekey"
+for no in 59 100000 -1 60.5; do t setPrimarySsid "{$N,\"rekey\":$no}"; want "key renewal: $no refused" 'Invalid key renewal'; notran "nothing written for $no" "uci set"; done
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
 t setRadioConfig '{"band":"5g","channel":"auto","htmode":"VHT80","country":"FR"}'; want "radio: no automatic channel, the driver has no survey and the band stays down" '"ok":false'; notran "radio: refused before any write" "wireless.radio1.channel=auto"
 t setRadioConfig '{"band":"5g","channel":"132","htmode":"VHT80","country":"FR"}'; want "radio: 80 MHz refused on channel 132" '"ok":false'
@@ -335,6 +367,7 @@ answer "uci -q get wireless.radio1.country" <<< FR
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"US"}'; want "radio: another country refused until W7" '"refused":"country"'; notran "country: nothing written then" "uci set"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
+t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"g","key":"secret-key-1","rekey":600}'; ran "key renewal of the guests" "uci set wireless.radio0_1.wpa_group_rekey=600"
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Guests","key":"guest-key-1","vlanid":0}'; ran "guest: VLAN 0 removes the old VLAN" "uci -q delete wireless.radio0_1.vlanid"
 t setSystemSettings '{"hostname":"i29","timezone":"CET-1CEST,M3.5.0,M10.5.0/3","log_size":128}'; ran "time zone: 25.12's zone name does not win" "uci -q delete system.@system[0].zonename"
 t setButtonAction '{"mode":"reboot"}'; want "button: restart is a choice on 6.12" '"ok":true'

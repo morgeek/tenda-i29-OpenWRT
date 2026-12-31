@@ -76,14 +76,14 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Uplink check that restarts the Wi-Fi or the i29 | Written, off by default. It has never had to act | F8 |
 | Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
 | Read-only account | In the image, nobody has signed in with it | U1 |
-| Network mode (b, g, n, ax), devices of 802.11b, time between two keys | No control | F9 |
+| Network mode (b, g, n, ax), devices of 802.11b, time between two keys | In the driver (`0071`) and in `/pro/`. The mode is closed until its trial, the time between two keys is open | F9 |
 | 7 networks on 2.4 GHz, 4 on 5 GHz | 2 on each in `/pro/`; the driver takes 7 | W31 |
 | Limits of speed for each device and each network, both ways | For a whole band, towards the devices | W32 |
 | Devices spread between several access points (off there at the start) | Between the bands of one i29 only | F1 |
 | MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
 | Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |
 | Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). Wanted after the release: W12, F12 | — |
-| WMM, U-APSD, WPA2 and WPA3 with a RADIUS server | In `/pro/`, without a trial | W11 |
+| WMM, U-APSD, WPA2 and WPA3 with a RADIUS server | In `/pro/`. WMM is closed until the trial of the network mode, the others have none yet | F9, W11 |
 | A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
 | RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
 | Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |

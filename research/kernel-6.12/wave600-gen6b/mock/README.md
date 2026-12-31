@@ -76,6 +76,8 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 
 **Limits and settings that last (`0064`, `0066`, `0068`, `0069`):** short login frames, marked by the firmware or not; seven networks for each radio, as `iw phy` says, and an eighth refused; the RTS threshold given to a network that starts later, after a crash, and set while the band is off; a parameter of the scan that takes 0 or 1.
 
+**The modes of a network (`0071`):** the fake firmware keeps the flags and the rates of each `SET_BSS`. The scenario starts the two bands with six pairs of modes, from 802.11b alone to Wi-Fi 6, reads what the beacons announce on the air, and compares. It does it again after a crash, and lets a client without WMM come. The driver before fails 104 checks.
+
 **The end of the driver (`0070`):** the module of the test is removed by the lines of `wave600_pci_remove()` themselves, which `run.sh` takes from the driver; until 2026-12-31 the test had its own copy of their order. `mock_map.h` also stands before `dma_free_coherent()`: the memory of a ring that goes back while there is still a radio is a violation. The driver before fails each time, where KASAN needed a scan at the wrong moment.
 
 **Many crashes in a row:** with a third number, `1:1:100` for instance, `run.sh` plays `restarts.py` in place of `scenario.py`: a hundred crashes, 16 clients that come back each time, and a frame each way. The memory of the kernel, the DMA mappings and the free frames of the switch (2000 in the chip at each crash, and up to three that have left without being back) must be at the end what they were after the first five, and the

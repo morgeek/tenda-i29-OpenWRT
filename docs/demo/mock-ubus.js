@@ -115,8 +115,8 @@
   var steering = { enable: true, en_btm: true, dot11r: false, dot11k: false, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
   var wifiSched = { enabled: false, target: 'guest', off_hour: 0, on_hour: 7 };
   var radioCfg = {
-    '5g': { channel: '36', htmode: 'VHT80', txpower: 16, min_txpower: 8, max_txpower: 16, country: 'FR', disabled: false },
-    '24g': { channel: '1', htmode: 'VHT20', txpower: 14, min_txpower: 8, max_txpower: 14, country: 'FR', disabled: false }
+    '5g': { channel: '36', htmode: 'VHT80', mode: 'anacax', txpower: 16, min_txpower: 8, max_txpower: 16, country: 'FR', disabled: false },
+    '24g': { channel: '1', htmode: 'VHT20', mode: 'gnax', txpower: 14, min_txpower: 8, max_txpower: 14, country: 'FR', disabled: false }
   };
   var primarySsids = {
     '5g': { section: 'radio1_0', ssid: 'HomeWiFi_6', encryption: 'psk3-mixed-aes', disabled: false, hidden: false, isolate: false, maxassoc: 48 },
@@ -274,12 +274,12 @@
     }
     if (obj === 'i29pro' && method === 'setPrimarySsid') {
       var pb = args.band === '24g' ? '24g' : '5g';
-      primarySsids[pb] = Object.assign({}, primarySsids[pb], { ssid: args.ssid, encryption: args.encryption, hidden: !!args.hidden, isolate: !!args.isolate, disabled: !!args.disabled, maxassoc: Number(args.maxassoc) || 64 });
+      primarySsids[pb] = Object.assign({}, primarySsids[pb], { ssid: args.ssid, encryption: args.encryption, hidden: !!args.hidden, isolate: !!args.isolate, disabled: !!args.disabled, maxassoc: Number(args.maxassoc) || 64, rekey: args.rekey });
       return { ok: true, guard_armed: true };
     }
     if (obj === 'i29pro' && method === 'setRadioConfig') {
       var rb = args.band === '24g' ? '24g' : '5g';
-      radioCfg[rb] = Object.assign({}, radioCfg[rb], { channel: String(args.channel || 'auto'), htmode: args.htmode, txpower: Number(args.txpower) || 14, country: args.country || 'FR' });
+      radioCfg[rb] = Object.assign({}, radioCfg[rb], { channel: String(args.channel || 'auto'), htmode: args.htmode, txpower: Number(args.txpower) || 14, country: args.country || 'FR' }, args.mode ? { mode: args.mode } : {});
       return { ok: true, guard_armed: true };
     }
     if (obj === 'i29pro' && method === 'setMacFilter') {
@@ -546,7 +546,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, wmm_switch: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
     },
@@ -559,6 +559,8 @@
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
   };
+  // &demo_trials=1: what a line in /etc/i29pro_trials.conf opens
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'rts'].forEach(function (c) { OW.caps[c] = true; });
   var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };

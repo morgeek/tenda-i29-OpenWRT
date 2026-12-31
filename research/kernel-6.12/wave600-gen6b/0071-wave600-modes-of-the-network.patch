@@ -1,0 +1,208 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: the chip is told the modes of the network
+
+The firmware was told Wi-Fi 4 and 6 (and 5 on 5 GHz) and the rates of 802.11g for every network, whatever its beacon said. A
+network of 802.11b/g, or without Wi-Fi 6, would have announced one thing and the chip would have done another. SET_BSS now has the
+modes that hostapd asks for (ht_cap, vht_cap, he_cap), and the rates of the beacon as soon as they hold one of 802.11b, in the
+order of Intel's driver and without the mark of the basic rates. With OpenWrt's default (802.11g/n/ax and a/n/ac/ax) the message
+is the same as before, byte for byte.
+
+A client without WMM and without Wi-Fi 4 is no longer added as one that has WMM, as in Intel's driver: it would get frames with a
+priority, which it cannot read.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): wireless/driver/core.c (flags and rates of SET_BSS and of
+STA_ADD). Nothing of it is copied.
+Proof: fake firmware (mock/): six pairs of modes, a restart of the firmware, a client with and without WMM; the former driver fails.
+Not tried on the i29: /pro/ offers the modes only with "modes" in /etc/i29pro_trials.conf (E91).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index b879ee6..28216b9 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -152,6 +152,8 @@ struct wave600_beacon {
+ };
+ 
+ /* One SSID: a firmware VAP and its network interface (wave600_vif.c) */
++#define W600_ALL_RATES	12	/* four of 802.11b, eight of 802.11g */
++
+ struct wave600_vif {
+ 	struct wave600_radio *radio;
+ 	u8 vap_id;			/* local to the radio, index in radio->vifs[] */
+@@ -179,6 +181,9 @@ struct wave600_vif {
+ 	u16 dtim_period;
+ 	u8 he_bss_color;
+ 	bool has_he_bss_color;
++	u8 modes;		/* W600_VAP_FLAG_HT, _VHT and _HE: Wi-Fi 4, 5 and 6, as the beacon announces them */
++	u8 rates[W600_ALL_RATES];	/* of a network that takes 802.11b, in 500 kb/s. rates_len 0: the usual ones */
++	u8 rates_len;
+ 
+ 	/* Group keys preserved across recovery (indices 0..3) */
+ 	struct {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 3eff192..5ee107c 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -245,6 +245,7 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	} else {
+ 		vif->has_he_bss_color = false;
+ 	}
++	wave600_vif_modes(vif, settings, is_5g);
+ 
+ 	dev_info(wdev->dev, "Radio %u VAP %u start_ap: SSID '%.*s' band %s channel %d (low %u, idx %u) width %d\n",
+ 		 radio->radio_idx, vif->vap_id, (int)settings->ssid_len, settings->ssid,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 65ebfac..1c5fb84 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -338,6 +338,14 @@ int wave600_cfg80211_add_station(struct wiphy *wiphy,
+ 	 */
+ 	req.flags = vif->is_secure ? W600_STA_FLAG_WME : (W600_STA_FLAG_WME | W600_STA_FLAG_8021X_OPEN);
+ 
++	/*
++	 * A client without WMM must not get frames with a priority. Intel's driver does not look at WMM for one of Wi-Fi 4 and up, which
++	 * has it (core.c)
++	 */
++	if (params && !(params->sta_flags_set & BIT(NL80211_STA_FLAG_WME)) && !params->link_sta_params.ht_capa &&
++	    !params->link_sta_params.vht_capa)
++		req.flags &= ~W600_STA_FLAG_WME;
++
+ 	/* If client has MFP / PMF (802.11w / WPA3), set STA_ADD_FLAGS_MFP (0x08) */
+ 	if (params && (params->sta_flags_set & BIT(NL80211_STA_FLAG_MFP)))
+ 		req.flags |= W600_STA_FLAG_MFP;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 00974d8..257d6be 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -7,6 +7,7 @@
+ #include <linux/netdevice.h>
+ #include <linux/etherdevice.h>
+ #include <linux/dma-mapping.h>
++#include <linux/string_choices.h>
+ #include <net/cfg80211.h>
+ #include "wave600.h"
+ #include "wave600_ipc.h"
+@@ -942,6 +943,46 @@ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave6
+ 	return 0;
+ }
+ 
++/*
++ * What a network is to be, read in its beacon as Intel's driver does (beacon_manager.c): hostapd leaves out what the settings do not
++ * want. Kept in the vif, for a restart of the firmware.
++ */
++void wave600_vif_modes(struct wave600_vif *vif, const struct cfg80211_ap_settings *settings, bool is_5g)
++{
++	/* Those of 802.11b first. Intel's driver sends them in this order, without the mark of the basic ones (core.c) */
++	static const u8 all[W600_ALL_RATES] = { 2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108 };
++	const struct cfg80211_beacon_data *bcn = &settings->beacon;
++	const int fixed = offsetof(struct ieee80211_mgmt, u.beacon.variable);
++	const struct element *elem[2] = { };
++	int i, j, k;
++
++	vif->modes = (settings->ht_cap ? W600_VAP_FLAG_HT : 0) |
++		     (is_5g && settings->vht_cap ? W600_VAP_FLAG_VHT : 0) |
++		     (settings->he_cap ? W600_VAP_FLAG_HE : 0);
++
++	vif->rates_len = 0;
++	if (bcn->head_len > fixed)
++		elem[0] = cfg80211_find_elem(WLAN_EID_SUPP_RATES, bcn->head + fixed, bcn->head_len - fixed);
++	elem[1] = cfg80211_find_elem(WLAN_EID_EXT_SUPP_RATES, bcn->tail, bcn->tail_len);
++	for (i = 0; i < W600_ALL_RATES; i++) {
++		bool found = false;
++
++		for (j = 0; j < 2; j++)
++			for (k = 0; elem[j] && k < elem[j]->datalen; k++)
++				found |= (elem[j]->data[k] & 0x7f) == all[i];
++		if (found)
++			vif->rates[vif->rates_len++] = all[i];
++		/* None of 802.11b: the list that every network had until now */
++		if (i == 3 && !vif->rates_len)
++			break;
++	}
++	if (vif->modes != (is_5g ? W600_VAP_FLAG_HT | W600_VAP_FLAG_VHT | W600_VAP_FLAG_HE : W600_VAP_FLAG_HT | W600_VAP_FLAG_HE) ||
++	    vif->rates_len)
++		dev_info(vif->radio->wdev->dev, "Radio %u VAP %u: Wi-Fi 4 %s, 5 %s, 6 %s, 802.11b %s\n", vif->radio->radio_idx, vif->vap_id,
++			 str_yes_no(vif->modes & W600_VAP_FLAG_HT), str_yes_no(vif->modes & W600_VAP_FLAG_VHT),
++			 str_yes_no(vif->modes & W600_VAP_FLAG_HE), str_yes_no(vif->rates_len));
++}
++
+ int wave600_send_set_bss(struct wave600_vif *vif,
+ 			 struct cfg80211_ap_settings *settings,
+ 			 bool is_5g)
+@@ -949,8 +990,8 @@ int wave600_send_set_bss(struct wave600_vif *vif,
+ 	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_set_bss p;
+-	const u8 *rates = is_5g ? wave600_rates_5g : wave600_rates_2g;
+-	u8 rates_len = is_5g ? sizeof(wave600_rates_5g) : sizeof(wave600_rates_2g);
++	const u8 *rates = vif->rates_len ? vif->rates : (is_5g ? wave600_rates_5g : wave600_rates_2g);
++	u8 rates_len = vif->rates_len ? vif->rates_len : (is_5g ? sizeof(wave600_rates_5g) : sizeof(wave600_rates_2g));
+ 	u16 beacon_int = (settings && settings->beacon_interval) ? settings->beacon_interval : 100;
+ 	u16 dtim_int = (settings && settings->dtim_period) ? settings->dtim_period : 2;
+ 	int ret;
+@@ -971,16 +1012,17 @@ int wave600_send_set_bss(struct wave600_vif *vif,
+ 	memcpy(p.rates, rates, rates_len);
+ 	p.rates_len = rates_len;
+ 
+-	/* Supported HT MCS: 2x2 MIMO MCS 0-15 */
+-	p.tx_mcs_bitmask[0] = 0xff;
+-	p.tx_mcs_bitmask[1] = 0xff;
++	/* What the beacon announces: wave600_vif_modes() */
++	p.flags = vif->modes;
+ 
+-	/* Capabilities flag: VAP_ADD_FLAGS_HT (0x01) */
+-	p.flags = W600_VAP_FLAG_HT;
++	/* Supported HT MCS: 2x2 MIMO MCS 0-15 */
++	if (p.flags & W600_VAP_FLAG_HT) {
++		p.tx_mcs_bitmask[0] = 0xff;
++		p.tx_mcs_bitmask[1] = 0xff;
++	}
+ 
+ 	/* VHT MCS: 2x2 MIMO MCS 0-9 on 5 GHz (0xfffa: SS1=2, SS2=2, rest=3) */
+-	if (is_5g) {
+-		p.flags |= W600_VAP_FLAG_VHT;
++	if (p.flags & W600_VAP_FLAG_VHT) {
+ 		p.vht_mcs_nss[0] = 0xfa;	/* Rx MCS 0-9 for SS1-SS2 */
+ 		p.vht_mcs_nss[1] = 0xff;	/* Rx SS3-SS8 unsupported */
+ 		p.vht_mcs_nss[2] = 0x00;	/* Rx highest supported data rate */
+@@ -997,19 +1039,16 @@ int wave600_send_set_bss(struct wave600_vif *vif,
+ 	 * Vendor 0621-80211AX_D30.patch:609-616 & core.c:2474:
+ 	 *  - Rx & Tx <=80 MHz: 0xfa, 0xff on both bands
+ 	 *  - Rx & Tx 160 MHz: 0xfa, 0xff on 5 GHz; 0xff on 2.4 GHz
++	 * 0xff everywhere without Wi-Fi 6: no stream
+ 	 */
+-	p.flags |= W600_VAP_FLAG_HE;
+-	p.he_mcs_nss[0] = 0xfa;		/* Rx HE-MCS Map <= 80 MHz (SS1=2, SS2=2) */
+-	p.he_mcs_nss[1] = 0xff;		/* Rx SS3-SS8 unsupported */
+-	p.he_mcs_nss[2] = 0xfa;		/* Tx HE-MCS Map <= 80 MHz (SS1=2, SS2=2) */
+-	p.he_mcs_nss[3] = 0xff;		/* Tx SS3-SS8 unsupported */
+-	if (is_5g) {
+-		p.he_mcs_nss[4] = 0xfa;	/* Rx HE-MCS Map 160 MHz (SS1=2, SS2=2) */
+-		p.he_mcs_nss[5] = 0xff;	/* Rx SS3-SS8 unsupported */
+-		p.he_mcs_nss[6] = 0xfa;	/* Tx HE-MCS Map 160 MHz (SS1=2, SS2=2) */
+-		p.he_mcs_nss[7] = 0xff;	/* Tx SS3-SS8 unsupported */
+-	} else {
+-		memset(&p.he_mcs_nss[4], 0xff, 4);
++	memset(p.he_mcs_nss, 0xff, sizeof(p.he_mcs_nss));
++	if (p.flags & W600_VAP_FLAG_HE) {
++		p.he_mcs_nss[0] = 0xfa;		/* Rx HE-MCS Map <= 80 MHz (SS1=2, SS2=2) */
++		p.he_mcs_nss[2] = 0xfa;		/* Tx HE-MCS Map <= 80 MHz (SS1=2, SS2=2) */
++		if (is_5g) {
++			p.he_mcs_nss[4] = 0xfa;	/* Rx HE-MCS Map 160 MHz (SS1=2, SS2=2) */
++			p.he_mcs_nss[6] = 0xfa;	/* Tx HE-MCS Map 160 MHz (SS1=2, SS2=2) */
++		}
+ 	}
+ 
+ 	if (settings && settings->he_oper) {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index a9c7286..d868924 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -71,6 +71,8 @@ struct wave600_vif;
+ extern const u8 wave600_rates_2g[8];
+ extern const u8 wave600_rates_5g[8];
+ 
++void wave600_vif_modes(struct wave600_vif *vif, const struct cfg80211_ap_settings *settings, bool is_5g);
++
+ void wave600_set_country(struct wave600_dev *wdev, const char *alpha2);
+ void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work);
+ 

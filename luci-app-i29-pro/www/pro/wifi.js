@@ -409,6 +409,7 @@
       $('pssid-iso').checked = !!cfg.isolate;
       if ($('pssid-ft')) $('pssid-ft').checked = !!cfg.ieee80211r;
       if ($('pssid-md')) $('pssid-md').value = cfg.mobility_domain || '';
+      $('pssid-rekey').value = String(cfg.rekey != null ? cfg.rekey : 86400);
       if (force) $('pssid-key').value = '';
       renderPssidWpaWarn(d);
     }
@@ -421,6 +422,7 @@
       $('guest-ssid').value = cur ? cur.ssid : '';
       $('guest-key').value = '';
       $('guest-vlan').value = String((cur && d.vlan && d.vlan.enabled && cur.vlanid) || 0);
+      $('guest-rekey').value = String(cur && cur.rekey != null ? cur.rekey : 86400);
       $('guest-en').checked = !cur || !cur.disabled;
       $('guest-iso').checked = !cur || !!cur.isolate;
       if (!gi) return;
@@ -436,14 +438,21 @@
       var first = base + Math.floor((ch - base) / span) * span, last = first + span - 4;
       return (first <= 128 && last >= 120) ? 600 : (last >= 52 ? 60 : 0);
     }
+    // The network modes of the plugin (O.P.mode_std): name, what the devices call it, widest channel in MHz
+    var MODES = {
+      '24g': [['bgnax', '802.11b/g/n/ax', 40], ['gnax', '802.11g/n/ax', 40], ['bgn', '802.11b/g/n', 40], ['gn', '802.11g/n', 40], ['bg', '802.11b/g', 20], ['g', '802.11g', 20], ['b', '802.11b', 20]],
+      '5g': [['anacax', '802.11a/n/ac/ax', 160], ['anac', '802.11a/n/ac', 160], ['an', '802.11a/n', 40], ['a', '802.11a', 20]]
+    };
     function syncRadioWidths() {
       if (cap('acs') || !$('rcfg-ht')) return;   // stock system: its own driver decides
-      var ch = Number($('rcfg-ch').value), is5 = $('rcfg-band').value === '5g', sel = $('rcfg-ht');
+      var ch = Number($('rcfg-ch').value), band = $('rcfg-band').value, sel = $('rcfg-ht');
+      var mode = MODES[band].filter(function (m) { return m[0] === $('rcfg-mode').value; })[0];
+      var top = Math.min(band === '5g' ? radioTopWidth(ch) : 40, mode ? mode[2] : 160);
       Array.prototype.forEach.call(sel.options, function (o) {
         var w = Number(o.value.replace(/\D/g, ''));
-        o.hidden = o.disabled = is5 && w > radioTopWidth(ch);
+        o.hidden = o.disabled = w > top;
       });
-      if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = 'VHT' + radioTopWidth(ch);
+      if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = 'VHT' + top;
     }
     function populateRadioSelects(band) {
       var chSel = $('rcfg-ch'), htSel = $('rcfg-ht');
@@ -468,6 +477,12 @@
         o.value = it[0]; o.textContent = it[1];
         htSel.appendChild(o);
       });
+      clearEl($('rcfg-mode'));
+      MODES[band].forEach(function (m) {
+        var o = document.createElement('option');
+        o.value = m[0]; o.textContent = m[1];
+        $('rcfg-mode').appendChild(o);
+      });
     }
 
     function hydrateRadioCfgForm(d, force) {
@@ -481,6 +496,7 @@
       if ($('rcfg-ch').querySelector('option[value="' + cfg.channel + '"]')) $('rcfg-ch').value = String(cfg.channel);
       var ht = (cfg.htmode || 'VHT80').replace(/^HT/, 'VHT');
       if ($('rcfg-ht').querySelector('option[value="' + ht + '"]')) $('rcfg-ht').value = ht;
+      $('rcfg-mode').value = cfg.mode || MODES[band][0][0];
       syncRadioWidths();
       var mn = Number(cfg.min_txpower || 8), mx = Number(cfg.max_txpower || (band === '5g' ? 16 : 14));
       var txDbm = (cfg.txpower != null) ? Number(cfg.txpower) : mx;

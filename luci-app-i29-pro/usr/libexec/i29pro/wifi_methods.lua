@@ -52,6 +52,11 @@ function M.configureGuestSsid(args, ctx)
 			if #allow_hosts_clean < 4 then allow_hosts_clean[#allow_hosts_clean + 1] = tok end
 		end
 	end
+	local rekey, why
+	if args.rekey ~= nil then
+		rekey, why = O.rekey_cmd(sec, args.rekey)
+		if not rekey then return { ok = false, error = why } end
+	end
 	-- 6.12 (A54): with the VLANs off, owrt_apply_vlans() puts every network on the home one. Refused, not done without a
 	-- word. With them on, a new number joins their list, as in setQvlanConfig: otherwise no socket would carry it
 	local vlanlist
@@ -96,6 +101,7 @@ function M.configureGuestSsid(args, ctx)
 		else
 			cmd = cmd .. string.format(" && { uci -q delete wireless.%s.vlanid || true; }", sec)
 		end
+		if rekey then cmd = cmd .. " && " .. rekey end
 		cmd = cmd .. " && uci commit wireless"
 		exec_out(cmd)
 		if vlanlist then exec_out("uci set vlan.global.vlanlist='" .. vlanlist .. "' && uci commit vlan") end
@@ -282,11 +288,13 @@ function M.setWifiTuning(args, ctx)
 		cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.max_inactivity='%d'", mi)
 		res.max_inactivity = mi
 	end
-	if args.wmm ~= nil then
-		local wm = (args.wmm == true) and "1" or "0"
-		cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.wmm='%s'", wm)
-		cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.wmm='%s'", wm)
-		res.wmm = (wm == "1")
+	if args.wmm ~= nil and O.caps().wmm_switch then
+		res.wmm = (args.wmm == true)
+		for _, bd in ipairs({ "24g", "5g" }) do
+			if not res.wmm and O.P.mode_std(bd, O.radio_mode(bd)) ~= "NOHT" then
+				return { ok = false, refused = "wmm", error = "Wi-Fi 4, 5 and 6 need WMM: choose a network mode without them on both bands first" }
+			end
+		end
 	end
 	if args.uapsd ~= nil then
 		local ua = (args.uapsd == true) and "1" or "0"
@@ -295,14 +303,13 @@ function M.setWifiTuning(args, ctx)
 		res.uapsd = (ua == "1")
 	end
 	-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
-	-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
+	-- and wmm do nothing there (see O.wmm_cmds), and the preamble belongs to the SSID: take them away and say what is refused.
 	-- RTS: never rts_threshold, which goes to hostapd: on the driver before patch 0060 it gave up ("Could not set RTS threshold
 	-- for kernel driver") and the band stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). "rts" goes
 	-- to the driver through iw. 2347 is no threshold; the option is then taken away, and wifi-scripts/i29.uc tells the driver.
 	local out = {}
 	for _, c in ipairs(cmds) do
-		if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true)
-			and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
+		if not c:find("fragm_threshold", 1, true) and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
 	end
 	if res.short_preamble ~= nil then
 		for _, sec in ipairs({ "radio0_0", "radio1_0" }) do
@@ -312,7 +319,8 @@ function M.setWifiTuning(args, ctx)
 	for _, o in ipairs({ "radio0.fragm_threshold", "radio1.fragm_threshold", "radio0.rts_threshold", "radio1.rts_threshold", "radio0.short_preamble", "radio1.short_preamble", "radio0_0.wmm", "radio1_0.wmm" }) do
 		out[#out + 1] = "{ uci -q delete wireless." .. o .. " || true; }"
 	end
-	res.fragm_threshold, res.wmm = nil, nil
+	res.fragm_threshold = nil
+	if res.wmm ~= nil then for _, c in ipairs(O.wmm_cmds(res.wmm)) do out[#out + 1] = c end end
 	if not O.caps().rts then res.rts_threshold = nil end
 	for _, r in ipairs({ "radio0", "radio1" }) do
 		if res.rts_threshold == 2347 then
@@ -392,6 +400,11 @@ function M.setPrimarySsid(args, ctx)
 	if args.ft == true and enc ~= "psk2-aes" then
 		return { ok = false, error = "802.11r (ft_psk_generate_local) requires WPA2-PSK (psk2-aes)" }
 	end
+	local rekey, why
+	if args.rekey ~= nil then
+		rekey, why = O.rekey_cmd(sec, args.rekey)
+		if not rekey then return { ok = false, error = why } end
+	end
 
 	backup_once("wireless")
 	do_config_guard("arm")
@@ -405,6 +418,7 @@ function M.setPrimarySsid(args, ctx)
 		string.format("uci set wireless.%s.maxassoc='%d'", sec, maxa),
 		string.format("uci set wireless.%s.disabled='%s'", sec, dis)
 	}
+	if rekey then cmds[#cmds + 1] = rekey end
 	-- the way back from WPA-Enterprise (setRadiusSsid)
 	for _, o in ipairs({ "ieee8021x", "auth_server", "auth_port", "auth_secret" }) do
 		cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
