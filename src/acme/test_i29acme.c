@@ -387,6 +387,28 @@ static void test_config_and_jwk(void)
 		assert(cfg.api_token[0] == '\0');
 	}
 
+	/* KID= written into the file: the token before it is not touched */
+	{
+		static const char *const c[][2] = {
+			{ "API_TOKEN=abc", "API_TOKEN=abc\nKID=https://ca/1\n" },
+			{ "API_TOKEN=abc\n", "API_TOKEN=abc\nKID=https://ca/1\n" },
+			{ "KID=old\nENABLED=1\nKID=older", "KID=https://ca/1\nENABLED=1\n" },
+			{ "", "KID=https://ca/1\n" },
+		};
+		char text[2100], *out;
+
+		for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+			out = config_text_with_kid(c[i][0], "https://ca/1");
+			assert(out && strcmp(out, c[i][1]) == 0);
+			free(out);
+		}
+		memset(text, 'x', 2000);	/* longer than read_config_line() takes */
+		strcpy(text + 2000, "\nENABLED=1\n");
+		out = config_text_with_kid(text, "k");
+		assert(out && strncmp(out, text, strlen(text)) == 0 && strcmp(out + strlen(text), "KID=k\n") == 0);
+		free(out);
+	}
+
 	char jwk[256];
 	assert(acme_build_jwk("XXXX", "YYYY", jwk, sizeof(jwk)) > 0);
 	assert(strcmp(jwk, "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"XXXX\",\"y\":\"YYYY\"}") == 0);

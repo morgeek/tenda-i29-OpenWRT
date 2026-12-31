@@ -1146,6 +1146,35 @@ static int read_config_line(FILE *fp, char *line, size_t line_sz)
 	return -1;
 }
 
+/* The text of the config file with KID in it. Every other line stays as it is, also one that is too long to be read, and a
+ * last line without a newline gets one: KID= would become a part of it. To be freed; NULL without memory. */
+static char *config_text_with_kid(const char *text, const char *kid)
+{
+	size_t cap = strlen(text) + strlen(kid) + 8, len = 0;
+	char *out = (char *)malloc(cap);
+	int done = 0;
+
+	if (!out)
+		return NULL;
+	while (*text) {
+		size_t ll = strcspn(text, "\n");
+
+		if (strncmp(text, "KID=", 4) != 0) {
+			memcpy(out + len, text, ll);
+			len += ll;
+			out[len++] = '\n';
+		} else if (!done) {
+			len += (size_t)snprintf(out + len, cap - len, "KID=%s\n", kid);
+			done = 1;
+		}
+		text += ll + (text[ll] == '\n');
+	}
+	if (!done)
+		len += (size_t)snprintf(out + len, cap - len, "KID=%s\n", kid);
+	out[len] = '\0';
+	return out;
+}
+
 #ifndef I29ACME_UNIT_TEST
 
 static volatile sig_atomic_t g_got_signal = 0;
@@ -1730,51 +1759,25 @@ static int load_config(acme_cfg_t *cfg)
 
 static int save_config_kid(const char *kid)
 {
-	FILE *fp;
-	char *buf = NULL;
-	size_t cap = 4096, len = 0;
-	char line[768];
-	int replaced = 0;
-	int line_rc;
+	static char text[65536];
+	FILE *fp = fopen(ACME_CFG_PATH, "r");
+	size_t n;
+	char *out;
+	int rc;
 
-	fp = fopen(ACME_CFG_PATH, "r");
 	if (!fp)
 		return -1;
-	buf = (char *)malloc(cap);
-	if (!buf) {
-		fclose(fp);
-		return -1;
-	}
-	buf[0] = '\0';
-	while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
-		if (line_rc < 0)
-			continue;
-		if (strncmp(line, "KID=", 4) == 0) {
-			snprintf(line, sizeof(line), "KID=%s\n", kid);
-			replaced = 1;
-		}
-		size_t ll = strlen(line);
-		if (len + ll + 600 > cap) {
-			cap *= 2;
-			char *nb = (char *)realloc(buf, cap);
-			if (!nb) {
-				free(buf);
-				fclose(fp);
-				return -1;
-			}
-			buf = nb;
-		}
-		memcpy(buf + len, line, ll);
-		len += ll;
-	}
+	n = fread(text, 1, sizeof(text) - 1, fp);
+	rc = ferror(fp) || !feof(fp);	/* never write back a file that was not read to its end */
 	fclose(fp);
-	if (!replaced) {
-		int n = snprintf(buf + len, cap - len, "KID=%s\n", kid);
-		if (n > 0)
-			len += (size_t)n;
-	}
-	int rc = atomic_write_file(ACME_CFG_PATH, buf, len, 0600);
-	free(buf);
+	if (rc)
+		return -1;
+	text[n] = '\0';
+	out = config_text_with_kid(text, kid);
+	if (!out)
+		return -1;
+	rc = atomic_write_file(ACME_CFG_PATH, out, strlen(out), 0600);
+	free(out);
 	return rc;
 }
 
