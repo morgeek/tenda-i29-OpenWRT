@@ -109,7 +109,7 @@ config commands 'commands'       # one switch per command (§8)
 | `i29/<id>/info` | out | yes | JSON, at start and every `interval_slow` |
 | `i29/<id>/client/<mac>` | out | yes | `home` / `not_home`; attributes JSON on `.../attr`, `ON` / `OFF` on `.../blocked`, Wi-Fi health on `.../health` (§15). `<mac>` = the 12 digits without colons |
 | `i29/<id>/event` | out | no | JSON `{"event_type": "...", ...}` (§7) |
-| `i29/<id>/cmd/<name>` | in | no | command payload (§8) |
+| `i29/<id>/cmd/<name>` | in | no | command payload (§8). For one client: `cmd/client_disconnect/<mac>`, `cmd/client_block/<mac>` |
 | `i29/<id>/cmd/<name>/result` | out | no | `{"ok": true}` or `{"ok": false, "error": "..."}` |
 | `homeassistant/device/<id>/config` | out | yes | device discovery (all router entities in one payload) |
 | `homeassistant/device/<id>_<mac>/config` | out | yes | one per client (§5), with all its entities |
@@ -203,7 +203,7 @@ Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-1
 1. **Done**: `make -C src/i29-mqttd check`, unit tests of the core (discovery, state, trackers, events, command checks) under ASan/UBSan. `tests/test_rpcd_mqtt.lua`: rpcd methods (validation, password never returned, command switches re-checked). CI job `mqttd` and `validate`.
 2. **Done, on a PC (not Docker)**: `tests/integration/mqttd_it.sh`, real Mosquitto 2.0 with login + ACL and a real ubusd with fake `i29prod`/`i29pro` objects (`tests/integration/mqttd/fake_ubus.c`): connect, Will, retained discovery, `homeassistant/status` republish, commands enabled / disabled / retained, MQTT 5 expiry and response topic, `-T` test, SIGUSR1 / SIGUSR2. Also run under ASan with no report.
 3. **Not done**: discovery payloads loaded into a throw-away Home Assistant container; check entity count, device merge by MAC, removal. The household one has shown the entities and the removal ([HWF §28.2, §30](HW_FINDINGS_2026-12-20.md)); checking each of them is U8 in [PLAN.md](../PLAN.md).
-4. **Not written**: a fuzz of the command parser (`tests/fuzz/` holds those of `i29prod` and `i29acme`).
+4. **Done** (T262): a fuzz of what comes from the broker, `tests/fuzz/i29mqttd_fuzz.c`, some minutes in the CI (job `fuzz-smoke`).
 5. **Done**: on the i29 since 2026-12-20, connected to the household broker since 2026-12-21.
 
 ## 12. Out of scope (for now)

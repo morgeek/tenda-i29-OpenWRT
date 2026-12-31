@@ -23,21 +23,21 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Function | Seen on the i29 until now | Trial |
 |---|---|---|
 | **Wi-Fi** | | |
-| Guest networks on both bands | A phone on the one of 2.4 GHz: the Internet, and the LAN blocked (HWF §64). Two phones that must not see each other: nothing. *Local only*: its rules on a virtual machine | E22, E45 |
+| Guest networks on both bands | A phone on the one of 2.4 GHz: the Internet, and the LAN blocked (HWF §65). Two phones that must not see each other: nothing. *Local only*: its rules on a virtual machine | E22, E45 |
 | New name or passphrase of a main network | On the air, nobody joined with it | E37 |
 | Several passwords for one network | Written and taken away (HWF §53); nobody joined with one | E23 |
 | MAC filter | Nothing. Disconnect and pause passed (HWF §52) | E24 |
 | Wi-Fi schedule | Its command, not its hour | E26; with a power cut E49 |
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
-| Band steering over a night, with a signal that moves | 79 minutes without a needless move (HWF §43), with a signal that did not move | E79 |
-| Scan of the radio during a call | A scan with 15 devices connected, nobody lost (2026-12-28) | E73 |
+| Band steering over a night, with a signal that moves | 79 minutes without a needless move (HWF §41), with a signal that did not move | E79 |
+| Scan of the radio during a call | A scan with 15 devices connected, nobody lost (HWF §65) | E73 |
 | Scan that finds the neighbours | One network only, before the longer wait of `0058` (W24) | E85 |
 | RTS threshold | Nothing. `/pro/` hides it | E86 |
-| Radar channels (52 to 144) | The wait of a minute on channel 36 at 160 MHz (HWF §64). Channel 52: nothing. `/pro/` refuses them, and 160 MHz | E66 |
+| Radar channels (52 to 140) | The wait of a minute on channel 36 at 160 MHz (HWF §64). Channel 52: nothing. `/pro/` refuses them, and 160 MHz | E66 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (HWF §44) | E67 |
 | Printing | Passed (2026-12-24). A speaker or a television found by a phone, renewal of an address: nothing | E20, E36 |
 | Renewal of the group key, counts of associations | Never counted | E6 |
-| 100 restarts of the Wi-Fi chip | 13 in a row, ten of them during a reload, nothing lost (HWF §53). With more frames in the chip, some lose buffers of the switch (T257) | E82, E61 |
+| 100 restarts of the Wi-Fi chip | 13 in a row on image 15, ten of them during a reload: the devices came back each time, but 89 buffers of the switch did not (HWF §53). With `tx_frames`, most come back; two restarts of six lost some (T257, §63) | E82, E61 |
 | **Cables and packet path** | | |
 | `right_auto` in turns, over days | 931 Mb/s on average, no second under 800 (HWF §55). On by default since; never watched on purpose for a night | E60 |
 | Frames between two cables that skip the bridge (`shortcut`) | 583 to 654 Mb/s, some minutes (HWF §45) | E68 |
@@ -51,8 +51,10 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Restart when a processor is stuck, or at 125 °C; Wi-Fi off at 120 °C | Nothing | **Never provoked:** E1 reads that the protection is there |
 | **`/pro/` and links** | | |
 | A new password | Nothing | E35 |
+| Read-only account, address of the i29 and its gateway, IPv6, a certificate of one's own, 802.11k neighbours typed by hand | Nothing | By hand (U1, U4) |
+| Night auto-channel, *Connection Watch* that acts, 802.11r | They are there, off. Nothing | None yet (F4, F8, F1) |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
-| Settings fetched by the NAS | The export alone (HWF §52) | E31 |
+| Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
 | Several i29 together (fleet) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
@@ -64,8 +66,8 @@ In this order, on the maintainer's word for that commit. The result is one secti
 | # | What | Must be seen | Line |
 |---|---|---|---|
 | **E1** | Before the installation, ten minutes after it, and after the last line of this table, below | `== 0 failure(s)`. The commit is the one of the CI | R12, R15 |
-| **E50** | The installation, from `/pro/` (*System*, *Maintenance*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
-| **E83** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
+| **E50** | The installation, from `/pro/` (*System & Startup*, *Firmware Upgrade & Factory Reset*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
+| **E89** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
 | **E45** | Two phones, one on the guest network of each band, *Block Home LAN* on. Then the Wi-Fi restarted (*Apply* on the same form), and the same again | Both have the Internet. Neither reaches the other, nor a device of the house. `right_auto` says `on` all along: only a VLAN ID makes it wait | W5, W6 |
 | **E87** | `/pro/`, *Wi-Fi*, *Edit* on *Main 5 GHz*, *Band*: *Both bands*, *Max Clients* 60, *Apply*, then *Confirm* once. The way back: do not confirm, or 64 in the same card | The Wi-Fi goes away once, not twice. *Edit* shows 60 on each band, and the names and passphrases are as before | U1 |
 | **E82** | Two restarts of the Wi-Fi chip with the defaults of the image, below. The Wi-Fi is cut for 5 s each time. `J1` recorded | Both come back with the devices. The i29 does not stop. `lost=` counts what T257 loses | T257, R8 |
@@ -79,7 +81,7 @@ ssh root@ROUTER 'cat /usr/share/i29-pro/commit'                  # the commit of
 
 The last line of the first command must be `== 0 failure(s)`. It also says `TAKE CARE` as long as the Wi-Fi files are in `/overlay` only (C1).
 
-**E83.** Note the date of the newest copy, change something without effect in `/pro/` (the brightness of the LED), wait ten minutes, and read again. Do it twice: the first copy of `i29prod` was made even with D18, not the second.
+**E89.** Note the date of the newest copy, change something without effect in `/pro/` (the brightness of the LED), wait ten minutes, and read again. Do it twice: the first copy of `i29prod` was made even with D18, not the second.
 
 ```sh
 ssh root@ROUTER 'i29-cfgbackup status; i29-state status'         # number, date and size of the newest copy; 0 attempt(s) not confirmed
@@ -136,7 +138,7 @@ ssh root@ROUTER 'sh -s 40 numbered-udp' < tools/hwtest/path_load.sh &
 sleep 3; iperf3 -c SERVER -t 30 -R -u -b 100M -l 1400      # on the Wi-Fi: lost and out of order must stay at 0 or close
 ```
 
-Between the cables it is done: 400 to 407 Mb/s each way, 84 frames of 803,698 lost at 300 Mb/s in UDP (§40). To compare: Tenda's system gives 439 to 550 Mb/s from the Internet to 5 GHz with 15 to 18 % of the processor.
+Between the cables: 929 to 941 Mb/s with `right_auto`, the default (§45, §55). With `right_auto` off, 400 to 407 each way, 84 frames of 803,698 lost at 300 Mb/s in UDP (§40). To compare: Tenda's system gives 439 to 550 Mb/s from the Internet to 5 GHz with 15 to 18 % of the processor.
 
 **E7.** The image watches once a minute. When nothing has left by a plugged cable for two minutes, it keeps the reading in `/etc/i29_net_stall.txt`. If the gateway does not answer either, it restarts the i29, but never in
 its first hour. **After a restart that nobody asked for, copy this file before anything else:**
@@ -368,7 +370,7 @@ Or with Docker, nothing to install. `FACTORY.bin`, the official firmware of Tend
 docker run --rm -v "$PWD:/r:ro" -v "$HOME/i29-private:/w" debian:trixie-slim sh -c 'apt-get update -qq && apt-get install -qqy squashfs-tools python3 > /dev/null && python3 /r/tools/i29_wifi_fw.py image /w/FACTORY.bin /w/CI.bin /w/next-i29.bin'
 ```
 
-It must say `firmware: 9 files, ... all as expected` and give the SHA-256 of the result. Then, with the maintainer present and `J1` connected:
+It must say `firmware: 9 files, ... all as expected` and give the SHA-256 of the result. Then, on the maintainer's word for that commit (`J1` connected is better, and no longer required behind the guard):
 
 ```sh
 ssh root@ROUTER 'cat > /tmp/next.bin' < next-i29.bin
@@ -382,7 +384,7 @@ sysupgrade -T /tmp/next.bin && echo accepted
 sysupgrade /tmp/next.bin
 ```
 
-SSH is back in about four minutes (233 s for image 15). `first_checks.sh` then says `they are in the image: a factory reset keeps them`. **Way back:** the image before, completed or not, with the same two last lines: from image 14 on, the i29 keeps its nine files with the settings.
+SSH is back in about four minutes (233 s for image 15, HWF §44). `first_checks.sh` then says `they are in the image: a factory reset keeps them`. **Way back:** the image before, with the same two last lines. Two ways to have it: the file that `/pro/` saves before each update ([from the image with T260 on](ANTIBRICK_DESIGN.md#the-way-back-to-the-image-before-t260)), or the same commit built again. Completed or not: from image 14 on, the i29 keeps its nine files with the settings.
 
 ## The long runs
 
@@ -446,4 +448,5 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 - **On a virtual machine** with OpenWrt 25.12, `/pro/` and simulated radios, a false Wi-Fi chip for the recoveries: `run_log.sh`, `cold_boots.sh`, the commands of E6, E16, E18, E49, E66 (with a radar made up after 40 s on channel 52). For E18, the simulated client was sent away and came back.
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
-- **In a container:** E83 with the real `i29prod`. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).
+- **The real driver on the false firmware, with the real packet path:** the commands of E88.
+- **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

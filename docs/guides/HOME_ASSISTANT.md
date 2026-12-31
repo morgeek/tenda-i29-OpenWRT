@@ -1,6 +1,6 @@
 # Home Assistant & Grafana Integration — Tenda i29 V1.0 Pro
 
-> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](../reference/MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, in the 6.12 image; it connected to a real broker from the i29 on 2026-12-21. The build for Tenda's system is on the branch `legacy`). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, but the PPA values and the interface names `eth0_4` and `eth1` are those of 4.9: on 6.12 the sockets are `lan0` and `lan1`, and there is no PPA: leave out *Tenda i29 Intel PPA Offload* of section 5, it stays off.
+> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](../reference/MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, in the 6.12 image; it connected to a real broker from the i29 on 2026-12-21. The build for Tenda's system is on the branch `legacy`). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, with the names of 4.9 for the interfaces: `eth1` is the socket `lan0`, `eth0_4` is `lan1`, `wlan2.1` and `wlan0.1` are the main networks of 5 GHz and 2.4 GHz. There is no PPA on 6.12: the panel *Intel PPA Hardware Offload* of the Grafana dashboard stays at 0.
 
 > **Addresses in `https://` only** (6.12 images from 2026-12-23): a request to `http://` is sent to `https://`, which most tools do not follow with the
 > token. The router makes its own certificate, hence `insecure_skip_verify` and `verify_ssl: false` below.
@@ -98,7 +98,7 @@ curl -fsSk -H "Authorization: Bearer YOUR_TOKEN" https://192.168.1.1/cgi-bin/sta
 
 ## 5. Complete Copy-Paste Home Assistant YAML Package (`packages/i29_pro.yaml`)
 
-Save this file to `/config/packages/i29_pro.yaml` and enable `packages: !include_dir_named packages` under `homeassistant:` in `configuration.yaml`. Replace `192.168.1.1` and `YOUR_TOKEN` (if Metrics Bearer Token is enabled).
+In place of section 2, not beside it: both give the temperature under the same `unique_id`. Save this file to `/config/packages/i29_pro.yaml` and enable `packages: !include_dir_named packages` under `homeassistant:` in `configuration.yaml`. Replace `192.168.1.1` and `YOUR_TOKEN` (if Metrics Bearer Token is enabled).
 
 ```yaml
 rest:
@@ -185,9 +185,9 @@ chmod 600 /etc/i29pro_webhook.url
 
 | Alert | Default |
 |---|---|
-| Processor temperature | above 105 °C for 3 min (Tenda caps the CPU at 115 °C) |
+| Processor temperature | above 105 °C for 3 min (`i29-thermal` holds the processor at 150 MHz from 115 °C) |
 | Either radio | above 95 °C for 3 min (same as `i29-health-guard.sh`) |
-| Free memory | below 12 MiB for 10 min (in normal use: 21-25 MB measured on 6.12, 26-34 MiB on 4.9) |
+| Free memory | below 12 MiB for 10 min (in normal use: 25 to 30 MB on 6.12) |
 | Free `/overlay` | below 256 KiB |
 | Health problem / thermal power limit | on for 5 min / on |
 | Offline | 5 min unavailable, then a "back online" message (not sent when Home Assistant itself restarts) |
