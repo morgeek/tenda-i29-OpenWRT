@@ -47,6 +47,13 @@ chmod 644 "$dst/www/index.html"
 # Marks the backups made here: their settings do not fit the stock system, nor the other way round.
 echo owrt > "$dst/etc/i29pro_platform"
 chmod 644 "$dst/etc/i29pro_platform"
+# The commit of the image, which /pro/ shows (G10): "which image has this i29" had no answer but the day of the build. Not in
+# /etc: an upgrade keeps /etc/i29pro_*
+commit=${I29_COMMIT:-$(git -C "$1" rev-parse HEAD 2>/dev/null || true)}
+case $commit in ""|*[!0-9a-f]*) commit=unknown ;; esac
+mkdir -p "$dst/usr/share/i29-pro"
+echo "$commit" > "$dst/usr/share/i29-pro/commit"
+chmod 644 "$dst/usr/share/i29-pro/commit"
 # VLAN settings of /pro/, same file as on the stock system. Off. Present from the start, so that the Config Guard
 # has something to go back to.
 mkdir -p "$dst/etc/config"

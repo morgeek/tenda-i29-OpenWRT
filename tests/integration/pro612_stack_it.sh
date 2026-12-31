@@ -30,7 +30,7 @@ for try in 1 2 3 4; do
 	[ "$try" -lt 4 ] && sleep $((try * 5))
 done
 [ "$ok_apk" = 1 ] && ok "dependencies exist in OpenWrt 25.12: $DEPS" || { ko "apk add: $(grep -i 'error' /tmp/apk.log | tail -5)"; exit 1; }
-rm -rf /tmp/stage; sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
+rm -rf /tmp/stage; I29_COMMIT=0123456789abcdef0123456789abcdef01234567 sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
 cp -a /tmp/stage/. /
 [ ! -e /tmp/stage/etc/init.d/i29-https-guard ] && [ ! -e /tmp/stage/etc/rc.button ] && ok "no file of the stock system" || ko "stock files staged"
 
@@ -87,6 +87,7 @@ for m in $READ; do
 	esac
 done
 rpc "$SID" i29pro getStatus '{}' > /tmp/st
+grep -q '"commit":"0123456789abcdef0123456789abcdef01234567"' /tmp/st && ok "getStatus: the commit of the image" || ko "commit: $(grep -o '"commit[^,]*' /tmp/st)"
 grep -q '"platform":"owrt"' /tmp/st && ok "the plugin runs as the 6.12 one" || ko "platform not detected: $(cut -c1-200 /tmp/st)"
 
 echo "=== the read-only role"

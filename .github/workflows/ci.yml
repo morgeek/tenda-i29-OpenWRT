@@ -112,7 +112,7 @@ jobs:
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro luci-app-i29-pro/usr/libexec/i29pro/*.lua tests/test_rpcd.lua
           lua5.1 tests/test_rpcd.lua
           luac5.1 -p tests/test_rpcd_mqtt.lua && lua5.1 tests/test_rpcd_mqtt.lua
-          luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro luci-app-i29-pro/usr/libexec/i29pro/*.lua
+          luacheck --globals arg --ignore 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro luci-app-i29-pro/usr/libexec/i29pro/*.lua
           python3 tests/test_fw_upload.py
           python3 tests/test_dump_check.py
           python3 tests/test_leds.py
@@ -136,6 +136,7 @@ jobs:
           python3 tests/test_cpu_schedule.py
           python3 tests/test_auto_channel.py
           python3 tests/test_i29_mode.py
+          sh tests/test_deploy_ui.sh
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             tools/hwtest/*.sh \
@@ -151,9 +152,9 @@ jobs:
             research/kernel-6.12/files/usr/libexec/i29-wifi-compat \
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
-            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh tests/integration/guests612_it.sh tests/integration/upgrade612_it.sh tests/integration/schedule612_it.sh tests/integration/onechange612_it.sh tests/integration/rest612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-reload research/kernel-6.12/files/usr/sbin/i29-net-watch research/kernel-6.12/files/etc/init.d/i29-https research/kernel-6.12/files/etc/uci-defaults/93-i29-https research/kernel-6.12/files/usr/sbin/i29-factory-reset tests/integration/https612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-schedule research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule research/kernel-6.12/wave600-gen6b/check_pairs.sh \
+            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh tests/integration/guests612_it.sh tests/integration/upgrade612_it.sh tests/integration/schedule612_it.sh tests/integration/onechange612_it.sh tests/integration/rest612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-reload research/kernel-6.12/files/usr/sbin/i29-net-watch research/kernel-6.12/files/etc/init.d/i29-https research/kernel-6.12/files/etc/init.d/i29-cert research/kernel-6.12/files/etc/uci-defaults/93-i29-https research/kernel-6.12/files/usr/sbin/i29-factory-reset tests/integration/https612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-schedule research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule research/kernel-6.12/wave600-gen6b/check_pairs.sh \
             research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/files/etc/hotplug.d/iface/30-i29-addresses research/kernel-6.12/files/etc/hotplug.d/net/30-i29-reapply research/kernel-6.12/files/etc/rc.button/reset research/kernel-6.12/files/etc/uci-defaults/95-i29-rpcd-timeout research/kernel-6.12/files/etc/uci-defaults/96-i29-guest-isolation research/kernel-6.12/files/etc/uci-defaults/97-i29-net-defaults research/kernel-6.12/antibrick/rescue/net.sh \
-            tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
+            tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh tests/vm/gate.sh tests/test_deploy_ui.sh
 
       - name: Check that Windows can check out every file
         run: |
@@ -171,6 +172,8 @@ jobs:
             const keys = new Set();
             for (const line of m[1].split('\n')) {
               const km = line.match(/^\s{6}([a-zA-Z0-9_]+):/);
+              // Of two texts with one name the page shows the second, for both
+              if (km && keys.has(km[1])) { console.error(lang, 'twice:', km[1]); process.exit(1); }
               if (km) keys.add(km[1]);
             }
             return keys;
@@ -311,13 +314,14 @@ jobs:
       - name: libFuzzer smoke run (60 s per harness)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev
+          sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev libjson-c-dev
           mkdir -p fuzz-out
           clang-18 -g -O1 -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs -fsanitize=fuzzer,address,undefined \
             tests/fuzz/i29prod_fuzz.c -o fuzz-out/i29prod-fuzz
           clang-18 -g -O1 -DI29ACME_UNIT_TEST -fsanitize=fuzzer,address,undefined \
             tests/fuzz/i29acme_fuzz.c -o fuzz-out/i29acme-fuzz
-          for h in i29prod i29acme; do
+          clang-18 -g -O1 -fsanitize=fuzzer,address,undefined tests/fuzz/i29mqttd_fuzz.c -ljson-c -o fuzz-out/i29mqttd-fuzz
+          for h in i29prod i29acme i29mqttd; do
             mkdir -p "fuzz-out/corpus-$h" && cp tests/fuzz/seeds/$h/* "fuzz-out/corpus-$h/"
             "./fuzz-out/$h-fuzz" -max_total_time=60 -artifact_prefix="fuzz-out/$h-" "fuzz-out/corpus-$h"
           done
