@@ -1,7 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0069`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0070`)
 
 **State (2026-12-31):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0062`
-([which image](../../../docs/STATUS.md#what-runs)); `0064` to `0069` wait for the next one, and `0063` is a draft (`#232`). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
+([which image](../../../docs/STATUS.md#what-runs)); `0064` to `0070` wait for the next one, and `0063` is a draft (`#232`). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
 Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) ; what Tenda's Wi-Fi did and ours does: [`docs/history/WIFI_6.12_PARITY.md`](../../../docs/history/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
@@ -72,6 +72,7 @@ where the board has answered them.
 | `0067` | **An answer that comes after its time limit goes to nobody**: it completed the next request of its slot, with the content of another, or wrote in the memory of a caller that had gone on | Fake firmware that answers late: the driver before gives the wrong answer |
 | `0068` | **The RTS threshold is kept** (W25): each network gets it when it starts, and again after a restart of the firmware. Without a threshold, as at the start, nothing is sent. **Applies after `0060`** | Fake firmware. **Not on the board**: E86 |
 | `0069` | `scan_param_d4` takes 0 or 1, the two values that Intel's driver writes (W24). Still 0 at the start | Simulated. **Not on the board**: E85 says whether 1 finds more networks |
+| `0070` | **When the driver is removed, the networks go before the memory of the rings**, as after a load that fails. A scan under way still asked the chip for something, and the chip read frames in memory already given back. Nothing on the i29 removes the driver while it runs | Fake firmware: KASAN saw it once in the CI (run `52993267068`); the fake chip now refuses that order each time |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 

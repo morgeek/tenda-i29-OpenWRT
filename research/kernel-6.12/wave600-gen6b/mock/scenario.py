@@ -2232,7 +2232,8 @@ check(started[0] == 0 and rc == 0 and said() == "triggering hardware fault recov
       "with a network on the air and a silent firmware: no recovery starts any more", (started, rc, out, said()))
 sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} && ip link set wlan0 up && ip link set wlan1 up")
 rc, out = sh("iw dev wlan0 scan trigger freq 2412 2417 2422 2427 && iw dev wlan1 cac trigger freq 5660 && timeout -s KILL 40 rmmod wave600_mock")
-check(rc == 0, "while one band scans and the other listens for radars", (rc, out))
+left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG|VIOLATION the memory", line)]
+check(rc == 0 and not left, "while one band scans and the other listens for radars: both end before the rings go (0070)", (rc, out, left[:3]))
 for how, what in ((1, "just after a crash"), (2, "while a recovery waits for its next try")):
     rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_probe={how}")
     time.sleep(7)  # the next try would have come, on memory that is no longer the driver's

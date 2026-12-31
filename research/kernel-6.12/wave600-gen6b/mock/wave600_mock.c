@@ -942,6 +942,12 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 
 /* mock_map.h */
 bool mock_map_fails(void) { return fail_map > 0 && !--fail_map; }
+void mock_ring_back(void)
+{
+	/* A scan goes on until its radio is gone, and the chip reads what waits in the rings */
+	if (mdev && (mdev->radios[0].wiphy || mdev->radios[1].wiphy))
+		violation("the memory of a ring goes back while there is still a radio");
+}
 
 /*
  * Wait for the answer the way wave600_ipc.c does: in one of the two command slots of the i29's firmware, which the recovery
@@ -2497,17 +2503,10 @@ static int __init mock_init(void)
 static void __exit mock_exit(void)
 {
 	debugfs_remove(mdir);
-	wave600_recovery_sysfs_remove(mdev);
 	cancel_delayed_work_sync(&fw_idle);
 	cancel_delayed_work_sync(&pd_arrives);
 	cancel_delayed_work_sync(&beacon_time);
-	/* remove order of wave600_pci.c */
-	wave600_recovery_cleanup(mdev);
-	cancel_delayed_work_sync(&mdev->telemetry_work);
-	wave600_stats_cleanup(mdev);
-	wave600_dma_stop_netdev(mdev);
-	wave600_dma_cleanup(mdev);
-	wave600_cfg80211_cleanup(mdev);
+	wave600_driver_removed(mdev);
 	cancel_delayed_work_sync(&beacon_time);
 	mock_free();
 }
