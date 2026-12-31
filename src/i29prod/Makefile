@@ -18,7 +18,7 @@ TARGET = i29prod
 
 all: $(TARGET)
 
-$(TARGET): i29prod.c
+$(TARGET): i29prod.c $(wildcard *.inc)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $< $(LDFLAGS)
 	$(STRIP) --strip-unneeded $@ || true
 
