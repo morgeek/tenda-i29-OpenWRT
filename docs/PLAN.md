@@ -56,7 +56,7 @@ An hour or two at a time, in any order, but one at a time. What the maintainer d
 | S0, S8, S4b | P1 | The matrix of speeds against Tenda's figures on one image, and the load spread over the processors | E5 |
 | W5, W6 | P1 | The guest network with real devices: a phone passed on 2.4 GHz (HWF §64). Left: two phones, one on each band, that must not see each other; a tagged VLAN | E22, E45 |
 | W10 | P1 | WPA2 and WPA3: counts of association, renewal of the group key | E6 |
-| U1 | P1 | What nobody has used for real in `/pro/`: a key for each device, the MAC filter, the schedule at its hour, a new name for a main network, a new password, the button, the client limit | E18, E23, E24, E26, E35, E37, E47 |
+| U1 | P1 | What nobody has used for real in `/pro/`: a key for each device, the MAC filter, the schedule at its hour, a new name for a main network, a new password, the button, the client limit | E18, E23, E24, E26, E35, E37, E47, E87 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
 | U5, U8 | P2 | From Home Assistant: disconnect a device, the guest network. The LED and the copy of the settings passed (HWF §52) | E30 |
@@ -101,8 +101,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | To decide |
 |---|---|---|
-| A51 | P2 | **What `main` is.** [`AGENTS.md`](../AGENTS.md#2-branches) says "code that ran on the i29". Since `v6.60` `main` and `dev` are the same commit, which never ran there as an image. Proposed: `main` takes that role again from the next image on; until then the sentence is not true |
-| U12 | P2 | **One card for each Wi-Fi network in `/pro/`.** The settings of one network are spread today over two tabs and six cards (name and key, guest, VLAN, MAC filter, keys for each device, client limit, schedule), and a network of both bands is changed twice. Proposed: a list of networks; *Edit* opens one card with everything about this network, and "both bands" is one choice in it. The methods of `rpcd` stay as they are |
 | A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
 
 | ID | Prio | To do |
@@ -146,7 +144,7 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **Several networks per radio are not needed for the first release** (2026-12-23). One guest network is tried all the same, since `/pro/` offers it.
 - **One system and a rescue system**, not two systems. When `/overlay` cannot be mounted, the i29 stays up on default settings and says so; it does not go to the rescue.
 - **Wi-Fi driver: plan A**, the port's `wave600_wifi` with our patches. [Plan B](history/WIFI_PLAN_B.md) (MaxLinear's driver) and [K6](history/K6_SECOND_KERNEL.md) (a second kernel) are out of the CI; their code stays.
-- **`main` holds a test version**, not a release. The first release waits for the release criteria and for the maintainer.
+- **`main` holds the code of the next release**, every check of the CI green. It is tried on the i29 when the release comes out, not before each merge (maintainer, 2026-12-31). The first release waits for the release criteria and for the maintainer.
 - **An agent installs an image only with the maintainer's explicit word for that commit** (via `sysupgrade` / `/pro/` once CI is green; `J1` is no longer required on a guarded 6.12 i29).
 - **The firmware files of Tenda, Intel and MaxLinear are never published, but one** (A13, 2026-12-25): Intel's microcode of the two sockets, `phy11g_ip_BE.bin`, stays in the images, in the rescue system and in the source archive of a release; without it no socket works. [`tools/make_release.py`](../tools/make_release.py) knows it by its checksum and refuses any other. It is not in Git. The Wi-Fi files: each i29 gets its own with `tools/i29_wifi_fw.py`.
 - **One exception, the releases `v1.0.0` and `v3.0.0`** (maintainer, 2026-12-31): the modified images of Tenda's system stay published there. `v1.0.0` opens the way to the first installation. No other release takes such a file.

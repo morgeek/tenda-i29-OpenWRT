@@ -28,7 +28,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 
 ## 2. Branches
 
-- **Four permanent branches** (maintainer, 2026-12-23): `main` = code that ran on the i29; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` after a trial on the i29, on the maintainer's word.
+- **Four permanent branches** (maintainer, 2026-12-23 and 31): `main` = the code of the next release, every check of the CI green, tried on the i29 at the release; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` once the CI is green, on the maintainer's word.
 - **Any other branch is temporary:** one per pull request, deleted at the merge. Releases are tagged `vX.Y.Z`, and the `round612` CI gate upgrades from and back to `dev-latest` (the latest green kernel build on `dev`). A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
 - **Linux 6.12 only.** The maintainer stopped all work on the 4.9 system on 2026-12-21.
 

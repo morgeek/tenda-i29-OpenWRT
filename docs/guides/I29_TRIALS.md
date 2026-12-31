@@ -67,6 +67,7 @@ In this order, on the maintainer's word for that commit. The result is one secti
 | **E50** | The installation, from `/pro/` (*System*, *Maintenance*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before | R15, T260 |
 | **E83** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
 | **E45** | Two phones, one on the guest network of each band, *Block Home LAN* on. Then the Wi-Fi restarted (*Apply* on the same form), and the same again | Both have the Internet. Neither reaches the other, nor a device of the house. `right_auto` says `on` all along: only a VLAN ID makes it wait | W5, W6 |
+| **E87** | `/pro/`, *Wi-Fi*, *Edit* on *Main 5 GHz*, *Band*: *Both bands*, *Max Clients* 60, *Apply*, then *Confirm* once. The way back: do not confirm, or 64 in the same card | The Wi-Fi goes away once, not twice. *Edit* shows 60 on each band, and the names and passphrases are as before | U1 |
 | **E82** | Two restarts of the Wi-Fi chip with the defaults of the image, below. The Wi-Fi is cut for 5 s each time. `J1` recorded | Both come back with the devices. The i29 does not stop. `lost=` counts what T257 loses | T257, R8 |
 
 **E1.** It prints no address and no name:
@@ -323,7 +324,7 @@ What the maintainer does in `/pro/`, without a command. The form *Confirm within
 | **E20** | An application that looks for devices: a speaker, a television, a Chromecast | They appear in less than 10 s, on both bands | W9 |
 | **E36** | The address renewed: *Renew lease* on an iPhone; on Android, forget the network and join it again | An address in less than 5 s, and the Internet | W9 |
 | **E22** | Two phones on the same guest network, with an application that pings | Neither reaches the other. Both have the Internet | W5 |
-| **E24** | *VLAN, MAC and access*: the MAC filter of the guest network, *Block the listed MACs*, the address of the phone. Then *Disabled* | The phone cannot join, then it can | U1 |
+| **E24** | *Wi-Fi*, *Edit* on the guest network, *Wi-Fi MAC Access Filter*: *Deny listed MACs*, the address of the phone. Then *Disabled* | The phone cannot join, then it can | U1 |
 | **E26** | The Wi-Fi schedule on the guest network only: off at the next full hour, on an hour later | It goes in the minute after the hour, and comes back. The networks of the house stay | U1 |
 | **E23** | A key for one device (*Multi-PSK*) on 2.4 GHz. The phone forgets the network and joins it with that key. Then *Revoke* | It joins, and no longer after that. The others stay | U1 |
 | **E37** | The 5 GHz network with another name, the password left empty. The phone joins it. Then the old name again | The phone joins with the usual password. Every device comes back | U1 |
