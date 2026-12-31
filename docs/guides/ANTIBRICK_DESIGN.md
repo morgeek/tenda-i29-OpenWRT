@@ -1,6 +1,6 @@
 # Boot guard, rescue system and flash layout for the Linux 6.x image
 
-State: 2026-12-17, updated 2026-12-25 (T189: the four corrections of the audit, simulated only). Written and tested off the router, then **run on the i29 on 2026-12-20**: the guard and `i29-install` installed 6.12 in flash (board `tenda,i29-guard`), the fallback (3 failed boots -> rescue system at 192.168.2.1) and `i29-flash` restoring the main system were proven, `i29-cfgbackup` ran, and the U-Boot TFTP way back (`run update_kernel`) and the watchdog reset worked ([`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)). **Not tested: the reset button held at power-on starting the rescue system.** The text below is the 2026-12-17 design and its tests. Code: [`research/kernel-6.12/antibrick/`](../../research/kernel-6.12/antibrick).
+State: 2026-12-17, updated 2026-12-31. The four corrections of T189 run on the i29 since image 16 (the confirmation of a start without SSH was seen there, §55); the new guard and rescue system themselves go to new installations only. Written and tested off the router, then **run on the i29 on 2026-12-20**: the guard and `i29-install` installed 6.12 in flash (board `tenda,i29-guard`), the fallback (3 failed boots -> rescue system at 192.168.2.1) and `i29-flash` restoring the main system were proven, `i29-cfgbackup` ran, and the U-Boot TFTP way back (`run update_kernel`) and the watchdog reset worked ([`HW_FINDINGS_2026-12-20.md`](../reference/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)). **Not tested: the reset button held at power-on starting the rescue system.** The text below is the 2026-12-17 design and its tests. Code: [`research/kernel-6.12/antibrick/`](../../research/kernel-6.12/antibrick).
 
 ## The idea
 
@@ -169,7 +169,7 @@ power-on, it is not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](../history/
 
 ## What is left
 
-The button held at power-on, on the i29 (G6 of [the plan](../PLAN.md#stage-2-image-16)). The CI builds the main image `tenda_i29-guard`, with the same kernel as `tenda_i29`, and [`test_main_image.py`](../../research/kernel-6.12/antibrick/test_main_image.py) checks it. An image of the CI carries no Wi-Fi firmware (T127): [how to complete it](I29_TRIALS.md#to-install-an-image). The first start from RAM, the rescue system and the watchdog: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), parts 4 to 6.
+The button held at power-on, on the i29 (G6 of [the plan](../PLAN.md#what-is-left)). The CI builds the main image `tenda_i29-guard`, with the same kernel as `tenda_i29`, and [`test_main_image.py`](../../research/kernel-6.12/antibrick/test_main_image.py) checks it. An image of the CI carries no Wi-Fi firmware (T127): [how to complete it](I29_TRIALS.md#to-install-an-image). The first start from RAM, the rescue system and the watchdog: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), parts 4 to 6.
 
 ### The main image (`tenda_i29-guard`)
 

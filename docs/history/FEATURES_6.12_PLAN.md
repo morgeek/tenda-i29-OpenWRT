@@ -5,7 +5,7 @@ This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and 
 Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
 On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](../reference/HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it moved clients from band to band on 2026-12-24 ([hardware log §41 and §43](../reference/HW_FINDINGS_2026-12-20.md)). `802.11r` unique BSSID-based `nasid` is merged (PR 155, `hostapd v2.12`); live client roaming proof is still pending. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
-What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](../reference/PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
+What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
 
 The order of the work is in [the plan](../PLAN.md).
 
@@ -192,7 +192,7 @@ It waits for image 17 (maintainer, 2026-12-25). Still to be chosen then: which o
 
 ## F6. Guest Wi-Fi with QR code
 
-**State:** in `/pro/` and in the image that runs. On the i29 the settings act (guest network, schedule, `cake`, 2026-12-22, [results](../reference/PRO_UI_AUDIT_6.12.md#results-on-the-i29)); no guest has joined and no limit was reached ([trials](FICHE_ESSAIS_I29.md)).
+**State:** in `/pro/` and in the image that runs. On the i29 the settings act (guest network, schedule, `cake`, 2026-12-22, [results](PRO_UI_AUDIT_6.12.md#results-on-the-i29)); no guest has joined and no limit was reached ([trials](FICHE_ESSAIS_I29.md)).
 
 - QR code shown in `/pro/` (the generator exists), on/off schedule (stock Wi-Fi schedules exist), rate limit per client or per SSID (nftables or `tc`; the stock kernel lacked `sch_cake`, 6.12 can have it, size to check).
 - Uses the same isolation as F2.

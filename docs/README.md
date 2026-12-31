@@ -22,7 +22,7 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 | [`RECUPERATION_LAN1.md`](guides/RECUPERATION_LAN1.md) | In French: Tenda's network recovery on LAN1, without a console. How it works inside: [`UBOOT_RECOVERY_G2.md`](guides/UBOOT_RECOVERY_G2.md) |
 | [`HOME_ASSISTANT.md`](guides/HOME_ASSISTANT.md) | Home Assistant, Prometheus, Grafana |
 | [`NAS_BACKUP.md`](guides/NAS_BACKUP.md) | Settings backup and logs on the NAS |
-| [`OPENWRT_PACKAGES_AND_ROUTER.md`](guides/OPENWRT_PACKAGES_AND_ROUTER.md) | OpenWrt `apk` packages (`F10`), SNMP (`F7`), and router mode memory budget (`F12`) |
+| [`OPENWRT_PACKAGES_AND_ROUTER.md`](guides/OPENWRT_PACKAGES_AND_ROUTER.md) | OpenWrt packages (`apk`), a read-only account, guest networks and VLAN, what router mode needs |
 
 ## `reference/`: what one looks up
 
@@ -45,7 +45,6 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 | [`WAV600_GEN6B_STUDY.md`](reference/WAV600_GEN6B_STUDY.md) | The chip and its firmware interface |
 | [`STEERING_6.12.md`](reference/STEERING_6.12.md) | Band steering |
 | **`/pro/` and Home Assistant** | |
-| [`PRO_UI_AUDIT_6.12.md`](reference/PRO_UI_AUDIT_6.12.md) | What each control of `/pro/` really does, and how it was proven |
 | [`MQTT_HOME_ASSISTANT_SPEC.md`](reference/MQTT_HOME_ASSISTANT_SPEC.md) | The MQTT link, topic by topic |
 
 ## The other folders

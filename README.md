@@ -18,14 +18,14 @@ Tenda Stock (`4.9`) vs i29 Pro (`6.12.122`). Full measurements, dates and logs: 
 | Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12` / `Linux 6.12.122`** + `apk` (`8,954` packages) |
 | 5 GHz Wi-Fi 6 (`HE80`) | Stock AX3000 (not benchmarked) | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** wired → 5 GHz |
 | Wired switching | Hardware switch | **`929–941 Mb/s`** (hardware bridge offload on by default, `0` drops) |
-| Multi-SSID & IoT | Basic guest SSID | Multi-SSID on both bands + LAN isolation (`block_lan`) + **Local-Only IoT** + `HE160` opt-in |
-| Safety & recovery | Stock U-Boot | Watchdog `10 s`, auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, C thermal guard |
+| Multi-SSID & IoT | Basic guest SSID | Multi-SSID on both bands + LAN isolation (`block_lan`) + **Local-Only IoT** |
+| Safety & recovery | Stock U-Boot | Watchdog (a frozen system restarts within `35 s`), auto-rollback, **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, C thermal guard |
 | Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/`** (7-tab UI v5, HTTPS, TOTP, **Home Assistant MQTT**, persistent Stealth LED), settings-preserving upgrades |
 
 | Known limits / tracked items | |
 |---|---|
 | **Rare switch buffer loss on Wi-Fi recovery** | Recovery is freeze-free (`4.1 s`); any unreturned switch buffers are tracked in `/pro/` and reclaimed on reboot ([T257](docs/STATUS.md#open-defects)) |
-| **DFS radar channels (52–144) & country changes** | `/pro/` guards unsafe combinations; `HE160` (ch 36, DFS `60 s`) is opt-in while `HE80` (`23 dBm`) is default |
+| **DFS radar channels (52–144) & country changes** | `/pro/` refuses them, and 160 MHz, until their [trial](docs/guides/I29_TRIALS.md) has passed. Default: `HE80`, channels 36 to 48 |
 | **Router Mode & Wi-Fi Client Mode** | AP mode is the production target today; experimental Router Mode and Client Mode come after the `v6` release |
 
 **In progress:** one image of the current code on the i29, its long runs, then the first complete binary release (`v6.0.0`).

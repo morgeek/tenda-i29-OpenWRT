@@ -5,8 +5,23 @@ File: `grx500_tenda_i29.dts`. Includes the port's `grx500.dtsi`; the SoC-level b
 there, not in the dtsi. Source of truth for values: `docs/raw/2026-12-14/i29.dts` (stock 4.9 DT),
 `dmesg_boot_full.txt`, `docs/reference/HARDWARE_MAP.md`.
 
-Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/reference/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
+Status: the board runs this device tree (first installed behind the boot guard on 2026-12-20 with Linux 6.12.112, Linux 6.12.122 since image 16; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/reference/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
 with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no bindings check.
+
+## The folders
+
+| Folder | What it holds | In the image |
+|---|---|---|
+| `port/` | `apply.sh` puts everything below into a checkout of the community port, `openwrt-update.sh` brings the kernel and the packages up to date | It makes it |
+| `antibrick/` | The boot guard, the layout of the flash (`layout.h`), the rescue system and `i29-install` ([design](../../docs/guides/ANTIBRICK_DESIGN.md)) | Yes |
+| `soc/` | Kernel patches for the processor, its clocks, its watchdog and its temperature | Yes |
+| [`datapath/`](datapath/README.md), [`offload/`](offload/README.md) | The path of the packets, and the bridge made by the switches | Yes |
+| [`wave600-gen6b/`](wave600-gen6b/README.md) | The Wi-Fi driver, and `mock/`, its simulated chip | Yes |
+| `wifi-scripts/`, `usteer/`, [`uhttpd/`](uhttpd/README.md), [`uci/`](uci/README.md) | Our changes to these OpenWrt programs | Yes |
+| `files/`, `pro/`, `mqttd/` | The scripts and services of the i29, `/pro/`, Home Assistant | Yes |
+| `debug/`, `variants/` | Images for a test from RAM: a kernel that says more, one doubt of the device tree in each file | No, beside it in the artifact of the CI |
+| [`iwlwav/`](iwlwav/README.md) | MaxLinear's own Wi-Fi driver on this kernel (plan B, no longer built by the CI), and `vm/`, the virtual machine in which the CI tests the driver of the image | No |
+| `k6/` | A second kernel, 6.18, for a test from RAM ([page](../../docs/history/K6_SECOND_KERNEL.md)). No longer built by the CI | No |
 
 ## Coverage
 
@@ -235,11 +250,11 @@ U-Boot, in an emulator, with the image it has just built. In the `tenda_i29` dev
 
 Both images carry `/pro/`: package `i29-pro` ([`pro/`](pro)), made from `luci-app-i29-pro/` by [`pro/stage.sh`](pro/stage.sh), with Lua 5.1,
 `nixio`, `jsonc`, `uhttpd` and `rpcd` of OpenWrt 25.12. [`pro612_stack_it.sh`](../../tests/integration/pro612_stack_it.sh) runs it on a real
-OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, and what sysupgrade keeps (the 2FA secret among others).
+OpenWrt 25.12 user space: page, login, the methods that read, 2FA, metrics token, and what sysupgrade keeps (the 2FA secret among others).
 `i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
 answer with the plugin's. The settings of /pro/ are translated for 25.12 and checked by OpenWrt's own
 programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
-([`STEERING_6.12.md`](../../docs/reference/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
+([`STEERING_6.12.md`](../../docs/reference/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 the white and the blue one were seen (HWF §64).
 
 [`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/history/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 

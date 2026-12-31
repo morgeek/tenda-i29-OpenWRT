@@ -28,7 +28,6 @@ scrape_configs:
 
 Then import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) in Grafana (`Dashboards → Import`). It tracks:
 - Intel Wave radio temperature (`i29_radio_temp_celsius`) with `85 °C` / `100 °C` warning thresholds
-- Intel PPA LAN/WAN hardware offload status (`i29_ppa_lan_enabled`, collisions)
 - Live RX/TX throughput (`eth1`, `wlan2.1`, `wlan0.1`)
 - Per-band Wi-Fi 6 client count, RSSI, and TX retry rate
 - Available RAM and JFFS2 `/overlay` headroom
@@ -83,7 +82,7 @@ shell_command:
 
 ## 4. Direct JSON Status API (`/cgi-bin/status.json`) — Homelab, Uptime Kuma & iOS Shortcuts
 
-`/cgi-bin/status.json` exposes a zero-Lua `ubus` fast snapshot of thermal, Intel PPA, switch ports, WAV600 radios, Wi-Fi clients, and health invariants in a single JSON payload (**fail-closed** `401 Unauthorized` unless `/etc/i29pro_metrics.token` is set and supplied via `Authorization: Bearer`):
+`/cgi-bin/status.json` exposes a zero-Lua `ubus` fast snapshot of thermal, switch ports, WAV600 radios, Wi-Fi clients, and health invariants in a single JSON payload (**fail-closed** `401 Unauthorized` unless `/etc/i29pro_metrics.token` is set and supplied via `Authorization: Bearer`):
 
 ```sh
 curl -fsSk -H "Authorization: Bearer YOUR_TOKEN" https://192.168.1.1/cgi-bin/status.json
@@ -93,7 +92,7 @@ curl -fsSk -H "Authorization: Bearer YOUR_TOKEN" https://192.168.1.1/cgi-bin/sta
   - URL: `https://192.168.1.1/cgi-bin/status.json` (enable *Ignore TLS errors* unless using a trusted custom PEM cert + header `Authorization: Bearer YOUR_TOKEN`)
   - JSON Query: `$.health.ok` → Expected value: `true`
 - **Homepage / Homarr Custom API Widget:**
-  - Read `$.thermal.temp_c`, `$.system.cpu_pct`, `$.system.mem_avail_kb`, `$.ppa.lan_enabled`, and `$.stations.length`.
+  - Read `$.thermal.temp_c`, `$.system.cpu_pct`, `$.system.mem_avail_kb`, and `$.stations.length`.
 
 ---
 
@@ -138,10 +137,6 @@ rest:
       - name: "Tenda i29 Health OK"
         unique_id: i29_health_ok
         value_template: "{{ value_json.health.ok }}"
-      - name: "Tenda i29 Intel PPA Offload"
-        unique_id: i29_ppa_ok
-        value_template: "{{ value_json.ppa.lan_enabled and value_json.ppa.wan_enabled }}"
-        device_class: connectivity
 
 automation:
   - alias: "i29 Thermal Alert"
@@ -166,7 +161,7 @@ automation:
       - service: persistent_notification.create
         data:
           title: "Tenda i29 Health Guard Alert"
-          message: "Check /pro/ console (thermal/PPA/service invariant triggered)."
+          message: "Check /pro/ console (a health check failed)."
 ```
 
 ---

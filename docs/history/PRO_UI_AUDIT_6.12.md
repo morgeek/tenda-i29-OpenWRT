@@ -1,5 +1,7 @@
 # `/pro/` on Linux 6.12: does every control really work?
 
+**Past.** An audit of 2026-12-21/22 and what came of it until 2026-12-26, kept for its reasons: some controls have changed since (64 clients per band, the RTS threshold in the driver, the page in modules). What has never run on the i29 today: [the trials](../guides/I29_TRIALS.md#what-has-never-run-there).
+
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `dev` (then called `fix/audit-p0`) at `c122001`. The fixes are in `dev`.
 
 **Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the fix is in the installed images since `d3a1ee2`. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands, and works since the fix; name, passphrases, guests, schedule, steering and VLANs act too, but no device has joined with a new passphrase or as a guest yet: [plan](#test-on-the-i29).
@@ -123,7 +125,7 @@ Several of these points, and of the results below, have [an answer since](#answe
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
 - **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
 - **Radar.** Channels 52 to 140 and 160 MHz have never been tried on the i29.
-- **Country change** with the radios on can crash the Wi-Fi firmware (T60). Since image 14, `/pro/` refuses another country, channels 52 to 140 and 160 MHz (T149). The driver is corrected by T148, simulated only: the page opens the country once the trial [E66](../guides/I29_TRIALS.md#with-image-15-or-16) has passed. Channels 52 to 144 also need the image that holds T169, where the driver asks the firmware to report radars, and the maintainer's word. Image 13 still offered the control, under the 60 s guard.
+- **Country change** with the radios on can crash the Wi-Fi firmware (T60). Since image 14, `/pro/` refuses another country, channels 52 to 140 and 160 MHz (T149). The driver is corrected by T148, simulated only: the page opens the country once the trial [E66](../guides/I29_TRIALS.md) has passed. Channels 52 to 144 also need the image that holds T169, where the driver asks the firmware to report radars, and the maintainer's word. Image 13 still offered the control, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
 - **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.
@@ -142,10 +144,10 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 | Rate limit: `cake` counts 285 kB, the interface 848 kB | No frame goes around `cake`: the driver has one transmit function, and DirectConnect comes after it. `cake` counts a group frame once. The driver then makes one copy per client, which the interface counts and `cake` does not limit. The direction fits; the amount was not reproduced | read | `iperf3 -R` under a limit |
 | Storm limit: counters at 0 | Normal: the rules count what they drop, above 10 Mb/s only | read | Nothing |
 | Firmware crash during the reload of 08:05 | `APP_FATAL` 2302 comes from a missing hidden master VAP: `0019` with `0020`, on the i29 since image `d3a1ee2`. No crash in the reloads of 18:47 | i29 | Nothing |
-| 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](../PLAN.md#stage-1b-each-function-once-on-image-15-or-16) |
-| Radio temperature | The firmware has it, the driver asked with the wrong message: `0025`, in image 13. `i29-thermal` then works as it is | i29: 57 °C read on 2026-12-23 ([HWF §33.3](HW_FINDINGS_2026-12-20.md)) | Done |
-| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](../history/HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer). Load and noise are in `0029` | read, sim | The survey that the automatic channel needs |
-| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it since image 14 (T138), and the page says how to complete the image | 25.12, virtual machine | [U6](../PLAN.md#stage-1b-each-function-once-on-image-15-or-16) |
+| 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](../PLAN.md) |
+| Radio temperature | The firmware has it, the driver asked with the wrong message: `0025`, in image 13. `i29-thermal` then works as it is | i29: 57 °C read on 2026-12-23 ([HWF §33.3](../reference/HW_FINDINGS_2026-12-20.md)) | Done |
+| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer). Load and noise are in `0029` | read, sim | The survey that the automatic channel needs |
+| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it since image 14 (T138), and the page says how to complete the image | 25.12, virtual machine | [U6](../PLAN.md) |
 | Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
 
 Still without an answer: a country change with the radios on, channels 52 to 140, and where the missing 5 GHz devices of 18:52 went.
@@ -245,7 +247,7 @@ The settings that were not reached need another run (`pro_ui_wifi.sh rest`), wit
 | Second passphrase | in hostapd's key file, 1 s | a device joining with it |
 | Guest network on 5 GHz | on the air with isolation set, 2 s; main network untouched | a guest joining, the isolation itself |
 | Wi-Fi schedule | line written for cron; its command switches the guests off | cron starting it at the hour |
-| Band steering | usteer runs and sees both bands | **Clients moved** on 2026-12-24 ([§41](HW_FINDINGS_2026-12-20.md)). Left: a night with a 2.4 GHz threshold of -60 |
+| Band steering | usteer runs and sees both bands | **Clients moved** on 2026-12-24 ([§41](../reference/HW_FINDINGS_2026-12-20.md)). Left: a night with a 2.4 GHz threshold of -60 |
 | VLANs | bridge filters, the i29 reaches the network on VLAN 1 after 8 s | tagged traffic of a real VLAN |
 | 60 s guard | undoes the VLANs alone, 62 s after the click; network and both bands back | |
 

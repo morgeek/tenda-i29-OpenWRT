@@ -63,12 +63,12 @@ Run what applies to the files you touched, on Linux or in a container, and give 
 
 | You touched | Run |
 |---|---|
-| `rpcd` plugin (Lua 5.1) | `luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro && lua5.1 tests/test_rpcd.lua`, and `luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined` on it; then the `tests/integration/*612_it.sh` that name the method |
+| `rpcd` plugin (Lua 5.1) | `luac5.1 -p` on `luci-app-i29-pro/usr/libexec/rpcd/i29pro` and on each `usr/libexec/i29pro/*.lua`, `lua5.1 tests/test_rpcd.lua`, `lua5.1 tests/test_rpcd_mqtt.lua`, and `luacheck --globals arg --ignore 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined` on the same files; then the `tests/integration/*612_it.sh` that name the method |
 | Installer, settings guard | `sh tests/integration/run_in_docker.sh`, with `--with-guard` for the guard |
 | `i29prod` | `cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/t && /tmp/t` |
 | `i29acme` | `cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/a && /tmp/a` |
 | Shell (POSIX, BusyBox `ash` on the router) | `sh -n FILE` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 FILE` |
-| `/pro/` | `node --check luci-app-i29-pro/www/pro/app.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
+| `/pro/` | `node --check` on each `luci-app-i29-pro/www/pro/*.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
 | Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`, after `python3 tools/uboot_dump.py` |
 | Packet path, Wi-Fi driver | `research/kernel-6.12/datapath/test/run.sh`, `offload/test/run.sh`, `wave600-gen6b/mock/run.sh`, in the container of `wave600-gen6b/mock/Dockerfile` |
 | Documents | `python3 tests/test_docs.py`: links, one line for each piece of work, no order of work and no "image on the i29" outside their page |

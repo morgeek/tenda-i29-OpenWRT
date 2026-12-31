@@ -11,9 +11,9 @@ Updated on 2026-12-31 (T262, the audit).
 
 ## In one minute
 
-- **What we make:** a Linux 6.12 (OpenWrt 25.12) system replacing Tenda's firmware on the i29. AP mode up to release; client and router modes (experimental, F12) after. Eight objectives: [the goal](PLAN.md#the-goal).
+- **What we make:** a Linux 6.12 (OpenWrt 25.12) system replacing Tenda's firmware on the i29. Access point up to the release; client and router modes after it. Eight objectives: [the goal](PLAN.md#the-goal).
 - **Where it stands:** `main` and `dev` are the same commit, `v6.60` (`fa4872d`). The i29 has an older image, with newer pages put in by hand: [what runs](STATUS.md#what-runs).
-- **The code is in modules since `v6.60`:** `app.js` and its pages (`luci-app-i29-pro/www/pro/*.js`), `rpcd/i29pro` and its 17 Lua modules (`usr/libexec/i29pro/*.lua`, loaded when needed), `i29prod.c` and its five `.inc` (one compilation unit). A new method goes in a module, not in the main file.
+- **The code is in modules since `v6.60`:** `app.js` and its pages (`luci-app-i29-pro/www/pro/*.js`), `rpcd/i29pro` and its Lua modules (`usr/libexec/i29pro/*.lua`, loaded when needed), `i29prod.c` and its five `.inc` (one compilation unit). A new method goes in a module, not in the main file.
 - **The 4.9 system is retired.** What is left of it: the branch `legacy`.
 
 Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](../AGENTS.md), [`README.md`](README.md).
@@ -22,9 +22,9 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 > **Rule reminder:** No `sysupgrade` or parameter change on the live i29 without the maintainer's explicit word for that commit.
 
-1. **T262, the corrections of the audit** (`agent/T262-audit-fixes`): to read and merge first. It corrects **D18** ([the defect](STATUS.md#open-defects): the action on hot radios no longer starts), and turns the CI green again (a dead link in the plan stopped it at the first job, and the ones after it did not run).
-2. **One image of `dev` on the i29**, on the maintainer's word, checksum compared before. It ends the state "image of one commit, pages of another", and starts the clock of the long runs (R5, R11, R12). Written in the hardware log as §65, with the checks E45, E50, E73, E82, the isolation of the guests before and after a reload of the Wi-Fi, and the Eco hours.
-3. **The release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once that image has passed its trial and the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
+1. **T262, the corrections of the audit** (`agent/T262-audit-fixes`, `#261`): to read and merge first. It corrects **D18** ([the defect](STATUS.md#open-defects)) and what the audit found in the driver, the page, the updates and the CI: [the list](../CHANGELOG.md).
+2. **One image of `dev` on the i29**, on the maintainer's word, checksum compared before. It ends the state "image of one commit, pages of another". The checks: [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §65.
+3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **Two draft pull requests, to rebase on `dev`:**
    - **`#232` (`0063`, W22):** the address is compared before the memory is waited for. Missing: its row in the [README of the patches](../research/kernel-6.12/wave600-gen6b/README.md), and a measure before and after.
    - **`#233` (T257):** the case `-71` provoked in the simulator. Its test asserts that the defect exists: it must be turned round with the correction, not merged alone.
@@ -36,4 +36,4 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T263, Wi-Fi patch `0064` (`0063` is the draft `#232`), packet path patch `0030`, trial E85, lines W28, S19, A52 and G12.
+Branches start from `dev`. Next free: task T263, Wi-Fi patch `0070` (`0063` is the draft `#232`), packet path patch `0030`, trial E87, lines W28, S19, A56, U13 and G12. A number that `docs/history/` has used is not free again.
