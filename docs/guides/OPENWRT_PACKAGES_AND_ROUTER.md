@@ -22,9 +22,10 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 | The devices of a guest network do not see each other, nor those of the other band | `isolate` and `bridge_isolate` on `radio0_1` and `radio1_1`, and on each network that was added (`radio0_2`...) | Two real devices: nothing (E22, E45) |
 | *Block Home LAN*: a guest reaches the Internet, not the private addresses nor `/pro/`; up to four addresses may stay reachable (Home Assistant, a broker) | `table netdev i29_guest_iso`, on the Wi-Fi interface of the network | A phone on 2.4 GHz (HWF §64) |
 | *Local only*: the house, not the Internet | The same table | Nothing |
+| *Speed limits* of a network and of each of its devices, both ways, for the main networks too | `cake` for what goes to the network, `table netdev i29_rates` for the rest, both on its Wi-Fi interface; `/etc/i29pro_qos.conf` | Nothing (E94) |
 | VLAN for a network, `br-lan` that filters VLANs, tagged or not on each socket | `/etc/config/vlan`, `setQvlanConfig` in `/pro/` | VLAN and `nftables` from RAM only (HWF §18) |
 
-- **What it costs.** The first three leave the cables at full speed since `v6.2`: `right_auto` looks at the rules of the bridge and of the sockets, and there are none. **A VLAN pauses it:** the switch has one table of addresses for all networks, so cable to cable falls from 930 to about 400 Mb/s for everybody. So the connected objects get the filter, not a VLAN (maintainer, 2026-12-31).
+- **What it costs.** All but the VLAN leave the cables at full speed since `v6.2`: `right_auto` looks at the rules of the bridge and of the sockets, and there are none. **A VLAN pauses it:** the switch has one table of addresses for all networks, so cable to cable falls from 930 to about 400 Mb/s for everybody. So the connected objects get the filter, not a VLAN (maintainer, 2026-12-31).
 - **What it breaks.** A device cut off from the LAN is no longer found by discovery (printers, Cast). F2 must say who may see whom before anybody moves the devices of a house to such a network.
 - A tagged frame between the cable and the Wi-Fi is copied once more ([`HARDWARE_MAX_6.12.md`](../reference/HARDWARE_MAX_6.12.md)).
 

@@ -22,6 +22,9 @@ get() { echo "$R" | jsonfilter -e "$1" 2>/dev/null; }
 accepted() { [ "$(get '@.ok')" = true ] && return 0; ko "$1: $(echo "$R" | tr -d '\n\t' | cut -c1-200)"; return 1; }
 same() { [ "$2" = "$3" ] && ok "$1: $2" || ko "$1: /pro/ says '$2', the system says '$3'"; }
 real() { ls /sys/class/net | sed -n "s/^\(phy$1-ap0\)\$/\1/p"; }
+limits() { # RADIO KB/S KB/S: the main network, downwards; each of its devices, upwards
+	call setQosConfig "{\"section\":\"radio$1_0\",\"down_kbps\":$2,\"up_kbps\":0,\"dev_down_kbps\":0,\"dev_up_kbps\":$3}"
+}
 work() { # hundredths of a second for a fixed calculation: the real speed of the processor
 	w0=$(cut -d' ' -f1 /proc/uptime | tr -d .)
 	dd if=/dev/zero bs=64k count=64 2>/dev/null | sha256sum >/dev/null
@@ -89,7 +92,7 @@ restore() {
 	trap - EXIT INT TERM HUP
 	[ -d "$B" ] || return 0
 	echo "== everything back"
-	for d in $(real 0) $(real 1); do tc qdisc show dev "$d" 2>/dev/null | grep -q 'cake' && [ ! -s "$B/qos_was_on" ] && tc qdisc del dev "$d" root; done
+	for d in 0 1; do limits $d 0 0; done	# the ones from before come back with their file, by --reapply
 	for f in $NAMES; do
 		if [ -e "$B/$f" ]; then cp -p "$B/$f" "/etc/$f"; else rm -f "/etc/$f"; fi
 	done
@@ -124,7 +127,6 @@ write_checks() {
 	case $R in "{"*) ;; *) echo "i29pro does not answer ($R). Nothing was changed."; exit 1 ;; esac
 	mkdir -p "$B"; chmod 700 "$B"
 	for f in $NAMES; do [ -e "/etc/$f" ] && cp -p "/etc/$f" "$B/$f"; done
-	grep -qs '^enabled=1' /etc/i29pro_qos.conf && echo 1 > "$B/qos_was_on"
 	cat $CF/scaling_governor > "$B/gov"; cat $CF/scaling_min_freq > "$B/min"
 	[ "$(cat "$B/gov")" = userspace ] && cat $CF/scaling_cur_freq > "$B/set"
 	for l in green_led red_led; do
@@ -152,15 +154,17 @@ write_checks() {
 	sleep 3
 	call setLed '{"mode":"on"}'; accepted "LEDs on" && same "LEDs on" "default-on" "$(g)"
 
-	echo "== rate limit, high enough to disturb nobody"
-	for x in "wlan0.1:0:100000:100Mbit" "wlan2.1:1:400000:400Mbit"; do
-		i=${x%%:*} y=${x#*:}; d=$(real "${y%%:*}") y=${y#*:}; k=${y%%:*} s=${y#*:}
-		call setQosConfig "{\"enabled\":true,\"iface\":\"$i\",\"down_kbps\":$k}"; accepted "limit on $d" || continue
-		call getQosConfig; same "limit on $d" "$(get '@.live')" "$(tc qdisc show dev "$d" | sed -n 's/.*cake.*bandwidth \([^ ]*\).*/\1/p')"
+	echo "== speed limits, high enough to disturb nobody"
+	for x in 0:100000:100Mbit 1:400000:400Mbit; do
+		i=${x%%:*} y=${x#*:}; d=$(real "$i"); k=${y%%:*} s=${y#*:}
+		limits "$i" "$k" 900000; accepted "limits on $d" || continue
+		call getQosConfig; same "limits on $d run" "$(get "@.nets.radio${i}_0.live")" true
+		same "limit of $d" "$s" "$(tc qdisc show dev "$d" | sed -n 's/.*cake.*bandwidth \([^ ]*\).*/\1/p')"
+		nft list table netdev i29_rates 2>/dev/null | grep -q "ingress device \"$d\"" && ok "rules on $d" || ko "no rule on $d"
 		a=$(cat /sys/class/net/$d/statistics/tx_bytes); sleep 20; b=$(cat /sys/class/net/$d/statistics/tx_bytes)
 		note "$d sent $((b - a)) bytes in 20 s; through cake: $(tc -s qdisc show dev "$d" | grep -m1 Sent)"
-		call setQosConfig "{\"enabled\":false,\"iface\":\"$i\",\"down_kbps\":0}"
-		tc qdisc show dev "$d" | grep -q cake && ko "limit still on $d" || ok "limit removed from $d"
+		limits "$i" 0 0
+		{ tc qdisc show dev "$d"; nft list table netdev i29_rates 2>/dev/null; } | grep -q "cake\|$d\"" && ko "limits still on $d" || ok "limits removed from $d"
 	done
 
 	echo "== storm limit"

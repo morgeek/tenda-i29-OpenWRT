@@ -108,18 +108,9 @@
         }
       }).catch(function () {});
       callApi('getQosConfig').then(function (q) {
-        if (!q || !$('qos-en')) return;
-        if (!editing('qos-form')) {
-          $('qos-en').checked = !!q.enabled;
-          $('qos-if').value = q.iface || 'wlan0.1';
-          $('qos-down').value = String(q.down_kbps || 0);
-        }
-        if (q.live != null && $('qos-badges')) {   // what the kernel runs, not what was saved
-          clearEl($('qos-badges'));
-          $('qos-badges').appendChild(ce('span', 'badge ' + (q.live ? 'badge-ok' : (q.enabled ? 'badge-bad' : '')),
-            q.live ? t('ext_qos_live', { band: q.iface === 'wlan2.1' ? '5 GHz' : '2.4 GHz', rate: q.live }) : t(q.enabled ? 'ext_qos_dead' : 'disabled')));
-        }
-        if ($('qos-ppa-note')) $('qos-ppa-note').hidden = !q.ppa_active;
+        if (!q || !q.nets) return;
+        state.rates = q.nets;
+        ctx.hydrateRatesForm(false);
       }).catch(function () {});
     }
     if ($('dhcp-pool-form')) {
@@ -144,16 +135,6 @@
         callApi('setLanPortSpeed', { iface: $('port-spd-if').value, mode: $('port-spd-mode').value }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) { saved('port-spd-form'); if (document.activeElement) document.activeElement.blur(); }
-          if (r.ok) loadExtendedParity();
-        });
-      });
-    }
-    if ($('qos-form')) {
-      $('qos-form').addEventListener('submit', function (e) {
-        e.preventDefault();
-        callApi('setQosConfig', { enabled: $('qos-en').checked, iface: $('qos-if').value, down_kbps: Number($('qos-down').value || 0), up_kbps: 0 }).then(function (r) {
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) { saved('qos-form'); if (document.activeElement) document.activeElement.blur(); }
           if (r.ok) loadExtendedParity();
         });
       });

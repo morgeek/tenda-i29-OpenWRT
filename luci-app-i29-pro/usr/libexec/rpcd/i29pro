@@ -593,6 +593,17 @@ function O.guest_iso_devs(cfg)
 	return active
 end
 
+function O.nft_load(lines)
+	local tmp = os.tmpname() -- a name of its own: hotplug calls this once for each interface
+	local f = io.open(tmp, "w")
+	if not f then return false end
+	f:write(table.concat(lines, "\n") .. "\n")
+	f:close()
+	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
+	os.remove(tmp)
+	return out:find("NFT_OK", 1, true) ~= nil
+end
+
 local function owrt_apply_guest_iso(cfg)
 	local active, any_block = O.guest_iso_devs(cfg), false
 	for _, b in ipairs(active) do any_block = any_block or b.block end
@@ -632,14 +643,7 @@ local function owrt_apply_guest_iso(cfg)
 		end
 		lines[#lines + 1] = "}"
 	end
-	local tmp = os.tmpname() -- a name of its own: hotplug calls this once for each interface
-	local f = io.open(tmp, "w")
-	if not f then return false end
-	f:write(table.concat(lines, "\n") .. "\n")
-	f:close()
-	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
-	os.remove(tmp)
-	return out:find("NFT_OK", 1, true) ~= nil
+	return O.nft_load(lines)
 end
 
 -- mask_len and lan_mask_ok live in usr/libexec/i29pro/validators.lua (O.V).
@@ -648,34 +652,10 @@ end
 
 -- Functions of the 6.12 side, in one table: Lua 5.1 allows 200 local names per file.
 
--- Rate limit of the Wi-Fi of one band (/etc/i29pro_qos.conf): cake on the interface that hostapd runs,
--- so it limits what the clients of that band receive together. A qdisc dies with its interface (Wi-Fi
--- reload, reboot): O.reapply() puts it back.
-function O.qos_conf()
-	local raw = readfile("/etc/i29pro_qos.conf") or ""
-	return {
-		enabled   = (raw:match("enabled=(%d)") == "1"),
-		iface     = raw:match("iface=([%w%.%-]+)") or "wlan0.1",
-		down_kbps = tonumber(raw:match("down_kbps=(%d+)")) or 0
-	}
-end
-
-function O.qos_live(slot)
-	local dev = owrt_wifi().real[slot]
-	if not dev then return false end
-	return exec_out("tc qdisc show dev " .. dev):match("qdisc cake[^\n]*bandwidth (%S+)") or false
-end
-
-function O.apply_qos(conf)
-	for _, slot in ipairs({ "wlan0.1", "wlan2.1" }) do
-		if O.qos_live(slot) then exec_out("tc qdisc del dev " .. owrt_wifi().real[slot] .. " root") end
-	end
-	if not conf.enabled or conf.down_kbps <= 0 then return true end
-	local dev = owrt_wifi().real[conf.iface]
-	if not dev then return false, "This band has no running Wi-Fi: the limit will apply when it is back" end
-	exec_out(string.format("tc qdisc replace dev %s root cake bandwidth %dkbit besteffort dual-dsthost", dev, conf.down_kbps))
-	if not O.qos_live(conf.iface) then return false, "The kernel refused the rate limit (kmod-sched-cake missing?)" end
-	return true
+-- Speed limits of the networks: usr/libexec/i29pro/ext_methods.lua. The guard takes the file back with the network
+O.QOS = "etc/i29pro_qos.conf"
+function O.rate_ctx()
+	return { O = O, exec_out = exec_out, readfile = readfile, writefile_atomic = writefile_atomic, fs = fs, SYSROOT = SYSROOT, wifi = owrt_wifi, slot = SECTION_SLOT }
 end
 
 -- LAN sockets: netifd limits what the socket announces to the other end (speed, duplex), with
@@ -820,7 +800,6 @@ function O.caps()
 		air_stats    = false, -- no noise, airtime, SNR nor retries from the wave600 driver
 		updates      = false, -- the published release is the stock 4.9 image
 		tx_scale     = false, -- one power control, the limit card
-		qos_lan      = false,
 		snmp         = O.has_cmd("snmpd"),
 		acme         = O.has_cmd("i29acme"), -- the fleet too: it asks the other i29 through it
 		-- i29-auto-channel waits for its trial (F4). Shown only where it is on, to turn it off
@@ -3407,14 +3386,14 @@ methods.setSettingsCopy = {
 
 methods.getQosConfig = {
 	call = function()
-		return O.load_mod("ext_methods").getQosConfig({ O = O })
+		return O.load_mod("ext_methods").getQosConfig(O.rate_ctx())
 	end
 }
 
 methods.setQosConfig = {
-	args = { enabled = "boolean", iface = "string", down_kbps = "number", up_kbps = "number" },
+	args = { section = "string", down_kbps = "number", up_kbps = "number", dev_down_kbps = "number", dev_up_kbps = "number" },
 	call = function(args)
-		return O.load_mod("ext_methods").setQosConfig(args, { O = O, writefile_atomic = writefile_atomic })
+		return O.load_mod("ext_methods").setQosConfig(args, O.rate_ctx())
 	end
 }
 
@@ -3537,8 +3516,7 @@ function O.reapply()
 		local live = owrt_storm_state()
 		if live.broadcast ~= bc or live.multicast ~= mc then owrt_apply_storm(bc, mc) end
 	end
-	local q = O.qos_conf()
-	if q.enabled and not O.qos_live(q.iface) then O.apply_qos(q) end
+	if fs.access("/" .. O.QOS) then O.load_mod("ext_methods").reapply_rates(O.rate_ctx()) end
 	-- usteer keeps the 802.11k lists itself while it runs
 	if exec_out("pidof usteerd") == "" then
 		local ok_n, list = pcall(json.parse, fs.readfile("/etc/i29pro_neighbors.json") or "[]")

@@ -592,11 +592,13 @@
   function syncRadioWidths() { if (wifiMod) wifiMod.syncRadioWidths(); }
   function hydrateRadioCfgForm(d, force) { if (wifiMod) wifiMod.hydrateRadioCfgForm(d, force); }
   function hydrateGuestForm(d, force) { if (wifiMod) wifiMod.hydrateGuestForm(d, force); }
+  function hydrateRatesForm(force) { if (wifiMod) wifiMod.hydrateRatesForm(force); }
   function openNet(sec, part) { if (wifiMod) wifiMod.openNet(sec, part); }
   function eachNet(call) { return wifiMod.eachNet(call); }
   function netNames() { return wifiMod.netNames(); }
   function netSecs() { return wifiMod.netSecs(); }
   function secBand(sec) { return wifiMod.secBand(sec); }
+  function readRates() { return wifiMod.readRates(); }
   function renderRoamEvents() { if (wifiMod) wifiMod.renderRoamEvents(); }
   function renderNdrCard(d) {
     var nb = $('ndr-badges'), nab = $('ndr-allow-badges'), ntb = $('ndr-tbody');
@@ -1546,6 +1548,7 @@
     netNames: netNames,
     netSecs: netSecs,
     secBand: secBand,
+    readRates: readRates,
     saveAbSnap: saveAbSnap,
     saved: saved,
     state: state,
@@ -1600,7 +1603,7 @@
   var extParityMod = window.I29_EXT_PARITY ? window.I29_EXT_PARITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     callApi: callApi, toast: toast, askConfirm: askConfirm,
-    hydrateGuestForm: hydrateGuestForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
+    hydrateGuestForm: hydrateGuestForm, hydrateRatesForm: hydrateRatesForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
   }) : null;
   function syncPortMode() { if (extParityMod) extParityMod.syncPortMode(); }
   function loadExtendedParity() { if (extParityMod) extParityMod.loadExtendedParity(); }

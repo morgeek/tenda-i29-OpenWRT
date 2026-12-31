@@ -56,6 +56,10 @@ def verdict(console, wave, name=""):
             want = {"reseaux": ALL, "noms_gardes": 6}.get(key, ALL - 1)
             if m.get(key) != want:
                 faults.append("%s: %s, not %d" % (key, m.get(key), want))
+        # cake once and rules on two hooks after a restart of the Wi-Fi; nothing left without a limit, nor after the network
+        for key, want in (("limites", 12), ("limites_enlevees", 0), ("limites_du_parti", 0)):
+            if m.get(key) != want:
+                faults.append("%s: %s, not %d" % (key, m.get(key), want))
     bad = [line for line in wave.splitlines() if "BAD" in line]
     if bad:
         faults.append("%d wrong message(s) seen by the simulated chip, first: %s" % (len(bad), bad[0].strip()))

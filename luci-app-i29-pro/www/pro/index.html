@@ -768,6 +768,20 @@
                   </div>
                 </form>
               </details>
+              <details id="net-rates" class="adv-details" data-cap="qos">
+                <summary data-untried data-i18n="rates_title">Speed limits</summary>
+                <p class="muted" data-i18n="rates_desc">In Mb/s, 0 for no limit. What the network receives is shared fairly between its devices. Each band has its own.</p>
+                <div id="rates-badges" class="badges-wrap mb-10"></div>
+                <form id="rates-form" class="guest-grid">
+                  <label class="field"><span data-i18n="rates_down">Network: receives, at most</span><input id="rate-down" type="number" min="0" max="1000" step="0.5" inputmode="decimal" required></label>
+                  <label class="field"><span data-i18n="rates_up">Network: sends, at most</span><input id="rate-up" type="number" min="0" max="1000" step="0.5" inputmode="decimal" required></label>
+                  <label class="field"><span data-i18n="rates_dev_down">Each device: receives, at most</span><input id="rate-dev-down" type="number" min="0" max="1000" step="0.5" inputmode="decimal" required></label>
+                  <label class="field"><span data-i18n="rates_dev_up">Each device: sends, at most</span><input id="rate-dev-up" type="number" min="0" max="1000" step="0.5" inputmode="decimal" required></label>
+                  <div class="row-gap">
+                    <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                  </div>
+                </form>
+              </details>
               <details id="net-keys" class="adv-details">
                 <summary data-untried data-i18n="mpsk_title">Multi-PSK (Multiple Passphrases per SSID)</summary>
                 <p class="muted" data-i18n="mpsk_desc">Assign distinct revocable Wi-Fi passphrases on a single WPA2-PSK SSID without extra beacon overhead (hot-reloaded without dropping connected clients).</p>
@@ -790,7 +804,7 @@
                 </div>
               </details>
               <div class="row-gap mt-12">
-                <span class="muted" data-i18n="net_more">The VLANs of the main networks, the rate limit and the night schedule act on several networks at once:</span>
+                <span class="muted" data-i18n="net_more">The VLANs of the main networks and the night schedule act on several networks at once:</span>
                 <button id="net-more-btn" type="button" class="btn btn-sm" data-i18n="wsub_access">VLAN &amp; Schedule</button>
               </div>
             </article>
@@ -990,18 +1004,6 @@
           </div>
 
           <div id="wsub-panel-access" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-access" hidden>
-            <article class="card" data-cap="qos">
-              <h2 data-i18n="ext_qos_title">Wi-Fi Rate Limit</h2>
-              <p class="muted" data-i18n="ext_qos_desc">Caps what the access point sends on the main network of one band, and shares it fairly between devices.</p>
-              <p id="qos-ppa-note" class="muted" data-i18n="ext_qos_ppa" hidden>Intel PPA hardware offload is active; offloaded flows bypass tc until measured.</p>
-              <div id="qos-badges" class="badges-wrap mb-10"></div>
-              <form id="qos-form" class="row-gap">
-                <select id="qos-if" aria-label="Network" data-i18n-aria="th_interface"><option value="wlan0.1">2.4 GHz</option><option value="wlan2.1">5 GHz</option><option value="br-lan" data-cap="qos_lan">br-lan</option></select>
-                <label class="inline-lbl"><span data-i18n="ext_qos_down">Rate Limit (kbps)</span><input id="qos-down" type="number" min="0" max="1000000" value="0"></label>
-                <label class="check-lbl"><input id="qos-en" type="checkbox"> <span data-i18n="ext_qos_en">Enable Rate Limit</span></label>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
-              </form>
-            </article>
             <article class="card">
               <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
               <div id="vlan-summary" class="badges-wrap mb-10"></div>

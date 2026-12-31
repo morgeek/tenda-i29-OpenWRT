@@ -36,6 +36,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | RTS threshold | Nothing. `/pro/` hides it | E86 |
 | Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
 | More than two networks on a band | Two on 2.4 GHz (HWF §65). `/pro/` offers no third one | E93 |
+| Speed limits of a network and of each device | The former one, for a whole band, was set and read back (HWF, E34); no speed measured under it | E94 |
 | More than 64 devices on a band | 18 devices in all (HWF §43). The choice of 127 is in `/pro/` | E92 |
 | Radar channels (52 to 140) | The wait of a minute on channel 36 at 160 MHz (HWF §64). Channel 52: nothing. `/pro/` refuses them, and 160 MHz | E66 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (HWF §44) | E67 |
@@ -252,6 +253,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E91** | The network mode, below. An image with `0071` | The 2.4 GHz band, some seconds at each change | F9 |
 | **E92** | 127 devices for each band, below. An image with `0072` | Nothing expected | W8 |
 | **E93** | Seven networks on 2.4 GHz and four on 5 GHz, below | The Wi-Fi, some seconds at the first one | W31 |
+| **E94** | Speed limits, below. An image with `kmod-nft-netdev` | The guest network only; the Wi-Fi, some seconds at one restart | W32 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -389,6 +391,31 @@ dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as 
 A phone joins `Net 24g 2`, `Net 24g 6` and `Net 5g 3`, and opens a page on each. The devices of the house stay connected, and `iperf3` on 2.4 GHz is the same as before to a tenth: seven names that announce themselves take 3 % of the air
 (20 % in a mode with 802.11b; computed, for 350 bytes at 6 and at 1 Mb/s). An hour like that. Then *Wi-Fi*, *Remove* on `Net 24g 3`, *Confirm*: the others keep their names, their keys and their devices. The rest goes the same way. When all has passed, `caps.more_networks` is true for all in `rpcd/i29pro`.
 
+**E94.** The limits are set on the guest network of 2.4 GHz, so that nobody in the house is slowed down. Two phones are on it, with a page that measures the speed of the Internet line, faster than 20 Mb/s down and 5 up:
+
+```sh
+ubus call i29pro getQosConfig                              # no limit at the start: "nets" is empty
+ubus call i29pro setQosConfig '{"section":"radio0_1","down_kbps":20000,"up_kbps":5000,"dev_down_kbps":8000,"dev_up_kbps":2000}'
+D=$(iw dev | awk '/Interface/ {d = $2} /ssid NAME$/ {print d}'); echo "$D"     # NAME: the guest network. phy0-ap1
+tc qdisc show dev "$D"                                     # cake, bandwidth 20Mbit
+nft list table netdev i29_rates | grep device              # twice, that interface and no other
+cat $(find /sys -name right_auto)                          # as before: the switch goes on by itself
+```
+
+One phone measures 8 down and 2 up, to a tenth. Both at once: 8 and 2 for each. Then *Wi-Fi*, the card of the guest network, *Speed limits*: 0 for each device. One phone: 20 and 5. Both at once: 20 and 5 together, down about the same for each. A video call on one while the other measures: no cut. Meanwhile, on the main network of the same band, `iperf3` gives what it gave before, and 929 to 941 Mb/s between two cables.
+
+Then the limits must come back by themselves after a restart of the Wi-Fi, and leave nothing behind:
+
+```sh
+wifi down; sleep 12; wifi up; sleep 60
+ubus call i29pro getQosConfig                              # "live": true
+tc qdisc show | grep cake; nft list table netdev i29_rates | grep device
+ubus call i29pro setQosConfig '{"section":"radio0_1"}'     # no limit
+tc qdisc show | grep cake; nft list tables | grep i29_rates   # nothing
+```
+
+Last, what a high limit costs: 300 Mb/s on the main network of 5 GHz, `iperf3` from the cable to a computer on that band, `top` beside it. The speed is the limit, and the processors do not work more than without it by a quarter. **Way back:** 0 everywhere in the card.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -520,5 +547,5 @@ U-APSD and RADIUS have no trial yet (W11).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
-- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91, E92 and E93.
+- **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

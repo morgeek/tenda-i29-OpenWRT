@@ -178,7 +178,7 @@ jobs:
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
-          for p in i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+          for p in i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
             grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/ or no Wi-Fi"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
@@ -201,7 +201,7 @@ jobs:
           for sym in CONFIG_WAVE600_WIFI=m CONFIG_CFG80211=m CONFIG_GRX500_DATAPATH=m CONFIG_GRX500_DSA=m \
                      CONFIG_NF_FLOW_TABLE=m CONFIG_MTD_SPI_NOR=y CONFIG_SPI_LANTIQ_SSC=y \
                      CONFIG_GRX500_WDT=y CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y CONFIG_JFFS2_FS=y CONFIG_OVERLAY_FS=y \
-                     CONFIG_NETFILTER_INGRESS=y CONFIG_IPV6=y CONFIG_BRIDGE=y CONFIG_VLAN_8021Q=y CONFIG_PACKET=y \
+                     CONFIG_NETFILTER_INGRESS=y CONFIG_NETFILTER_EGRESS=y CONFIG_IPV6=y CONFIG_BRIDGE=y CONFIG_VLAN_8021Q=y CONFIG_PACKET=y \
                      CONFIG_CC_OPTIMIZE_FOR_SIZE=y \
                      CONFIG_CPU_FREQ=y CONFIG_GRX500_CPUFREQ=y CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y \
                      CONFIG_CPU_FREQ_GOV_PERFORMANCE=y CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y CONFIG_GRX500_GPTC_TIMER=y; do

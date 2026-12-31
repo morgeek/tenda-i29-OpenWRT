@@ -32,7 +32,7 @@
     var renderPssidWpaWarn = ctx.renderPssidWpaWarn;
     var renderWalkTest = ctx.renderWalkTest;
     var saveAbSnap = ctx.saveAbSnap;
-    var eachNet = ctx.eachNet, netNames = ctx.netNames, netSecs = ctx.netSecs, secBand = ctx.secBand;
+    var eachNet = ctx.eachNet, netNames = ctx.netNames, netSecs = ctx.netSecs, secBand = ctx.secBand, readRates = ctx.readRates;
     var saved = ctx.saved;
     var state = ctx.state;
     var stopPolling = ctx.stopPolling;
@@ -540,6 +540,17 @@
             toast(r.ok ? t('toast_macf_ok') : (r.error || t('failed')), !r.ok);
             if (r.ok) { saved('macf-form'); refreshAll(true); }
           });
+        });
+      });
+    }
+    if ($('rates-form')) {
+      $('rates-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var rq = readRates();
+        eachNet(function (sec) { return callApi('setQosConfig', Object.assign({ section: sec }, rq)); }).then(function (r) {
+          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) saved('rates-form');
+          loadExtendedParity();
         });
       });
     }

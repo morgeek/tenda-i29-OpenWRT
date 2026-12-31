@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Played inside the virtual machine by run.sh with NETS=1: as many networks as /pro/ allows, 7 on 2.4 GHz and 4 on 5 GHz (W31), made
-# with the commands of trial E93 (docs/guides/I29_TRIALS.md), typed here first. The simulated client joins each of them. One is then
-# removed: the others keep their names. Stopped and started again, all come back.
+# with the commands of trial E93 (docs/guides/I29_TRIALS.md), typed here first. The simulated client joins each of them. The limits of
+# speed of E94 (W32) follow: the rules on the interfaces of the driver; the speeds are measured by guests612_it.sh. One network is then
+# removed, with its limits: the others keep their names. Stopped and started again, all come back.
 mem() { awk "/^$1:/ {print \$2}" /proc/meminfo; }
 size() { awk '/^VmRSS/ {print $2}' "/proc/$(pidof "$1" | cut -d ' ' -f 1)/status"; }
 nets() { iw dev | grep -c 'ssid '; }
@@ -13,7 +14,6 @@ add() {	# band, number: as the button "Add a network" of /pro/, then Confirm
 	ubus call i29pro configGuard '{"action":"confirm"}' > /dev/null
 }
 
-printf '#!/bin/sh\nexit 0\n' > "$(command -v nft || echo /usr/sbin/nft)"		# the kernel of this machine has no nftables: guests612_it.sh tries the rules
 sleep 25
 echo "=== TEST"
 uci -q batch <<EOT
@@ -56,11 +56,25 @@ grep MemAvailable /proc/meminfo
 uci show wireless | grep -E "^wireless\.radio[01]_[0-9]=" | tr '\n' ' '; echo
 echo "MESURE ap_enabled=$n reseaux=$(nets) mem_2_kB=$M1 mem_11_kB=$(mem MemAvailable) hostapd_2_kB=$H1 hostapd_11_kB=$(size hostapd)"
 sleep 100                                                  # the simulated client joins them (wave.log)
+echo "=== E94"
+ubus call i29pro getQosConfig
+ubus call i29pro setQosConfig '{"section":"radio0_1","down_kbps":20000,"up_kbps":5000,"dev_down_kbps":8000,"dev_up_kbps":2000}'
+D=$(iw dev | awk '/Interface/ {d = $2} /ssid Net 24g 1$/ {print d}'); echo "$D"
+tc qdisc show dev "$D"
+nft list table netdev i29_rates | grep device
+wifi down; sleep 12; wifi up; wait_nets 11; sleep 20
+ubus call i29pro getQosConfig
+tc qdisc show | grep cake; nft list table netdev i29_rates | grep device
+echo "MESURE limites=$(tc qdisc show dev "$D" | grep -c 'cake.*bandwidth 20Mbit')$(nft list table netdev i29_rates | grep -c "device \"$D\"")"
+ubus call i29pro setQosConfig '{"section":"radio0_1"}'
+echo "MESURE limites_enlevees=$(tc qdisc show | grep -c cake)$(nft list tables | grep -c i29_rates)"
+ubus call i29pro setQosConfig '{"section":"radio0_3","down_kbps":0,"up_kbps":700,"dev_down_kbps":0,"dev_up_kbps":0}' | grep '"ok"'
 echo "=== ONE REMOVED"
 ubus call i29pro configureGuestSsid '{"band":"24g","slot":3,"remove":true}'
 wait_nets 10; sleep 5
 ubus call i29pro configGuard '{"action":"confirm"}' > /dev/null
 /usr/libexec/i29-wifi-compat                               # as at each start: the others keep their names
+echo "MESURE limites_du_parti=$(grep -c . /etc/i29pro_qos.conf)$(nft list tables | grep -c i29_rates)"
 echo "MESURE reseaux_un_de_moins=$(nets) noms_gardes=$(uci show wireless | grep -cE "^wireless\.radio0_([0-2]|[4-6])=wifi-iface")"
 echo "=== WIFI DOWN, UP"
 for i in 1 2 3; do

@@ -19,7 +19,7 @@ function M.removeSsid(sec, ctx)
 	if sec:match("_1$") then return { ok = false, error = "The guest network is switched off, not removed" } end
 	local u, list = exec_out("uci show wireless"), ctx.psk_file_path(sec)
 	ctx.backup_once("wireless")
-	ctx.do_config_guard("arm", nil, nil, { O.GUEST_ISO, list:sub(2) })
+	ctx.do_config_guard("arm", nil, nil, { O.GUEST_ISO, O.QOS, list:sub(2) })
 	local cmds = { "uci -q delete wireless." .. sec }
 	for s in u:gmatch("wireless%.(i29psk_" .. sec .. "_%d+)=") do cmds[#cmds + 1] = "uci -q delete wireless." .. s end
 	cmds[#cmds + 1] = "uci commit wireless"
@@ -32,6 +32,7 @@ function M.removeSsid(sec, ctx)
 	iso.nets[sec] = { block = false, local_only = false }
 	write_guest_iso(iso, ctx)
 	ctx.owrt_apply_guest_iso(iso)
+	O.load_mod("ext_methods").forget_rates(sec, O.rate_ctx())
 	O.wifi_reload()
 	return { ok = true, section = sec, removed = true, guard_armed = true }
 end

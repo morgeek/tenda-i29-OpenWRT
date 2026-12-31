@@ -78,7 +78,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Read-only account | In the image, nobody has signed in with it | U1 |
 | Network mode (b, g, n, ax), devices of 802.11b, time between two keys | In the driver (`0071`) and in `/pro/`. The mode is closed until its trial, the time between two keys is open | F9 |
 | 7 networks on 2.4 GHz, 4 on 5 GHz | In `/pro/`, closed until the trial: 2 on each until then. All eleven at once on the simulated system | W31 |
-| Limits of speed for each device and each network, both ways | For a whole band, towards the devices | W32 |
+| Limits of speed for each device and each network, both ways | In `/pro/`, none at the start. Measured in a container; the former limit, for a whole band, was only set on the i29 (E34) | W32 |
 | Devices spread between several access points (off there at the start) | Between the bands of one i29 only | F1 |
 | MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
 | Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |

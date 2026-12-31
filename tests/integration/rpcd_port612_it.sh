@@ -290,12 +290,36 @@ t setWebTimeout '{"timeout_s":3600}'; want "web timeout" '"timeout_s":3600'; not
 echo 3600 | answer 'uci -q get rpcd.@rpcd[0].timeout'
 t setWebTimeout '{"timeout_s":0}'; ran "web timeout: a dangerous old value is repaired" "uci set rpcd.@rpcd[0].timeout=30"
 
-t setQosConfig '{"enabled":true,"iface":"wlan2.1","down_kbps":50000}'
-ran "rate limit: on the interface that hostapd runs" "tc qdisc replace dev phy1-ap0 root cake bandwidth 50000kbit"; want "rate limit: a refusal by the kernel is reported" '"ok":false'
-echo 'qdisc cake 8001: root refcnt 2 bandwidth 50Mbit besteffort dual-dsthost' | answer 'tc qdisc show dev phy1-ap0'
-t setQosConfig '{"enabled":true,"iface":"wlan2.1","down_kbps":50000}'; want "rate limit: what the kernel runs is shown" '"live":"50Mbit"'
-t setQosConfig '{"enabled":false,"iface":"wlan2.1","down_kbps":0}'; ran "rate limit: off removes it" "tc qdisc del dev phy1-ap0 root"
-t setQosConfig '{"enabled":true,"iface":"br-lan","down_kbps":50000}'; want "rate limit: br-lan refused" '"ok":false'
+# The speed limits (W32): the commands here, the real rules and real frames in guests612_it.sh
+rate() { t setQosConfig "{\"section\":\"$1\",\"down_kbps\":$2,\"up_kbps\":$3,\"dev_down_kbps\":$4,\"dev_up_kbps\":$5}"; }
+rate radio1_0 50000 0 0 0
+ran "speed limit: on the interface that hostapd runs" "tc qdisc replace dev phy1-ap0 root cake bandwidth 50000kbit"; want "speed limit: a refusal by the kernel is reported" '"ok":false'
+notran "speed limit: no nftables rule for the download of a whole network" "table netdev i29_rates {"
+echo 'qdisc cake 8001: dev phy1-ap0 root refcnt 2 bandwidth 50Mbit besteffort dual-dsthost' | answer 'tc qdisc show'
+rate radio1_0 50000 0 0 0; want "speed limit: what the kernel runs is read back" '"live":true'
+rate radio1_0 10500 0 0 0; want "speed limit: another number in the kernel is not what was asked for" '"ok":false'
+t getQosConfig '{}'; want "speed limit: and the page is told" '"live":false'
+rate radio1_0 0 0 0 0; ran "speed limit: 0 removes it" "tc qdisc del dev phy1-ap0 root"
+: | answer 'tc qdisc show'
+rate radio0_0 0 8000 2000 1000
+ran "speed limit: upwards, where the frames come in" 'type filter hook ingress device "phy0-ap0"'; ran "speed limit: downwards, where they leave" 'type filter hook egress device "phy0-ap0"'
+ran "speed limit: one meter for each device, by its address" "update @up_radio0_0 { ether saddr limit rate over 125000 bytes/second burst 131072 bytes } drop"; want "speed limit: rules run" '"live":true'
+ran "speed limit: ARP and the keys of the Wi-Fi always pass" "ether type { arp, 0x888e } accept"; ran "speed limit: and what goes to all" "ether daddr & 01:00:00:00:00:00 == 01:00:00:00:00:00 accept"
+again() { : > "$I29_FAKE_LOG"; lua5.1 "$PLUGIN" --reapply; L=$(cat "$I29_FAKE_LOG"); }
+again; notran "speed limit: good rules are left alone" "nft -f"
+# The interface of the main network, switched off, stays and belongs to the next one: its limits must not
+STATUS='ubus call network.wireless status'; cp "$OW/$(key "$STATUS")" /tmp/status-r
+printf '{"radio0":{"config":{"band":"2g"},"interfaces":[{"section":"radio0_1","ifname":"phy0-ap0","config":{"mode":"ap"}}]}}\n' | answer "$STATUS"
+again; ran "speed limit: rules left on an interface that changed hands go" "delete table netdev i29_rates"; notran "speed limit: and are not written for the new one" "table netdev i29_rates {"
+echo 'qdisc cake 8001: dev phy0-ap0 root refcnt 2 bandwidth 5Mbit besteffort dual-dsthost' | answer 'tc qdisc show'; again; ran "speed limit: cake too" "tc qdisc del dev phy0-ap0 root"
+answer "$STATUS" < /tmp/status-r; : | answer 'tc qdisc show'; again; ran "speed limit: the main network is back, with its rules" "chain up_net_radio0_0 {"
+rate radio0_0 0 8000 2000 1000
+notran "speed limit: nothing on the bridge" 'device "br-lan"'; notran "speed limit: nothing on a socket" 'device "lan'
+for bad in '"section":"br-lan","down_kbps":5000' '"section":"radio0_5","down_kbps":5000' '"section":"radio0_0","down_kbps":499' '"section":"radio0_0","up_kbps":1000001' '"section":"radio0_0","up_kbps":-1' '"section":"radio0_0","up_kbps":600.5'; do
+	t setQosConfig "{$bad}"; want "speed limit refused: $bad" '"ok":false'; notran "and nothing done" "nft -f"
+done
+grep -qx 'radio0_0=0,8000,2000,1000' /etc/i29pro_qos.conf && [ "$(grep -c . /etc/i29pro_qos.conf)" = 1 ] && echo "  ok   speed limits: only what is in force is in the file" || { echo "  FAIL $(cat /etc/i29pro_qos.conf)"; fail=1; }
+rate radio0_0 0 0 0 0; ran "speed limit: the last one takes the table away" "delete table netdev i29_rates"; notran "and no empty table stays" "table netdev i29_rates {"
 
 t setLanPortSpeed '{"iface":"lan1","mode":"100f"}'; want "LAN socket" '"ok":true'
 ran "LAN socket: through netifd" "network.i29port_lan1.speed=100"; ran "LAN socket: negotiation stays on" "network.i29port_lan1.autoneg=1"
@@ -424,8 +448,9 @@ echo '{}' | answer "$STATUS"; t configureGuestSsid "{\"band\":\"24g\",\"slot\":2
 answer "$STATUS" < /tmp/status1; sed -i 's/^block_24g=1/block_24g=0/' /etc/i29pro_guest_iso.conf
 t setQvlanConfig '{"enabled":true,"lan0_trunkflag":true,"vlanlist":"1 20","ssid_vlans":{"radio0_1":20}}'; ran "its VLAN stays in the list, though the form does not name it" "vlan.global.vlanlist=1 20 40"
 t setSsidEnabled '{"section":"radio0_2","enabled":false}'; ran "switched off" "uci set wireless.radio0_2.disabled=1"
-touch /etc/hostapd.psk.radio0_2 /etc/hostapd.psk.radio0_1
-t configureGuestSsid '{"band":"24g","slot":2,"remove":true}'; want "removed" '"removed":true'; ran "the network" "uci -q delete wireless.radio0_2"; ran "its keys" "uci -q delete wireless.i29psk_radio0_2_1"; notran "not those of another" "i29psk_radio0_1"
+touch /etc/hostapd.psk.radio0_2 /etc/hostapd.psk.radio0_1; printf 'radio0_1=0,0,0,700\nradio0_2=0,900,0,0\n' > /etc/i29pro_qos.conf
+t configureGuestSsid '{"band":"24g","slot":2,"remove":true}'; [ "$(cat /etc/i29pro_qos.conf)" = "radio0_1=0,0,0,700" ] && echo "  ok   its speed limits go with it, not those of another" || { echo "  FAIL limits: $(cat /etc/i29pro_qos.conf)"; fail=1; }
+rm /etc/i29pro_qos.conf; want "removed" '"removed":true'; ran "the network" "uci -q delete wireless.radio0_2"; ran "its keys" "uci -q delete wireless.i29psk_radio0_2_1"; notran "not those of another" "i29psk_radio0_1"
 [ ! -e /etc/hostapd.psk.radio0_2 ] && [ -e /etc/hostapd.psk.radio0_1 ] && ! grep -q radio0_2 /etc/i29pro_guest_iso.conf && echo "  ok   nothing of it is left" || { echo "  FAIL left: $(ls /etc/hostapd.psk.*) $(cat /etc/i29pro_guest_iso.conf)"; fail=1; }
 t configureGuestSsid '{"band":"24g","slot":1,"remove":true}'; want "the guest network is not removed" 'switched off, not removed'; notran "nothing written then" "uci -q delete"
 answer 'uci -q get wireless.radio0_2.ssid' <<< IoT; t haState '{}'; want "Home Assistant: the guest Wi-Fi is the guest network, not an added one" '"guest_wifi":false'; rm "$OW/$(key 'uci -q get wireless.radio0_2.ssid')"
@@ -470,7 +495,7 @@ printf 'enabled=1\niface=wlan0.1\ndown_kbps=9000\n' > /etc/i29pro_qos.conf
 echo '[{"ifname":"wlan2.1","bssid":"02:00:00:aa:00:09","ssid":"Home","channel":44}]' > /etc/i29pro_neighbors.json
 : > /tmp/i29_fake_nft_last; : > "$I29_FAKE_LOG"; lua5.1 "$PLUGIN" --reapply; L=$(cat "$I29_FAKE_LOG")
 ran "after a boot: paused clients" "elements = { 02:00:00:00:00:01 }"; ran "after a boot: storm limit" "i29_storm_bc"
-ran "after a boot: rate limit" "tc qdisc replace dev phy0-ap0 root cake bandwidth 9000kbit"; ran "after a boot: 802.11k neighbours" "hostapd.phy1-ap0 rrm_nr_set"
+ran "after a boot: the speed limit, also in the file of a former image" "tc qdisc replace dev phy0-ap0 root cake bandwidth 9000kbit"; ran "after a boot: 802.11k neighbours" "hostapd.phy1-ap0 rrm_nr_set"
 
 # ---- 2. nftables syntax ----------------------------------------------------------------------
 echo "=== 2. nftables rules checked by the real nft"

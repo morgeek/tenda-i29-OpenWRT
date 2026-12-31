@@ -619,7 +619,7 @@ for _fw in /tmp/i29_fw_upload.bin /tmp/i29_fw_upload.bin.part; do
 	[ $(( $(date +%s) - $(date -r "$_fw" +%s 2>/dev/null || date +%s) )) -lt 1800 ] || rm -f "$_fw"
 done
 
-# 11. Rules and limits that live only in memory (paused clients, storm limit, rate limit, 802.11k neighbours)
+# 11. Rules and limits that live only in memory (paused clients, storm limit, speed limits, 802.11k neighbours)
 if [ -x /usr/libexec/rpcd/i29pro ] &&
    { [ -s /etc/i29pro_paused_macs ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ] || [ -s /etc/i29pro_guest_iso.conf ]; }; then
 	/usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1

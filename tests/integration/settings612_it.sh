@@ -299,9 +299,9 @@ for n in "24g 1" "24g 2" "24g 3" "24g 4" "24g 5" "24g 6" "5g 1" "5g 2" "5g 3"; d
 done
 [ "$(uci show wireless | grep -c '^wireless.radio[01]_[0-9]=wifi-iface')" = 11 ] && ok "eleven networks" || ko "$(uci show wireless | grep '=wifi-iface')"
 for s in radio0_6 radio1_3; do ap $s "the last one, $s" "ssid2=\"Net ${s#*_}\"" wpa_passphrase=net-key-${s#*_} ap_isolate=1; done
-call manageMultiPsk '{"section":"radio0_4","action":"add","label":"Capteur","mac":"","key":"other-key-4"}'; good "a key of its own"; confirm
-call configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; good "removed, but not confirmed"; [ ! -e /etc/hostapd.psk.radio0_4 ] || ko "its keys stay"; back "not confirmed"
-[ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && grep -q other-key-4 /etc/hostapd.psk.radio0_4 && ok "it is back, with its own keys" || ko "back without its keys: $(uci -q get wireless.radio0_4.ssid)"
+call manageMultiPsk '{"section":"radio0_4","action":"add","label":"Capteur","mac":"","key":"other-key-4"}'; good "a key of its own"; confirm; call setQosConfig '{"section":"radio0_4","up_kbps":900}'; good "a speed limit"
+call configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; good "removed, but not confirmed"; [ ! -e /etc/hostapd.psk.radio0_4 ] && [ ! -s /etc/i29pro_qos.conf ] || ko "its keys or its limit stay"; back "not confirmed"
+[ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && grep -q other-key-4 /etc/hostapd.psk.radio0_4 && grep -qx radio0_4=0,900,0,0 /etc/i29pro_qos.conf && ok "it is back, with its own keys and its limit" || ko "back without its keys or its limit: $(uci -q get wireless.radio0_4.ssid) $(cat /etc/i29pro_qos.conf)"
 call configureGuestSsid '{"band":"24g","slot":3,"remove":true}'; confirm; cp /etc/config/wireless /tmp/w3
 uci -q get wireless.radio0_3 >/dev/null && ko "not removed" || ok "one in the middle removed"
 sh "$SRC/research/kernel-6.12/files/usr/libexec/i29-wifi-compat"; cmp -s /tmp/w3 /etc/config/wireless && [ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && ok "at the next start, those after it keep their names, so their keys" || ko "renamed: $(uci show wireless | grep ssid=)"

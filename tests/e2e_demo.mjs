@@ -748,12 +748,34 @@ async function main() {
     await o.locator('#port-spd-badges', { hasText: 'limited' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await o.inputValue('#port-spd-mode'), '100f', '6.12: the saved port speed is not shown again');
     await o.click('.nav-btn[data-tab="wifi"]');
-    await o.click('#wsub-tab-access');
-    assert.equal(await o.locator('#qos-if option:not([disabled])').count(), 2, '6.12: br-lan rate limit offered');
-    await o.fill('#qos-down', '50000');
-    await o.check('#qos-en');
-    await o.click('#qos-form button[type=submit]');
-    await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
+    // The speed limits of a network, in its card: Mb/s on the page, kb/s for the plugin, one request for each band
+    const rates = () => o.evaluate(() => ['rate-down', 'rate-up', 'rate-dev-down', 'rate-dev-up'].map((i) => document.getElementById(i).value).join(' '));
+    const setRates = async (v) => {
+      for (const [i, id] of ['#rate-down', '#rate-up', '#rate-dev-down', '#rate-dev-up'].entries()) await o.fill(id, v[i]);
+      await o.click('#rates-form button[type=submit]');
+    };
+    const running = (words) => o.locator('#rates-badges', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.click('#ssid-tbody tr[data-section="radio1_0"] [data-act="edit"]');
+    await o.click('#net-rates > summary');
+    assert.equal(await rates(), '0 0 0 0', '6.12: a limit at the start');
+    await setRates(['20', '5', '0', '2.5']);
+    await running('Main 5 GHz: running');
+    assert.deepEqual(await o.evaluate(() => window.lastRates), { section: 'radio1_0', down_kbps: 20000, up_kbps: 5000, dev_down_kbps: 0, dev_up_kbps: 2500 });
+    await o.fill('#rate-down', '33');
+    await o.selectOption('#net-band', 'both');
+    assert.equal(await rates(), '33 5 0 2.5', '6.12: choosing both bands undid the limit that was typed');
+    assert.match(await o.textContent('#net-diff'), /Speed limits/, '6.12: another limit on the other band is not said');
+    await setRates(['0.3', '5', '0', '2.5']);   // below what the plugin takes: the browser keeps it
+    assert.equal(await o.evaluate(() => window.lastRates.down_kbps), 20000, '6.12: 0.3 Mb/s was sent');
+    await setRates(['20', '5', '0', '2.5']);
+    await running('Main 2.4 GHz: running');
+    assert(!/Speed limits/.test(await o.textContent('#net-diff')), '6.12: the same limits are said to differ');
+    await o.click('#ssid-tbody tr[data-section="radio0_1"] [data-act="edit"]');
+    assert.equal(await rates(), '0 0 0 0', '6.12: the limits of another network are shown');
+    await setRates(['0', '0', '2', '0']);
+    await running('Guest / IoT 2.4 GHz: starts with the network');
+    await o.click('#ssid-tbody tr[data-section="radio0_0"] [data-act="edit"]');
+    assert.equal(await rates(), '20 5 0 2.5');
     await o.click('.nav-btn[data-tab="network"]');
     await o.click('#tab-network .v5-subnav button[data-subtab="firewall"]');
     await o.click('#tab-firewall details.v5-expert > summary');

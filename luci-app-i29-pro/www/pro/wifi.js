@@ -68,6 +68,8 @@
       cmp('client_iso', !!v[0].isolate, !!v[1].isolate);
       v = m.map(function (s) { var f = (d.mac_filter && d.mac_filter[s]) || {}; return (f.mode || 'disabled') + (f.macs || []).slice().sort().join(); });
       cmp('macf_title', v[0], v[1]);
+      v = m.map(function (s) { return state.rates ? ratesOf(s).join() : ''; });
+      cmp('rates_title', v[0], v[1]);
       return out;
     }
 
@@ -105,7 +107,7 @@
       Array.prototype.forEach.call($('net-band').options, function (o) { o.hidden = o.disabled = o.value !== '24g' && net.slot >= SLOTS['5g']; });
       $('net-main').hidden = net.guest; $('net-guest').hidden = !net.guest;
       $('guest-qr-box').hidden = true;
-      hydratePrimarySsidForm(d, !keep); hydrateGuestForm(d, !keep); hydrateMacFilterForm(d, !keep);
+      hydratePrimarySsidForm(d, !keep); hydrateGuestForm(d, !keep); hydrateMacFilterForm(d, !keep); hydrateRatesForm(!keep);
       renderMultiPsk(d); renderNetCard(d);
     }
     function openNet(sec, part) {
@@ -553,6 +555,27 @@
       $('rcfg-country').readOnly = !cap('country');
     }
 
+    // Speed limits, in Mb/s on the page and kb/s in the plugin
+    var RATES = [['rate-down', 'down_kbps'], ['rate-up', 'up_kbps'], ['rate-dev-down', 'dev_down_kbps'], ['rate-dev-up', 'dev_up_kbps']];
+    function ratesOf(sec) { var n = state.rates[sec] || {}; return RATES.map(function (r) { return n[r[1]] || 0; }); }
+    function readRates() {
+      return RATES.reduce(function (o, r) { o[r[1]] = Math.round(Number($(r[0]).value) * 1000); return o; }, {});
+    }
+    function hydrateRatesForm(force) {
+      if (!$('rates-form') || !state.rates) return;   // not read yet: the fields are empty, and the browser refuses to send them
+      var box = $('rates-badges');
+      clearEl(box);
+      netSecs().forEach(function (sec) {
+        var n = state.rates[sec];
+        if (!n || !ratesOf(sec).some(Boolean)) return;
+        box.appendChild(ce('span', 'badge ' + (n.live ? 'badge-ok' : n.on_air ? 'badge-bad' : ''), t(n.live ? 'rates_live' : n.on_air ? 'rates_dead' : 'rates_wait', { net: netName(sec) })));
+      });
+      if (state.lastData) renderNetCard(state.lastData);
+      if (!force && editing('rates-form')) return;
+      saved('rates-form');
+      ratesOf(secOf(net.from)).forEach(function (v, i) { $(RATES[i][0]).value = String(v / 1000); });
+    }
+
     function hydrateMacFilterForm(d, force) {
       var form = $('macf-form');
       if (!form || !d || !d.mac_filter) return;
@@ -599,6 +622,8 @@
       syncRadioWidths: syncRadioWidths,
       hydrateRadioCfgForm: hydrateRadioCfgForm,
       hydrateMacFilterForm: hydrateMacFilterForm,
+      hydrateRatesForm: hydrateRatesForm,
+      readRates: readRates,
       hydrateGuestForm: hydrateGuestForm,
       netName: netName,
       netNames: netNames,

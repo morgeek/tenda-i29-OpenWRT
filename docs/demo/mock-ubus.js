@@ -555,7 +555,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      router_mode: false, ppa: false, wmm_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
       snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
     },
@@ -565,7 +565,7 @@
     steer: false,
     utc: '+0000', tz: 'GMT0',
     lb: { enabled: false, max_clients: 64, kick_below_rssi: -82 },
-    qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
+    rates: {},
     cpu: 'default'
   };
   // &demo_trials=1: what a line in /etc/i29pro_trials.conf opens
@@ -577,8 +577,8 @@
     if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), state: a.enabled ? 'up' : undefined }; return { ok: true }; }
     if (m === 'setWebTimeout') { OW.webTimeout = a.timeout_s; return { ok: true, timeout_s: a.timeout_s }; }
     if (m === 'setLoadBalance') { OW.lb = { enabled: !!a.enabled, max_clients: a.max_clients, kick_below_rssi: a.kick_below_rssi }; return { ok: true }; }
-    if (m === 'getQosConfig') return OW.qos;
-    if (m === 'setQosConfig') { OW.qos = Object.assign({}, OW.qos, { enabled: !!a.enabled, iface: a.iface, down_kbps: a.down_kbps, live: a.enabled ? (a.down_kbps / 1000) + 'Mbit' : false }); return Object.assign({ ok: true }, OW.qos); }
+    if (m === 'getQosConfig') return { ok: true, nets: OW.rates };
+    if (m === 'setQosConfig') { OW.rates[a.section] = { down_kbps: a.down_kbps, up_kbps: a.up_kbps, dev_down_kbps: a.dev_down_kbps, dev_up_kbps: a.dev_up_kbps, on_air: a.section !== 'radio0_1', live: a.section !== 'radio0_1' }; window.lastRates = a; return { ok: true, section: a.section }; }
     if (m === 'getExtendedStatus') return { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
@@ -631,7 +631,7 @@
       var req = JSON.parse(opts.body), p = req.params || [], m = p[2], a = p[3] || {};
       var extra = null;
       if (m === 'getExtendedStatus') extra = { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 2048, conntrack: [{ proto: 'tcp', src: '192.168.1.10', dst: '1.1.1.1', dport: '443', state: 'ESTABLISHED' }], mounts: [{ dev: '/dev/mtdblock7', total_kb: 3072, used_kb: 1944, avail_kb: 1128, use_pct: '63%', mount: '/overlay' }], dhcp_pool: { enabled: true, start: 100, limit: 150, leasetime: '12h' }, wan_mac: '', port_forwards: [] };
-      else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
+      else if (m === 'getQosConfig') extra = { ok: true, nets: {} };
       else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
       else if (m === 'getFirmwareUpgrade') extra = { ok: true, running: false, failed: false };
       else if (m === 'setSettingsCopy') {
