@@ -241,6 +241,8 @@ Wi-Fi (beamforming, 160 MHz, [more than 32 clients](../history/HARDWARE_READINGS
 
 ## Output queues: 32 buffers
 
+**The image gives 2048 buffers to the queues 35 and 36 since image 18.3** (`i29-net-tune`, HWF §64). This section says how the limit was found.
+
 Found on 2026-12-22 (T96), read in the driver and in the vendor's source.
 
 **Measured the same day on the i29, towards LAN1: no loss worth the name.** 63, then 40 frames missing out of about 550,000, in 30 s at 263 to 309 Mb/s, which is within the margin
@@ -473,8 +475,13 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0020` fair copies | [Group frames](#group-frames-one-copy-for-each-client): 144 copies may wait for the Wi-Fi in place of 32 | `dc_mcast_fair` of the Wi-Fi driver |
 | `0021` | Counts [what `lan0` sends](#what-lan0-sends). Reads only | `losses`, `ethtool -S lan0`, always there |
 | `0022` shortcut | [Between two cables](#between-two-cables-past-the-network-stack), past the network stack | `shortcut` |
+| `0023` | With more than 32 Wi-Fi clients in all, `dc_mcast_fair` is always on | By itself |
 | `0024` copy | [A copy that does not read what it overwrites](#a-copy-that-does-not-read-what-it-overwrites) | `copy_prepare` |
 | `0025` frames in the chip | [How many frames the Wi-Fi chip may hold to send](../history/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss), and their return when it restarts | `tx_frames` of the Wi-Fi driver, from the next start of the chip |
+| `0026` | One lock for the registers of the switch tables. A correction | Always on |
+| `0027` | The order in which the chip and the switch are stopped before a restart of the chip | With `tx_frames` |
+| `0028` | Writes in the kernel log the frames of an unknown Wi-Fi network (D16) | Always on |
+| `0029` | Fewer empty ticks of the timer that serves the Wi-Fi (S17) | `umt_adaptive`, on by default |
 | `0030` | Frames that the chip was about to give back [when it stopped](../../research/kernel-6.12/datapath/README.md) (T257) | `tx_frames_late` of the Wi-Fi driver: 1 waits, 2 finds them too |
 
 `0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts the defaults of the image back.
@@ -482,7 +489,7 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 **Corrected on 2026-12-22 (evening):** in the first versions of `0009`, each CPU used its own return port **even with everything off**. An audit found it. `dev` has the corrected one.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
-The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0024` since image 16 (§55), the others of the folder since image 18. The detour `0006` has never been switched on.
+The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0026` since image 16 (§55), `0027` to `0029` since image 18.1 (§63). `0030` has not run there yet. The detour `0006` has never been switched on.
 
 ## Test on the i29
 
@@ -664,7 +671,7 @@ In [the plan](../PLAN.md#what-is-left), nowhere else. What the i29 has answered:
 
 ## Sources
 
-- Our measurements: `HW_FINDINGS_2026-12-20.md` §§26-39, `HARDWARE_USE_6.12.md`.
+- Our measurements: `HW_FINDINGS_2026-12-20.md`, from §26 on, and [`HARDWARE_USE_6.12.md`](../history/HARDWARE_USE_6.12.md).
 - Vendor's GPL source, Intel UGW: [`paldier/K3C`](https://github.com/paldier/K3C/tree/ca7353eb397090c363632409d9ca568d3cca09c7/ugw/target/linux/lantiq), patches 7015 to 7025.
 - Received frames sent in their own buffer: patch 7016 of the same source (`cbm_cpu_pkt_tx()`, `cbm_setup_desc()`). The loans follow `struct ubuf_info` of Linux 6.12, as `drivers/vhost/net.c` uses it.
 - Shortcut: our own code. A program that remembers what the bridge has decided is the idea of OpenWrt's [`bridger`](https://github.com/nbd168/bridger).
@@ -672,6 +679,14 @@ In [the plan](../PLAN.md#what-is-left), nowhere else. What the i29 has answered:
 - Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Once it is on, each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
 - Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.
+
+## Dated readings, 26 and 27 December
+
+As they were written on those days, on the two candidates of image 17. **Where they differ from the sections above or from a later measure, the later one holds:**
+
+- `tx_frames` is 2048 since image 18.2, and the queues 35 and 36 since 18.3 (HWF §63, §64). Below, it is still 0 or 32.
+- IRQ 47 goes to **CPU 1** since image 18.2 (HWF §63). What was refused below is CPU 2.
+- D16 is closed (`0062`), the count of the channel is read (`0059`), and the timer has fewer empty ticks (`umt_adaptive`).
 
 ### Splitting `IRQ 47` (`grx500-ports`) onto Core 1 (`CPU2`) — live test on `image17-rc1` (`49440d2`, 2026-12-26, `T231`)
 

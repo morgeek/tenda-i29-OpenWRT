@@ -24,7 +24,7 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 | *Local only*: the house, not the Internet | The same table | Nothing |
 | VLAN for a network, `br-lan` that filters VLANs, tagged or not on each socket | `/etc/config/vlan`, `setQvlanConfig` in `/pro/` | VLAN and `nftables` from RAM only (HWF §18) |
 
-- **What it costs.** The first three leave the cables at full speed since `v6.2`: `right_auto` looks at the rules of the bridge and of the sockets, and there are none. **A VLAN pauses it:** the switch has one table of addresses for all networks, so cable to cable falls from 930 to about 400 Mb/s for everybody. A table for each VLAN is F2.
+- **What it costs.** The first three leave the cables at full speed since `v6.2`: `right_auto` looks at the rules of the bridge and of the sockets, and there are none. **A VLAN pauses it:** the switch has one table of addresses for all networks, so cable to cable falls from 930 to about 400 Mb/s for everybody. So the connected objects get the filter, not a VLAN (maintainer, 2026-12-31).
 - **What it breaks.** A device cut off from the LAN is no longer found by discovery (printers, Cast). F2 must say who may see whom before anybody moves the devices of a house to such a network.
 - A tagged frame between the cable and the Wi-Fi is copied once more ([`HARDWARE_MAX_6.12.md`](../reference/HARDWARE_MAX_6.12.md)).
 

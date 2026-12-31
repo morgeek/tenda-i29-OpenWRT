@@ -1,5 +1,7 @@
 # Wi-Fi parity and acceptance plan for Linux 6.12
 
+> **Archived.** Nothing here is a task or a state. Now: the objectives of [`PLAN.md`](../PLAN.md).
+
 State checked: 2026-12-24. This page defines what “100% Wi-Fi functionality” means for the i29 Linux 6.12 target and what evidence closes each gap. Hardware results mean the physical Tenda i29 V1.0; simulated firmware and virtual machines are reported separately.
 
 ## Scope

@@ -548,7 +548,7 @@
   var OW = {
     caps: {
       router_mode: false, ppa: false, wmm_switch: false, frag: false, rts: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
-      snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
+      snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
@@ -634,6 +634,10 @@
         headers: { 'Content-Type': 'application/json' }
       }));
     }
+    if (url === '/cgi-bin/fw-download') return Promise.resolve(new Response('i29 Pro demo: no system here\n', {
+      status: 200,
+      headers: { 'Content-Disposition': 'attachment; filename="i29-pro-0123456.bin"', 'X-Image-Sha256': '9eb9d3257adc7f9fd997dc673d92c56f2d0d0b05dd993f559cebc30d114c5640' }
+    }));
     return origFetch(url, opts);
   };
 })();

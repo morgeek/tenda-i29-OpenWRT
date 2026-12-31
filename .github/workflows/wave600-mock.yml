@@ -37,7 +37,7 @@ jobs:
 
   mock:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90      # 50 minutes on 2026-12-31
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,15 +117,17 @@ jobs:
             docker run --rm -e PARTS="$parts" -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" -v kernel:/k:ro wave600-mock sh "$T/follow.sh" /port /k/linux
           done
 
-  # 100 firmware crashes each at tx_frames=32 and tx_frames=8192 (prerequisite for E82 / PR #169)
+  # 100 firmware crashes in a row, none of the buffers of the switch lost (R8, T257), with 32, 2048 (the default of the image) and
+  # 8192 frames in the chip. About ten minutes each: after each merge to dev that touches the driver or the packet path, by hand, and
+  # on a pull request whose title names tx_frames or UMT
   restarts-stress:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.title, 'tx_frames') || contains(github.event.pull_request.title, 'UMT')
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/dev' || contains(github.event.pull_request.title, 'tx_frames') || contains(github.event.pull_request.title, 'UMT')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        tx_frames: [32, 8192]
+        tx_frames: [32, 2048, 8192]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

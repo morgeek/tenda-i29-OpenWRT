@@ -8,13 +8,14 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | The image **`v6.2` (`3af49a5`, Linux `6.12.122`)** of 2026-12-29, with the pages of `v6.58` and the Lua modules of `v6.59` put in by hand, read there on 2026-12-31. **So it is not one image any more** (R15): `i29prod`, the kernel and the drivers are those of `v6.2`. Read that day: up 1 d 19 h, 27.5 MB of memory available |
+| **On the i29** | The image **`v6.2` (`3af49a5`, Linux `6.12.122`)** of 2026-12-29, with the pages of `v6.58` and the Lua modules of `v6.59` put in by hand, read there on 2026-12-31. **So it is not one image any more** (R15): `i29prod`, the kernel and the drivers are those of `v6.2`. Read that day: up 1 d 19 h, 27.5 MB of memory available (HWF §65) |
 | **On by default** | `right_auto`, `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive`, the switches of T199, the Eco hours (23:00 to 07:00), LEDs off. All are in the image |
-| **Read on `v6.2`** (2026-12-29) | Phone on 5 GHz `HE80`: 321.7 to 322.3 Mb/s down, 396.4 up, 20 ms. Mac: 293.1 and 372.3. On the 2.4 GHz guest network with `block_lan`: 93.3 and 132.8. No kernel error, no loss in the switch, `getHealth` without an alert |
+| **Read on `v6.2`** (2026-12-29, HWF §65) | Phone on 5 GHz `HE80`: 321.7 to 322.3 Mb/s down, 396.4 up, 20 ms. Mac: 293.1 and 372.3. On the 2.4 GHz guest network with `block_lan`: 93.3 and 132.8. No kernel error, no loss in the switch, `getHealth` without an alert |
 | **Its Wi-Fi files** | In the image itself. A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
-| **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The last one built: `c41415e` (CI run `52879032778`), there until 2027-01-30. An older one is built again from its commit, in about two hours |
-| **On `main`** | `fa4872d` (`v6.60`), the same commit as `dev`: 88 commits after the image of the i29. In them only two scripts of the build changed under `research/kernel-6.12/`; the kernel, the drivers and their patches are those of `v6.2`. The rest (`/pro/` and `rpcd` in modules, readings moved to C) ran on the i29 in part only. The corrections of the audit (T262) and the card of a Wi-Fi network (T263) wait in a pull request to `dev` |
+| **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
+| **On `main`** | `fa4872d` (`v6.60`): 88 commits after the image of the i29. Its kernel, its drivers and their patches are those of `v6.2`. The rest (`/pro/` and `rpcd` in modules, readings moved to C) ran on the i29 in part only |
+| **On `dev`** | After `v6.60`: the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). **Nothing of it has run on the i29** |
 | **Next** | One image of `dev`, then its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
@@ -28,19 +29,19 @@ A release waits until every line is proven **on the i29**, or is written here as
 | ID | Criterion | State | Proof so far | Missing |
 |---|---|---|---|---|
 | R1 | 30 cold starts | Not started | — | A counted series, power cut each time (E63) |
-| R2 | The watchdog restarts a frozen system | **Proven** | 35 s, in RAM and installed (HWF §26). It stopped two real freezes on image 16 (HWF §54, §59) | — |
+| R2 | The watchdog restarts a frozen system | **Proven** | Programs that no longer feed it: 35 s, in RAM and installed (HWF §26). Two real freezes of the whole i29 on image 16: about 10 s (HWF §54, §59) | — |
 | R3 | Failed starts lead to the rescue system, which restores | **Proven** | Three failed starts, then `i29-flash`, without a serial console (HWF §20, §23) | The button held at power-on (E48) |
 | R4 | `reboot` always restarts | **Proven** | Five times, 104 to 120 s (HWF §28 to §30) | — |
 | R5 | 24 h on each band, then on both | Under way | 1 day 19 h without a restart on `v6.2`, read on 2026-12-31. Before: 12 h 44 without a crash on image 12 (§33); image 13 stopped by D14 after 13 h 25 (§38); image 14, 24 h with one crash after 6 h 44 (D15, §42, §43); **image 15: `24 h 01` with `0` crashes** and `0` kernel warnings (`right_auto=on` ~20 h, §51) | Three times 24 h on one image (E60) |
 | R6 | WPA2 and WPA3 | **Proven** | Both bands, real devices (§21) | Counts of association and key renewal (E6) |
 | R7 | 15 clients on each band | Under way | 15 on 2.4 GHz (§32), 7 on 5 GHz (§43) | 15 on 5 GHz (E65) |
-| R8 | 100 restarts of the Wi-Fi chip | Under way | A hundred in a row lose nothing in the simulator, with 32, 2048 and 8192 frames in the chip (T174, T257). On the i29, 13 in a row with nothing lost (§53); with `tx_frames` raised, two of six lost buffers of the switch (T257, §63) | T257, then the same on the i29 (E61) |
+| R8 | 100 restarts of the Wi-Fi chip | Under way | A hundred in a row lose nothing in the simulator, with 32, 2048 and 8192 frames in the chip (T174, T257). On the i29, 13 in a row where every device came back, with 89 buffers of the switch lost (§53, before `tx_frames`); with `tx_frames`, four of six lost none, two lost 5 and 43 (T257, §63) | T257, then the same on the i29 (E61) |
 | R9 | DHCP, DNS, VLAN, packages | Under way | VLAN and nftables (§18), `iperf3`, `cake` set | DNS of the clients. LAN/WAN: does not apply to an access point |
 | R10 | Speed of the cables measured, losses explained | Under way | 929 to 941 Mb/s with `right_auto`, the default: the switch carries the frames by itself (§45, §55). Without it, 341 to 400: each frame goes through the processors (§29, §33, §45) | The full matrix on one image (E5) |
 | R11 | 12 h of TCP and UDP | Not started | — | E62 |
 | R12 | No kernel fault, no DMA error, no memory that grows | Under way | None on images 12 to 15; `24 h 01` on image 15: `0` warnings/OOM/DMA errors, `MemAvailable 18.9 MB`, `SUnreclaim 16.0 MB` steady (§51) | A long run with the trend of the memory |
 | R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13; `69.2 °C` SoC / `60.0 °C` Wi-Fi after `24 h 01` on image 15 (§51) | D18 corrected on the i29, 24 h, then an hour with everything loaded (E64) |
-| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). The branch of T262: the checks of `#261` | Both with the release candidate |
+| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `#261` (T262) | Both with the release candidate |
 | R15 | The i29 runs one CI image, unchanged | **Not now** | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Since `v6.2` the pages and the Lua modules are newer than the image | One image of `dev`, then the same comparison |
 
 First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go) hold today. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
@@ -52,13 +53,40 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Start, 4 CPUs, timers, flash | **On the i29** | — |
 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | 64 clients per band (HWF §55); 7 networks per radio |
-| Several networks per radio | **On the i29** (`d29ba5c`, 2026-12-28) | A second network on 2.4 GHz, one phone, with the Internet (D16, closed by `0062`). Three networks: simulated |
+| Several networks per radio | **On the i29** (`d29ba5c`, 2026-12-28, HWF §65) | A second network on 2.4 GHz, one phone, with the Internet (D16, closed by `0062`). Three networks: simulated |
 | Cables without the processor | **On by default (`right_auto=on`) on the i29** (HWF §45–§47, §55) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): `929–941 Mb/s` (`0 s < 800`, UDP `0.000 %` loss). `flow_offloading_hw` stays off: routed traffic only |
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | `/pro/` | **On the i29** | Read and write without a failure (§52), checked on a phone (2026-12-27). What was not tried: [the list](guides/I29_TRIALS.md#what-has-never-run-there) |
 | Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41, §52) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). The LED and the copy of the settings passed (§52), the other commands not tried (E30) |
 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
+| Update from `/pro/` | **On the i29** (`d29ba5c`, reported without its details, HWF §65) | The present system saved first, the alert on a damaged rescue system (T260): not on the i29 yet |
+
+## Compared with Tenda's system
+
+[Objective 8](PLAN.md#the-goal) is read here: what Tenda's system does, and where ours stands. All of it is due in the end, but its cloud and its controller. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](history/STOCK_UI_PARITY.md), our code.
+
+| Function of Tenda's system | Ours | Line |
+|---|---|---|
+| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden, never run | F4, W24 |
+| Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). `/pro/` refuses both until channel 52 has passed | W7 |
+| Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
+| 127 clients per band | 64, accepted by the maintainer for `v6.0.0` | W8 |
+| 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
+| Client mode: joins another access point | None | W12 |
+| SNMP | Not in the image | F7 |
+| Uplink check that restarts the Wi-Fi or the i29 | Written, off by default. It has never had to act | F8 |
+| Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
+| Read-only account | In the image, nobody has signed in with it | U1 |
+| Network mode (b/g/n/ax), MU-MIMO, OFDMA, air time | No control. Air time and MU-MIMO were [never on](reference/TENDA_WIFI_COMMANDS.md#in-short) in Tenda's own files | F9 |
+| WMM, U-APSD | In `/pro/`, without a trial | W11 |
+| Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
+| WEP, TKIP | Dropped by the maintainer: broken for years | — |
+| Tenda's cloud, its controller | Forbidden by the maintainer | — |
+
+**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), the load of the channels (there), the RTS threshold (kept by the driver since `0068`, hidden: W25), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
+**Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
+**Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 
 ## Open defects
 
@@ -67,7 +95,7 @@ Two are followed:
 | ID | What happens | What is known | Next |
 |---|---|---|---|
 | **D18** | **`i29prod` starts one helper program in its life, then no other.** The first is the copy of the settings, five minutes after the start. After it, the radios are no longer turned down nor off when they are too hot (`i29-thermal --once`), and a changed setting is copied outside `/overlay` at the next start only | Since T245 (`78a70c4`, images 18.1 to `v6.2`, so on the i29). Found by a test, and read in `libubox`: it reaps the ended program first, and `i29prod` waited for it for ever. **Not touched:** the processor is still slowed down when it is hot, and the alert at 95 °C still comes. The radios have never been seen over 83 °C (§22); they are turned down at 110 and off at 120 | Corrected by T262, proven in a container of OpenWrt 25.12. Closed when an image with it is on the i29 and `i29-cfgbackup status` shows a new copy ten minutes after a change |
-| **T257** | Rare switch buffers left unreturned (`-71`) after a Wi-Fi chip recovery with `tx_frames=2048` (reclaimed on reboot) | Recovery itself is freeze-free (`4.1 s`, `0` freeze, HWF §63–§64). The count is in `/pro/`, and the health guard says each new one once | A cause that explains both losses, and its correction, off by default: simulator only (`datapath/0030`). Left: E88 on the i29 |
+| **T257** | Rare switch buffers left unreturned (`-71`) after a Wi-Fi chip recovery with `tx_frames=2048` (reclaimed on reboot) | Recovery itself is freeze-free (`4.1 s`, `0` freeze, HWF §63, §65). The count is in `/pro/`, and the health guard says each new one once | A cause that explains both losses, and its correction, off by default: simulator only (`datapath/0030`). Left: E88 on the i29 |
 
 ### If D7 comes back
 

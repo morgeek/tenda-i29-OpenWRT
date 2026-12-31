@@ -1,5 +1,7 @@
 # Feature plan for the 6.12 image
 
+> **Archived.** Nothing here is a task or a state. What each function does today is in [`STATUS.md`](../STATUS.md#functions), what is left in [`PLAN.md`](../PLAN.md); [the comparison with Tenda's system](../STATUS.md#compared-with-tendas-system) is there too, the one below is of 25 to 27 December. Kept for the designs that the code names (C0, F1, F2, F6).
+
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
 Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
@@ -24,6 +26,8 @@ State sources: [STATUS.md](../STATUS.md) and [HW_FINDINGS_2026-12-20.md](../refe
 ---
 
 ## Compared with Tenda's system and with OpenWrt
+
+> **The table of 25 to 27 December.** The one of today: [`STATUS.md`](../STATUS.md#compared-with-tendas-system).
 
 Asked by the maintainer on 2026-12-25: do we have every function of both? **No. In the end, all that Tenda's system did is obligatory, with some functions of OpenWrt** ([decision](../PLAN.md#decisions-in-force)). Read only, nothing was run on the i29 for it. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](../history/STOCK_UI_PARITY.md), the code of this repository.
 What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never run there in [the trials](../guides/I29_TRIALS.md#what-has-never-run-there): neither is repeated here.

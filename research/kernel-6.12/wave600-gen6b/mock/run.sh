@@ -63,13 +63,14 @@ print("static void wave600_mac_event(struct wave600_dev *wdev, const u8 *bounce,
       src[start:src.index("} else if (msg_id == WAVE600_MC_MAN_CLASS3_ERROR_IND) {", start)] + "}\n}")
 PY
 extract "$DRV/wave600_stats.c" wave600_gen6b_chip_temp wave600_hwmon_read wave600_hwmon_visible > "$M/hwmon_extract.h"
-# What wave600_pci.c does when the probe fails after the start of the firmware: its own lines, in a function
+# What wave600_pci.c does when the probe fails after the start of the firmware, and when the driver is removed: its own lines, in functions
 python3 - "$DRV/wave600_pci.c" > "$M/probe_extract.h" <<'PY'
 import re, sys
 src = open(sys.argv[1]).read()
 quiesce = re.search(r"^static void wave600_pci_quiesce\(.*?^}\n", src, re.M | re.S)
 print(quiesce[0] if quiesce else "")
 print("static int wave600_probe_failed(struct wave600_dev *wdev, int ret)\n{\n\tgoto err_rf;\n" + re.search(r"^err_rf:\n.*?return ret;\n", src, re.M | re.S)[0] + "}")
+print("static void wave600_driver_removed(struct wave600_dev *wdev)\n{\n" + re.search(r"^\t\twave600_recovery_sysfs_remove\(wdev\);\n.*?wave600_hw_reset\(wdev\);\n", src, re.M | re.S)[0] + "}")
 PY
 cat > "$M/Makefile" <<'MK'
 obj-m := wave600_mock.o

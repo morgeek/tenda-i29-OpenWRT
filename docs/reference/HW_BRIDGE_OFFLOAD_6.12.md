@@ -69,7 +69,7 @@ The port's tables for entering and leaving the right switch (PMAC) match the ven
 ### The steps after the bench test
 
 1. Follow the bridge, wired addresses only. **Written: `right_auto`** (T101). It does without the two switch rules of steps 2 and 3, which nobody has tried on this chip: it empties the table instead.
-2. One FID per bridge, set by port and by Wi-Fi network. Until then `right_auto` does nothing while a guest network is up. Test: a guest client must not reach a written address.
+2. One FID per bridge, set by port and by Wi-Fi network. Until then `right_auto` does nothing while a network with a bridge or a VLAN of its own is up. Test: a guest client must not reach a written address.
 3. Address lock with "to the CPU" on a mismatch. Until then `right_auto` takes the addresses out [in turns](#the-turns) to notice who has moved.
 4. Wi-Fi stations as destinations, with their sub-interface. This touches the relay to the Wi-Fi chip (UMT): only once the Wi-Fi is stable.
 
@@ -218,7 +218,7 @@ It must say `state=on` with `written` at least 1. If it says `waiting`, the seco
 1. `ping` from PC0 to PC1 for five minutes, with an `iperf3` of four minutes beside it. Nothing may be lost. Expected: `cpu0` nearly free. On image 15, without `0004`: except for 5 s in each 80 s.
 2. A Wi-Fi client sends to PC1 for five minutes. It must stay connected, and its `inactive time` (`iw dev phy1-ap0 station dump`) must stay low.
 3. While frames flow, move PC1 from `lan1` to the switch of PC0 (the `lan0` side), then to the Wi-Fi. Never unplug the i29's own `lan0` cable: it also feeds it. It must answer again within a few seconds.
-4. Turn a guest network on. The file must say `waiting`, and a guest must not reach PC1.
+4. Turn on a guest network cut off from the LAN (`/pro/`, *Block Home LAN (IoT)*). It is in `br-lan`, so the file stays at `on` (`v6.2` and later; `waiting` on the images before), and the guest must not reach PC1.
 5. Go back:
 
 <!-- follow.sh: start -->

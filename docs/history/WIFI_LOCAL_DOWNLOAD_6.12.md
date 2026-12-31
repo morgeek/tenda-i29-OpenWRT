@@ -1,5 +1,7 @@
 # Slow downloads over the Wi-Fi: the plan, the causes in order, and the minute that settles it
 
+> **Archived.** Nothing here is a task or a state. D13 is closed: [`STATUS.md`](../STATUS.md), and the [hardware log](../reference/HW_FINDINGS_2026-12-20.md) §63, §64.
+
 2026-12-24, task T154; it replaces the page of 2026-12-22. Read in the code and tried in a model on a PC. **Nothing here ran on the i29, except the measures quoted from the [hardware log](../reference/HW_FINDINGS_2026-12-20.md).**
 
 **In short**

@@ -594,7 +594,7 @@
           </article>
           <div class="grid-2">
             <article class="card">
-              <h2 data-untried data-i18n="ext_port_title">LAN Port Speed</h2>
+              <h2 data-i18n="ext_port_title">LAN Port Speed</h2>
               <p class="muted" data-i18n="ext_port_desc">Automatic suits every healthy cable. Limit a port only to work around a bad cable or an old device: the link drops for a few seconds.</p>
               <div id="port-spd-badges" class="badges-wrap mb-10"></div>
               <form id="port-spd-form" class="row-gap">
@@ -858,7 +858,7 @@
               <div class="card-head">
                 <h2 data-i18n="rf_title">On-Demand RF Channel Scan</h2>
                 <div class="row-gap">
-                  <label class="check-lbl"><input id="rf-autochannel-chk" type="checkbox"> <span data-i18n="rf_autochannel_lbl">Night auto-channel (02:00–05:00)</span></label>
+                  <label class="check-lbl" data-cap="night_channel"><input id="rf-autochannel-chk" type="checkbox"> <span data-i18n="rf_autochannel_lbl">Night auto-channel (02:00–05:00)</span></label>
                   <button id="rf-24-btn" type="button" class="btn btn-sm" data-i18n="scan_24">Scan 2.4 GHz</button>
                   <button id="rf-5-btn" type="button" class="btn btn-sm" data-i18n="scan_5">Scan 5 GHz</button>
                 </div>
@@ -1028,7 +1028,7 @@
           </div>
 
           <div id="wsub-panel-fleet" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-fleet" hidden>
-            <article id="fleet-card" class="card">
+            <article id="fleet-card" class="card" data-cap="acme">
               <div class="card-head">
                 <h2 data-untried data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
                 <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Poll Fleet</button>
@@ -1057,11 +1057,11 @@
               <div class="card-head">
                 <h2 data-untried data-i18n="nr_title">802.11k Neighbor Reports</h2>
                 <div class="row-gap">
-                  <button id="btn-nbr-sync-fleet" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
+                  <button id="btn-nbr-sync-fleet" data-cap="acme" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
                   <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to AP</button>
                 </div>
               </div>
-              <p class="muted" data-i18n="nr_desc">Publish neighbor AP entries so iOS/Android clients roam instantaneously between this AP and fleet peers.</p>
+              <p class="muted" data-i18n="nr_desc">Publish neighbor AP entries so iOS/Android clients roam instantaneously between your access points.</p>
               <p id="nr-off" class="muted" data-i18n="nr_off" hidden>802.11k is off on this access point: these entries are stored, but clients do not ask for them.</p>
               <p id="nr-steer" class="muted" data-i18n="nr_steer" hidden>Steering is on: it writes this list itself, every second. What you enter here is kept, and used once steering is off.</p>
               <div tabindex="0" role="region" aria-labelledby="nr-cap" class="table-wrapper mb-10">
@@ -1272,10 +1272,15 @@
               <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
               <p id="fw-commit" class="muted" hidden></p>
               <div class="row-gap mb-10">
+                <button id="fw-save-btn" type="button" class="btn btn-sm" data-i18n="fw_save_btn">Save the present system</button>
+              </div>
+              <pre id="fw-save-out" class="cli-box mono mb-10" role="status" hidden></pre>
+              <div class="row-gap mb-10">
                 <input id="fw-file-in" type="file" accept=".bin">
                 <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
                 <button id="fw-check-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_check">Check the image</button>
                 <label class="check-lbl"><input id="fw-keep-cfg" type="checkbox" checked> <span data-i18n="ext_fw_keep">Keep Settings</span></label>
+                <label class="check-lbl"><input id="fw-save-first" type="checkbox" checked> <span data-i18n="fw_save_first">Save the present system first</span></label>
                 <button id="fw-flash-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_fw_flash">Flash Firmware</button>
                 <button id="ext-reset-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_reset_btn">Factory Reset</button>
               </div>
@@ -1360,7 +1365,7 @@
             <div class="grid-2">
               <article id="totp-card" class="card">
                 <div class="card-head">
-                  <h2 data-untried data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
+                  <h2 data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
                   <span id="totp-state-badge" class="badge">—</span>
                 </div>
                 <p class="muted" data-i18n="totp_desc">Protect /pro/ web console logins with a 6-digit authenticator app (Apple Passwords, Google Auth, 1Password).</p>

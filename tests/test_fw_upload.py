@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for luci-app-i29-pro/www/cgi-bin/fw-upload security gates."""
+"""Unit tests for the gates of luci-app-i29-pro/www/cgi-bin/fw-upload and fw-download."""
 import os
 import pathlib
 import stat
@@ -7,9 +7,10 @@ import subprocess
 import tempfile
 
 CGI = pathlib.Path(__file__).resolve().parents[1] / "luci-app-i29-pro" / "www" / "cgi-bin" / "fw-upload"
+DOWNLOAD = CGI.with_name("fw-download")
 
 
-def run_cgi(env_extra, body=b"", ubus_allow=False, tmp_avail_kb=32768):
+def run_cgi(env_extra, body=b"", ubus_allow=False, tmp_avail_kb=32768, cgi=CGI):
     with tempfile.TemporaryDirectory() as td:
         bin_dir = pathlib.Path(td)
         ubus = bin_dir / "ubus"
@@ -33,7 +34,7 @@ def run_cgi(env_extra, body=b"", ubus_allow=False, tmp_avail_kb=32768):
         env.pop("CONTENT_LENGTH", None)
         env["REQUEST_METHOD"] = "POST"
         env.update(env_extra)
-        r = subprocess.run(["sh", str(CGI)], input=body, env=env, capture_output=True, timeout=5)
+        r = subprocess.run(["sh", str(cgi)], input=body, env=env, capture_output=True, timeout=5)
         return r.stdout.decode("utf-8", errors="replace")
 
 
@@ -96,6 +97,20 @@ def test_low_mem_available_rejected():
         assert "Status: 507 Insufficient Storage" in out and "MemAvailable" in out, out
     finally:
         os.unlink(mem_path)
+
+
+def test_download_gates():
+    """The same gates for the system that is read back (T260). What it sends: tests/integration/upgrade612_it.sh."""
+    sid = {"HTTP_AUTHORIZATION": "Bearer " + "a" * 32}
+    for env, allow, status in (
+        ({"REQUEST_METHOD": "GET", **sid}, True, "405 Method Not Allowed"),
+        ({}, True, "401 Unauthorized"),
+        ({"HTTP_AUTHORIZATION": "Bearer not-hex"}, True, "401 Unauthorized"),
+        (sid, False, "403 Forbidden"),
+        (sid, True, "409 Conflict"),  # not an i29: nothing to send
+    ):
+        out = run_cgi(env, ubus_allow=allow, cgi=DOWNLOAD)
+        assert out.startswith("Status: " + status) and '"ok":false' in out, (env, out)
 
 
 if __name__ == "__main__":

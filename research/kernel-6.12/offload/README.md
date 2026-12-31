@@ -2,7 +2,7 @@
 
 Study, risks and router test: [`docs/reference/HW_BRIDGE_OFFLOAD_6.12.md`](../../../docs/reference/HW_BRIDGE_OFFLOAD_6.12.md).
 
-`port/apply.sh` applies `00*.patch` to the port, after those of `../wave600-gen6b/`. None of them turns anything on.
+`port/apply.sh` applies `00*.patch` to the port, after those of `../wave600-gen6b/`. None of them turns anything on: `right_auto` is switched on at the start by `i29-net-tune`, in the image ([`files/`](../files)).
 
 | Patch | What |
 |---|---|

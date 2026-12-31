@@ -20,7 +20,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
    - An i29 that still runs Tenda's `4.9.206`: nothing that writes the kernel or the rootfs before the conditions of [`FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md) hold. An upgrade of the former 4.9 stack touches `/overlay` only and goes through the backup gate of `tools/deploy_pro_stack.sh` (branch `legacy`, [procedure](docs/history/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
    - An i29 on 6.12: only touch `mtd` and the boot loader through the [guard and the rescue system](docs/guides/ANTIBRICK_DESIGN.md). Prefer reversible tests.
    - On a guarded 6.12 i29, `sysupgrade` / `/pro/` updates of a green CI image (passing `round612`) do not require `J1` once the maintainer gives the word. Without `J1`, still avoid raw `mtd`, `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `mem -w`, or `tenda_restore.py write` ([tests that are allowed](docs/history/NO_UART_TESTS.md)).
-   - **Never install trial images 8, 9 (`0015`) or 10 (`0019` alone).** `0019` goes with `0020`, `0018` with `0026`.
+   - **Never install trial images 8, 9 (`0015`) or 10 (`0019` alone), nor `118c360`** ([STATUS](docs/STATUS.md#what-runs)). `0019` goes with `0020`, `0018` with `0026`.
    - `flow_offloading_hw` stays off in every image.
 4. **The router belongs to a home.** An agent does not touch it (no SSH, web, serial, scan or image) unless the maintainer has given it that session. An image is installed only with the maintainer's explicit word for that commit (via `sysupgrade` / `/pro/` once CI is green; `J1` is no longer required on a guarded 6.12 i29). Nothing that restarts, reloads or cuts the Wi-Fi during a watch.
 5. **A legal limit (power, channels, radar wait) is never bypassed**, not even in a test option of the driver.
@@ -29,7 +29,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 ## 2. Branches
 
 - **Four permanent branches** (maintainer, 2026-12-23 and 31): `main` = the code of the next release, every check of the CI green, tried on the i29 at the release; `dev` = the next image, simulated only; `research` = ideas and drafts not chosen for an image; `legacy` = the 4.9 system, frozen. An idea goes from `research` to `dev`, then to `main` once the CI is green, on the maintainer's word.
-- **Any other branch is temporary:** one per pull request, deleted at the merge. Releases are tagged `vX.Y.Z`, and the `round612` CI gate upgrades from and back to `dev-latest` (the latest green kernel build on `dev`). A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
+- **Any other branch is temporary:** one per pull request, deleted at the merge. Releases are tagged `vX.Y.Z`, and the `round612` CI gate upgrades from the latest green image of `dev` and back to it. A branch `agent/T*` that a page names and that is not on `origin` was merged and deleted: do not push it again.
 - **Linux 6.12 only.** The maintainer stopped all work on the 4.9 system on 2026-12-21.
 
 ## 3. How to work
@@ -46,7 +46,7 @@ For every contributor, person or AI agent. Rules only: the state is in [`docs/ST
 10. **For each new check, show that it fails** on a program broken on purpose. Suspect the simulator first: half of the failures were its own.
 11. **Bound every run** with `timeout`, name your containers and stop them before you leave. A test that hangs is not a pass. Read `/proc/mounts` before an `rm -rf` near a chroot.
 12. **Report in the text of the pull request**, under "Done", "Left" and "Question for the maintainer", with what the router must confirm: commands, expected result, way back. Without a pull request: the same three headings in your last commit. The maintainer also gets a summary in French, conclusion first.
-13. Commits: `fix(acme): ...`, `test(i29prod): ...`. A push that touches `research/kernel-6.12/` starts an image build of two hours and a half. So does every later push to a pull request that touches it, even of a page, and it cancels the build under way: test here first, group your pushes.
+13. Commits: `fix(acme): ...`, `test(i29prod): ...`. A push that touches `research/kernel-6.12/`, `src/i29prod/` or `src/i29-mqttd/` (the whole list: `on:` in [the workflow](.github/workflows/research-kernel-xrx500.yml)) starts an image build of two hours and a half. So does every later push to a pull request that touches it, even of a page, and it cancels the build under way: test here first, group your pushes.
 
 **Lead agent only** (propose the change in your pull request): `.github/workflows/*`, `VERIFIED_FACTS.md`, `docs/AGENT_NEXT.md`. **Edited by many:** `luci-app-i29-pro/usr/libexec/rpcd/i29pro`, `www/pro/app.js`, `i18n.js`: small edits, never reorder the keys.
 
@@ -67,6 +67,8 @@ Run what applies to the files you touched, on Linux or in a container, and give 
 | Installer, settings guard | `sh tests/integration/run_in_docker.sh`, with `--with-guard` for the guard |
 | `i29prod` | `cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/t && /tmp/t` |
 | `i29acme` | `cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/a && /tmp/a` |
+| `i29-mqttd` | `make -C src/i29-mqttd check`, then `lua5.1 tests/test_rpcd_mqtt.lua` |
+| Settings backup, NAS | `python3 tests/test_i29_backup.py && python3 tests/test_nas_backup.py` |
 | Shell (POSIX, BusyBox `ash` on the router) | `sh -n FILE` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 FILE` |
 | `/pro/` | `node --check` on each `luci-app-i29-pro/www/pro/*.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
 | Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`, after `python3 tools/uboot_dump.py` |
@@ -89,7 +91,7 @@ Maintainer's decision, 2026-12-22.
 Facts with their source: [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md), authoritative. Board and chips: [`HARDWARE_MAP.md`](docs/reference/HARDWARE_MAP.md).
 
 - **Processor:** Intel/Lantiq GRX350 (`xrx500`), MIPS interAptiv, 2 cores x 2 VPEs, all four used by Linux 6.12. Big-endian MIPS32r2, `musl`, soft float. **No MIPS16:** a program built with it dies with `Bus error` (`-EB -march=mips32 -mno-mips16 -msoft-float`).
-- **Memory:** 128 MiB, about 20 free with the house connected. **Flash:** 16 MiB SPI NOR, blocks of 64 KiB.
+- **Memory:** 128 MiB, 25 to 30 available with the house connected. **Flash:** 16 MiB SPI NOR, blocks of 64 KiB.
 - **The kernel fits in 2 MiB** (2,097,152 bytes, kernel and device tree, LZMA uImage): U-Boot reads no more for a start in Tenda's layout. The CI refuses more. The installed system starts through the boot guard, which reads up to 4 MiB ([`layout.h`](research/kernel-6.12/antibrick/layout.h)). An image tried from RAM is loaded at `0x84000000`.
 - **The image** is built by the CI from the community port `mordesku/openwrt-tp-link-ax50` at `04bbf10`, with our patches. An image straight from the CI has no Wi-Fi firmware: complete it with `tools/i29_wifi_fw.py`.
 - **Time** comes from the GPTC timers at 200 MHz; the clock of the processor may change.

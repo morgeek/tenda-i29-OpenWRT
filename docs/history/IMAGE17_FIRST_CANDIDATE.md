@@ -1,5 +1,7 @@
 # The first candidate of image 17, read on the i29
 
+> **Archived.** Nothing here is a task or a state. Later images are in the [hardware log](../reference/HW_FINDINGS_2026-12-20.md), from §60 on.
+
 `image17-rc1`, commit `49440d2`, 2026-12-26, from 18:50 to 20:25 (Paris). Readings of the agent that has the router (T222, PR 157), put in order here. Its installation and its first checks are §60 of the [hardware log](../reference/HW_FINDINGS_2026-12-20.md). What to do about them: [`PLAN.md`](../PLAN.md).
 
 ## Health, after 1 h 36

@@ -1,5 +1,7 @@
 # Four things the hardware can do and we do not use: what the sources say
 
+> **Archived.** Nothing here is a task or a state. What was done with these ideas: [`HARDWARE_MAX_6.12.md`](../reference/HARDWARE_MAX_6.12.md); what is left: S9 in [`PLAN.md`](../PLAN.md).
+
 For whoever writes the code. **Read in the sources only**: nothing here was compiled, simulated or tried on the i29. *[D]* marks a deduction. This page gives facts and traps;
 the order of work is in [`PLAN.md`](../PLAN.md) (S9, W3, W7, W8). At the end, [the leads](#what-the-hardware-could-do-next) that nobody has started.
 

@@ -1,8 +1,12 @@
-## Summary
-<!-- What changed and why? -->
+## Done
+<!-- What changed and why? For the i29: the commands, the expected result, the way back. -->
+
+## Left
+
+## Question for the maintainer
 
 ## Track & Verification
-- Target track: `dev` (Linux `6.12` / active dev) | `main` (6.12 test version)
+- Target: `dev` (the next image) | `research` (a draft, not chosen for an image)
 - Proven where? (check all that apply)
   - [ ] Code / static analysis only
   - [ ] Unit tests / local syntax checks

@@ -1,5 +1,7 @@
 # Image 15: the switches that are off, one at a time
 
+> **Archived.** Nothing here is a task or a state. What the image switches on today: [`datapath/`](../../research/kernel-6.12/datapath/README.md).
+
 Asked by the maintainer on 2026-12-24, 20:27 (Paris). **Image 15 is on the i29 since 2026-12-25, 09:22** ([hardware log §44](../reference/HW_FINDINGS_2026-12-20.md)), and every switch below was tried the same morning ([§45](../reference/HW_FINDINGS_2026-12-20.md)). Image 14 has none of them.
 
 The commands stay in one place, [`I29_TRIALS.md`](../guides/I29_TRIALS.md). This page gives the order, the rules and the results.

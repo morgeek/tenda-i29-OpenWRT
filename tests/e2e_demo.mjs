@@ -728,7 +728,7 @@ async function main() {
     // Never tried on a real i29: said next to the title, and only there
     const untried = (sel) => o.evaluate((s) => getComputedStyle(document.querySelector(s), '::after').content, sel);
     assert.equal(await untried('#net-mac > summary'), '"not tried on the i29 yet"');
-    assert.equal(await untried('h2[data-i18n="fleet_title"]'), '"not tried on the i29 yet"');
+    assert.equal(await untried('h2[data-i18n="nr_title"]'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
       const subParent = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
@@ -794,11 +794,14 @@ async function main() {
     await o.selectOption('#rcfg-band', '24g');
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
+    assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
     assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
     assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
     // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
     await o.click('#wsub-tab-fleet');
+    assert(await o.isVisible('#nr-form') && !(await o.isVisible('#fleet-card')) && !(await o.isVisible('#btn-nbr-sync-fleet')), '6.12: the fleet is offered without i29-acme');
+    assert.equal(await o.locator('#wsub-tab-fleet').innerText(), '802.11k Neighbors');
     assert(await o.isVisible('#nr-off') && !(await o.isVisible('#nr-steer')), '6.12: steering is off, the neighbours card says otherwise');
     const steer = async (on) => {
       await o.evaluate((v) => {
@@ -849,10 +852,47 @@ async function main() {
     await hurt.click('.nav-btn[data-tab="system"]');
     await hurt.click('#fw-check-btn');
     await hurt.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    // The present system as a file, before the update (T260): what goes wrong stops the update, and nothing is said to be saved
+    const saveAnswers = (status, body, headers) => hurt.evaluate(([status, body, headers]) => {
+      const before = window.fetch;
+      window.fetch = (url, opts) => {
+        if (url !== '/cgi-bin/fw-download') return before(url, opts);
+        window.fetch = before;
+        window.saveAsked = opts.method + ' ' + opts.headers.Authorization.slice(0, 7);
+        return Promise.resolve(new Response(body, { status, headers }));
+      };
+    }, [status, body, headers]);
+    let files = 0;
+    hurt.on('download', () => { files++; });
+    for (const [status, body, headers, words] of [
+      [409, '{"ok":false,"error":"Another download of the system is already running"}', {}, /could not be saved\. Another download[\s\S]*has not started/],
+      [504, '<h1>Gateway Timeout</h1>', {}, /could not be saved\. HTTP 504\n[\s\S]*has not started/],
+      [200, 'cut', { 'Content-Disposition': 'attachment; filename="i29-pro-0123456.bin"', 'X-Image-Sha256': '0'.repeat(64) }, /is not the one that the i29 sent[\s\S]*has not started/]]) {
+      await saveAnswers(status, body, headers);
+      await hurt.click('#fw-flash-btn');
+      await hurt.locator('#fw-save-out', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await hurt.evaluate(() => window.saveAsked), 'POST Bearer ', 'The system is not asked for with the session');
+      await hurt.waitForTimeout(200);
+      assert.equal(await hurt.evaluate(() => document.querySelector('#confirm-dialog').open), false, 'The update goes on although the present system was not saved');
+      assert.equal(await hurt.isDisabled('#fw-flash-btn'), false, 'No new try after a system that was not saved');
+    }
+    assert.equal(files, 0, 'A file that is not the system of the i29 was given to the user');
+    await hurt.uncheck('#fw-save-first');
     await hurt.click('#fw-flash-btn');
     await hurt.waitForSelector('#confirm-dialog[open]');
+    assert(/is not saved\. Write this image/.test(await hurt.textContent('#confirm-body')), 'The question before an update does not say that the present system is not saved');
+    await hurt.keyboard.press('Escape');
+    await hurt.check('#fw-save-first');
+    const [first] = await Promise.all([hurt.waitForEvent('download', { timeout: 5000 }), hurt.click('#fw-flash-btn')]);
+    assert.equal(first.suggestedFilename(), 'i29-pro-0123456.bin', 'The present system is not saved before the update');
+    await hurt.waitForSelector('#confirm-dialog[open]');
+    assert(/saved in i29-pro-0123456\.bin.*Write this image/.test(await hurt.textContent('#confirm-body')), 'The question before an update does not name the file');
     assert(/^The small system that starts when an update has failed can no longer be read/.test(await hurt.textContent('#confirm-body')), 'Nothing said of the damaged rescue system before an update');
     await hurt.close();
+    const [saved] = await Promise.all([o.waitForEvent('download', { timeout: 5000 }), o.click('#fw-save-btn')]);
+    assert.equal(fs.readFileSync(await saved.path(), 'utf8'), 'i29 Pro demo: no system here\n', 'The file saved is not the one that was sent');
+    await o.locator('#fw-save-out', { hasText: /saved in i29-pro-0123456\.bin[\s\S]*SHA-256: [0-9a-f]{64}[\s\S]*i29-flash/ }).waitFor({ state: 'visible', timeout: 5000 });
+    o.on('download', () => pageErrs.push('owrt: the present system is saved twice'));
     // An upgrade that stops (A50): the banner stays as long as it runs, although the i29 answers; then the page says why
     await o.click('#fw-check-btn');
     await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });

@@ -160,6 +160,23 @@ T=$(cat /etc/i29pro_metrics.token 2>/dev/null)
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/cgi-bin/status.json)" = 401 ] && ok "status.json refused without token" || ko "status.json open"
 curl -s -H "Authorization: Bearer $T" http://127.0.0.1/cgi-bin/status.json | grep -q '^{' && ok "status.json with the token" || ko "status.json with the token"
 
+echo "=== the system that runs, as a file (T260): what uhttpd sends of it"
+# A small flash: a kernel of 1000 bytes and a root of 100 KiB. uhttpd gives no variable of ours to a program: a script does it.
+mkdir -p /tmp/flash /rom/etc /rom/usr/share /tmp/sysinfo; cp /etc/openwrt_release /rom/etc/; cp -r /usr/share/i29-pro /rom/usr/share/; echo tenda,i29-guard > /tmp/sysinfo/board_name
+printf 'mtd5: 00100000 00010000 "firmware"\n' > /tmp/mtd
+{ printf '\047\005\031\126\0\0\0\0\0\0\0\0\0\0\003\350'; head -c 65520 /dev/zero; printf 'hsqs'; head -c 36 /dev/zero; printf '\0\220\001\0\0\0\0\0'; head -c 983000 /dev/urandom; } > /tmp/flash/mtd5
+mv /www/cgi-bin/fw-download /tmp/fw-download
+printf '#!/bin/sh\nI29_PROC_MTD=/tmp/mtd I29_DEV=/tmp/flash exec /tmp/fw-download\n' > /www/cgi-bin/fw-download; chmod +x /www/cgi-bin/fw-download
+save() { curl -s -m 60 -D /tmp/head -o /tmp/system.bin -w '%{http_code}' -d '' -H "Authorization: Bearer $1" http://127.0.0.1/cgi-bin/fw-download; }
+head_of() { tr -d '\r' < /tmp/head | sed -n "s/^$1: //p"; }
+[ "$(save $NOBODY)" = 403 ] && [ "$(save "$S3")" = 403 ] && ok "refused without a session, and with one that was closed" || ko "given without a session"
+[ "$(save "$SID")" = 403 ] && grep -q TOTP_REQUIRED /tmp/system.bin && ok "refused to a session that has not given the code of 2FA" || ko "2FA: $(head -c 200 /tmp/system.bin)"
+date +%s > "/tmp/i29_totp_ok/$SID"
+[ "$(save "$SID")" = 200 ] && [ "$(head_of X-Image-Sha256)" = "$(sha256sum /tmp/system.bin | cut -d ' ' -f 1)" ] && ok "given whole to it once it has ($(wc -c < /tmp/system.bin) bytes)" || ko "download: $(cat /tmp/head)"
+[ "$(head_of Content-Length)" = "$(wc -c < /tmp/system.bin)" ] && ! grep -qi '^Transfer-Encoding' /tmp/head && ok "with its length: a browser refuses a file that was cut" || ko "$(cat /tmp/head)"
+head_of Content-Disposition | grep -q 'i29-pro-0123456.bin' && ok "with its name" || ko "$(cat /tmp/head)"
+mv /tmp/fw-download /www/cgi-bin/fw-download
+
 echo "=== what sysupgrade keeps"
 # shellcheck disable=SC2046
 KEPT=$(find $(sed -ne '/^[[:space:]]*$/d; /^#/d; p' /lib/upgrade/keep.d/i29-pro) -type f 2>/dev/null)

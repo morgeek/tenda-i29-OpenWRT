@@ -118,7 +118,8 @@ class I29:
             return False
         return True
 
-    def stop(self):
+    def drop(self):
+        """Ends the shared connection of ssh(): the next command opens another."""
         sock = os.path.join(self.work, "mux")
         if os.path.exists(sock):
             subprocess.run(["ssh", "-S", sock, "-O", "exit", "root@127.0.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
@@ -126,6 +127,9 @@ class I29:
                 os.remove(sock)
             except OSError:
                 pass
+
+    def stop(self):
+        self.drop()
         if self.p:
             self.p.kill()
             self.p.wait()
@@ -149,7 +153,9 @@ class I29:
                 self.last_ssh = "ssh rc=%s: %s" % (rc, out)
             except subprocess.TimeoutExpired:
                 self.last_ssh = "ssh timeout"
+            self.drop()                                          # opened while the network was being set up, it can be dead: all the next tries would go through it
             time.sleep(12)
+        print("        last answer of SSH in %d s: %s" % (seconds, self.last_ssh or "none, the machine has stopped"), flush=True)
         return False
 
 

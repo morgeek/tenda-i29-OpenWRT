@@ -23,6 +23,23 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
 | [`iwlwav/`](iwlwav/README.md) | MaxLinear's own Wi-Fi driver on this kernel (plan B, no longer built by the CI), and `vm/`, the virtual machine in which the CI tests the driver of the image | No |
 | `k6/` | A second kernel, 6.18, for a test from RAM ([page](../../docs/history/K6_SECOND_KERNEL.md)). No longer built by the CI | No |
 
+## The patches of `soc/`
+
+`port/apply.sh` copies them into the kernel of the port, and says there why each one goes in. They run on the i29 with the images that hold them; what is proven for each is in the page named.
+
+| Patch | What |
+|---|---|
+| `988` | The vDSO no longer keeps the name of the build folder: two builds give [the same bytes](#the-same-bytes-twice) |
+| `989` | A restart no longer waits for ever for a processor that is stuck ([limits](../../docs/guides/ANTIBRICK_DESIGN.md#limits)). Virtual machine |
+| `990`, `grx500_wdt.c` | The watchdog of the SoC |
+| `991` | The SPI controller, hence the flash |
+| `992`, `993`, `994` | Three faults of Linux on MIPS with the memory layout of this chip (EVA), found and corrected by Grische on a GRX350 ([comparison](../../docs/history/PORT_COMPARISON_6.18.md)) |
+| `995`, `grx500-cpufreq.c` | The clock of the processor: 800, 600, 150 MHz. The time comes from the GPTC |
+| `996` | The clock of the console is never switched off |
+| `997` | The PHY of the two sockets gets its own driver, with Tenda's setting of the negotiation. A trial for D12, which came from the PoE switch in the end |
+| `998` | A restart at 125 °C on the processor, by the kernel alone. Virtual machine |
+| `optional/997` | The packet path compiled for speed. **Not applied**, in spite of its number |
+
 ## Coverage
 
 | node | source | confidence |
@@ -265,7 +282,17 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 | `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz. At 120 °C twice in a row on either, the Wi-Fi is switched off, and comes back below 100 °C. At 125 °C on the processor the kernel itself restarts the i29, without this program ([`soc/998`](soc/998-i29-grx500-critical-temperature.patch)) |
 | `usr/sbin/i29-wifi-schedule` | The Wi-Fi schedule of `/pro/`, also after a power cut |
 | `usr/sbin/i29-wifi-reload` | The only way `/pro/`, its guard, the schedule and the button reload the Wi-Fi: one reload at a time, never while the radios are starting |
-| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` on CPU 1, `lan0` and `lan1` on CPUs 2-3. These masks, set by hand on the i29: 430-438 Mb/s from the NAS to LAN1, against 298-378 with the former ones, and faster in both directions without a lost frame (HW_FINDINGS §30.8, §30.9). From this file since image 13: 397-416 Mb/s (§33.3, §33.4). Checks in [`PACKET_STEERING_6.12.md`](../../docs/history/PACKET_STEERING_6.12.md). `uci set network.@globals[0].packet_steering=0` switches it off |
+| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service. It starts OpenWrt's own rules, which leave the wired traffic on CPU 0, then writes ours for the cables: `eth0` on CPU 1, `lan0` and `lan1` on CPUs 2-3. These masks, set by hand on the i29: 430-438 Mb/s from the NAS to LAN1, against 298-378 with the former ones, and faster in both directions without a lost frame (HW_FINDINGS §30.8, §30.9). From this file since image 13: 397-416 Mb/s (§33.3, §33.4). Checks in [`PACKET_STEERING_6.12.md`](../../docs/history/PACKET_STEERING_6.12.md). `uci set network.@globals[0].packet_steering=0` switches it off |
+| `etc/init.d/i29-net-tune`, `etc/modules.conf`, `etc/uci-defaults/97-i29-net-defaults` | What the image switches on in the packet path and in the Wi-Fi driver, with the measure of each one. To change a value: `/etc/i29pro_net_tune.conf` |
+| `etc/init.d/i29-cpufreq`, `usr/sbin/i29-cpu-schedule`, `etc/uci-defaults/97-i29-schedules` | The profile of the processor, and the Eco hours (23:00 to 07:00). The same script puts `i29-auto-channel` in cron |
+| `usr/sbin/i29-auto-channel` | The automatic channel at night. Off, and `/pro/` hides its box until it has been tried (F4) |
+| `usr/sbin/i29-mode` | Says whether the i29 is an access point or a client; the client mode waits for the driver (W12) |
+| `etc/rc.button/reset`, `usr/sbin/i29-factory-reset` | The button, and the factory reset that also erases what the old settings left in the flash |
+| `etc/init.d/i29-cert`, `etc/init.d/i29-https`, `etc/uci-defaults/93-i29-https` | HTTPS for `/pro/`: a pair of certificate and key that is never cut in two, and a certificate that cannot shut the door |
+| `usr/sbin/i29-net-watch` | Says where the frames are stuck when the network stops (D14). Only reads |
+| `usr/sbin/i29-report` | All that is worth knowing about a start, addresses and names masked. Only reads |
+| `etc/hotplug.d/iface/30-…`, `etc/hotplug.d/net/30-…`, `etc/hotplug.d/ntp/30-…` | The addresses that a computer always finds; the rules of `/pro/` put back on a new Wi-Fi interface; the Wi-Fi schedule once the time is known |
+| `etc/uci-defaults/91-…`, `92-…`, `94-…`, `95-…`, `96-…`, `98-…` | At the first start and after an upgrade: access point without DHCP server, band steering, health guard and LEDs, a timeout that `rpcd` accepts, guests kept apart on both bands, the package servers |
 
 **Network.** Set in [`port/apply.sh`](port/apply.sh): the guard image has both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1), address by DHCP, no `wan`;
 the RAM test image has `lan1` only. The plugin reads the ports as `lan0` and `lan1`.
