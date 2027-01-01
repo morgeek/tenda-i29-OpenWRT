@@ -94,12 +94,14 @@ echo "=== the read-only role"
 printf "\nconfig login\n\toption username 'viewer'\n\toption password '%s'\n\tlist read 'luci-app-i29-pro-viewer'\n" "$(uhttpd -m View-pass-1)" >> /etc/config/rpcd
 printf "config mini_snmpd 'default'\n\toption community 'bench-word'\n" > /etc/config/mini_snmpd
 mkdir -p /etc/crontabs; echo '0 4 * * 0 /usr/bin/bench-job' > /etc/crontabs/root
+mkdir -p /etc/i29pro_modes
+printf "config interface 'lan'\n\toption proto 'static'\n\nconfig interface 'wan'\n\toption proto 'pppoe'\n\toption username 'bench-line'\n" > /etc/i29pro_modes/router
 killall rpcd; sleep 1; rpcd & sleep 1
 SID=$(login)
 V=$(rpc $NOBODY session login '{"username":"viewer","password":"View-pass-1"}' | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p')
 [ ${#V} = 32 ] && [ ${#SID} = 32 ] && ok "a viewer and the administrator are in" || ko "login: viewer '$V', root '$SID'"
 rpc "$V" i29pro setLed '{"mode":"none-such"}' | grep -q '"code":-32002\|"result":\[6\]' && ok "a viewer cannot change anything" || ko "setLed as a viewer: $(rpc "$V" i29pro setLed '{"mode":"none-such"}')"
-for m in getExtendedStatus:bench-word getSystemOverview:bench-job; do
+for m in getExtendedStatus:bench-word getSystemOverview:bench-job getNetworkOverview:bench-line; do
 	rpc "$SID" i29pro "${m%:*}" '{}' | grep -q "${m#*:}" && ok "${m%:*}: whole for the administrator" || ko "${m%:*}: '${m#*:}' missing for the administrator"
 	r=$(rpc "$V" i29pro "${m%:*}" '{}')
 	case $r in

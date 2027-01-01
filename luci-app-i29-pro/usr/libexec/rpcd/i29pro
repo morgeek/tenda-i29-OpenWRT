@@ -2414,8 +2414,8 @@ local function build_fast_status()
 end
 
 -- full: both ways of use side by side, for the form of the page (mode_methods.lua)
-local function read_device_mode(full)
-	return O.load_mod("mode_methods").read({ O = O, exec_out = exec_out, fs = fs, unquote = unquote, bridge_fdb = owrt_bridge_fdb }, full)
+local function read_device_mode(full, sid)
+	return O.load_mod("mode_methods").read({ O = O, sid = sid, exec_out = exec_out, fs = fs, unquote = unquote, bridge_fdb = owrt_bridge_fdb }, full)
 end
 
 local function get_status()
@@ -2778,9 +2778,9 @@ local methods = {
 		end
 	},
 	getNetworkOverview = {
-		call = function()
+		call = function(_, req)
 			return O.load_mod("network_overview").get({
-				fs = fs, json = json, SYSROOT = SYSROOT, O = O,
+				fs = fs, json = json, SYSROOT = SYSROOT, O = O, sid = req and req.sid,
 				exec_out = exec_out, readfile = readfile, sysread = sysread,
 				unquote = unquote, wifi_slot = wifi_slot,
 				resolve_hostnames = resolve_hostnames,

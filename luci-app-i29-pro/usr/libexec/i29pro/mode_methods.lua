@@ -249,6 +249,7 @@ function M.read(ctx, full)
 	cl.dhcp_start, cl.dhcp_limit, cl.wan_admin = out.dhcp_start, out.dhcp_limit, wan_admin
 	ap = ap or { lan_proto = "dhcp", lan_ip = "", lan_mask = "255.255.255.0", lan_gw = "", lan_dns = "" }
 	ap.saved = mode == "ap" or pa ~= nil
+	if not O.may_call(ctx.sid, "setDeviceMode") then rt.pppoe_user, cl.wifi_ssid = "", "" end -- for the form of who may send it
 	out.profiles, out.gateway_port = { ap = ap, router = rt, client = cl }, gw_port
 	out.vlans_on = exec_out("uci -q get vlan.global.enable"):match("^1") ~= nil
 	return out
@@ -530,7 +531,8 @@ function M.setDeviceMode(args, ctx)
 		exec_out("uci commit firewall")
 	else
 		ctx.owrt_no_dhcp_server()
-		if from ~= mode then dns_on = get(st, "dnsmasq") == "1" else dns_on = O.has_rc("dnsmasq") end
+		-- It stays on for the i29 itself, unless somebody had switched it off
+		if from ~= mode then dns_on = get(st, "dnsmasq") ~= "0" else dns_on = O.has_rc("dnsmasq") end
 	end
 	exec_out("uci set system.@system[0].workmode='" .. mode .. "' && uci commit system")
 	fs.remove("/tmp/i29_slow.json")

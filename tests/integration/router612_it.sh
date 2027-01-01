@@ -88,6 +88,8 @@ case $(addr br-lan) in 192.168.1.*) ok "the i29 has an address from the box" ;; 
 L=$(plug_pc); case $L in "ip=192.168.1."*" router=192.168.1.1 "*) ok "the computer too, through the bridge ($L)" ;; *) ko "the computer: $L" ;; esac
 PC_AP=$(get pc http://1.2.3.4/cgi-bin/who); case $PC_AP in "seen from 192.168.1."*) ok "it reaches the Internet with its own address" ;; *) ko "no Internet: $PC_AP" ;; esac
 AP_NET=$(uci export network)
+backup() { call createBackup '{}'; echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)'; }
+AP_BK=$(backup)
 call getNetworkOverview '{}'; GP=$(echo "$R" | jsonfilter -e '@.device_mode.gateway_port')
 # The table of the bridge is read as the i29 writes it, in big endian: the ports and the addresses are bytes, the same here
 [ "$GP" = lan0 ] && ok "the box is seen behind LAN0" || ko "socket of the box: $GP"
@@ -141,6 +143,29 @@ call setDeviceMode '{"mode":"ap","lan_proto":"dhcp"}'; wait_for 30 'grep -q "^ap
 echo '{"action":"confirm"}' | lua $PLUGIN call configGuard >/dev/null 2>&1
 /etc/init.d/dnsmasq disable; /usr/sbin/i29-mode services boot; sleep 1
 /etc/init.d/odhcpd enabled || pidof odhcpd >/dev/null || /etc/init.d/dnsmasq enabled && ko "at the boot of an access point something was switched on" || ok "nothing is switched on for an access point"
+/etc/init.d/odhcpd enable; /usr/sbin/i29-mode services boot
+/etc/init.d/odhcpd enabled && ok "what somebody has switched on there stays" || ko "an access point that never was a router lost its odhcpd"
+echo 'net.netfilter.nf_conntrack_max=8192' > /etc/sysctl.d/98-i29-conntrack.conf; /usr/sbin/i29-mode services boot
+/etc/init.d/odhcpd enabled || [ -e /etc/sysctl.d/98-i29-conntrack.conf ] && ko "the services of the router stay after a power cut" || ok "a router that the power cut has undone: its services go"
+
+echo "=== a backup of the other mode (F12)"
+call setDeviceMode '{"mode":"router","wan_port":"lan0","wan_proto":"dhcp","lan_ip":"192.168.10.1","lan_mask":"255.255.255.0","dhcp_start":50,"dhcp_limit":20}'; good "a router"
+wait_for 40 '[ "$(addr br-lan)" = 192.168.10.1 ] && grep -q "^router" /tmp/i29_mode.now && pidof odhcpd >/dev/null'
+echo '{"action":"confirm"}' | lua $PLUGIN call configGuard >/dev/null 2>&1
+RT_BK=$(backup)
+call restoreBackup "{\"b64\":\"$AP_BK\"}"; good "the backup of the access point, on the router"
+wait_for 60 'case $(addr br-lan) in 192.168.1.*) grep -q "^ap" /tmp/i29_mode.now ;; *) false ;; esac'; sleep 2
+L=$(plug_pc); case $L in "ip=192.168.1."*" router=192.168.1.1 "*) pidof odhcpd >/dev/null && ko "odhcpd still runs" || ok "an access point: the box gives the addresses, the i29 none" ;; *) ko "restored: $L; $(cat /tmp/i29_mode.now)" ;; esac
+echo '{"action":"confirm"}' | lua $PLUGIN call configGuard >/dev/null 2>&1
+call restoreBackup "{\"b64\":\"$RT_BK\"}"; good "the backup of the router, on the access point"
+wait_for 60 '[ "$(addr br-lan)" = 192.168.10.1 ] && grep -q "^router" /tmp/i29_mode.now && pidof odhcpd >/dev/null'; sleep 2
+L=$(plug_pc); case $L in "ip=192.168.10."*) pidof odhcpd >/dev/null && ok "a router: the i29 gives the addresses" || ko "no odhcpd" ;; *) ko "restored: $L; $(cat /tmp/i29_mode.now)" ;; esac
+echo '{"action":"confirm"}' | lua $PLUGIN call configGuard >/dev/null 2>&1
+rm -f /etc/i29pro_modes/ap	# an i29 that was made a router before this file existed
+call setDeviceMode '{"mode":"ap","lan_proto":"dhcp"}'; good "an access point again, without its file"
+wait_for 40 'case $(addr br-lan) in 192.168.1.*) grep -q "^ap" /tmp/i29_mode.now ;; *) false ;; esac'
+/etc/init.d/dnsmasq enabled && wait_for 20 'pidof dnsmasq >/dev/null' && ok "the i29 keeps its own answers for names" || ko "dnsmasq is off"
+echo '{"action":"confirm"}' | lua $PLUGIN call configGuard >/dev/null 2>&1
 
 echo "=== the line of an operator: PPPoE on VLAN 835"
 /etc/init.d/pppoe-server disable 2>/dev/null

@@ -77,14 +77,16 @@ services() {
 		[ "$BOOT" = 1 ] || settled
 		service_on dnsmasq
 		service_on odhcpd
-	elif [ "$BOOT" = 0 ]; then
+	elif [ "$BOOT" = 0 ] || [ -f "$CONNTRACK" ]; then
+		# At boot too if its file is still there: a router that nobody confirmed before the power went (i29-rollback).
+		# What is disabled here does not start any more at this boot: its link is gone
 		rm -f "$CONNTRACK"
 		# As at the first start of an access point (91-i29-access-point): nothing to announce, 1.3 MB
 		if [ "$(uci -q get dhcp.lan.ra)" = disabled ] && [ "$(uci -q get dhcp.lan.dhcpv6)" = disabled ] && [ -x /etc/init.d/odhcpd ]; then
 			/etc/init.d/odhcpd disable
-			/etc/init.d/odhcpd stop
+			[ "$BOOT" = 1 ] || /etc/init.d/odhcpd stop
 		fi
-		[ ! -x /etc/init.d/firewall ] || /etc/init.d/firewall reload
+		[ "$BOOT" = 1 ] || [ ! -x /etc/init.d/firewall ] || /etc/init.d/firewall reload
 	fi
 	was=$(cat /tmp/i29_mode.now 2>/dev/null)
 	echo "$now" > /tmp/i29_mode.now
