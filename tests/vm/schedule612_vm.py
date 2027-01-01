@@ -91,7 +91,7 @@ E
 chmod 755 /etc/init.d/ports; /etc/init.d/ports enable; /etc/init.d/i29-rollback enable
 uci -q delete network.@device[0].ports; uci add_list network.@device[0].ports=lan0; uci add_list network.@device[0].ports=lan1
 uci -q delete network.wan; uci -q delete network.wan6; uci commit network; /usr/sbin/i29-mode services"""   # a PC with two sockets starts as a router
-KEPT = "uci export network; uci export dhcp; uci export firewall; uci export wireless; ls /etc/rc.d | grep -v ports; ls /etc/sysctl.d; pidof odhcpd >/dev/null && echo ANNOUNCES"
+KEPT = "uci export network; uci export dhcp; uci export firewall; uci export wireless; ls /etc/rc.d | grep -v ports; ls /etc/sysctl.d; ps w | grep -q '[/]usr/sbin/odhcpd' && echo ANNOUNCES"     # not pidof: a script of that name runs for a moment at each start
 CALL = "echo '%s' | lua /usr/libexec/rpcd/i29pro call %s"
 
 

@@ -574,7 +574,7 @@ def roaming(vm):
         vm.sh("(ip netns exec phone wpad wpa_supplicant -i sta0 -t -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
         return vm.until(cli + "status; true", r"wpa_state=COMPLETED", 60)
 
-    def walk(to, fast):
+    def walk(to, fast, again=True):
         """Roam during a stream of pings, 50 a second: how long nothing came back, and with which handshake. On an emulated processor
         the fast one takes 0.1 to 0.3 s too: its name is the proof, the time only says that nothing waits for a time limit."""
         vm.sh("%s scan >/dev/null; sleep 4; true > /tmp/ping; (ip netns exec phone ping -i 0.02 -c 300 -W 1 192.168.1.1 >/tmp/ping 2>&1 </dev/null &) ; sleep 2; logger walk; %s roam %s; sleep 7" % (cli, cli, both[to]))
@@ -587,6 +587,11 @@ def roaming(vm):
         logs = vm.sh("logread | sed -n '/: walk$/,$p'") if to == "the first" else vm.sh("tail -12 /tmp/second.log")
         alg = re.findall(r"AP-STA-CONNECTED \S+ auth_alg=(\w+)", logs)
         ok = "bssid=" + both[to] in status and "COMPLETED" in status and len(got) > 200 and alg[-1:] == (["ft"] if fast else ["open"]) and longest < (50 if fast else 150)
+        # An access point of this machine that answers after 0.2 s is asked twice, and takes the second time for another beginning:
+        # the phone goes back. Seen once in some twenty walks, with five other machines on the same computer
+        if not ok and again and "(try 2/" in vm.sh("logread | sed 's/.*root: walk$/WALK/' | awk '/^WALK$/ { s = \"\" } { s = s $0 \"\\n\" } END { printf \"%s\", s }'"):
+            print("  (asked twice, the machine is slow: once more)", flush=True)
+            return walk(to, fast, False)
         if not check(ok, "it walks to %s: %s handshake, %d ms without an answer" % (to, "the fast" if alg[-1:] == ["ft"] else "the whole", longest * 20)):
             print("      %s\n%s\n%s\n%d pings of 300\n%s" % (alg, status, logs, len(got), vm.sh("tail -12 /tmp/client.log")))
 
