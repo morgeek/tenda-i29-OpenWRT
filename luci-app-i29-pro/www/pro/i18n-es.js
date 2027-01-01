@@ -69,7 +69,7 @@
       alt_rescue_t: 'Sistema de rescate dañado',
       alt_rescue_w: 'El pequeño sistema que arranca cuando una actualización ha fallado ya no se puede leer en la memoria flash. El punto de acceso funciona, pero una actualización fallida solo podría repararse in situ, con un cable.',
       alt_rescue_f: 'No instale ninguna actualización antes de la reparación y descargue ahora una copia de seguridad de sus ajustes. Un reinicio normal no corre peligro. Comuníquelo en la página del proyecto.',
-      login_sub: 'Tenda i29 V1.0 • Intel GRX350 based on OpenWrt 25.12',
+      login_sub: 'Tenda i29 V1.0 • AX3000',
       username: 'Usuario',
       password: 'Contraseña',
       sign_in: 'Iniciar sesión',

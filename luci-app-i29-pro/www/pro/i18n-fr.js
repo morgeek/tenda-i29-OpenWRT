@@ -69,7 +69,7 @@
       alt_rescue_t: 'Système de secours endommagé',
       alt_rescue_w: 'Le petit système qui démarre quand une mise à jour a échoué ne peut plus être lu dans la mémoire flash. La borne fonctionne, mais une mise à jour ratée ne pourrait plus être réparée que sur place, avec un câble.',
       alt_rescue_f: 'N’installez aucune mise à jour avant la réparation, et téléchargez dès maintenant une sauvegarde de vos réglages. Un redémarrage ordinaire ne risque rien. Signalez-le sur la page du projet.',
-      login_sub: 'Tenda i29 V1.0 • Intel GRX350 based on OpenWrt 25.12',
+      login_sub: 'Tenda i29 V1.0 • AX3000',
       username: 'Utilisateur',
       password: 'Mot de passe',
       sign_in: 'Connexion',
