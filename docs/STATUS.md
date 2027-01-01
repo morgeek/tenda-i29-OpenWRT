@@ -60,7 +60,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | `/pro/` | **On the i29** | Read and write without a failure (§52), checked on a phone (2026-12-27). What was not tried: [the list](guides/I29_TRIALS.md#what-has-never-run-there) |
 | Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41, §52) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). The LED and the copy of the settings passed (§52), the other commands not tried (E30) |
 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
-| Update from `/pro/` | **On the i29** (`d29ba5c`, reported without its details, HWF §65) | The present system saved first, the alert on a damaged rescue system (T260): not on the i29 yet |
+| Update from `/pro/` | **On the i29** (`d29ba5c`, reported without its details, HWF §65) | The present system saved first, the alert on a damaged rescue system (T260): not on the i29 yet. Refused images, power cuts at five moments, an image that does not start: on a virtual machine, up to a system that works (T268) |
 
 ## Compared with Tenda's system
 
