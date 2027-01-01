@@ -5,6 +5,7 @@ The router side (luci-app-i29-pro/usr/libexec/i29-cfgexport) runs on a fake root
 that runs it the way dropbear's forced command does. openssl, tar and gzip are the real ones.
 """
 import fnmatch
+import glob
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPORTER = os.path.join(REPO, "luci-app-i29-pro/usr/libexec/i29-cfgexport")
 PULLER = os.path.join(REPO, "tools/nas/i29-nas-pull.sh")
 RPCD = os.path.join(REPO, "luci-app-i29-pro/usr/libexec/rpcd/i29pro")
+MODULES = os.path.join(REPO, "luci-app-i29-pro/usr/libexec/i29pro")
 
 
 def read(path):
@@ -42,7 +44,9 @@ class Lists(unittest.TestCase):
             "/etc/i29pro_audit.log",  # a journal
             "/etc/uhttpd.crt.bak", "/etc/uhttpd.key.bak",  # the previous certificate
         }
-        files = set(re.findall(r'"(/etc/(?:i29pro_|uhttpd\.|dropbear/|crontabs/|hostapd|i29acme/|firewall\.user|rc\.local)[\w./]*)"', read(RPCD)))
+        source = read(RPCD) + "".join(read(m) for m in sorted(glob.glob(os.path.join(MODULES, "*.lua"))))
+        # Both ways of the plugin to write a path, with the first "/" or without
+        files = {"/" + f for f in re.findall(r'"/?(etc/(?:i29pro_|uhttpd\.|dropbear/|crontabs/|hostapd|i29acme/|firewall\.user|rc\.local)[\w./]*)"', source)}
         self.assertIn("/etc/i29pro_qos.conf", files)
         saved = exporter_list()
         lost = [f for f in files - not_settings
