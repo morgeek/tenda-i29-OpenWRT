@@ -7,12 +7,12 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-Updated on 2027-01-01 (T268: everything of `v6.0.0` is written, its image comes next).
+Updated on 2027-01-01 (T268: everything of `v6.0.0` is written and in `dev`, its image is built and waits for the maintainer's word).
 
 ## In one minute
 
 - **What we make:** a Linux 6.12 (OpenWrt 25.12) system replacing Tenda's firmware on the i29. An access point first; router and Wi-Fi client are two other modes of the same image, and one goes from one to another without losing a setting. Eight objectives: [the goal](PLAN.md#the-goal).
-- **Where it stands:** the i29 runs `026e9a6`, the files of `main` ([the state](STATUS.md#what-runs)). `dev` has T265 and then T267 and T268: all that the release is to hold, simulated, closed where it waits for its trial. **The next image goes in by SSH, not from `/pro/`** (D19); the ones after it from the page again.
+- **Where it stands:** the i29 runs `026e9a6` ([the state](STATUS.md#what-runs)). `dev` has T265 and then T267 and T268, and `main` follows it once its CI is green: all that the release is to hold, simulated, closed where it waits for its trial. **The next image goes in by SSH, not from `/pro/`** (D19); the ones after it from the page again.
 - **The code is in modules since `v6.60`:** `app.js` and its pages (`luci-app-i29-pro/www/pro/*.js`), `rpcd/i29pro` and its Lua modules (`usr/libexec/i29pro/*.lua`, loaded when needed), `i29prod.c` and its five `.inc` (one compilation unit). A new method goes in a module, not in the main file.
 - **The 4.9 system is retired.** What is left of it: the branch `legacy`.
 
@@ -22,7 +22,7 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 > **Rule reminder:** No `sysupgrade` or parameter change on the live i29 without the maintainer's explicit word for that commit.
 
-1. **The image of T268 on the i29**, on the maintainer's word for its commit, checksum compared before, [by SSH](guides/I29_TRIALS.md#to-install-an-image) because of D19. It holds everything of T265, which is not installed on its own. First the checks [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §67: a second copy of the settings closes D18 (E89).
+1. **The image of T268 on the i29**, on the maintainer's word for its commit (the commit and the checksum: [*Next*](STATUS.md#what-runs)), checksum compared before, [by SSH](guides/I29_TRIALS.md#to-install-an-image) because of D19. It holds everything of T265, which is not installed on its own. First the checks [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §67: a second copy of the settings closes D18 (E89).
 2. **Its trials, in the order of [the table](guides/I29_TRIALS.md#in-which-order)**, which says who does each one and what the house notices. What is closed is opened in `/pro/`, *Functions on Trial*: no image is built for that. What they show is corrected in the next image, **one image for all of it**.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **What the work can give to others** is listed in [`UPSTREAMING.md`](upstream/UPSTREAMING.md): the maintainer signs and sends, an agent never does.
