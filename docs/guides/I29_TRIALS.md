@@ -74,7 +74,7 @@ In this order, on the maintainer's word for that commit. The result is one secti
 | # | What | Must be seen | Line |
 |---|---|---|---|
 | **E1** | Before the installation, ten minutes after it, and after the last line of this table, below | `== 0 failure(s)`. The commit is the one of the CI | R12, R15 |
-| **E50** | The installation, from `/pro/` (*System & Startup*, *Firmware Upgrade & Factory Reset*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
+| **E50** | The installation, from `/pro/` (*System & Startup*, *Firmware Upgrade & Factory Reset*). By SSH: [below](#to-install-an-image), **the only way from `026e9a6` and from `fa05d43`** ([D19](../STATUS.md#open-defects)) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
 | **E89** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
 | **E45** | Two phones, one on the guest network of each band, *Block Home LAN* on. Then the Wi-Fi restarted (*Apply* on the same form), and the same again | Both have the Internet. Neither reaches the other, nor a device of the house. `right_auto` says `on` all along: only a VLAN ID makes it wait | W5, W6 |
 | **E87** | `/pro/`, *Wi-Fi*, *Edit* on *Main 5 GHz*, *Band*: *Both bands*, *Max Clients* 60, *Apply*, then *Confirm* once. The way back: do not confirm, or 64 in the same card | The Wi-Fi goes away once, not twice. *Edit* shows 60 on each band, and the names and passphrases are as before | U1 |
@@ -542,7 +542,7 @@ It must say `firmware: 9 files, ... all as expected` and give the SHA-256 of the
 ssh root@ROUTER 'cat > /tmp/next.bin' < next-i29.bin
 ```
 
-And on the i29. The settings, the names of the Wi-Fi passwords per device included, are kept:
+And on the i29. The settings, the names of the Wi-Fi passwords per device included, are kept. The last command closes the SSH session with an error: that is normal:
 
 ```sh
 sha256sum /tmp/next.bin                                                  # as on the computer
