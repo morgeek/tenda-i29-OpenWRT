@@ -1,0 +1,132 @@
+From: i29 Pro contributors
+Subject: [PATCH] net: grx500: a received Wi-Fi frame that is for nobody
+
+The packet path asks each Wi-Fi interface whether a received frame is for it. The answer was yes or no, and a frame that nobody takes
+is counted as one of an unknown sender, with its address in the kernel log. A network that joins another access point with four
+addresses (wave600-gen6b/0078) gets its own group frames back from there: each ARP request of the house would be such a line.
+
+The interface may now answer that the frame is its own and for nobody: it is dropped without a word, by the usual way and by the
+short one (short_path), and its buffer goes back at once. Without such a network no interface gives that answer.
+
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index 0eae17c..8d7c2ab 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -1690,9 +1690,12 @@ static struct net_device *grx500_dcdp_rx_netdev(struct grx500_datapath *dp, cons
+ 			if (!ndev)
+ 				continue;
+ 			bound++;
+-			if (p->netdevs[j].rx_match &&
+-			    p->netdevs[j].rx_match(ndev, eh->h_source, subif, len - GRX500_PMAC_SIZE))
+-				return ndev;
++			if (p->netdevs[j].rx_match) {
++				int match = p->netdevs[j].rx_match(ndev, eh->h_source, subif, len - GRX500_PMAC_SIZE);
++
++				if (match)
++					return match > 0 ? ndev : ERR_PTR(-ECANCELED);
++			}
+ 		}
+ 		if (bound > 1)
+ 			several = true;
+@@ -2236,6 +2239,10 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
+ 
+ 	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
+ 		ndev = grx500_dcdp_rx_netdev(dp, pmac, len);
++		if (IS_ERR(ndev)) {	/* its interface does not want it */
++			grx500_mark_end(rx->mark);
++			return GRX500_RX_DONE;
++		}
+ 	} else {
+ 		port = grx500_rx_port(dp, sppid);
+ 		ndev = port ? port->user : NULL;
+@@ -2328,6 +2335,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 		u32 wlan_len = len - GRX500_PMAC_SIZE;
+ 
+ 		wlan_ndev = grx500_dcdp_rx_netdev(dp, data, len);
++		if (IS_ERR(wlan_ndev))
++			goto give_back;
+ 		if (!wlan_ndev) {
+ 			/* No SSID claims the frame: never guess a network */
+ 			atomic_inc(&dp->rx_unknown_sender);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 18a7236..f8ac2d3 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -494,7 +494,7 @@ bool wave600_radio_on_air(const struct wave600_radio *radio);
+ bool wave600_radio_has_vap(const struct wave600_radio *radio);
+ bool wave600_beamforming(const struct wave600_radio *radio);
+ struct wave600_vif *wave600_radio_rx_vif(struct wave600_radio *radio, u8 vap_id);
+-bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len);
++int wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len);
+ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id);
+ int wave600_vif_add_fw(struct wave600_vif *vif, bool is_5g, u8 width, u8 primary_idx);
+ void wave600_vif_remove_fw(struct wave600_vif *vif);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 4f68d97..d8859dc 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -81,8 +81,9 @@ struct wave600_vif *wave600_radio_rx_vif(struct wave600_radio *radio, u8 vap_id)
+  *
+  * A client network gets frames from anybody behind its access point, so there the VAP alone decides, and where there is one, it
+  * does for the others too: a frame that belongs to no station of its VAP must not end in another network.
++ * Return: 1 it is for this interface, 0 it is not, negative: it is one of ours that the access point sends back, for nobody.
+  */
+-bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len)
++int wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len)
+ {
+ 	struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
+ 	struct wave600_station *sta;
+@@ -90,18 +91,18 @@ bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32
+ 	bool client;
+ 
+ 	if (!vif)
+-		return false;
++		return 0;
+ 	wdev = vif->radio->wdev;
+ 	client = READ_ONCE(wdev->radios[0].client) || READ_ONCE(wdev->radios[1].client);
+ 	if (unlikely(client)) {
+ 		if ((subif & 0x0f00) != (wave600_vif_subif(vif, 0) | (vif->radio->radio_idx ? 0 : 0x0800)))
+-			return false;
++			return 0;
+ 		if (READ_ONCE(vif->client) && !wave600_client_takes(vif, src))
+-			return false;
++			return -ECANCELED;
+ 	}
+ 	sta = wave600_vif_find_sta(vif, wave600_vif_peer(vif, src));
+ 	if (!sta)
+-		return false;
++		return 0;
+ 	if (unlikely(READ_ONCE(vif->client)))
+ 		goto ours;	/* the station ID of a group frame is not known to be that of the access point */
+ 	if (client || READ_ONCE(wdev->radios[0].num_vifs) > 1 || READ_ONCE(wdev->radios[1].num_vifs) > 1) {
+@@ -110,13 +111,13 @@ bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32
+ 		if (wdev->gen6b && vif->radio->radio_idx == 0)
+ 			want |= 0x0800;
+ 		if (subif != want)
+-			return false;
++			return 0;
+ 	}
+ ours:
+ 	WRITE_ONCE(sta->last_rx, jiffies);
+ 	sta->rx_packets++;
+ 	sta->rx_bytes += len;
+-	return true;
++	return 1;
+ }
+ 
+ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id)
+diff --git a/target/linux/lantiq/files/include/linux/grx500-dcdp.h b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+index 09cbba1..51519ae 100644
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -24,8 +24,9 @@ typedef int (*grx500_dcdp_get_subif_fn)(struct net_device *dev, const u8 *mac,
+  * Does a received frame belong to @dev? @subif is the source sub-interface from
+  * the PMAC header: the WLAN driver's own VAP and station IDs. @len is the length
+  * of the Ethernet frame, for the counters of the station.
++ * 1: it does. 0: it does not. Negative: it does, and nobody is to get it.
+  */
+-typedef bool (*grx500_dcdp_rx_match_fn)(struct net_device *dev, const u8 *src,
++typedef int (*grx500_dcdp_rx_match_fn)(struct net_device *dev, const u8 *src,
+ 					u16 subif, u32 len);
+ 
+ struct grx500_dcdp_ring {

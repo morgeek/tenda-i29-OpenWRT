@@ -942,9 +942,9 @@ static bool losses(char *page, const char *text)
 	return a->show(dp->dev, a, page) > 0 && !strcmp(page, text);
 }
 
-static bool nobody(struct net_device *d, const u8 *src, u16 subif, u32 len)
+static int nobody(struct net_device *d, const u8 *src, u16 subif, u32 len)
 {
-	return false;
+	return 0;
 }
 
 /* Each frame lost is counted, once and in the right place */

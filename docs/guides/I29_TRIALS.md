@@ -12,7 +12,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `fleet` (E121), `acme` (E122), `night_channel` (E96), `radar` (E66); three are parameters of the driver, in `/etc/modules.d/60-wave600-wifi`: `uapsd=1` (E97) and `beamforming=1` (E102), which need a restart, and `address_first=1` (E101).
+6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `fleet` (E121), `acme` (E122), `client` (E130), `night_channel` (E96), `radar` (E66); three are parameters of the driver, in `/etc/modules.d/60-wave600-wifi`: `uapsd=1` (E97) and `beamforming=1` (E102), which need a restart, and `address_first=1` (E101).
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
 
@@ -27,7 +27,7 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
 | **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
 | **5. Nights and days that go by** | Nobody | E96, E79, E49, E26, E105, E19, E15 | Nothing |
-| **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E100 | Cuts of some minutes |
+| **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E100, E130 | Cuts of some minutes |
 | **7. With something more** | The maintainer | A second i29: E103, E121. A domain at Cloudflare: E122. Home Assistant: E30. The NAS: E31 | Nothing |
 | **8. The long runs**, on the image that will be released | Nobody | [E60 to E65](#the-long-runs) | The last three |
 | **9. Last** | The maintainer, `J1` connected | [E48, E70 to E72](#last) | The whole i29, half an hour |
@@ -345,6 +345,7 @@ Then, with an image of a build that kept its modules, `kmod-tun` of the same run
 | **E102** | Beam forming on 5 GHz, below. An image with `0077` | One restart; 5 GHz, if the chip does not like it | S9 |
 | **E103** | A phone that walks from one i29 to another, below. **Two i29**, the same image | Nothing expected | F1 |
 | **E100** | The router mode and back, below. An image of T268, a computer on a cable | The whole network of the i29, a minute at each change | F12 |
+| **E130** | The i29 joins the hotspot of a phone, below. An image with `0078`; a computer on a cable | The networks of that band, until it is connected; then they are on its channel | W12 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -622,6 +623,30 @@ logread -e AP-STA-CONNECTED | tail -n 3         # auth_alg=ft: the fast way. aut
 
 The call goes on without a word lost. Then an older device of the house: it joins both, as before. If one of them no longer joins, 802.11r goes back off.
 
+**E130.** The i29 joins the hotspot of a phone for ten minutes. From a computer on a cable, with `ssh`; on the phone, the hotspot on, WPA2, if it asks on 5 GHz (for one on 2.4 GHz: `radio0` in place of `radio1`). `NAME` and `PASSPHRASE` are those of the hotspot. Nothing is saved: a restart of the i29 undoes it all.
+
+```sh
+uci set network.wwan=interface; uci set network.wwan.proto=dhcp; uci set network.wwan.metric=50; uci set network.wwan.peerdns=0
+uci set wireless.wwan=wifi-iface; uci set wireless.wwan.device=radio1; uci set wireless.wwan.mode=sta; uci set wireless.wwan.network=wwan
+uci set wireless.wwan.ssid='NAME'; uci set wireless.wwan.encryption=psk2; uci set wireless.wwan.key='PASSPHRASE'
+i29-wifi-reload network; sleep 30
+C=$(ls /sys/class/net | grep -- -sta); iw dev $C link          # Connected, its name, its channel, a signal
+ifstatus wwan | grep -A2 ipv4-address                          # an address given by the phone
+iw dev | grep -E 'Interface|ssid|channel'                      # our own networks of that band are there again, on its channel
+ping -c 20 -I $C $(ifstatus wwan | jsonfilter -e '@.route[0].nexthop')
+logread | grep -E 'recovery|RECOVERY|ASSERT'; dmesg | grep -E 'client network|joins|is connected|is gone|goes to|RECOVERY' | tail -n 20
+```
+
+Good: connected, no answer of `ping` lost or one or two, no restart of the firmware, and the devices of the house back on their network of 5 GHz. Then, each time with `iw dev $C link` and the last line: the hotspot off for a minute, and on again (it must say that it is gone after about 5 s, or **say nothing**: then this firmware hands over no beacon, which has to be known); `iw dev $C scan | grep -c ^BSS`; the same `ping` with `-c 300 -s 1400`, five minutes. A firmware that refuses a message says so at once: write the line down (`ADD_VAP`, `SET_BSS`, `STA_ADD`, or an assert with its three numbers), and take the way back. **Way back:**
+
+```sh
+uci revert wireless; uci revert network; i29-wifi-reload network
+```
+
+The networks are on their channel of before within half a minute. Passed? Then the same from the page, for who wants to keep it: `client` in *Functions on Trial*, and the third card of the setup wizard; the computer on the cable gets its address from the i29 and the Internet through the phone. Then the access point again.
+
+With four addresses (`uci set wireless.wwan.wds=1`, `network=lan`) the other side has to be an access point that knows them, one with OpenWrt and `wds 1`: for who has one, and **never on a network that a cable joins to the same box**: that would be a loop.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -751,6 +776,7 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **On the i29 already:** `first_checks.sh`, `recoveries.sh`, `path_load.sh`, `frame_losses.sh`, the commands of the installation, of E1, E51, E73 and of the first line of E67 (HWF §52 to §64).
 - **On a virtual machine** with OpenWrt 25.12, `/pro/` and simulated radios, a false Wi-Fi chip for the recoveries: `run_log.sh`, `cold_boots.sh`, the commands of E6, E16, E18, E49, E66 (with a radar made up after 40 s on channel 52). For E18, the simulated client was sent away and came back.
 - **On the same machine, with a client on a third simulated radio:** the commands of E98 and the tuning of E97 (`tests/vm/wifi612_vm.py --settings`).
+- **On the same machine, with a third radio as the access point of a neighbour:** the commands of E130 (`tests/vm/client612_vm.py`, which reads them here).
 - **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.

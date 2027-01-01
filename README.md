@@ -26,7 +26,7 @@ Tenda Stock (`4.9`) vs i29 Pro (`6.12.122`). Full measurements, dates and logs: 
 |---|---|
 | **Rare switch buffer loss on Wi-Fi recovery** | Recovery is freeze-free (`4.1 s`); any unreturned switch buffers are tracked in `/pro/` and reclaimed on reboot ([T257](docs/STATUS.md#open-defects)) |
 | **DFS radar channels (52–140) & country changes** | `/pro/` refuses them, and 160 MHz, until their [trial](docs/guides/I29_TRIALS.md) has passed. Default: `HE80`, channels 36 to 48 |
-| **Router Mode & Wi-Fi Client Mode** | AP mode is the production target today; experimental Router Mode and Client Mode come after the `v6` release |
+| **Router mode and Wi-Fi client mode** | In the setup wizard of `/pro/`, next to the access point: each mode keeps its settings, and one goes from one to another without losing any. Simulated; the client mode stays closed until its [trial](docs/guides/I29_TRIALS.md) on the i29 |
 
 **In progress:** one image of the current code on the i29, its long runs, then the first complete binary release (`v6.0.0`).
 

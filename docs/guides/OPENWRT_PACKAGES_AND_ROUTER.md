@@ -1,6 +1,6 @@
-# OpenWrt packages, guest networks and VLAN, router mode
+# OpenWrt packages, guest networks and VLAN, router and client modes
 
-What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md#what-is-left). The order of the work is there, not here.
+What is known for the lines F2, F7, F10, F12, W5, W6 and W12 of [the plan](../PLAN.md#what-is-left). The order of the work is there, not here.
 
 ## 1. OpenWrt 25.12 packages (`apk`)
 
@@ -57,21 +57,23 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 - **What it breaks.** A device cut off from the LAN is no longer found by discovery (printers, Cast). F2 must say who may see whom before anybody moves the devices of a house to such a network.
 - A tagged frame between the cable and the Wi-Fi is copied once more ([`HARDWARE_MAX_6.12.md`](../reference/HARDWARE_MAX_6.12.md)).
 
-## 4. Router mode (F12)
+## 4. Router mode (F12), client mode (W12)
 
 *Network*, *Operating mode*, or the first step of the assistant. The i29 is an access point at the start; the mode can be changed at any time, and **each mode keeps its settings**. Trial: [E100](I29_TRIALS.md#on-any-image-not-during-a-watch).
 
-| | Access point | Router |
-|---|---|---|
-| Sockets | Both, with the Wi-Fi, in the network of the box | One towards the box or the modem, chosen in `/pro/`, with its VLAN if the provider wants one. The other and the Wi-Fi: the network of the i29 |
-| Addresses | The box gives them | The i29 gives them: DHCP, names, IPv6 |
-| Towards the Internet | The box | Automatic, fixed address or PPPoE. Masquerade, and nothing comes in but the port forwards; `/pro/` and SSH answer the private addresses on that side if the box is ticked, never through PPPoE |
-| VLANs of `/pro/`, *Block Home LAN* | As set | The VLANs are off, kept for the way back. *Block Home LAN* and *Local only* work in the same way |
+| | Access point | Router | Wi-Fi client |
+|---|---|---|---|
+| Sockets | Both, with the Wi-Fi, in the network of the box | One towards the box or the modem, chosen in `/pro/`, with its VLAN if the provider wants one. The other and the Wi-Fi: the network of the i29 | No cable to the box: the i29 joins its Wi-Fi, or the one of a phone, in one band. The sockets chosen in `/pro/` and the Wi-Fi: the network of the i29 |
+| Addresses | The box gives them | The i29 gives them: DHCP, names, IPv6 | As a router |
+| Towards the Internet | The box | Automatic, fixed address or PPPoE. Masquerade, and nothing comes in but the port forwards; `/pro/` and SSH answer the private addresses on that side if the box is ticked, never through PPPoE | As a router, without PPPoE and without a VLAN |
+| VLANs of `/pro/`, *Block Home LAN* | As set | The VLANs are off, kept for the way back. *Block Home LAN* and *Local only* work in the same way | As a router |
 
-**What is kept.** The part that only makes sense in one mode (interfaces, sockets, VLANs on or off, the DHCP server) goes to `/etc/i29pro_modes/` when the mode is left, and comes back to the letter with it. The Wi-Fi, its networks and passwords, the port forwards, the reserved addresses and everything else are shared. The password of the provider stays on the i29 and is never shown.
+**What is kept.** The part that only makes sense in one mode (interfaces, sockets, VLANs on or off, the DHCP server, the Wi-Fi network that is joined) goes to `/etc/i29pro_modes/` when the mode is left, and comes back to the letter with it. The Wi-Fi, its networks and passwords, the port forwards, the reserved addresses and everything else are shared. The password of the provider and the one of the network that is joined stay on the i29 and are never shown; the second is asked again for a network of another name.
+
+**A client shares its radio.** In the band of the network that is joined, the networks of the i29 take its channel, and stay off while it cannot be reached; the other band does not change, and is the one for the devices. The band of a client has no automatic channel at night. The client mode is closed until its trial (`client`, [E130](I29_TRIALS.md#on-any-image-not-during-a-watch)); what the driver does: [`0078`](../../research/kernel-6.12/wave600-gen6b/README.md#client-mode-0078).
 
 **What protects the house.** `/pro/` refuses a network that the box uses already, and asks again when the box is on the wrong socket: two DHCP servers on one network. Without a *Confirm* within five minutes the former mode comes back, also after a power cut. When the mode has changed, the devices are asked to come back, so that they take an address of the new network.
 
 - **What it costs.** What goes to the Internet passes through the processors: about 400 Mb/s are expected, nothing was measured. `flow_offloading_hw` stays off. 8192 connections at most, for 128 MiB of memory: [`f12_router_bench.sh`](../../tools/f12_router_bench.sh) reads what is left.
-- **Where it was tried:** [`router612_it.sh`](../../tests/integration/router612_it.sh), a box, the i29 and a computer in three network stacks, with the programs of OpenWrt 25.12: DHCP, a reserved address, names, masquerade, IPv6, a port forward, a real PPPoE session on a VLAN, the way to the access point and back. **Nothing of it has run on an i29.**
+- **Where it was tried:** [`router612_it.sh`](../../tests/integration/router612_it.sh), a box, the i29 and a computer in three network stacks, with the programs of OpenWrt 25.12: DHCP, a reserved address, names, masquerade, IPv6, a port forward, a real PPPoE session on a VLAN, the way to the access point and back. On a virtual machine with the whole system, a power cut before the *Confirm* (the access point is back to the letter) and after it (still a router). The settings of the three modes, from each one to the others and back: [`settings612_it.sh`](../../tests/integration/settings612_it.sh). **Nothing of it has run on an i29.**
 - **Not there:** UPnP, left out on purpose; limits against latency (`cake`) on the side of the Internet.

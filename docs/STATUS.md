@@ -82,7 +82,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Devices spread between several access points (off there at the start) | Between the bands of one i29. Between two: 802.11r is in `/pro/`, off; on a virtual machine a phone walks from one to the other | F1 |
 | MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
 | Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |
-| Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). In ours, closed until their trials: F12, W12 | — |
+| Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). In ours, one of three modes that each keep their settings; the client mode is closed until its trial: F12, W12 | — |
 | WMM, U-APSD, WPA2 with a RADIUS server | WMM is closed in `/pro/` until the trial of the network mode. **U-APSD was a box without an effect:** the driver never said that the chip has it. It does since `0074`, closed until its trial. RADIUS is in `/pro/`, open: joined on simulated radios with the server of the image, never on the i29 | F9, W11 |
 | A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
 | RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
@@ -90,7 +90,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 
-**From OpenWrt, wanted as well:** fast roaming 802.11r (simulated, no device of the house has used it: F1), client mode (W12), SNMP (in the image, closed until its trial: F7b), the load of the channels (there), router mode (there, tried between containers, never on the i29: F12), the Wi-Fi of each device over seven days (F3), several i29 on one page (F7), packages with `apk` (tried on a virtual machine with the image; on the i29 the list is read, nothing installed yet: F10).
+**From OpenWrt, wanted as well:** fast roaming 802.11r (simulated, no device of the house has used it: F1), client mode (in the driver, simulated only: W12), SNMP (in the image, closed until its trial: F7b), the load of the channels (there), router mode (there, tried between containers, never on the i29: F12), the Wi-Fi of each device over seven days (F3), several i29 on one page (F7), packages with `apk` (tried on a virtual machine with the image; on the i29 the list is read, nothing installed yet: F10).
 **Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
 **Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 

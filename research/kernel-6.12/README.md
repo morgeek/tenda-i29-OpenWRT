@@ -209,7 +209,7 @@ Our base is `04bbf10` (2026-12-13), between its alpha 5 and its alpha 6. Read up
 | `26851e8` | Bytes, retries and failures of each device, counted by the firmware | To compare with ours (`0022`, `0029`, `0030`, `0057`): what is missing goes with W9 |
 | `f0c88c3` | The chip stops before its memory is given back | Taken: `0073`. Its change of the switch driver is not needed here |
 | `25029e5` | VLANs of the switch | Taken: `datapath/0031`, without its change for those who have no VLAN |
-| `ff1f0b9`, `e2669d7` | Client mode; the bridge behind a client is off there, its firmware refuses it | W12 |
+| `ff1f0b9`, `e2669d7` | Client mode; the bridge behind a client is off there, its firmware refuses it | Ours: `0078`, for the firmware of the i29, after Intel's driver of its generation (W12) |
 | `89fc2d5`, `abb4fdc` | Hardware table for routed traffic, PPPoE | F12: the i29 routes nothing |
 | OpenWrt 25.12.7 | Security updates | Taken by `openwrt-update.sh`, above |
 

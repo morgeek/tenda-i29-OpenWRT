@@ -90,6 +90,9 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 
 **Beam forming (`0077`):** the chip writes the mode of each band, and the limits for a beam when they are not the ordinary ones. It refuses that one antenna be left on a band that forms beams.
 
+**A network that joins another access point (`0078`):** `client.py`, with the mode `1:1:client` or `1:0:client`. The client is the real `wpa_supplicant`. The access point of the neighbour is a class of the test, written from the standards and not from the driver: beacons, authentication (open and SAE), association, the login of WPA2 and WPA3, protected
+management frames, a change of channel. The fake firmware takes one station in such a network, the access point, and refuses what makes no sense there: a beacon, a frame to a group (the access point sends it to the others), a frame before the login, the frame of another host with three addresses, a pairwise key while the last login frame has not left. Joined, each request cut by a crash one after the other, lost, sent away, moved to another channel, beside networks of ours, with four addresses, with a wrong password, a radar. What it cannot say: whether the real firmware hands over the beacons outside a scan, and under which number group frames come.
+
 **The end of the driver (`0070`):** the module of the test is removed by the lines of `wave600_pci_remove()` themselves, which `run.sh` takes from the driver; until 2026-12-31 the test had its own copy of their order. `mock_map.h` also stands before `dma_free_coherent()`: the memory of a ring that goes back while there is still a radio is a violation. The driver before fails each time, where KASAN needed a scan at the wrong moment. Since `0073` it is one too while the firmware runs: it must be held in reset first, also when a start fails.
 
 **Many crashes in a row:** with a third number, `1:1:100` for instance, `run.sh` plays `restarts.py` in place of `scenario.py`: a hundred crashes, 16 clients that come back each time, and a frame each way. The memory of the kernel, the DMA mappings and the free frames of the switch (2000 in the chip at each crash, and up to three that have left without being back) must be at the end what they were after the first five, and the
@@ -104,6 +107,7 @@ kernel (`CONFIG_DMA_API_DEBUG`) checks that each buffer is given to the chip onc
   expects, not for a fixed time: a busy computer makes it slower, not wrong. A command that never ends is reported, with
   the place where each task waits.
 - `restarts.py`: many crashes in a row (above), with the helpers of `scenario.py`.
+- `client.py`: a network that joins another access point (above), the same way.
 - `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak, the check of the DMA mappings and the kernel's own warnings (`CONFIG_BUG`).
 
 ```sh
