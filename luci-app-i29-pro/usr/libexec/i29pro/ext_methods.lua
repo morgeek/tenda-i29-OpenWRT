@@ -519,9 +519,10 @@ function M.applyFirmwareUpgrade(args, ctx)
 		local err, reason = fw_refusal(msg)
 		return { ok = false, error = err, reason = reason, sysupgrade_msg = msg }
 	end
-	-- Snapshot settings outside /overlay before flashing (best effort, never blocks upgrade if partition missing).
+	-- Snapshot settings outside /overlay before flashing (best effort, never blocks upgrade if partition missing). "upgrade": the new
+	-- system takes them from there if the power goes before they are written after it (T268)
 	if fs.access("/usr/sbin/i29-cfgbackup") then
-		os.execute("/usr/sbin/i29-cfgbackup save >/dev/null 2>&1")
+		os.execute("/usr/sbin/i29-cfgbackup " .. (args.keep_config == false and "save" or "upgrade") .. " >/dev/null 2>&1")
 	end
 	os.execute(string.format("logger -t i29-upgrade 'starting sysupgrade sha256=%s keep_config=%s'; sync", want, tostring(args.keep_config ~= false)))
 	-- If it stops, the i29 goes on as before: the memory of the image is free again, and getFirmwareUpgrade says why. The lock

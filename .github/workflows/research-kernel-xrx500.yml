@@ -536,7 +536,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/trial"
           export TMPDIR="$RUNNER_TEMP/round612"; mkdir -p "$TMPDIR"
           sh i29/tests/vm/gate.sh "From the image of dev ($(echo "$SHA" | cut -c 1-7)) to this one, and back, on a virtual machine" "$RUNNER_TEMP/round612.txt" \
-            timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" ||
+            env GUARD_PY="$RUNNER_TEMP/venv-guard/bin/python" timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" ||
             { mkdir -p "$RUNNER_TEMP/out/round612"; for c in "$TMPDIR"/*/console; do cp "$c" "$RUNNER_TEMP/out/round612/$(basename "$(dirname "$c")").txt"; done; exit 1; }
 
       - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)

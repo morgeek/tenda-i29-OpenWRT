@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Updates of a virtual i29, from Tenda's firmware and from the modified firmware v4.2.0, up to Linux 6.12.
 
-    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612 round612 restore612
+    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612 round612 faults612 restore612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
@@ -12,7 +12,11 @@
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
     round612  old612.bin (the image on the i29) with an owner's settings -> new612.bin -> back to old612.bin, each time with the
               sysupgrade of the image that runs. In the flash of the step before. No Wi-Fi firmware in these images: the
-              refusal of the new one is checked, then a plain upgrade once the i29 has the files: it keeps them
+              refusal of the new one is checked, then a plain upgrade once the i29 has the files: it keeps them. On the way: images
+              that /pro/ refuses, a damaged rescue system, and what the boot guard does with the flash when the power goes during
+              the writing (GUARD_PY: a Python that has unicorn, see guard_says.py)
+    faults612  by hand, 20 min, after round612: what it leaves of those power cuts, each one started as the guard says, and an image
+              that does not start: rescue system, i29-flash, then the main system with the owner's settings
     restore612  the settings put back by the first start of a system installed again: with a power cut, a second installation, and a
               copy that cannot be unpacked; a start confirmed with /overlay full, then without SSH. In the flash of new612 (12 min)
 
@@ -27,11 +31,13 @@ import os
 import random
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -420,6 +426,69 @@ def main612(d):
     check(not any(x in flash for x in mine) and flash[0xfe0000:] == b"\xff" * 0x20000, "nothing of the old settings is left in the flash, nor in their copy")
 
 
+def parts612(flash):
+    """For a machine that updates itself: the rescue system, and "firmware" over the parts of the main one"""
+    return layout612(flash).replace("768k(u),256k(calibration),64k(g),3008k(r)", "1088k(u),3008k(rescue)") + ",12096k@4160k(firmware)"
+
+
+def guard_says(*files):
+    """What the boot guard of each of these flashes does at the next power-on, under the real U-Boot. It may be asked three times."""
+    r = subprocess.run([os.environ.get("GUARD_PY", sys.executable), os.path.join(HERE, "guard_says.py"), *files], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900, check=False)
+    return r.stdout.splitlines()
+
+
+def sealed(image, body=None, change=lambda x: x):
+    """The image with another content or other data at its end, and the checksum that goes with them"""
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+    import i29_wifi_fw as w
+    old, block = w.split_metadata(image)
+    return w.add_metadata((body or old)[:len(old)], change(block))
+
+
+def wrong612(image):
+    """what -> an image that must not go in"""
+    at = len(image) // 2
+    return {"one byte changed": image[:at] + bytes([image[at] ^ 1]) + image[at + 1:],
+            "the end missing": image[:5 << 20],
+            "made for another router": sealed(image, change=lambda x: x.replace(b"tenda,i29-guard", b"tenda,i29-other"))}
+
+
+class Cuts(threading.Thread):
+    """Copies of the flash during an update, each as a power cut at that moment would leave it: the machine is stopped for the copy.
+    moments: (file, place in the flash); a copy is made as soon as the 64 KiB there change."""
+
+    def __init__(self, m, moments):
+        super().__init__(daemon=True)
+        self.m, self.left, self.made, self.end = m, list(moments), [], time.time() + 600
+        with open(m.disk, "rb") as fh:
+            self.before = fh.read()
+        self.start()
+
+    def run(self):
+        while self.left and time.time() < self.end and self.m.p.poll() is None:
+            name, at = self.left[0]
+            with open(self.m.disk, "rb") as fh:
+                fh.seek(at)
+                if fh.read(0x10000) == self.before[at:at + 0x10000]:
+                    time.sleep(0.005)
+                    continue
+            os.kill(self.m.p.pid, signal.SIGSTOP)
+            shutil.copy(self.m.disk, name)
+            os.kill(self.m.p.pid, signal.SIGCONT)
+            self.made.append(self.left.pop(0)[0])
+
+
+def moments612(d, flash, image):
+    """file -> (what, place): an update to this image, from its first block to the settings written after it"""
+    new = bytearray(flash)
+    new[0x410000:0x410000 + len(image)] = image
+    kernel, root, _ = (1024 * int(x) for x in re.search(r"(\d+)k\(kernel\),(\d+)k\(rootfs\),(\d+)k\(rootfs_data\)", layout612(new)).groups())
+    at = 0x410000
+    return {os.path.join(d, "cut%d.flash" % n): x for n, x in enumerate((
+        ("at the first block", at), ("in the kernel", at + kernel // 2 & ~0xffff), ("in the root file system", at + kernel + root // 2 & ~0xffff),
+        ("before the settings", at + kernel + root), ("in the settings", at + kernel + root + 0xc0000)))}
+
+
 def round612(d):
     """The way of a trial on the i29, and the way back: what the owner has set must be there after each one."""
     print("=== from the image on the i29 to the new one, and back")
@@ -443,12 +512,12 @@ def round612(d):
     with open(disk, "wb") as fh:
         fh.write(flash)
     # sysupgrade writes "firmware": the partitions inside it change with the image, so the kernel command line has only their sum
-    parts = layout612(flash).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
+    parts = parts612(flash)
     m = v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), more=" i29.boot=main", net="192.168.1")
 
     def start(what):
         with open(disk, "rb") as fh:
-            m.parts = layout612(fh.read()).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
+            m.parts = parts612(fh.read())
         m.start(cpu=os.environ.get("CPU612", "74Kf"))
         need(m.wait_ssh(400), what + ": it starts, and SSH answers with the owner's key", m.text() + "\n" + m.last_ssh)
 
@@ -485,25 +554,183 @@ def round612(d):
                         "uci set system.@system[0].hostname=i29-round; uci set wireless.radio0.txpower=17; uci commit; echo keep-me > /etc/i29-choice; "
                         "i=0; while [ ! -s /etc/uhttpd.crt ] && [ $i -lt 60 ]; do sleep 2; i=$((i + 1)); done; sleep 5" % (m.pub.strip(), password, password))
         rc, out = m.ssh("tar -xf - -C /; md5sum $(ls /lib/firmware/*gen6b*.bin /lib/firmware/PSD.bin) /etc/uhttpd.crt /etc/uhttpd.key > /etc/i29-round.md5; "
-                        "printf '/etc/i29-choice\\n/etc/i29-round.md5\\n' >> /etc/sysupgrade.conf; sync; cat /etc/i29-round.md5", data=wifi)
+                        "printf '/etc/i29-choice\\n/etc/i29-round.md5\\n' >> /etc/sysupgrade.conf; i29-cfgbackup save >/dev/null; sync; cat /etc/i29-round.md5", data=wifi)
         check(out.count("/lib/firmware/") == 9 and "uhttpd.key" in out, "an owner's settings: password, key, name, Wi-Fi power, own file, 1.5 MB of Wi-Fi files", out)
         rc, out = m.ssh("grep -c i29_keep_wifi /lib/upgrade/platform.sh")
         new_kept = not out.startswith("0")                           # by the image that runs: from T140 on
         upgrade("new612", "to the new image", "-v")
+        with open(disk, "r+b") as fh:                                 # one byte of the rescue system, for the check below
+            fh.seek(0x150000)
+            good = fh.read(1)
+            fh.seek(0x150000)
+            fh.write(bytes([good[0] ^ 1]))
         start("the new image")
         kept("the new image", new_kept)
         sha, data = saved(password)
         check(data == images["new612"] and sha == hashlib.sha256(data).hexdigest(), "the new image, downloaded from /pro/: the file that was installed, byte for byte", "SHA-256 %s, %d bytes: %r" % (sha, len(data), data[-400:]))
+        # A rescue system that is damaged (cron looks at it once a day: asked here), then repaired
+        look = "i29-health-guard.sh; cat /tmp/i29_rescue.state; ubus call i29pro getHealth"
+        rc, out = m.ssh("rm -f /tmp/i29_rescue.*; i29-health-guard.sh; " + look)
+        check("\nbad " in "\n" + out and "Rescue system damaged, no update before a repair" in out, "one byte of the rescue system damaged: /pro/ says it before an update", out)
+        rc, out = m.ssh("n=$(sed -n 's/^mtd\\([0-9]*\\):.*\"rescue\"$/\\1/p' /proc/mtd); dd of=/dev/mtdblock$n bs=1 seek=262144 conv=notrunc 2>&1; sync; rm -f /tmp/i29_rescue.state; " + look, data=good)
+        check("\ngood " in "\n" + out and "Rescue system damaged" not in out, "and no longer once it is whole again", out)
+        # What the page must refuse, sent as it does. The flash is the same afterwards
+        with open(disk, "rb") as fh:
+            whole = fh.read()[0x410000:0x410000 + len(images["new612"]) & ~0xffff]
+        for what, image in wrong612(images["old612"]).items():
+            out = by_page(password, image)
+            check("sysupgrade refuses this image" in out, "%s: refused by /pro/" % what, out or "accepted")
+        with open(disk, "rb") as fh:
+            same = fh.read()[0x410000:0x410000 + len(whole)] == whole
+        rc, out = m.ssh("ls /tmp/i29_fw_upgrading; uptime")
+        check(same and "No such file" in out and "load average" in out, "after them nothing is written, and the next image may come", out)
         m.ssh("rm -f /lib/firmware/PSD.bin")
         rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images["old612"], seconds=300)
         need("rc=1" in out and refusal in out, "the way back without all the Wi-Fi files: refused, the i29 would have no Wi-Fi", out)
         m.ssh("tar -xf - -C /; sync", data=wifi)
-        m.ssh("rm -f /tmp/i.bin")
+        m.ssh("rm -f /tmp/i.bin; sync")
+        with open(disk, "r+b") as fh:
+            flash = fh.read()
+            moments = moments612(d, flash, images["old612"])
+            # The machine has read this file at its start. Marked where the image goes, what is not written yet can be told from it: two
+            # images can have the same kernel
+            fh.seek(0x410040)
+            fh.write(b"\x29" * (list(moments.values())[3][1] - 0x410040))
+        with open(os.path.join(d, "before612.flash"), "wb") as fh:    # for faults612
+            fh.write(flash)
+        cuts = Cuts(m, [(name, x[1]) for name, x in moments.items()])
         upgrade("old612", "the way back", "")                    # from the page of the new image: until T267 it erased the image before the writing
+        cuts.join(10)
+        check(cuts.made == list(moments), "the flash copied at %d moments of the writing, as a power cut would leave it" % len(moments), cuts.made)
+        says = guard_says(*cuts.made[:2] + cuts.made[2:3] * 4 + cuts.made[3:])
+        print("        " + ", ".join(says))
+        check(says[:2] == ["rescue damaged"] * 2, "power cut in the kernel: the guard starts the rescue system at once", says)
+        check(says[2:6] == ["main normal"] * 3 + ["rescue fails"], "power cut in the root file system: three starts that fail, then the rescue system", says)
+        check(says[6:] == ["main normal"] * 2, "power cut while the settings are written: the image starts", says)
         start("the image of before")
         kept("the image of before", True)
     finally:
         m.stop()
+
+
+def faults612(d):
+    """After round612: each power cut goes on as the guard says, up to a system that works with the owner's settings."""
+    password = "Rehearsal-2"
+    with open(os.path.join(d, "old612.bin"), "rb") as fh:            # the one that was being written (T268 or later: it puts the settings back)
+        image = fh.read()
+    cuts = {n: os.path.join(d, "cut%d.flash" % n) for n in range(5)}
+    need(all(os.path.exists(f) for f in cuts.values()), "the flashes that round612 leaves")
+
+    def read(disk):
+        with open(disk, "rb") as fh:
+            return fh.read()
+
+    def machine612(disk, rescue=""):
+        parts, more, net = "", " i29.boot=main", "192.168.1"
+        if rescue:
+            parts, more, net = "1m(u),64k(guard)ro,3008k(rescue)ro,64k(bootstate),12096k(firmware),128k(cfgbackup)", " i29.boot=rescue i29.why=" + rescue, "192.168.2"
+            try:                                                   # as mtdsplit does: none without a root file system after the kernel
+                size = int(re.search(r"(\d+)k\(rootfs_data\)", layout612(read(disk)))[1])
+                parts += ",%dk@%dk(rootfs_data)" % (size, 0xfe0000 // 1024 - size)
+            except SystemExit:
+                pass
+        else:
+            parts = parts612(read(disk))
+        return v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="" if rescue else "lan1", key=os.path.join(d, "key"), more=more, net=net)
+
+    def settings(m, what, back):
+        rc, out = m.ssh("uci get system.@system[0].hostname; uci get wireless.radio0.txpower; cat /etc/i29-choice; i29-cfgbackup status; logread | grep -E 'i29-cfgbackup|sysupgrade' | tail -n 5")
+        print("        " + out.replace("\n", "\n        "))
+        end = time.time() + 120
+        while time.time() < end and get("/pro/")[1] != 200:
+            time.sleep(5)
+        check(out.startswith("i29-round\n17\nkeep-me\n") and login(password) == 0, what + ": the owner's settings are %s, and the password opens /pro/" % back, out)
+
+    def dies(disk, what):
+        """A start that fails, three times as the guard counts them. Then the rescue system."""
+        for n in range(3):
+            said = guard_says(disk)
+            need(said == ["main normal"], "%s, start %d: the guard tries the main system" % (what, n + 1), said)
+            if n:
+                continue                                           # the same bytes: seen once
+            counted = read(disk)[0x400000:0x410000]
+            m = machine612(disk)
+            m.start(cpu=os.environ.get("CPU612", "74Kf"))
+            try:
+                up = m.wait_ssh(150)
+                said = "\n        ".join(x[:150] for x in m.text().splitlines() if "Slirp" not in x)
+                check(not up and read(disk)[0x400000:0x410000] == counted, what + ": it does not start, and nobody confirms it to the guard", said)
+                print("        " + said[-600:])
+            finally:
+                m.stop()
+        return guard_says(disk)
+
+    def repaired(disk, said, what):
+        """The rescue system, the owner's key, i29-flash, then the main system"""
+        need(len(said) == 1 and said[0].startswith("rescue "), what + ": the guard starts the rescue system", said)
+        m = machine612(disk, said[0].split()[1])
+        m.start(cpu=os.environ.get("CPU612", "74Kf"), rescue=True)
+        try:
+            need(m.wait_ssh(200), what + ": the rescue system answers to the owner's SSH key", m.text())
+            check(m.ssh("echo", seconds=30)[0] == 0 and "no password known" not in m.text(), what + ": and it asks for the owner's password", m.text())
+            sha = hashlib.sha256(image).hexdigest()
+            rc, out = m.ssh("cat > /tmp/main.img; i29-flash /tmp/main.img %s; echo rc=$?" % sha, data=image, seconds=600)
+            print("        " + "\n        ".join(x for x in out.replace("\r", "\n").splitlines() if re.match(r"Writing \d|Note|Setting|No copy|Done|rc=|i29-flash", x)))
+            need("rc=0" in out and "restored at its first start" in out, what + ": i29-flash writes the image again and asks for the settings", out)
+            m.ssh("sync; reboot -f")
+            m.gone(60)
+        finally:
+            m.stop()
+        said = guard_says(disk)
+        need(said == ["main normal"], what + ": then the guard starts the main system", said)
+        m = machine612(disk)
+        m.start(cpu=os.environ.get("CPU612", "74Kf"))
+        try:
+            need(m.wait_ssh(400), what + ": which answers", m.text())
+            settings(m, what, "back")
+            rc, out = m.ssh("i=0; while ! i29-state status | grep -q ' 0 attempt' && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; i29-state status")
+            check("main system, 0 attempt" in out, what + ": and confirms its start to the guard", out)
+        finally:
+            m.stop()
+
+    print("=== the power goes while the kernel is written")
+    repaired(cuts[1], guard_says(cuts[1]), "cut in the kernel")
+    print("=== the power goes while the root file system is written")
+    with open(cuts[2], "r+b") as fh:                                 # round612 has already counted three starts
+        fh.seek(0x400000)
+        fh.write(b"\xff" * 0x10000)
+    repaired(cuts[2], dies(cuts[2], "cut in the root file system"), "cut in the root file system")
+    for n, what in ((3, "cut before the settings"), (4, "cut in the settings")):
+        print("=== the power goes after the image: " + what)
+        at = list(moments612(d, read(cuts[n]), image).values())[n][1] + 0x10000 * (n - 3)
+        with open(cuts[n], "r+b") as fh:                             # the settings of before often survive in the blocks not written yet: not here
+            fh.seek(at)
+            fh.write(b"\xff" * (0xfe0000 - at))
+        m = machine612(cuts[n])
+        m.start(cpu=os.environ.get("CPU612", "74Kf"))
+        try:
+            need(m.wait_ssh(400), what + ": the image starts", m.text())
+            settings(m, what, "back")
+        finally:
+            m.stop()
+    print("=== an image that /pro/ accepts and that does not start")
+    disk = os.path.join(d, "faults612.flash")
+    shutil.copy(os.path.join(d, "before612.flash"), disk)
+    at = list(moments612(d, read(disk), image).values())[2][1] - 0x410000       # a place in the root file system
+    start = (64 + struct.unpack(">I", image[12:16])[0] + 0xffff) & ~0xffff
+    bad = bytearray(image)
+    bad[start + 0x1000:at] = bytes(at - start - 0x1000)
+    bad = sealed(image, bytes(bad))
+    m = machine612(disk)
+    m.start(cpu=os.environ.get("CPU612", "74Kf"))
+    try:
+        need(m.wait_ssh(400), "the system before", m.text())
+        out = by_page(password, bad)
+        need(out == "", "the page accepts it: its checksum is right", out)
+        need(m.gone(400), "written, then a restart", m.text())
+    finally:
+        m.stop()
+    repaired(disk, dies(disk, "an image that does not start"), "an image that does not start")
 
 
 def restore612(d):
@@ -651,7 +878,7 @@ def ram612(d):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612", "round612", "restore612"])
+    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612", "round612", "faults612", "restore612"])
     ap.add_argument("--dir", required=True)
     a = ap.parse_args()
     for step in a.step:

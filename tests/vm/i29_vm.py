@@ -46,6 +46,16 @@ umount /sys; umount /proc; mount -o move /dev /mnt/dev
 exec switch_root -c /dev/console /mnt /INIT
 """
 
+# The rescue system on the same flash: its own first program, once the partitions are there
+RESCUE = r"""#!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t proc proc /proc
+while ! grep -q '"cfgbackup"' /proc/mtd; do sleep 1; done
+umount /proc
+exec /init
+"""
+
+
 def cpio(files):
     out = b""
     for n, (name, data) in enumerate(list(files.items()) + [("TRAILER!!!", b"")]):
@@ -88,11 +98,11 @@ class I29:
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
         self.pub = open(self.key + ".pub").read()
 
-    def start(self, add=None, cpu="24KEc", extra=None):
+    def start(self, add=None, cpu="24KEc", extra=None, rescue=False):
         rd = os.path.join(self.work, "initrd")
         with open(self.root, "rb") as fh, open(rd, "wb") as out:
             data = fh.read()
-            files = {"s": START.replace("/INIT", "/" + self.init).replace('"$NIC"', '"%s"' % self.nic).encode()}
+            files = {"s": RESCUE.encode()} if rescue else {"s": START.replace("/INIT", "/" + self.init).replace('"$NIC"', '"%s"' % self.nic).encode()}
             if add:
                 files["add.tar"] = tar(add)
             out.write(data.ljust((len(data) + 511) & ~511, b"\0") + cpio(files))

@@ -6,6 +6,7 @@
 
 The flash is modelled as NOR: a write can only turn bits from 1 to 0, an erase sets a whole 64 KiB block to 0xff.
 """
+import gzip
 import hashlib
 import os
 import random
@@ -221,6 +222,13 @@ def new_system():
     os.makedirs(OUT)
 
 
+def arrived(whole=True):
+    """What an update leaves of the settings that it keeps, until the end of the first start. Not whole: the power went while it was written."""
+    data = gzip.compress(random.randbytes(3000))
+    with open(os.path.join(OUT, "sysupgrade.tgz"), "wb") as fh:
+        fh.write(data if whole else data[:1500])
+
+
 def test_restore_fails():
     print("=== the settings cannot be put back at the first start (A43)")
     blank()
@@ -307,12 +315,49 @@ def test_restore_fails():
     check(rc == 0 and restored("config__network") == "mine\n", "a bad image, then a good one before the first save: the settings are put back in the good one too")
     with open(os.path.join(OUT, "etc", "config", "network"), "w") as fh:     # sysupgrade keeps the settings and the mark (keep.d)
         fh.write("changed since\n")
+    arrived()
     rc, out = cfg("restore", "if-asked")
     check(rc == 0 and restored("config__network") == "changed since\n", "an upgrade that keeps the settings, before the first save: they are not overwritten")
     rc, out = cfg("keep")
     new_system()
     rc, out = cfg("restore", "if-asked")
     check(rc == 0 and restored("config__network") is None, "keep, or i29-flash ... nosettings: asked for with the image before, not put back in this one")
+
+
+def test_upgrade():
+    print("=== an update that keeps the settings (T268)")
+
+    def update():
+        """What /pro/ does before sysupgrade, from a system that runs"""
+        blank()
+        new_system()
+        os.makedirs(os.path.join(OUT, "etc"), exist_ok=True)
+        settings(config__network="mine\n")
+        return cfg("upgrade")
+    rc, out = update()
+    check(rc == 0 and flash()[128:144] == b"R" * 16 and restored(".i29-restored") == "1\n" and "restore asked" not in cfg("status")[1], "a copy is made, and its request waits without a word: " + out)
+    with open(os.path.join(OUT, "etc", "config"), "a"):
+        pass                                                # (a file where the copy has a folder: an unpacking would be seen)
+    arrived()
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and not out and flash()[144] == 0xff, "the settings arrive with the update: nothing is put back")
+    os.remove(os.path.join(OUT, "etc", "config"))
+    rc, out = cfg("save")
+    check(rc == 0 and flash()[192:208] == b"D" * 16 and header(1)[1] == b"2" and flash()[SLOT + 128] == 0xff and restored(".i29-restored") is None, "at the next save the request is withdrawn, and a new copy has none")
+    new_system()
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") is None, "a factory reset after that brings nothing back")
+    update()
+    new_system()                                            # the power goes once the new system is written, before its settings are
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") == "mine\n", "the power goes before the settings are written: the new system takes them from the copy")
+    update()                                                # /etc/.i29-restored is the first file of the archive: it can be there alone
+    arrived(False)
+    rc, out = cfg("restore", "if-asked")
+    check(rc == 0 and restored("config__network") == "mine\n", "the power goes while they are written: only their beginning has arrived, all of them come from the copy")
+    update()
+    rc, out = cfg("upgrade")
+    check(rc == 0 and header(1)[1] == b"2" and flash()[SLOT + 128] == ord("R") and flash()[192] == ord("D") and restored(".i29-restored") == "2\n", "an update that did not begin, then another: one request, for the newest copy")
 
 
 def test_limits():
@@ -427,6 +472,7 @@ if __name__ == "__main__":
     test_power_cut()
     test_restore()
     test_restore_fails()
+    test_upgrade()
     test_limits()
     test_forget()
     test_flash()
