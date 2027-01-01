@@ -8,6 +8,9 @@ addresses (wave600-gen6b/0078) gets its own group frames back from there: each A
 The interface may now answer that the frame is its own and for nobody: it is dropped without a word, by the usual way and by the
 short one (short_path), and its buffer goes back at once. Without such a network no interface gives that answer.
 
+Proof: test/ has a check of it on each level of short_path: nothing goes up, each buffer is back, and the count of unknown senders does
+not move. It fails on a path that takes this answer for an interface. Not tried on the i29.
+
 diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
 index 0eae17c..8d7c2ab 100644
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c

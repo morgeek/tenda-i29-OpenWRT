@@ -4,7 +4,7 @@ Subject: [PATCH] wave600: a network that joins another access point
 An interface of type "station" could be created and could not do anything: each request of wpa_supplicant ended with "not supported".
 With this patch the i29's firmware interface (gen6b) has one such network for each radio, beside up to six access points. The AX50
 (gen6) is as before: what the port does for it is another driver path, see below. Nothing of it runs without such an interface, and an
-access point then sends the same messages as before, byte for byte.
+access point then sends the same messages as before, in the same order.
 
 To the firmware a client is one more VAP, with the operation mode VSTA, and the access point is its only station. One message is new to
 this driver, SET_BEACON_INTERVAL. The others are those of our access points: ADD_VAP (VSTA), REQUEST_SID for the access point before the
@@ -30,6 +30,15 @@ commit ff1f0b9), who wrote the client mode of the port first.
 - While there is a client, every received frame is given by its VAP number: somebody behind the access point has no station number.
 
 Needs datapath/0032, which keeps the frames that come back out of the list of unknown senders.
+
+Proof: fake firmware (mock/client.py), with the real wpa_supplicant and hostapd, on the whole series and in both modes of the packet
+path: joined with no login, WPA2 and WPA3, frames both ways, sent away, lost, moved to another channel alone, with a network of ours and
+when that one stops meanwhile, a radar, a wrong password, the firmware stopped at each request of a connection. Seven faults put in the
+driver one by one: caught are cfg80211 not told of a restart, no mark for four addresses, two client networks on a radio, frames before
+the login, the new channel not looked at again. Not caught, since nothing there looks at it: a second end said to cfg80211, and an
+association that does not say that it is limited in width. The messages of the access points were compared on 0074, without and with
+this patch: the same ones in the same order, and the bytes differ only where two runs do. The scripts of OpenWrt 25.12 on simulated
+radios of mac80211, not with this driver: tests/vm/client612_vm.py. Not tried on the i29 (W12, E130).
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
 index eef8bc7..e99a99a 100644
