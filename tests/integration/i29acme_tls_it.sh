@@ -131,6 +131,7 @@ cat > pebble.json <<E
 {"pebble":{"listenAddress":"127.0.0.1:14000","managementListenAddress":"127.0.0.1:15000","certificate":"pebble.crt","privateKey":"pebble.key","httpPort":5002,"tlsPort":5001,"ocspResponderURL":"","externalAccountBindingRequired":false}}
 E
 PEBBLE_VA_ALWAYS_VALID=1 PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 "$PB" -config pebble.json > pebble.log 2>&1 &
+n=0; until nc -z 127.0.0.1 14000 2>/dev/null || [ $n -gt 100 ]; do sleep 0.2; n=$((n + 1)); done   # slow on a busy machine
 # In front of Pebble, the name and the address that i29acme knows; and the DNS provider, on port 8444
 cat > front.py <<'PY'
 import http.client, http.server, ssl, sys, threading
