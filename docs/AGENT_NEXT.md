@@ -22,7 +22,7 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 
 > **Rule reminder:** No `sysupgrade` or parameter change on the live i29 without the maintainer's explicit word for that commit.
 
-1. **The image of T268 on the i29**, on the maintainer's word for its commit (the commit and the checksum: [*Next*](STATUS.md#what-runs)), checksum compared before, [by SSH](guides/I29_TRIALS.md#to-install-an-image) because of D19. It holds everything of T265, which is not installed on its own. First the checks [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §67: a second copy of the settings closes D18 (E89).
+1. **The image of T268 on the i29**, on the maintainer's word for its commit (the commit and the checksum: [*Next*](STATUS.md#what-runs)), checksum compared before, [by SSH](guides/I29_TRIALS.md#to-install-an-image) because of D19. The maintainer hands this to the next agent beside the i29 (2027-01-01) and has the completed file: [the hand-over, step by step](https://github.com/morgeek/tenda-i29-OpenWRT/pull/266#issuecomment-8291814660). It holds everything of T265, which is not installed on its own. First the checks [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §67: a second copy of the settings closes D18 (E89).
 2. **Its trials, in the order of [the table](guides/I29_TRIALS.md#in-which-order)**, which says who does each one and what the house notices. What is closed is opened in `/pro/`, *Functions on Trial*: no image is built for that. What they show is corrected in the next image, **one image for all of it**.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
 4. **What the work can give to others** is listed in [`UPSTREAMING.md`](upstream/UPSTREAMING.md): the maintainer signs and sends, an agent never does.
@@ -36,4 +36,4 @@ Red in the CI at *"the main image starts with its own scripts"*? It may be G10. 
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T270, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T271, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.
