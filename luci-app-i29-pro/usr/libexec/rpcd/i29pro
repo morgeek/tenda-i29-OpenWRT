@@ -2007,28 +2007,9 @@ local function read_wifi_tuning()
 end
 
 local function read_wifi_schedule()
-	local raw = fs.readfile("/etc/crontabs/root") or ""
-	local enabled, target, off_h, on_h = false, "guest", 0, 7
-	local in_blk = false
-	for line in raw:gmatch("[^\r\n]+") do
-		if line == "# BEGIN i29-wifi-sched" then
-			in_blk = true
-		elseif line == "# END i29-wifi-sched" then
-			in_blk = false
-		elseif in_blk then
-			local h, cmd = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*%s+(.+)$")
-			if h and cmd then
-				enabled = true
-				-- "i29-wifi-schedule off guest"; images before 2026-12-23: "uci set ...disabled=1"
-				local what, whom = cmd:match("i29%-wifi%-schedule (%a+) (%a+)")
-				if whom == "all" or cmd:find("radio0_0", 1, true) then target = "all" end
-				if what == "off" or cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
-					off_h = tonumber(h) or off_h
-				elseif what == "on" or cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
-					on_h = tonumber(h) or on_h
-				end
-			end
-		end
+	local r = O.P.wifi_schedule(fs.readfile("/etc/crontabs/root") or "")
+	for sec in pairs(r.networks) do
+		if not O.has_net(sec) then r.networks[sec] = nil end
 	end
 	return r
 end
@@ -2952,7 +2933,7 @@ local methods = {
 	setWifiSchedule = {
 		args = { enabled = "boolean", target = "string", off_hour = "number", on_hour = "number" },
 		call = function(args)
-			return O.load_mod("wifi_extra_methods").setWifiSchedule(args, { fs = fs, read_wifi_schedule = read_wifi_schedule, writefile_atomic = writefile_atomic })
+			return O.load_mod("wifi_extra_methods").setWifiSchedule(args, { O = O, fs = fs, read_wifi_schedule = read_wifi_schedule, writefile_atomic = writefile_atomic })
 		end
 	},
 	setPrimarySsid = {

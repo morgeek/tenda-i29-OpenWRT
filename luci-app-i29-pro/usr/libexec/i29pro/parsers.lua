@@ -107,4 +107,32 @@ function M.parse_hostapd_roaming(conf)
 	return r
 end
 
+-- The Wi-Fi schedule, from the crontab: a rule for the guests or for all, and one for each network that has its own
+function M.wifi_schedule(crontab)
+	local out, blk = { enabled = false, target = "guest", off_hour = 0, on_hour = 7, networks = {} }, false
+	for line in crontab:gmatch("[^\r\n]+") do
+		if line == "# BEGIN i29-wifi-sched" then blk = true
+		elseif line == "# END i29-wifi-sched" then blk = false end
+		local h, cmd = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*%s+(.+)$")
+		if blk and h then
+			-- "i29-wifi-schedule off guest"; images before 2026-12-23: "uci set ...disabled=1"
+			local what, whom = cmd:match("i29%-wifi%-schedule (%a+) ([%w_]+)")
+			local rule = out
+			if whom and whom:match("^radio[01]_%d$") then
+				out.networks[whom] = out.networks[whom] or {}
+				rule = out.networks[whom]
+			else
+				out.enabled = true
+				if whom == "all" or cmd:find("radio0_0", 1, true) then out.target = "all" end
+			end
+			if what == "off" or cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
+				rule.off_hour = tonumber(h)
+			elseif what == "on" or cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
+				rule.on_hour = tonumber(h)
+			end
+		end
+	end
+	return out
+end
+
 return M

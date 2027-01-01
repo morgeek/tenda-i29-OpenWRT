@@ -665,7 +665,7 @@
       lbl_gw_rtt: 'Passerelle',
       lbl_wan_rtt: 'WAN (1.1.1.1)',
       wsched_title: 'Planification Wi-Fi nocturne',
-      wsched_desc: 'Désactive et réactive automatiquement le Wi-Fi Invité/IoT ou tous les SSID. Après une coupure de courant, le bon état revient dès que l\'heure est connue. Si aucun serveur de temps ne répond, le Wi-Fi est allumé au bout d\'une dizaine de minutes.',
+      wsched_desc: 'Coupe le Wi-Fi à une heure et le rallume à une autre : les invités, tous les réseaux, ou un seul réseau, dont les heures passent alors avant les autres. Après une coupure de courant, le bon état revient dès que l’heure est connue. Si aucun serveur de temps ne répond, le Wi-Fi est allumé après une dizaine de minutes.',
       wsched_target: 'Portée',
       wsched_guest: 'Invité / IoT uniquement',
       wsched_all: 'Tous les SSID Wi-Fi',

@@ -480,6 +480,19 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#vlan-summary', { hasText: '1 10 20' }).waitFor({ state: 'visible', timeout: 5000 });
+    // Hours of its own for one network, beside those of the guests (F6)
+    for (const [scope, off, on] of [['guest', '23', '7'], ['radio0_1', '20', '0']]) {
+      await page.selectOption('#wsched-target', scope);
+      await page.check('#wsched-en'); await page.fill('#wsched-off', off); await page.fill('#wsched-on', on);
+      await page.click('#wsched-save-btn');
+      await page.locator('#wsched-rules .badge', { hasText: `${off} h → ${on} h` }).waitFor({ state: 'visible', timeout: 5000 });
+    }
+    assert.equal(await page.locator('#wsched-rules .badge').count(), 2, 'one rule has taken the place of the other');
+    await page.selectOption('#wsched-target', 'guest');
+    assert.deepEqual([await page.inputValue('#wsched-off'), await page.inputValue('#wsched-on')], ['23', '7'], 'the hours of the guests are not those shown');
+    await page.selectOption('#wsched-target', 'radio0_1');
+    await page.uncheck('#wsched-en'); await page.click('#wsched-save-btn');
+    await page.locator('#wsched-rules .badge', { hasText: '20 h' }).waitFor({ state: 'detached', timeout: 5000 });
 
     // Multi-AP Fleet sub-tab
     await page.click('#wsub-tab-fleet');

@@ -665,7 +665,7 @@
       lbl_gw_rtt: 'Gateway',
       lbl_wan_rtt: 'WAN (1.1.1.1)',
       wsched_title: 'WLAN-Nachtschaltung',
-      wsched_desc: 'Schaltet Gast-/IoT- oder alle WLAN-SSIDs zeitgesteuert aus und wieder ein. Nach einem Stromausfall stimmt der Zustand wieder, sobald die Uhrzeit bekannt ist. Antwortet kein Zeitserver, ist das WLAN nach etwa zehn Minuten an.',
+      wsched_desc: 'Schaltet das WLAN zu einer Stunde aus und zu einer anderen wieder ein: die Gäste, alle Netze oder ein einzelnes Netz, dessen eigene Zeiten dann Vorrang haben. Nach einem Stromausfall stimmt der Zustand wieder, sobald die Uhrzeit bekannt ist. Antwortet kein Zeitserver, ist das WLAN nach etwa zehn Minuten an.',
       wsched_target: 'Bereich',
       wsched_guest: 'Nur Gast / IoT',
       wsched_all: 'Alle WLAN-SSIDs',

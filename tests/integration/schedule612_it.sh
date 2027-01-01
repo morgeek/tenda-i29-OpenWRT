@@ -115,6 +115,32 @@ save true guest 23 7 >/dev/null; echo 23 > /tmp/hour; cron 23; is 1100 "23:00: g
 echo 07 > /tmp/hour; cron 7; is 1111 "07:00: on again"; [ "$(more)" = 00 ] && ok "the added ones too" || ko "still off: $(more)"
 save true all 23 7 >/dev/null; echo 23 > /tmp/hour; cron 23; is 0000 "target 'all'"; [ "$(more)" = 11 ] && ok "all" || ko "still on: $(more)"
 
+echo "=== hours of its own for a network (F6)"
+on() { [ "$(uci -q get wireless.$1.disabled)" = 1 ] && printf 0 || printf 1; }
+at() { echo "$1" > /tmp/hour; cron "${1#0}"; } # every line of that hour, as crond
+toys() { # the guests from 23:00 to 07:00, the toys (radio0_2) from 20:00 to 09:00
+	fresh 12; uci set wireless.radio0_2=wifi-iface; uci set wireless.radio0_2.disabled=0; uci commit wireless
+	save true guest 23 7 >/dev/null; r=$(save true radio0_2 20 9)
+}
+toys; case $r in *'"radio0_2":{'*) ok "saved, and read back" ;; *) ko "answer: $r" ;; esac
+case $r in *'"off_hour":23'*'"off_hour":20'*|*'"off_hour":20'*'"off_hour":23'*) ok "the two rules side by side" ;; *) ko "answer: $r" ;; esac
+at 20; is 1111 "20:00: the guests stay"; [ "$(on radio0_2)" = 0 ] && ok "the toys are off" || ko "the toys are on"
+at 23; is 1100 "23:00: the guests too"; at 07; is 1111 "07:00: the guests are back"; [ "$(on radio0_2)" = 0 ] && ok "the toys still sleep" || ko "the toys are on at 7:00"
+at 09; [ "$(on radio0_2)" = 1 ] && [ ! -e $STATE ] && ok "09:00: the toys are back, nothing left behind" || ko "09:00: $(on radio0_2) $(cat $STATE 2>/dev/null)"
+toys; at 20; uci set wireless.radio0_2.disabled=0; uci commit wireless; echo 21 > /tmp/hour; ntp step 3
+[ "$(on radio0_2)" = 1 ] && ok "switched on again by hand: it stays on" || ko "off again"; at 23; is 1100 "and the guests go off at their hour all the same"
+toys; reboot; echo 02 > /tmp/hour; ntp stratum 3; is 1100 "a cut over both hours, back at 02:00: the guests are off"; [ "$(on radio0_2)" = 0 ] && ok "the toys too" || ko "the toys are on"
+echo 08 > /tmp/hour; ntp periodic 3; is 1111 "08:00: the guests caught up"; [ "$(on radio0_2)" = 0 ] && ok "not the toys" || ko "the toys are on at 8:00"
+quiet ntp periodic 3 && ok "and the Wi-Fi is not restarted again" || ko "calls: $(cat /tmp/calls)"
+toys; echo 23 > /tmp/hour; at 20; at 23; save false radio0_2 20 9 >/dev/null; is 1100 "its own hours taken away at 23:00"; [ "$(on radio0_2)" = 0 ] && ok "it follows the guests now, whose night it is" || ko "on"
+at 07; is 1111 "07:00"; [ "$(on radio0_2)" = 1 ] && ok "back with the guests" || ko "still off"
+toys; at 20; save false radio0_2 20 9 >/dev/null; [ "$(on radio0_2)" = 1 ] && ok "taken away at 20:00, before the night of the guests: it comes back" || ko "still off"
+toys; at 20; save false guest 23 7 >/dev/null; [ "$(on radio0_2)" = 0 ] && grep -q "off radio0_2$" /etc/crontabs/root && ! grep -q "off guest" /etc/crontabs/root && ok "the rule of the guests removed: the toys keep theirs" || ko "crontab: $(cat /etc/crontabs/root)"
+toys; save true radio0_2 1 5 >/dev/null; at 23; is 1100 "a network whose night is shorter: 23:00, the guests"; [ "$(on radio0_2)" = 1 ] && ok "not this one" || ko "off at 23:00"
+at 01; [ "$(on radio0_2)" = 0 ] && ok "01:00: this one" || ko "on at 1:00"; at 05; is 1100 "05:00: the guests still sleep"; [ "$(on radio0_2)" = 1 ] && ok "this one is back" || ko "off at 5:00"
+save true radio0_5 20 9 | grep -q '"ok":false' && ok "a network that does not exist is refused" || ko "accepted"
+toys; uci delete wireless.radio0_2; uci commit wireless; quiet at 20 && ok "the network is gone: nothing is made up" || ko "calls: $(cat /tmp/calls)"
+
 echo "=== nothing to do, nothing done"
 fresh 12; save true guest 23 7 >/dev/null
 quiet ntp step 3 && quiet ntp periodic 3 && quiet ntp unsync 16 && ok "in the day: the Wi-Fi is not restarted" || ko "calls: $(cat /tmp/calls)"

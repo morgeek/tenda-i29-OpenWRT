@@ -312,26 +312,10 @@ function M.setMacFilter(args, ctx)
 	return { ok = true, section = sec, mode = mode, count = #list, guard_armed = true }
 end
 
-function M.setWifiSchedule(args, ctx)
-	local fs = ctx.fs
-	local read_wifi_schedule = ctx.read_wifi_schedule
-	local writefile_atomic = ctx.writefile_atomic
-	local enabled = (args.enabled == true)
-	local target = (args.target == "all") and "all" or "guest"
-	local off_h = math.floor(tonumber(args.off_hour) or 0)
-	local on_h  = math.floor(tonumber(args.on_hour) or 7)
-	if off_h < 0 then off_h = 0 elseif off_h > 23 then off_h = 23 end
-	if on_h < 0 then on_h = 0 elseif on_h > 23 then on_h = 23 end
-
-	local function mk_cmd(val)
-		-- It remembers what it switched off, and catches up after a power cut
-		return "/usr/sbin/i29-wifi-schedule " .. (val == 1 and "off " or "on ") .. target
-	end
-
-	local cron_path = "/etc/crontabs/root"
-	local raw = fs.readfile(cron_path) or ""
-	local lines, skip = {}, false
-	for line in raw:gmatch("[^\r\n]+") do
+-- Writes the rules (O.P.wifi_schedule) in the crontab, in place of the former ones
+local function write_schedule(r, ctx)
+	local cron_path, lines, skip = "/etc/crontabs/root", {}, false
+	for line in (ctx.fs.readfile(cron_path) or ""):gmatch("[^\r\n]+") do
 		if line == "# BEGIN i29-wifi-sched" then
 			skip = true
 		elseif line == "# END i29-wifi-sched" then
@@ -340,20 +324,51 @@ function M.setWifiSchedule(args, ctx)
 			lines[#lines + 1] = line
 		end
 	end
-	if enabled then
+	local rules, names = {}, {}
+	if r.enabled then rules[1] = { r.target, r } end
+	for sec in pairs(r.networks) do names[#names + 1] = sec end
+	table.sort(names)
+	for _, sec in ipairs(names) do rules[#rules + 1] = { sec, r.networks[sec] } end
+	if #rules > 0 then
 		lines[#lines + 1] = "# BEGIN i29-wifi-sched"
-		lines[#lines + 1] = string.format("0 %d * * * %s", off_h, mk_cmd(1))
-		lines[#lines + 1] = string.format("0 %d * * * %s", on_h, mk_cmd(0))
+		for _, rule in ipairs(rules) do
+			-- It remembers what it switched off, and catches up after a power cut
+			lines[#lines + 1] = string.format("0 %d * * * /usr/sbin/i29-wifi-schedule off %s", rule[2].off_hour or 0, rule[1])
+			lines[#lines + 1] = string.format("0 %d * * * /usr/sbin/i29-wifi-schedule on %s", rule[2].on_hour or 7, rule[1])
+		end
 		lines[#lines + 1] = "# END i29-wifi-sched"
 	end
-	if not writefile_atomic(cron_path, table.concat(lines, "\n") .. "\n") then
-		return { ok = false, error = "Failed to write /etc/crontabs/root" }
-	end
+	if not ctx.writefile_atomic(cron_path, table.concat(lines, "\n") .. "\n") then return false end
 	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+	return true
+end
+
+-- target: "guest" or "all", or a network that gets hours of its own (F6)
+function M.setWifiSchedule(args, ctx)
+	local O, r = ctx.O, ctx.read_wifi_schedule()
+	local target = tostring(args.target or "guest")
+	local function hour(v, def) return math.max(0, math.min(23, math.floor(tonumber(v) or def))) end
+	local rule = { off_hour = hour(args.off_hour, 0), on_hour = hour(args.on_hour, 7) }
+	if target:match("^radio[01]_%d$") then
+		if not O.has_net(target) then return { ok = false, error = "This network does not exist" } end
+		r.networks[target] = (args.enabled == true) and rule or nil
+	else
+		r.enabled, r.target = (args.enabled == true), (target == "all") and "all" or "guest"
+		r.off_hour, r.on_hour = rule.off_hour, rule.on_hour
+	end
+	if not write_schedule(r, ctx) then return { ok = false, error = "Failed to write /etc/crontabs/root" } end
 	-- Removed or moved during the night: what it had switched off comes back
 	os.execute("/usr/sbin/i29-wifi-schedule saved >/dev/null 2>&1 </dev/null")
-	fs.remove("/tmp/i29_slow.json")
-	return { ok = true, wifi_schedule = read_wifi_schedule() }
+	ctx.fs.remove("/tmp/i29_slow.json")
+	return { ok = true, wifi_schedule = ctx.read_wifi_schedule() }
+end
+
+-- A network that is added in the place of a former one does not take its hours
+function M.forget_schedule(sec, ctx)
+	local r = ctx.O.P.wifi_schedule(ctx.fs.readfile("/etc/crontabs/root") or "")
+	if not r.networks[sec] then return end
+	r.networks[sec] = nil
+	write_schedule(r, ctx)
 end
 
 function M.steerStation(args, ctx)

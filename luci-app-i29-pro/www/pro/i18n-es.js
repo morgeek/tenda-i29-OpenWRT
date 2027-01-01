@@ -665,7 +665,7 @@
       lbl_gw_rtt: 'Puerta de enlace',
       lbl_wan_rtt: 'WAN (1.1.1.1)',
       wsched_title: 'Horario nocturno Wi-Fi',
-      wsched_desc: 'Desactiva y reactiva automáticamente el Wi-Fi Invitado/IoT o todos los SSID. Tras un corte de luz, el estado correcto vuelve en cuanto se conoce la hora. Si ningún servidor de hora responde, el Wi-Fi queda encendido al cabo de unos diez minutos.',
+      wsched_desc: 'Apaga el Wi-Fi a una hora y lo enciende a otra: los invitados, todas las redes o una sola red, cuyas horas van entonces antes que las demás. Tras un corte de luz, el estado correcto vuelve en cuanto se conoce la hora. Si ningún servidor de hora responde, el Wi-Fi está encendido después de unos diez minutos.',
       wsched_target: 'Alcance',
       wsched_guest: 'Solo Invitado / IoT',
       wsched_all: 'Todos los SSID Wi-Fi',

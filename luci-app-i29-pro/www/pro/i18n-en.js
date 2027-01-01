@@ -665,7 +665,7 @@
       lbl_gw_rtt: 'GW (192.168.1.1)',
       lbl_wan_rtt: 'WAN (1.1.1.1)',
       wsched_title: 'Wi-Fi Night Schedule',
-      wsched_desc: 'Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs. After a power cut, the right state comes back once the time is known. If no time server answers, the Wi-Fi is on after about ten minutes.',
+      wsched_desc: 'Switches the Wi-Fi off at one hour and on again at another: the guests, all the networks, or one network, whose own hours then go before the others. After a power cut, the right state comes back once the time is known. If no time server answers, the Wi-Fi is on after about ten minutes.',
       wsched_target: 'Scope',
       wsched_guest: 'Guest / IoT only',
       wsched_all: 'All Wi-Fi SSIDs',

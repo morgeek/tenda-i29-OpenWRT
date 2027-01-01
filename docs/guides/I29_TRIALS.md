@@ -554,7 +554,7 @@ What the maintainer does in `/pro/`, without a command. The form *Confirm within
 | **E36** | The address renewed: *Renew lease* on an iPhone; on Android, forget the network and join it again | An address in less than 5 s, and the Internet | W9 |
 | **E22** | Two phones on the same guest network, with an application that pings | Neither reaches the other. Both have the Internet | W5 |
 | **E24** | *Wi-Fi*, *Edit* on the guest network, *Wi-Fi MAC Access Filter*: *Deny listed MACs*, the address of the phone. Then *Disabled* | The phone cannot join, then it can | U1 |
-| **E26** | The Wi-Fi schedule on the guest network only: off at the next full hour, on an hour later | It goes in the minute after the hour, and comes back. The networks of the house stay | U1 |
+| **E26** | The Wi-Fi schedule on the guest network only: off at the next full hour, on an hour later. Then the same with *Scope* on one network, beside other hours for the guests | It goes in the minute after the hour, and comes back. The networks of the house stay | U1 |
 | **E23** | A key for one device (*Multi-PSK*) on 2.4 GHz. The phone forgets the network and joins it with that key. Then *Revoke* | It joins, and no longer after that. The others stay | U1 |
 | **E37** | The 5 GHz network with another name, the password left empty. The phone joins it. Then the old name again | The phone joins with the usual password. Every device comes back | U1 |
 | **E35** | A new password for `/pro/`, sign out, sign in. Then the old one again | The old one does not work as long as the new one is there, by SSH neither | U1 |

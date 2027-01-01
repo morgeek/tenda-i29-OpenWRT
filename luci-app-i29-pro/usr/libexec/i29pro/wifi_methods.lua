@@ -63,6 +63,7 @@ function M.configureGuestSsid(args, ctx)
 		if not O.on_trial("networks") then
 			return { ok = false, error = "More than two networks on a band: not available yet, it waits for its trial on the i29" }
 		end
+		O.load_mod("wifi_extra_methods").forget_schedule(sec, ctx)
 	end
 	if args.remove == true then return M.removeSsid(sec, ctx) end
 
