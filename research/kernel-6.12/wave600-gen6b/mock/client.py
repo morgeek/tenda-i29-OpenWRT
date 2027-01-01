@@ -424,11 +424,16 @@ class Air(threading.Thread):
             if one.radio == int(found[2]) and self.tuned.get(one.radio) == one.chan:
                 one.hears(found[1], int(found[3]), found[4], bytes.fromhex(found[5]))
 
-    def take(self):
-        """The lines since the last call, those of this moment with them"""
+    def mark(self):
+        """Where the log is now: what the chip has been asked up to this moment is before it"""
         turn, end = self.turns, time.time() + 10
         while self.turns < turn + 2 and time.time() < end:
             time.sleep(0.005)
+        return len(self.lines)
+
+    def take(self):
+        """The lines since the last call, those of this moment with them"""
+        self.mark()
         with self.lock:
             out, self.taken = self.lines[self.taken:], len(self.lines)
         return out
@@ -564,7 +569,7 @@ def order(lines, *patterns):
 
 def leaves(one, how, seconds=20):
     """The connection ends after this, and the firmware has none of it any more"""
-    since = len(air.lines)
+    since = air.mark()
     how()
     ok = so(lambda: count(air.lines[since:], rf"^REMOVE_VAP {one.radio}\.[0-6]$"), seconds)
     one.forget()
@@ -846,12 +851,12 @@ check(joined(up, 60) and both_ways(up) == [], "the firmware refuses the access p
 wpa("DISCONNECT")
 so(lambda: state() == "DISCONNECTED", 10)
 up.quiet = True
-since = len(air.lines)
+since = air.mark()			# the end of the connection before is not of this one (seen on the slower machine of the CI)
 wpa("RECONNECT")
 so(lambda: re.search(r"(?s)MTX 1\.\d unknown\d+ len=\d+ b000.*\nREMOVE_VAP 1\.[1-6]", "\n".join(air.lines[since:])), 30)
 free = so(lambda: numbers() == [0, 0], 10)
-tries = re.findall(r"^MTX 1\.\d unknown\d+ len=\d+ b000|^REMOVE_VAP 1\.[1-6]", "\n".join(air.lines[since:]), re.M)
-check(free and [one[:3] for one in tries[:4]] == ["MTX"] * 3 + ["REM"], "no answer to the authentication: three tries, and nothing stays in the firmware", (tries[:6], numbers()))
+tries = re.findall(r"^ADD_VAP 1\.[1-6]|^MTX 1\.\d unknown\d+ len=\d+ b000|^REMOVE_VAP 1\.[1-6]", "\n".join(air.lines[since:]), re.M)
+check(free and [one[:3] for one in tries[:5]] == ["ADD"] + ["MTX"] * 3 + ["REM"], "no answer to the authentication: three tries, and nothing stays in the firmware", (tries[:6], numbers()))
 up.quiet = False
 check(joined(up, 60), "connected when it answers", state())
 knob("hold", 2)
