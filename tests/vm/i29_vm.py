@@ -3,8 +3,9 @@
 
 The machine is QEMU's big-endian malta with a Linux 6.12 made for it (research/kernel-6.12/antibrick/rescue/build-malta.sh with
 config-malta-systems): the i29's own kernels cannot run there. Everything above the kernel is the real thing: Tenda's root file
-system, or the one of the 6.12 image. The flash is a disk seen through block2mtd. The root file system runs from a copy in RAM,
-because SquashFS hangs on block2mtd; /overlay is on the flash.
+system, or the one of the 6.12 image. The flash is a disk seen through block2mtd. Nothing may read or write it as /dev/mtdblockN:
+what is not in the page cache yet is then waited for, for ever, by the very program that would ask the disk for it (seen on 2027-01-01).
+So the root file system runs from a copy in RAM; /overlay is on the flash, JFFS2 does not go that way.
 """
 import io
 import os
@@ -189,7 +190,7 @@ class I29:
             got = e
         print("        port of SSH: %r" % (got,), flush=True)
         begin = len(self.text())
-        for line in ("uptime; ip -o addr show | cut -c1-90; ip neigh; netstat -lnt | grep -E ':(22|443) '; ps w | grep -E 'dropbea[r]|rc.d/[S]|udhcp[c]'",
+        for line in ("uptime; ip -o addr show | cut -c1-90; ip neigh; netstat -lnt | grep -E ':(22|443) '; ps w | grep -E ' D |dropbea[r]|rc.d/[S]|udhcp[c]'",
                      "logread | grep -E 'dropbear|lan|i29-' | tail -n 12 | cut -c1-150; ls -l /etc/dropbear | cat; nft list chain inet fw4 i29_ratelimit | grep _rl; echo END-OF-CONSOLE"):
             try:
                 self.p.stdin.write(line.encode() + b"\n")

@@ -646,7 +646,7 @@ def round612(d):
         upgrade("new612", "to the new image", "-v")
         with open(disk, "r+b") as fh:                                 # one byte of the rescue system, for the check below
             fh.seek(0x150000)
-            good = fh.read(1)
+            good = fh.read(0x10000)
             fh.seek(0x150000)
             fh.write(bytes([good[0] ^ 1]))
         start("the new image")
@@ -657,7 +657,7 @@ def round612(d):
         look = "i29-health-guard.sh; cat /tmp/i29_rescue.state; ubus call i29pro getHealth"
         rc, out = m.ssh("rm -f /tmp/i29_rescue.*; i29-health-guard.sh; " + look)
         check("\nbad " in "\n" + out and "Rescue system damaged, no update before a repair" in out, "one byte of the rescue system damaged: /pro/ says it before an update", out)
-        rc, out = m.ssh("n=$(sed -n 's/^mtd\\([0-9]*\\):.*\"rescue\"$/\\1/p' /proc/mtd); dd of=/dev/mtdblock$n bs=1 seek=262144 conv=notrunc 2>&1; sync; rm -f /tmp/i29_rescue.state; " + look, data=good)
+        rc, out = m.ssh("cat > /tmp/block; mtd -q -p 262144 write /tmp/block rescue 2>&1; rm -f /tmp/i29_rescue.state; " + look, data=good)
         check("\ngood " in "\n" + out and "Rescue system damaged" not in out, "and no longer once it is whole again", out)
         # What the page must refuse, sent as it does. The flash is the same afterwards
         with open(disk, "rb") as fh:
