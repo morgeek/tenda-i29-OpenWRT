@@ -423,6 +423,13 @@ def settings(vm):
           "back to a passphrase: connected, and nothing left of the server")
 
 
+def no_dhcp_server(vm):
+    """What the first start of the image does, on a board that it knows: 91-i29-access-point."""
+    with open(os.path.join(REPO, "research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"), "rb") as fh:
+        vm.ssh("n=$(cat /tmp/sysinfo/board_name); echo tenda,i29-guard > /tmp/sysinfo/board_name; sh -s; echo \"$n\" > /tmp/sysinfo/board_name", input=fh.read())
+    return check(vm.sh("uci -q get dhcp.lan.ignore; uci -q get dhcp.lan.ra").split() == ["1", "disabled"], "no DHCP server and no IPv6 announcement from an access point")
+
+
 def access_point_only(vm):
     """As in the image: no wpa_supplicant for an access point. With one, i29-wifi-reload restarts hostapd at each change."""
     with open(os.path.join(REPO, "research/kernel-6.12/port/apply.sh"), encoding="utf-8") as fh:
@@ -462,10 +469,20 @@ def channel(vm):
         vm.sh("(wpad wpa_supplicant -i sta0 -t -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
         return check(vm.until(ASK, r"wpa_state=COMPLETED", 60) is not None, "the client is connected on %d MHz" % freq)
 
+    def losses():
+        return vm.sh("grep -c CTRL-EVENT-DISCONNECTED /tmp/client.log; true").strip()
+
+    def setting(limit):
+        """A setting that is no channel: whether the client is lost, as it is with any OpenWrt."""
+        before = losses()
+        vm.sh("uci set wireless.radio1_0.maxassoc=%d; uci commit wireless; i29-wifi-reload" % limit)
+        time.sleep(10)
+        return losses() != before
+
     def move(what, band, want, freq, follows):
         """Another channel in /pro/: where the client is ten seconds later, and whether it had to come back."""
         dev = "phy0-ap0" if band == "24g" else "phy1-ap0"
-        before = vm.sh("grep -c CTRL-EVENT-DISCONNECTED /tmp/client.log; true").strip()
+        before = losses()
         since = time.time()
         r = vm.rpc("setRadioConfig", dict({"band": band, "country": "FR"}, **want))
         vm.rpc("configGuard", {"action": "confirm"})
@@ -473,12 +490,14 @@ def channel(vm):
         took = time.time() - since
         time.sleep(12)
         link = vm.sh("iw dev sta0 link; iw dev %s station dump | grep -c Station" % dev)
-        lost = vm.sh("grep -c CTRL-EVENT-DISCONNECTED /tmp/client.log; true").strip() != before
+        lost = losses() != before
         ok = r.get("ok") is True and there is not None and lost != follows and (not follows or "freq: %d" % freq in link)
         if not check(ok, "%s: on %d MHz after %d s, the client %s" % (what, freq, took, "had to come back" if lost else "has followed")):
             print("      %s\n      %s\n%s" % (r, link, vm.sh("logread | grep -i hostapd | tail -15; tail -8 /tmp/client.log")))
 
     five = {"htmode": "VHT80", "channel": "36"}
+    join(5180)
+    usual = setting(33)
     join(5180)
     move("the trial is closed", "5g", dict(five, channel="44"), 5220, False)
     vm.sh("echo csa >> /etc/i29pro_trials.conf")
@@ -491,9 +510,10 @@ def channel(vm):
     # Neighbour report: BSSID (6), BSSID information (4), operating class, channel
     nr = re.search(r'"([0-9a-f]{24,})"', own)
     check(nr is not None and int(nr[1][22:24], 16) == 36, "and usteer is given the new channel: %s" % (nr and int(nr[1][22:24], 16)))
-    vm.sh("uci set wireless.radio1_0.maxassoc=33; uci commit wireless; i29-wifi-reload")
-    time.sleep(10)
-    check(vm.sh("grep -c CTRL-EVENT-DISCONNECTED /tmp/client.log; true").strip() == "0" and "freq: 5180" in vm.sh("iw dev sta0 link"), "another setting after it: the client is still there")
+    after = setting(34)
+    check(after == usual and "channel 36 (5180 MHz)" in vm.sh("iw dev phy1-ap0 info"),
+          "another setting after it: as before any change of channel, the client %s" % ("has to come back" if after else "is still there"))
+    join(5180)
     move("another width at the same time", "5g", {"htmode": "VHT40", "channel": "44"}, 5220, False)
     join(5220)
     move("40 MHz", "5g", {"htmode": "VHT40", "channel": "40"}, 5200, True)
