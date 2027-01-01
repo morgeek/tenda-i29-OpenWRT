@@ -378,7 +378,7 @@
       $('btn-rf-diag').addEventListener('click', function () {
         var listEl = $('rf-diag-list'); if (!listEl) return;
         var d = state.lastData || {}, radios = d.radios || [], stas = d.stations || [];
-        var ppa = d.ppa || {}, sys = d.system || {}, png = d.ping || {}, hw = state.hwData || {};
+        var sys = d.system || {}, png = d.ping || {}, hw = state.hwData || {};
         var findings = [];
         radios.forEach(function (r) {
           if (r.band === '2.4 GHz' && r.noise_dbm != null && r.noise_dbm > -75) {
@@ -399,10 +399,6 @@
           var wList = weak.slice(0, 3).map(function (s) { return (names[s.mac] || fmtClientHost(s.hostname) || s.mac) + ' (' + s.signal + ' dBm)'; }).join(', ');
           findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_weak_ttl', { n: weak.length }), desc: t('rf_diag_weak_desc', { list: wList }), tab: 'clients', btn: t('rf_diag_go_cli') });
         }
-        var hwPct = ppa.bridge_hw_pct != null ? ppa.bridge_hw_pct : (ppa.hw_ratio_pct != null ? ppa.hw_ratio_pct : 100);
-        if (cap('ppa') && hwPct < 90) {
-          findings.push({ cls: 'diag-bad-item', ttl: t('rf_diag_ppa_ttl', { hw: hwPct }), desc: t('rf_diag_ppa_desc'), tab: 'network', btn: t('tab_network') });
-        }
         var minMhz = (hw.cpufreq && hw.cpufreq.min_mhz) || sys.cpu_min_mhz || 600;
         if (hw.cpufreq && hw.cpufreq.profile ? hw.cpufreq.profile === 'eco' : minMhz <= 200) {
           findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_cpu_ttl', { mhz: sys.cpu_freq_mhz || minMhz }), desc: t('rf_diag_cpu_desc'), tab: 'system', btn: t('rf_diag_go_sys') });
@@ -411,7 +407,7 @@
           findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_wan_ttl', { rtt: png.wan_rtt_ms }), desc: t('rf_diag_wan_desc', { jit: png.wan_jitter_ms || 0 }), tab: 'diagnostics', btn: t('tab_diagnostics') });
         }
         if (!findings.length) {
-          findings.push({ cls: 'diag-ok-item', ttl: t('rf_diag_ok_ttl'), desc: cap('ppa') ? t('rf_diag_ok_desc', { hw: hwPct }) : t('rf_diag_ok_ow'), tab: null, btn: null });
+          findings.push({ cls: 'diag-ok-item', ttl: t('rf_diag_ok_ttl'), desc: t('rf_diag_ok_desc'), tab: null, btn: null });
         }
         clearEl(listEl);
         findings.forEach(function (f) {
@@ -475,7 +471,6 @@
       });
     }
     if ($('export-csv-btn')) $('export-csv-btn').addEventListener('click', exportTelemetryCsv);
-    if ($('log-hide-dbg')) $('log-hide-dbg').addEventListener('change', renderLogsFiltered);
 
 
     return {

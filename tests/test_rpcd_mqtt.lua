@@ -177,7 +177,7 @@ check(r.ok == false and r.error == "last radio", "never the last radio off")
 store["wireless.radio1.disabled"] = nil
 r = M.haCommand.call({ cmd = "radio_24", on = false })
 check(r.ok == true and has(ran, "uci set wireless.radio0.disabled=1"), "2.4 GHz off")
-check(has(executed, "/sbin/wifi reload") ~= nil, "Wi-Fi reloaded")
+check(has(executed, "(i29-wifi-reload wifi)") ~= nil, "Wi-Fi reloaded")
 r = M.haCommand.call({ cmd = "client_block", on = true, mac = "aa:bb:cc:00:00:01" })
 check(r.ok == false and r.error == "disabled", "block off by default")
 r = M.haCommand.call({ cmd = "reboot", on = false })

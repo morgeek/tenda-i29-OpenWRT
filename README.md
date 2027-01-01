@@ -50,7 +50,7 @@ flowchart LR
 **No 6.12 image is published yet:** the first one will be `v6.0.0`. The way to install it is written: **[the first-install guide](docs/guides/FIRST_FLASH_6.12.md)**, from the files to the first start. Read it whole before you begin.
 
 1. **You need a 3.3 V serial adapter, soldered to `J1`.** One block of the flash is written in about a second; if the power goes at that moment, nothing starts any more, and the console is the way back.
-2. **Your own files.** One command on your computer takes Tenda's official firmware, makes an unlocked copy of it **with a password of your own**, and puts the Wi-Fi files of your router in the image of i29 Pro. They cannot be published.
+2. **Your own files.** One command on your computer takes Tenda's official firmware, makes an unlocked copy of it **with a password of your own**, and puts the Wi-Fi files of your router in the image of i29 Pro. The result is for you alone.
 3. **Future updates:** `/pro/`, *System & Startup*, *Firmware Upgrade & Factory Reset* (or `sysupgrade`). The settings and the Wi-Fi files are kept.
 
 ## Installation (Français — HW V1.0 uniquement)
@@ -58,11 +58,11 @@ flowchart LR
 **Aucune image 6.12 n'est encore publiée :** la première sera `v6.0.0`. La marche à suivre est écrite, en anglais : **[le guide de première installation](docs/guides/FIRST_FLASH_6.12.md)**, des fichiers au premier démarrage. À lire en entier avant de commencer.
 
 1. **Il faut un adaptateur série 3,3 V, soudé sur `J1`.** Un bloc de la mémoire flash est écrit en une seconde environ ; si le courant est coupé à ce moment-là, plus rien ne démarre, et la console est le chemin du retour.
-2. **Tes propres fichiers.** Une commande sur ton ordinateur part du firmware officiel de Tenda, en fait une copie déverrouillée **avec un mot de passe à toi**, et met les fichiers Wi-Fi de ton routeur dans l'image d'i29 Pro. Ils ne peuvent pas être publiés.
+2. **Tes propres fichiers.** Une commande sur ton ordinateur part du firmware officiel de Tenda, en fait une copie déverrouillée **avec un mot de passe à toi**, et met les fichiers Wi-Fi de ton routeur dans l'image d'i29 Pro. Le résultat est pour toi seul.
 3. **Mises à jour suivantes :** `/pro/`, *Système & Démarrage*, *Mise à jour firmware & reset usine* (ou `sysupgrade`). Les réglages et les fichiers Wi-Fi sont conservés.
 
 > [!IMPORTANT]
-> **CI images contain no Wi-Fi firmware** (Tenda's proprietary blobs cannot be published). On subsequent upgrades, the i29 keeps the Wi-Fi files automatically and refuses any image that would leave it without Wi-Fi. **First boot has no password** — set one immediately.
+> **CI images contain no Wi-Fi firmware.** From `v6.0.0` on, each release will have one image that does, with the licence of these files (they are Intel's, not free software). On subsequent upgrades, the i29 keeps the Wi-Fi files automatically and refuses any image that would leave it without Wi-Fi. **First boot has no password** — set one immediately.
 
 > [!WARNING]
 > **Prebuilt unlock image ([`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0)):** Tenda's `V1.0.0.8` firmware with Telnet open on the LAN, repacked by `tools/tenda_unlock.py --b256` (unofficial, no warranty, HW **`V1.0` only**; a bad flash can brick the router). The guide does not use it. **Its password is public (`root` / `Tenda`):** over a cable only, change it at once (`passwd root`), then install SSH and close Telnet. SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`.
@@ -107,5 +107,5 @@ Original code is licensed under **GPL-2.0-only** ([`LICENSE`](LICENSE)).
 
 - Built from **[mordesku/openwrt-tp-link-ax50](https://github.com/mordesku/openwrt-tp-link-ax50)** (at the commit pinned in [the build workflow](.github/workflows/research-kernel-xrx500.yml), including `alpha-7` `EQM8 / TMU q28` buffering) plus patches in [`research/kernel-6.12/`](research/kernel-6.12/README.md).
 - Release bundles include per-package license texts and full source via [`tools/make_release.py`](tools/make_release.py) ([details](research/kernel-6.12/README.md#the-folder-of-a-release)).
-- **Non-free blobs:** Intel's Ethernet socket microcode (published by maintainer decision, outside GPL) and Tenda's Wi-Fi firmware (never included; injected locally by each owner). Modified Tenda images in `v1.0.0` / `v3.0.0` include proprietary Tenda/Intel code outside GPL.
+- **Non-free blobs:** Intel's Ethernet socket microcode, in every image, and the i29's Wi-Fi firmware, in one image of each release from `v6.0.0` on, under Intel's licence. Both are published by maintainer decision, outside GPL, and neither is in this repository. Modified Tenda images in `v1.0.0` / `v3.0.0` include proprietary Tenda/Intel code outside GPL.
 - Tenda's U-Boot used by emulator tests is not in this tree ([`dumps/README.md`](dumps/README.md)).

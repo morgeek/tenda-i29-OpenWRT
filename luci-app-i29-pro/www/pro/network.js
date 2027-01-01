@@ -3,7 +3,7 @@
 
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
-    var cap = ctx.cap, callApi = ctx.callApi, fmtBytes = ctx.fmtBytes;
+    var callApi = ctx.callApi, fmtBytes = ctx.fmtBytes;
     var socketText = ctx.socketText, lookupVendor = ctx.lookupVendor, fmtClientHost = ctx.fmtClientHost;
 
     function renderConntrack() {
@@ -216,9 +216,7 @@
       var hb = $('hw-gswip-badges');
       if (hb) {
         clearEl(hb);
-        var st = r.gswip_storm || {}, q = r.gswip_qos || {}, eip = r.crypto_eip97 || {};
-        if (cap('ppa')) hb.appendChild(ce('span', 'badge ' + (eip.loaded ? 'badge-neutral' : ''), 'EIP-97 IPSec: ' + (eip.loaded ? 'Ready' : 'Off') + ' (IRQ: ' + (eip.irq_total || 0) + ')'));
-        if (cap('ppa')) hb.appendChild(ce('span', 'badge', 'GSWIP QoS Mode: ' + (q.class_mode || 0) + ' / Class: ' + (q.traffic_class || 0)));
+        var st = r.gswip_storm || {};
         hb.appendChild(ce('span', 'badge ' + (st.broadcast ? 'badge-neutral' : ''), t('storm_bc') + ': ' + t(st.broadcast ? 'enabled' : 'disabled')));
         hb.appendChild(ce('span', 'badge ' + (st.multicast ? 'badge-neutral' : ''), t('storm_mc') + ': ' + t(st.multicast ? 'enabled' : 'disabled')));
       }

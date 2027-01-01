@@ -1,5 +1,5 @@
 #!/bin/sh
-# A new Wi-Fi interface (boot, "wifi reload") comes without its rate limit and without its 802.11k neighbours, and a
+# A new Wi-Fi interface (boot, "wifi reload") comes without its speed limits and without its 802.11k neighbours, and a
 # boot loses the nftables rules of /pro/ (paused clients, storm limit): put them back once hostapd is up.
 # The rules of the guest networks do not wait for hostapd: they go on the interface before its first client.
 [ "$ACTION" = add ] || exit 0

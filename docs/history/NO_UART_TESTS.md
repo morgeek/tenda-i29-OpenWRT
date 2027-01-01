@@ -98,7 +98,7 @@ fake `/sys`, `tests/test_hwtest.py`).
 is cleared, no `switch_cli` command that sets, adds, removes or clears anything. The `*_GET` and `*_READ` names were found
 in the strings of Tenda's own `switch_cli` (read from the factory image on the Mac, nothing copied into Git); every
 line with its arguments has already run on this router on 2026-12-16
-([fixtures](../../tests/fixtures/stock-2026-12-16/2-gswip)). `GSW_MDIO_DATA_READ`, `GSW_REGISTER_GET` and
+([fixtures](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy/tests/fixtures/stock-2026-12-16/2-gswip)). `GSW_MDIO_DATA_READ`, `GSW_REGISTER_GET` and
 `GSW_DEBUG_RMON_PORT_GET` are left out on purpose: the first two read the chip's own registers (some bits clear when
 read), and the third needs arguments we do not know (it printed an error on 2026-12-16).
 

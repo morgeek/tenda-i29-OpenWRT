@@ -190,13 +190,16 @@ for a in setLedSchedule setMetricsToken setWebhookUrl uploadTlsCert manageNdr sa
 n=$(field "$r" 'entries[*].action' | grep -c .); echo 'not json {' >> /tmp/i29pro_audit.log
 [ "$(field "$(call getAuditLog)" 'entries[*].action' | grep -c .)" = "$n" ] && ok "a damaged line does no harm" || ko "damaged line"
 # S18: a change is in the flash at once, a refusal within the hour
-A=$(sha256sum < /etc/i29pro_audit.log); call setQosConfig '{"enabled":true,"down_kbps":-1}' >/dev/null; call setQosConfig '{"enabled":true,"down_kbps":-1}' >/dev/null
+A=$(sha256sum < /etc/i29pro_audit.log); call setQosConfig '{"section":"radio0_0","down_kbps":-1}' >/dev/null; call setQosConfig '{"section":"radio0_0","down_kbps":-1}' >/dev/null
 [ "$(field "$(call getAuditLog)" 'entries[*].detail' | head -n 2 | grep -c ^FAILED)" = 2 ] && [ "$(sha256sum < /etc/i29pro_audit.log)" = "$A" ] && ok "two refusals: in the log, and nothing written in the flash" || ko "refusals: $(tail -n 3 /tmp/i29pro_audit.log)"
 rm /tmp/i29pro_audit.log; [ "$(field "$(call getAuditLog)" 'entries[*].action' | grep -c .)" -ge 7 ] && ok "after a restart the log goes on from the flash" || ko "$(call getAuditLog)"
 
 echo "=== the limit of speed"
 r=$(call getQosConfig)
-[ "$(field "$r" enabled) $(field "$r" live)" = "false false" ] && ok "off at the start" || ko "$r"
+[ "$(field "$r" ok)$(field "$r" 'nets.*')" = true ] && ok "none at the start" || ko "$r"
+R=$(call setQosConfig '{"section":"radio0_0","up_kbps":5000}'); [ "$(field "$R" ok) $(field "$R" on_air)" = "true false" ] && [ "$(field "$(call getQosConfig)" 'nets.radio0_0.up_kbps')" = 5000 ] && ok "one without a Wi-Fi that runs: kept for later, and said so" || ko "$R"
+field "$(call getAuditLog)" 'entries[*].detail' | grep -q '^radio0_0 kb/s: down=0 up=5000 each device: down=0 up=0' && ok "and it is in the log, with its network" || ko "$(call getAuditLog | tail -c 300)"
+call setQosConfig '{"section":"radio0_0"}' >/dev/null; [ ! -s /etc/i29pro_qos.conf ] && ok "0 takes it away" || ko "$(cat /etc/i29pro_qos.conf)"
 
 echo "=== the time zone"
 printf '#!/bin/sh\nuci -q get system.@system[0].timezone > /tmp/TZ\n' > /etc/init.d/system; chmod 755 /etc/init.d/system

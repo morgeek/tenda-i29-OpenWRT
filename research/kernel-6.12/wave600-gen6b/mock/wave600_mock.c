@@ -73,6 +73,7 @@
 #include "wave600_dma.h"
 #include "wave600_fw.h"
 #include "wave600_recovery.h"
+#include "wave600_sta.h"
 #include "wave600_umi.h"
 
 static bool gen6b = true;
@@ -124,6 +125,7 @@ static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
+static bool fw_runs = true;	/* it reads and writes the memory of the driver by itself, until it is held in reset */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
 
 /*
@@ -151,6 +153,9 @@ static struct {
 		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
 		u8 tids;	/* most kinds of traffic (TIDs) in one frame that the beacon allows. 0: not a Wi-Fi 6 beacon */
 		u32 caps;	/* checksum of what the beacon announces */
+		u8 modes;	/* Wi-Fi 4 (1), 5 (2) and 6 (4), in the beacon */
+		bool cck;	/* its rates have one of 802.11b */
+		bool apsd;	/* it says that a sleeping client may fetch its frames (U-APSD) */
 		/* The beacon that it sends, read again for each one, and the one that takes its place: see fw_beacon_time() */
 		struct mock_beacon { const u8 *at; u32 len, sum; } bcn, bcn_new;
 	} vap[16];
@@ -541,6 +546,37 @@ static void fw_band_caps(int r, const struct ieee80211_supported_band *band)
 		fw_announced(r, "driver", "HE", (const u8 *)&he->he_cap_elem, intel[r].he, 17);
 }
 
+/* A list of rates with its length in front, or an element: one of 802.11b in it? */
+static bool fw_cck_in(const u8 *rates, int len)
+{
+	while (len-- > 0)
+		if (memchr("\x02\x04\x0b\x16", rates[len] & 0x7f, 4))
+			return true;
+	return false;
+}
+
+static bool fw_cck(const u8 *ie)
+{
+	return ie && fw_cck_in(ie + 2, ie[1]);
+}
+
+/*
+ * SET_BSS says to the firmware what the beacon says to the clients: Intel's driver reads it there (beacon_manager.c). Bytes of the
+ * message of the AX50, before wave600_gen6b.c: rates 7, how many 39, Wi-Fi 4 40, Wi-Fi 5 50, Wi-Fi 6 58, flags 67
+ */
+static void fw_bss_modes(int r, u32 vap, const u8 *p)
+{
+	int len = min_t(int, p[39], 32);
+
+	ml("MODES %d.%u flags=%x rates=%*phN mcs=%*phN %*phN %*phN\n", r, vap, p[67], len, p + 7, 2, p + 40, 8, p + 50, 8, p + 58);
+	if ((p[67] & 7) != fw[r].vap[vap].modes)
+		violation("SET_BSS %d.%u with the modes %x, its beacon has %x", r, vap, p[67] & 7, fw[r].vap[vap].modes);
+	if (fw_cck_in(p + 7, len) != fw[r].vap[vap].cck)
+		violation("SET_BSS %d.%u: 802.11b %d, in its beacon %d", r, vap, fw_cck_in(p + 7, len), fw[r].vap[vap].cck);
+	if (!(p[67] & 1) != !(p[40] | p[41]) || !(p[67] & 4) != (p[58] == 0xff))
+		violation("SET_BSS %d.%u: flags %x and modulations do not agree", r, vap, p[67]);
+}
+
 /* A beacon. Its elements go to the log when they change */
 static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
 {
@@ -549,8 +585,16 @@ static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *
 	const u8 *ht = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, bcn + 36, len - 36);
 	const u8 *vht = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, bcn + 36, len - 36);
 	const u8 *he = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, bcn + 36, len - 36);
+	const u8 *wmm = cfg80211_find_vendor_ie(WLAN_OUI_MICROSOFT, WLAN_OUI_TYPE_MICROSOFT_WMM, bcn + 36, len - 36);
+	bool apsd = wmm && wmm[1] > 6 && wmm[8] & IEEE80211_WMM_IE_AP_QOSINFO_UAPSD;
 	u32 caps = 0;
 
+	if (apsd != fw[r].vap[vap].apsd)
+		ml("APSD %d.%u %d\n", r, vap, apsd);
+	fw[r].vap[vap].apsd = apsd;
+	fw[r].vap[vap].modes = !!ht | !!vht << 1 | !!he << 2;
+	fw[r].vap[vap].cck = fw_cck(cfg80211_find_ie(WLAN_EID_SUPP_RATES, bcn + 36, len - 36)) ||
+			     fw_cck(cfg80211_find_ie(WLAN_EID_EXT_SUPP_RATES, bcn + 36, len - 36));
 	fw[r].vap[vap].tids = he ? 1 + FIELD_GET(IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_MASK, he[4]) : 0;
 	if (ht)
 		caps = jhash(ht, 2 + ht[1], caps);
@@ -775,6 +819,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("SET_BSS %d.%u with protection mode %u", r, vap, p[5]);
 		if (p[5])
 			ml("PROTECTION %d.%u %u\n", r, vap, p[5]);
+		fw_bss_modes(r, vap, p);
 		if (!fw_beaconing(r))
 			fw[r].on_air = fw[r].primary;
 		fw[r].vap[vap].bss = true;
@@ -821,7 +866,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		const struct wave600_umi_sta_add *a = (const void *)p;
 		u16 sid = le16_to_cpu(a->sid);
 
-		ml("STA_ADD %d.%u sid=%u %pM flags=%02x rssi=%d\n", r, a->vap_id, sid, a->addr, a->flags, a->rssi);
+		ml("STA_ADD %d.%u sid=%u %pM flags=%02x apsd=%x/%u rssi=%d\n", r, a->vap_id, sid, a->addr, a->flags, a->uapsd_queues, a->max_sp, a->rssi);
+		if ((a->uapsd_queues || a->max_sp) && !fw[r].vap[vap].apsd)
+			violation("STA_ADD sid %u with U-APSD, which the beacon does not announce", sid);
 		/* The firmware takes the first rate from it: 0 is stronger than any real client (patch 0022) */
 		if (a->rssi >= 0)
 			violation("STA_ADD sid %u with a signal of %d dBm: the firmware starts at its fastest rate", sid, a->rssi);
@@ -947,6 +994,8 @@ void mock_ring_back(void)
 	/* A scan goes on until its radio is gone, and the chip reads what waits in the rings */
 	if (mdev && (mdev->radios[0].wiphy || mdev->radios[1].wiphy))
 		violation("the memory of a ring goes back while there is still a radio");
+	if (READ_ONCE(fw_runs))
+		violation("the memory of a ring goes back while the firmware runs");
 }
 
 /*
@@ -1119,7 +1168,7 @@ int wave600_cal_init(struct wave600_dev *wdev) { return 0; }
 void wave600_cal_cleanup(struct wave600_dev *wdev) { }
 void wave600_ipc_cleanup(struct wave600_dev *wdev) { }
 void wave600_ipc_fw_logger_cleanup(struct wave600_dev *wdev) { }
-void wave600_hw_reset(struct wave600_dev *wdev) { }
+void wave600_hw_reset(struct wave600_dev *wdev) { WRITE_ONCE(fw_runs, false); }
 
 /* Another limit for each channel and region (1/8 dBm), and none for the highest channels */
 int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13])
@@ -1154,6 +1203,7 @@ static void mock_cal(struct wave600_cal *cal)
 
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 {
+	WRITE_ONCE(fw_runs, false);
 	mutex_lock(&mock_lock);
 	ml("RESET\n");
 	memset(fw, 0, sizeof(fw));
@@ -1186,6 +1236,7 @@ int wave600_fw_load_and_boot(struct wave600_dev *wdev)
 		return -ETIMEDOUT;
 	}
 	memset_io(wdev->bar0 + WAVE600_SHARED_RAM_BASE + CONTROL, 0, 12);
+	WRITE_ONCE(fw_runs, true);
 	WRITE_ONCE(fw_dead, false);
 	return 0;
 }
@@ -1194,10 +1245,44 @@ int wave600_fw_load_and_boot(struct wave600_dev *wdev)
 /* Fake firmware: rings                                                */
 /* ------------------------------------------------------------------ */
 
+static DEFINE_SPINLOCK(ring_lock);
+
 static void ring_done(struct wave600_dma_ring *r, u32 n)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&ring_lock, flags);
 	__raw_writel(0, r->out_cntr);
 	__raw_writel(n, r->out_status);
+	spin_unlock_irqrestore(&ring_lock, flags);
+}
+
+/*
+ * What the driver writes to the registers of its rings (mock_map.h). The chip takes those that it acknowledges from those that
+ * wait, at once: with a number that stayed until ring_done(), a second NAPI run took a descriptor that had not come.
+ */
+void mock_ring_writel(u32 v, volatile void __iomem *reg)
+{
+	struct wave600_dma_ring *r[] = { &mdev->dma.tx, &mdev->dma.rx, &mdev->dma.mgmt_tx, &mdev->dma.mgmt_rx };
+	unsigned long flags;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(r); i++) {
+		if (!v || reg != r[i]->out_cntr)
+			continue;
+		spin_lock_irqsave(&ring_lock, flags);
+		__raw_writel(__raw_readl(r[i]->out_cntr) + v, r[i]->out_cntr);
+		__raw_writel(__raw_readl(r[i]->out_status) - min(v, __raw_readl(r[i]->out_status)), r[i]->out_status);
+		spin_unlock_irqrestore(&ring_lock, flags);
+		return;
+	}
+	__raw_writel(v, reg);
+}
+
+/* Until the firmware has the rings and the driver reads them, the radio is off: a frame of a client is lost in the air */
+static bool fw_listens(void)
+{
+	return READ_ONCE(fw_runs) && !READ_ONCE(fw_dead) && !READ_ONCE(rings_old) && READ_ONCE(mdev->dma.napi_added);
 }
 
 static u32 frame_sum(const struct wave600_host_dsc *hd)
@@ -1326,12 +1411,19 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 	struct wave600_dma *d = &mdev->dma;
 	struct wave600_dma_ring *r = mgmt ? &d->mgmt_rx : &d->rx;
 	u32 *ptr = mgmt ? &mrx_ptr : &rx_ptr, *bd = mgmt ? &mrx_bd : &rx_bd;
-	struct wave600_dma_buf *buf = &(mgmt ? d->mgmt_bufs : d->rx_bufs)[*bd];
-	struct wave600_host_dsc *hd = &r->descs[*ptr];
+	struct wave600_dma_buf *buf;
+	struct wave600_host_dsc *hd;
 	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid);
 
 	if (len > 1500)
 		return -EINVAL;
+	mutex_lock(&mock_lock);		/* against the reset, which puts the pointers back at the start */
+	if (!fw_listens()) {
+		mutex_unlock(&mock_lock);
+		return 0;
+	}
+	buf = &(mgmt ? d->mgmt_bufs : d->rx_bufs)[*bd];
+	hd = &r->descs[*ptr];
 	if (!mgmt)
 		fw_heard(radio, sid);
 	if (eapol)
@@ -1350,8 +1442,9 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 	*ptr = (*ptr + 1) % r->size;
 	*bd = (*bd + 1) % (mgmt ? d->rd_mgmt_num : d->rx_buf_num);
 	ring_done(r, 1);
+	mutex_unlock(&mock_lock);
 	fw_poll();
-	if (__raw_readl(r->out_cntr) != 1)
+	if (__raw_readl(r->out_cntr) != 1 && fw_listens())
 		violation("receive ring: %u descriptors acknowledged", __raw_readl(r->out_cntr));
 	ring_done(r, 0);
 	return 0;
@@ -2386,6 +2479,9 @@ static int __init mock_init(void)
 	spin_lock_init(&mdev->ipc.lock);
 	mdev->ipc.man_req_num = MOCK_SLOTS;
 	mock_cal(&mdev->cal);
+	ret = wave600_sta_init(mdev);
+	if (ret)
+		return ret;
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
 	ret = wave600_dma_init(mdev);
@@ -2409,6 +2505,7 @@ static int __init mock_init(void)
 	ret = ret ?: wave600_dma_post_rx_pool(mdev);
 	if (ret) {	/* the driver gives back what it has, as after err_dma of wave600_pci.c */
 		wave600_recovery_cleanup(mdev);
+		wave600_hw_reset(mdev);
 		wave600_dma_cleanup(mdev);
 		mock_free();
 		return ret;

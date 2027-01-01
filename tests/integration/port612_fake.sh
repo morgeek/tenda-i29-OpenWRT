@@ -10,8 +10,8 @@ if [ "$name" = nft ] && [ "${1:-}" = "-f" ]; then
 	sed 's/^/  | /' "$2" >> "${I29_FAKE_LOG:-/tmp/i29_fake.log}"
 	exit 0
 fi
-if [ "$name" = nft ] && [ "${1:-}" = "list" ] && [ "${2:-}" = "table" ] && [ "${3:-}" = "bridge" ]; then
-	grep -q "table bridge ${4:-x} {" /tmp/i29_fake_nft_last 2>/dev/null && cat /tmp/i29_fake_nft_last
+if [ "$name" = nft ] && [ "${1:-}" = "list" ] && [ "${2:-}" = "table" ]; then
+	grep -q "^table ${3:-x} ${4:-x} {" /tmp/i29_fake_nft_last 2>/dev/null && cat /tmp/i29_fake_nft_last
 	exit 0
 fi
 key=$(printf '%s' "$name${*:+ $*}" | tr ' /:' '__-')

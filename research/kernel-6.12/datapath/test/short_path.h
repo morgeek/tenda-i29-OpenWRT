@@ -266,6 +266,19 @@ static bool all_back(void)
 	return READ_ONCE(n_free) == FRAMES && !atomic_read(&dp->lent);
 }
 
+/*
+ * The hardware has @count frames since sent_good was 0. Another CPU may still empty the queue of an interface once burst() and
+ * all_back() are over, when the frames do not hold the buffers that they came in (level 1)
+ */
+static bool all_sent(u32 count)
+{
+	int i;
+
+	for (i = 0; i < 5000 && READ_ONCE(sent_good) + READ_ONCE(sent_cut) + READ_ONCE(sent_bad) < count; i++)
+		usleep_range(100, 200);
+	return sent_good + sent_cut + sent_bad == count;
+}
+
 static void what(int does, struct net_device *to)
 {
 	WRITE_ONCE(bridge_to, to);
@@ -283,7 +296,7 @@ static void test_forward(void)
 	for (level = 0; level <= 3; level++) {
 		text[0] = '0' + level;
 		CHECK(!path_set(text));
-		sent_good = sent_bad = want = big = wlan_bytes = heard = 0;
+		sent_good = sent_cut = sent_bad = want = big = wlan_bytes = heard = 0;
 		made = atomic_read(&dp->loans_made);
 		resent = dp->loans_sent;
 		/* Without the short way, frames of the cables go to eth0: only Wi-Fi is left */
@@ -296,6 +309,7 @@ static void test_forward(void)
 					heard += dev[i] == wlan ? 7 * lens[l] : 0;
 					big += lens[l] >= GRX500_LEND_MIN ? 7 : 0;
 				}
+		lost += !all_sent(want);
 		pr_info("TEST level %u: %u frames to carry, %u sent, %u damaged, %u lost\n", level, want, sent_good, sent_bad, lost);
 		CHECK(!lost && !sent_bad && sent_good == want && wlan_bytes == heard);
 		CHECK(atomic_read(&dp->loans_made) - made == (level >= 2 ? big : 0));
@@ -337,15 +351,15 @@ static void test_others(void)
 		path_set(text);
 		sent_good = sent_cut = sent_bad = 0;
 		what(FLOOD, NULL);
-		bad += !burst(20, 1400, 15, other_mac) || !all_back();
+		bad += !burst(20, 1400, 15, other_mac) || !all_back() || !all_sent(40);
 		CHECK(!bad && !sent_bad && sent_good == 40);
 		what(TAG, lan1);	/* four more bytes in front: no room, or not where the hardware wants them */
 		bad += !burst(10, 1400, 15, other_mac) || !all_back();
 		what(TAG, wlan);
-		bad += !burst(10, 1400, 15, other_mac) || !all_back();
+		bad += !burst(10, 1400, 15, other_mac) || !all_back() || !all_sent(60);
 		CHECK(!bad && !sent_bad && sent_good == 60);
 		what(SNAP, lan1);
-		bad += !burst(20, 1400, 15, other_mac) || !all_back();
+		bad += !burst(20, 1400, 15, other_mac) || !all_back() || !all_sent(80);
 		CHECK(!bad && !sent_bad && sent_good == 60 && sent_cut == 20);
 		what(UP, NULL);
 		atomic_set(&up_good, 0);
@@ -354,9 +368,9 @@ static void test_others(void)
 		dev_remove_pack(&up_type);
 		CHECK(!bad && atomic_read(&up_good) == 20 && !atomic_read(&up_bad));
 		what(FORWARD, wlan);
-		sent_good = sent_bad = 0;
+		sent_good = sent_cut = sent_bad = 0;
 		dev_add_pack(&listener);
-		bad += !burst(50, 1400, 15, other_mac) || !all_back();
+		bad += !burst(50, 1400, 15, other_mac) || !all_back() || !all_sent(50);
 		dev_remove_pack(&listener);
 		CHECK(!bad && !sent_bad && sent_good == 50);
 		n = skb_queue_len(&seen);

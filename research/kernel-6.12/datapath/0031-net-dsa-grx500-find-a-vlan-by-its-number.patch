@@ -1,0 +1,424 @@
+From: i29 Pro contributors
+Subject: [PATCH] net: dsa: grx500: find a VLAN by its number (T265, W29)
+
+A bridge that filters VLANs did not work through lan1. This generation of
+the switch finds a VLAN in its table by the number of the VLAN: the set of
+addresses, the ports, and the ports where the frames keep their tag. The
+driver wrote the entries by place, with the ports that lose the tag instead
+of those that keep it, and never told the port which VLAN the frames without
+a tag belong to.
+
+- With filtering: one entry for each VLAN, at its number. The CPU always
+  gets the tag. Each port has the VLAN of its frames without a tag, or
+  refuses them when it has none. The CPU's own port refuses nothing.
+- Without filtering, the way every i29 runs, nothing changes: the driver
+  writes the same registers with the same values, in the same order.
+- Filtering turned off again: the switch is as if it had never been on.
+- The addresses learned before a change are forgotten, and "bridge fdb"
+  names the VLAN of each address.
+
+lan0 is on the other switch and goes through the bridge of Linux, as before.
+
+The table by number, the tag of the CPU, the VLAN of the frames without a tag
+and the refusal come from the port: commit 25029e5 of
+mordesku/openwrt-tp-link-ax50 (alpha 10), "lantiq: grx500: fix GSWIP 3.0 VLAN
+filtering and 802.1Q tagging", by Mateusz Przybylski, tried there on an AX50.
+That commit also changes the way without filtering, which is left alone here.
+
+Tested on simulated registers only (test/test_vlan.py), with a model of a
+frame made from that commit and from the vendor's header. Not tested on the
+i29.
+
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+index 191bc06..2029075 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+@@ -63,7 +63,7 @@ struct grx500_dsa_vlan {
+ 	bool active;
+ 	u16 vid;
+ 	u16 port_mask;
+-	u16 untag_mask;
++	u16 tag_mask;	/* ports where its frames leave with the tag. The CPU always */
+ };
+ 
+ /* One hand-written address of the GSWIP-R MAC table; port 0 means free */
+@@ -85,6 +85,7 @@ struct grx500_dsa {
+ 	struct mii_bus *gswip[2];
+ 	u16 br_port_mask;
+ 	bool vlan_filtering;
++	u16 pvid[GRX500_DSA_NUM_PORTS];
+ 	struct grx500_dsa_vlan vlans[GRX500_DSA_MAX_VLANS];
+ 	struct mutex rfdb_lock; /* rfdb and its entries in the switch */
+ 	struct grx500_dsa_rfdb rfdb[GRX500_DSA_RFDB_MAX];
+@@ -1048,6 +1049,85 @@ static int grx500_dsa_write_vlan_slot(struct grx500_dsa *priv, u16 slot,
+ 	return grx500_gswip_pce_write(priv->gswip[0], false, &entry);
+ }
+ 
++/*
++ * GSWIP 3.0 finds a VLAN by its number: its addresses (FID), its ports, and those where the frames keep the tag.
++ * Without filtering nothing looks it up, and the entries stay those that this driver has always written, by place.
++ */
++static int grx500_dsa_write_vlan(struct grx500_dsa *priv, u16 vid, u16 fid,
++				 u16 port_mask, u16 tag_mask)
++{
++	struct grx500_gswip_pce_entry entry = {
++		.index = vid,
++		.table = GRX500_PCE_TBL_VLAN_MAPPING,
++		.valid = !!port_mask,
++	};
++
++	if (port_mask) {
++		entry.val[0] = fid;
++		entry.val[1] = port_mask;
++		entry.val[2] = tag_mask;
++	}
++	return grx500_gswip_pce_write(priv->gswip[0], false, &entry);
++}
++
++/* The number 0 is no VLAN: such a tag only says a priority */
++static int grx500_dsa_write_vlan0(struct grx500_dsa *priv)
++{
++	return grx500_dsa_write_vlan(priv, 0, GRX500_DSA_BR_FID,
++				     priv->br_port_mask ?
++				     priv->br_port_mask | BIT(0) : 0, BIT(0));
++}
++
++static int grx500_dsa_write_known(struct grx500_dsa *priv, int slot)
++{
++	const struct grx500_dsa_vlan *vlan = &priv->vlans[slot];
++
++	if (priv->vlan_filtering)
++		return grx500_dsa_write_vlan(priv, vlan->vid, slot,
++					     vlan->active ? vlan->port_mask : 0,
++					     vlan->tag_mask);
++	return grx500_dsa_write_vlan_slot(priv, slot, vlan->vid, slot,
++					  vlan->port_mask,
++					  vlan->port_mask & ~vlan->tag_mask,
++					  vlan->active);
++}
++
++/* From one way to fill the table to the other. The first one leaves nothing behind: its places are numbers for the second */
++static int grx500_dsa_vlan_tables(struct grx500_dsa *priv, bool filtering)
++{
++	int i, port, ret;
++
++	for (i = 0; i < GRX500_DSA_MAX_VLANS; i++) {
++		ret = grx500_dsa_write_vlan(priv, filtering ? i : priv->vlans[i].vid, 0, 0, 0);
++		if (!ret && filtering && i)
++			ret = grx500_dsa_write_vlan_slot(priv, i, 0, 0, 0, 0, false);
++		if (ret)
++			return ret;
++	}
++
++	priv->vlan_filtering = filtering;
++	if (filtering) {
++		ret = grx500_dsa_write_vlan0(priv);
++	} else {
++		/* As grx500_gswip_prepare_pce() and port_bridge_join() leave it */
++		for (port = 2, ret = 0; !ret && port < GRX500_DSA_NUM_PORTS; port++) {
++			ret = grx500_dsa_write_vlan_slot(priv, port + 1, 0, port + 1,
++							 BIT(port) | BIT(0), 0, true);
++			if (!ret && priv->br_port_mask & BIT(port))
++				ret = grx500_dsa_write_vlan_slot(priv, port + 1, 0, port + 1,
++								 0, 0, false);
++		}
++		if (!ret && priv->br_port_mask)
++			ret = grx500_dsa_write_vlan_slot(priv, GRX500_DSA_BR_FID, 0,
++							 GRX500_DSA_BR_FID,
++							 priv->br_port_mask | BIT(0), 0, true);
++	}
++	for (i = 8; !ret && i < GRX500_DSA_MAX_VLANS; i++)
++		if (priv->vlans[i].active)
++			ret = grx500_dsa_write_known(priv, i);
++	return ret;
++}
++
+ static void grx500_dsa_port_fast_age(struct dsa_switch *ds, int port);
+ 
+ static int grx500_dsa_port_bridge_join(struct dsa_switch *ds, int port,
+@@ -1074,6 +1154,10 @@ static int grx500_dsa_port_bridge_join(struct dsa_switch *ds, int port,
+ 						 0, true);
+ 		if (ret)
+ 			return ret;
++	} else {
++		ret = grx500_dsa_write_vlan0(priv);
++		if (ret)
++			return ret;
+ 	}
+ 
+ 	ret = grx500_gswip_set_pmap(priv->gswip[0], false, priv->br_port_mask);
+@@ -1107,6 +1191,8 @@ static void grx500_dsa_port_bridge_leave(struct dsa_switch *ds, int port,
+ 					   0, !!priv->br_port_mask);
+ 		grx500_dsa_write_vlan_slot(priv, port + 1, 0, port + 1,
+ 					   BIT(port) | BIT(0), 0, true);
++	} else {
++		grx500_dsa_write_vlan0(priv);
+ 	}
+ }
+ 
+@@ -1223,6 +1309,7 @@ static int grx500_dsa_port_fdb_dump(struct dsa_switch *ds, int port,
+ 	struct grx500_gswip_pce_entry mac;
+ 	unsigned char addr[ETH_ALEN];
+ 	int i, err;
++	u16 fid, vid;
+ 
+ 	if (port <= 1 || port >= GRX500_DSA_NUM_PORTS)
+ 		return 0;
+@@ -1243,16 +1330,18 @@ static int grx500_dsa_port_fdb_dump(struct dsa_switch *ds, int port,
+ 		addr[2] = (mac.key[1] >> 8) & 0xff;
+ 		addr[1] = mac.key[2] & 0xff;
+ 		addr[0] = (mac.key[2] >> 8) & 0xff;
++		fid = FIELD_GET(GRX500_DSA_MAC_FID_MASK, mac.key[3]);
++		vid = priv->vlan_filtering && priv->vlans[fid].active ? priv->vlans[fid].vid : 0;
+ 
+ 		if (mac.val[1] & GRX500_DSA_MAC_STATIC) {
+ 			if (mac.val[0] & BIT(port)) {
+-				err = cb(addr, 0, true, data);
++				err = cb(addr, vid, true, data);
+ 				if (err)
+ 					return err;
+ 			}
+ 		} else if (port == FIELD_GET(GRX500_DSA_MAC_PORT_MASK,
+ 					     mac.val[0])) {
+-			err = cb(addr, 0, false, data);
++			err = cb(addr, vid, false, data);
+ 			if (err)
+ 				return err;
+ 		}
+@@ -1266,6 +1355,7 @@ static int grx500_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
+ 					  struct netlink_ext_ack *extack)
+ {
+ 	struct grx500_dsa *priv = ds->priv;
++	bool changed;
+ 	int p, ret;
+ 
+ 	if (port == 0)
+@@ -1273,15 +1363,40 @@ static int grx500_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
+ 	if (port == 1 || port >= GRX500_DSA_NUM_PORTS)
+ 		return -EOPNOTSUPP;
+ 
+-	priv->vlan_filtering = vlan_filtering;
++	/* DSA asks for each port, and again at each change of the bridge */
++	changed = priv->vlan_filtering != vlan_filtering;
++	if (changed && vlan_filtering) {
++		ret = grx500_dsa_vlan_tables(priv, true);
++		if (ret)
++			return ret;
++	}
+ 	for (p = 2; p <= 5; p++) {
+ 		ret = grx500_gswip_set_vlan_ctrl(priv->gswip[0], false, p,
+ 						 vlan_filtering);
++		if (!ret && vlan_filtering)
++			ret = grx500_gswip_set_pvid(priv->gswip[0], false, p,
++						    priv->pvid[p]);
+ 		if (ret)
+ 			return ret;
+ 	}
+-	return grx500_gswip_set_vlan_ctrl(priv->gswip[0], false, 0,
+-					  vlan_filtering);
++	ret = grx500_gswip_set_vlan_ctrl(priv->gswip[0], false, 0,
++					 vlan_filtering);
++	if (!ret && changed && !vlan_filtering)
++		ret = grx500_dsa_vlan_tables(priv, false);
++	/* An address was learned for the other way to number the VLANs */
++	for (p = 2; changed && p <= 5; p++)
++		if (priv->br_port_mask & BIT(p))
++			grx500_dsa_port_fast_age(ds, p);
++	return ret;
++}
++
++/* The VLAN of the frames without a tag. Without filtering it is only noted */
++static int grx500_dsa_set_pvid(struct grx500_dsa *priv, int port, u16 vid)
++{
++	priv->pvid[port] = vid;
++	if (!priv->vlan_filtering)
++		return 0;
++	return grx500_gswip_set_pvid(priv->gswip[0], false, port, vid);
+ }
+ 
+ static int grx500_dsa_port_vlan_add(struct dsa_switch *ds, int port,
+@@ -1290,9 +1405,10 @@ static int grx500_dsa_port_vlan_add(struct dsa_switch *ds, int port,
+ {
+ 	struct grx500_dsa *priv = ds->priv;
+ 	bool untagged = vlan->flags & BRIDGE_VLAN_INFO_UNTAGGED;
+-	int i, slot = -1;
++	bool pvid = vlan->flags & BRIDGE_VLAN_INFO_PVID;
++	int i, ret, slot = -1;
+ 
+-	if (port == 0)
++	if (port == 0 || !vlan->vid)
+ 		return 0;
+ 	if (port == 1 || port >= GRX500_DSA_NUM_PORTS)
+ 		return -EOPNOTSUPP;
+@@ -1311,41 +1427,42 @@ static int grx500_dsa_port_vlan_add(struct dsa_switch *ds, int port,
+ 	priv->vlans[slot].active = true;
+ 	priv->vlans[slot].vid = vlan->vid;
+ 	priv->vlans[slot].port_mask |= BIT(port) | BIT(0);
++	priv->vlans[slot].tag_mask |= BIT(port) | BIT(0);
+ 	if (untagged)
+-		priv->vlans[slot].untag_mask |= BIT(port);
+-	else
+-		priv->vlans[slot].untag_mask &= ~BIT(port);
++		priv->vlans[slot].tag_mask &= ~BIT(port);
+ 
+-	return grx500_dsa_write_vlan_slot(priv, slot, vlan->vid, slot,
+-					  priv->vlans[slot].port_mask,
+-					  priv->vlans[slot].untag_mask, true);
++	ret = grx500_dsa_write_known(priv, slot);
++	if (ret || pvid == (priv->pvid[port] == vlan->vid))
++		return ret;
++	return grx500_dsa_set_pvid(priv, port, pvid ? vlan->vid : 0);
+ }
+ 
+ static int grx500_dsa_port_vlan_del(struct dsa_switch *ds, int port,
+ 				    const struct switchdev_obj_port_vlan *vlan)
+ {
+ 	struct grx500_dsa *priv = ds->priv;
+-	int i;
++	int i, ret;
+ 
+-	if (port <= 1 || port >= GRX500_DSA_NUM_PORTS)
++	if (port <= 1 || port >= GRX500_DSA_NUM_PORTS || !vlan->vid)
+ 		return 0;
+ 
++	if (priv->pvid[port] == vlan->vid) {
++		ret = grx500_dsa_set_pvid(priv, port, 0);
++		if (ret)
++			return ret;
++	}
+ 	for (i = 8; i < GRX500_DSA_MAX_VLANS; i++) {
+ 		if (!priv->vlans[i].active || priv->vlans[i].vid != vlan->vid)
+ 			continue;
+ 
+ 		priv->vlans[i].port_mask &= ~BIT(port);
+-		priv->vlans[i].untag_mask &= ~BIT(port);
++		priv->vlans[i].tag_mask &= ~BIT(port);
+ 		if (!(priv->vlans[i].port_mask & ~BIT(0))) {
+ 			priv->vlans[i].active = false;
+ 			priv->vlans[i].port_mask = 0;
+-			return grx500_dsa_write_vlan_slot(priv, i, vlan->vid, i,
+-							  0, 0, false);
++			priv->vlans[i].tag_mask = 0;
+ 		}
+-		return grx500_dsa_write_vlan_slot(priv, i, vlan->vid, i,
+-						  priv->vlans[i].port_mask,
+-						  priv->vlans[i].untag_mask,
+-						  true);
++		return grx500_dsa_write_known(priv, i);
+ 	}
+ 	return 0;
+ }
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+index 778c1f7..a619e6d 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -52,14 +52,19 @@
+ #define GRX500_SDMA_PSTAT1(port)	(0xbc3 + 6 * (port))
+ 
+ #define GRX500_PCE_PCTRL		0x480
++#define GRX500_PCE_PCTRL_TVM		BIT(5)	/* the tags of the frames are left alone */
+ #define GRX500_PCE_PCTRL_1(port)	(0x481 + 10 * (port))
+ #define GRX500_PCE_PCTRL_1_LRNLIM_MASK	GENMASK(7, 0)
+ #define GRX500_PCE_PCTRL_3		0x483
+ #define GRX500_PCE_PCTRL_3_LNDIS	BIT(15)
+ #define GRX500_PCE_VCTRL(port)		(0x485 + 10 * (port))
+ #define GRX500_PCE_VCTRL_UVR		BIT(0)
++#define GRX500_PCE_VCTRL_VINR		GENMASK(2, 1)
++#define GRX500_PCE_VCTRL_VINR_TAGGED	BIT(1)	/* only frames with a tag come in */
+ #define GRX500_PCE_VCTRL_VIMR		BIT(3)
+ #define GRX500_PCE_VCTRL_VEMR		BIT(4)
++#define GRX500_PCE_DEFPVID(port)	(0x486 + 10 * (port))
++#define GRX500_PCE_DEFPVID_VID		GENMASK(11, 0)
+ #define GRX500_PCE_GCTRL		0x456
+ #define GRX500_PCE_GCTRL_MTFL		BIT(0)
+ #define GRX500_PCE_GCTRL_MC_VALID	BIT(3)
+@@ -757,26 +762,74 @@ int grx500_gswip_set_pmap(struct mii_bus *bus, bool right, u16 port_mask)
+ }
+ EXPORT_SYMBOL_GPL(grx500_gswip_set_pmap);
+ 
++/* What a port of GSWIP-L had before it filtered VLANs: without them, it must be as if they had never been there */
++static struct {
++	bool filters;
++	u16 pctrl, pvid;
++} grx500_gswip_vlan_before[6];
++
+ int grx500_gswip_set_vlan_ctrl(struct mii_bus *bus, bool right, u8 port,
+ 			       bool vlan_aware)
+ {
+ 	void __iomem *base;
+-	u32 vctrl = vlan_aware ? (GRX500_PCE_VCTRL_UVR |
+-				  GRX500_PCE_VCTRL_VIMR |
+-				  GRX500_PCE_VCTRL_VEMR) : 0;
++	/* The CPU is a member of every VLAN, and says itself where its frames go */
++	u32 vctrl = vlan_aware && port ? (GRX500_PCE_VCTRL_UVR |
++					  GRX500_PCE_VCTRL_VIMR) : 0;
+ 
+ 	if (!grx500_gswip_bus_valid(bus, right) || port > (right ? 15 : 5))
+ 		return -EINVAL;
++	if (right && vlan_aware)
++		return -EOPNOTSUPP;
+ 	base = bus->priv;
+ 
++	if (vlan_aware && !grx500_gswip_vlan_before[port].filters) {
++		grx500_gswip_vlan_before[port].filters = true;
++		grx500_gswip_vlan_before[port].pctrl =
++			grx500_gswip_read(base, GRX500_PCE_PCTRL + 10 * port);
++		grx500_gswip_vlan_before[port].pvid =
++			grx500_gswip_read(base, GRX500_PCE_DEFPVID(port));
++		grx500_gswip_update_bits(base, GRX500_PCE_PCTRL + 10 * port,
++					 GRX500_PCE_PCTRL_TVM, 0);
++	}
+ 	grx500_gswip_update_bits(base, GRX500_PCE_VCTRL(port),
+ 				 GRX500_PCE_VCTRL_UVR |
+ 				 GRX500_PCE_VCTRL_VIMR |
+ 				 GRX500_PCE_VCTRL_VEMR, vctrl);
++	if (!vlan_aware && !right && grx500_gswip_vlan_before[port].filters) {
++		grx500_gswip_vlan_before[port].filters = false;
++		grx500_gswip_update_bits(base, GRX500_PCE_VCTRL(port),
++					 GRX500_PCE_VCTRL_VINR, 0);
++		grx500_gswip_update_bits(base, GRX500_PCE_DEFPVID(port),
++					 GRX500_PCE_DEFPVID_VID,
++					 grx500_gswip_vlan_before[port].pvid &
++					 GRX500_PCE_DEFPVID_VID);
++		grx500_gswip_update_bits(base, GRX500_PCE_PCTRL + 10 * port,
++					 GRX500_PCE_PCTRL_TVM,
++					 grx500_gswip_vlan_before[port].pctrl &
++					 GRX500_PCE_PCTRL_TVM);
++	}
+ 	return 0;
+ }
+ EXPORT_SYMBOL_GPL(grx500_gswip_set_vlan_ctrl);
+ 
++/* The VLAN of the frames that come in without a tag, on a port that filters. 0: none, such a frame is refused */
++int grx500_gswip_set_pvid(struct mii_bus *bus, bool right, u8 port, u16 pvid)
++{
++	void __iomem *base;
++
++	if (!grx500_gswip_bus_valid(bus, right) || right || port > 5)
++		return -EINVAL;
++	base = bus->priv;
++
++	grx500_gswip_update_bits(base, GRX500_PCE_DEFPVID(port),
++				 GRX500_PCE_DEFPVID_VID, pvid);
++	grx500_gswip_update_bits(base, GRX500_PCE_VCTRL(port),
++				 GRX500_PCE_VCTRL_VINR,
++				 pvid ? 0 : GRX500_PCE_VCTRL_VINR_TAGGED);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(grx500_gswip_set_pvid);
++
+ int grx500_gswip_set_port_learning(struct mii_bus *bus, bool right, u8 port,
+ 				   bool enable)
+ {
+diff --git a/target/linux/lantiq/files/include/linux/grx500-gswip.h b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+index b3cb671..07b29d6 100644
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -54,6 +54,7 @@ int grx500_gswip_set_stp_state(struct mii_bus *bus, bool right, u8 port,
+ int grx500_gswip_set_pmap(struct mii_bus *bus, bool right, u16 port_mask);
+ int grx500_gswip_set_vlan_ctrl(struct mii_bus *bus, bool right, u8 port,
+ 			       bool vlan_aware);
++int grx500_gswip_set_pvid(struct mii_bus *bus, bool right, u8 port, u16 pvid);
+ int grx500_gswip_set_port_learning(struct mii_bus *bus, bool right, u8 port,
+ 				   bool enable);
+ int grx500_gswip_flush_fdb(struct mii_bus *bus, bool right);

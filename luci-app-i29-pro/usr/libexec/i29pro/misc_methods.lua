@@ -289,7 +289,7 @@ function M.setSsidEnabled(args, ctx)
 	local exec_out = ctx.exec_out
 	local fs = ctx.fs
 	local sec = tostring(args.section or "")
-	if sec ~= "radio0_0" and sec ~= "radio1_0" and sec ~= "radio0_1" and sec ~= "radio1_1" then
+	if not O.has_net(sec) then
 		return { ok = false, error = "Invalid SSID section" }
 	end
 	if type(args.enabled) ~= "boolean" then
@@ -421,9 +421,7 @@ function M.getHealth(ctx)
 	local fs = ctx.fs
 	local read_hw_fast_cached = ctx.read_hw_fast_cached
 	local read_med_cached = ctx.read_med_cached
-	local read_slow_cached = ctx.read_slow_cached
 	local scan_procs = ctx.scan_procs
-	local slow = read_slow_cached()
 	local services = scan_procs()
 	local med = read_med_cached()
 	local hw  = read_hw_fast_cached(med.radios)
@@ -436,7 +434,7 @@ function M.getHealth(ctx)
 	local sv = fs.statvfs("/overlay")
 	local fr = (sv and (sv.frsize or sv.bsize)) or 4096
 	local ov_avl = sv and math.floor((sv.bavail * fr) / 1024) or 0
-	return eval_health(thermal, services, mem_avail, ov_avl, slow.security.cron_clean)
+	return eval_health(thermal, services, mem_avail, ov_avl)
 end
 
 function M.setSystemTime(args, ctx)

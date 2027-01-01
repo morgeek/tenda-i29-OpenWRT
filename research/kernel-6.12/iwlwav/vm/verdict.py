@@ -6,8 +6,9 @@
     python3 verdict.py --table <dir>                       # Markdown table of the <name>.json files of <dir>
 
 A run passes when the scenario reached its end, the simulated client joined the 4 networks, the simulated chip saw no
-wrong message (BAD), the kernel printed no warning, and two access points started. With the crowd (crowd.sh), 64 clients
-must be there on each band in place of the 4 networks, each time that they were to come back, and one refused.
+wrong message (BAD), the kernel printed no warning, and two access points started. With the crowd (crowd.sh), as many clients
+as the driver takes (limite: 64, or 127) must be there on each band in place of the 4 networks, each time that they were to come
+back, and one refused. With every network of /pro/ (nets.sh), all 11 in place of 4, and 10 after one is removed.
 """
 import glob
 import json
@@ -18,7 +19,8 @@ import sys
 KERNEL_FAULTS = re.compile(r"WARNING:|BUG:|Oops|Call Trace|Kernel panic|UBSAN|list_(add|del) corruption|"
                            r"Unable to handle|unreferenced object|DMA-API:|INFO: task .* blocked|soft lockup|hung_task")
 NETWORKS = 4
-CROWD = 64
+ALL = 11        # nets.sh
+CROWD = (64, 127)
 MEASURES = (("montee_s", "`wifi up` to two access points started", "s", 1),
             ("modules_B", "modules in memory", "MB", 1e6),
             ("mem_avant_kB", "memory available before `wifi up`", "MB", 1e3),
@@ -32,19 +34,33 @@ def verdict(console, wave, name=""):
     faults = []
     if "=== FINI" not in console:
         faults.append("the scenario did not reach its end")
+    networks = ALL if "reseaux" in m else NETWORKS
     crowd = re.findall(r"crowd: radio (\d): (\d+) of (\d+) in .*, (\d+) refused", wave)
     if "foule" in m:
+        limit = m.get("limite")
+        if limit not in CROWD:
+            faults.append("the driver takes %s clients on a band" % limit)
         for key in [k for k in m if k.startswith("foule") and k != "foule_partis"]:
-            if m[key] != CROWD:
-                faults.append("%s: %d clients on a band, not %d" % (key, m[key], CROWD))
-        if m.get("foule_partis", CROWD) >= CROWD:
+            if m[key] != limit:
+                faults.append("%s: %d clients on a band, not %s" % (key, m[key], limit))
+        if m.get("foule_partis", 999) >= (limit or 0):
             faults.append("nobody was sent away")
         for radio in "01":
             seen = [(int(here), int(refused)) for r, here, _, refused in crowd if r == radio]
-            if not seen or any(s != (CROWD, 1) for s in seen):
+            if not seen or any(s != (limit, 1) for s in seen):
                 faults.append("radio %s: the simulated chip counted (there, refused): %s" % (radio, seen))
-    elif not joined or int(joined[-1]) < NETWORKS:
-        faults.append("the simulated client joined %s network(s) of %d" % (joined[-1] if joined else "no", NETWORKS))
+    elif not joined or int(joined[-1]) < networks:
+        faults.append("the simulated client joined %s network(s) of %d" % (joined[-1] if joined else "no", networks))
+    if "reseaux" in m:
+        for key in [k for k in m if k.startswith("reseaux")] + ["noms_gardes"]:
+            want = {"reseaux": ALL, "noms_gardes": 6}.get(key, ALL - 1)
+            if m.get(key) != want:
+                faults.append("%s: %s, not %d" % (key, m.get(key), want))
+        # cake once and rules on two hooks after a restart of the Wi-Fi; nothing left without a limit, nor after the network. U-APSD
+        # said by the driver for both bands, and asked for by the settings of both
+        for key, want in (("limites", 12), ("limites_enlevees", 0), ("limites_du_parti", 0), ("uapsd", 22)):
+            if m.get(key) != want:
+                faults.append("%s: %s, not %d" % (key, m.get(key), want))
     bad = [line for line in wave.splitlines() if "BAD" in line]
     if bad:
         faults.append("%d wrong message(s) seen by the simulated chip, first: %s" % (len(bad), bad[0].strip()))
@@ -58,6 +74,11 @@ def verdict(console, wave, name=""):
         faults.append("thermal guard: %d radio(s) not back to all antennas when cool" % m.get("antennes_restees", -1))
     if "=== THERMAL" in console and not name.endswith("B") and m.get("antennes", 0) < 2:
         faults.append("thermal guard: %d of 2 radios on one antenna when hot" % m.get("antennes", 0))
+    # The channel at night (F4) needs the load of each channel, which only our driver gives (patch 0059)
+    if "=== CHANNEL" in console and not name.endswith("B"):
+        got = tuple(m.get(k) for k in ("canal_avant", "canal_apres", "canal_ensuite", "canal_reglage", "reseaux_24"))
+        if got != (11, 1, 1, 1, 2):
+            faults.append("the channel at night: before, after, the next time, in the settings, networks: %s" % (got,))
     # Beacon protection off on the WPA3 network with our driver (plan A, wifi-scripts/i29.uc), which has no beacon key;
     # MaxLinear's (plan B) keeps OpenWrt's default
     if "beacon_prot_on" in m and not name.endswith("B") and (m["beacon_prot_on"] > 0 or m.get("beacon_prot_off", 0) < 1):

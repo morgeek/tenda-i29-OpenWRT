@@ -367,7 +367,7 @@ T162. On image 14, `losses` says `gswipr_p15 out=0` and `ethtool -S lan0` shows 
 
 - **The cause, read in the vendor's source and seen on the i29:** a frame that the CPU sends to `lan0` has the mark "redirect", and the counters of port 15 pass over such frames. They only count what the switch
   sends by itself, which never happens without hardware forwarding. Tenda's system shows it too: 57,826,496 unicast frames, but no broadcast and no multicast frame, although Linux had sent 347,887 frames by that port
-  ([readings of 2026-12-16](../../tests/fixtures/stock-2026-12-16/README.md)).
+  ([readings of 2026-12-16](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy/tests/fixtures/stock-2026-12-16)).
 - **Where they are counted:** in the table of the redirected frames, and the vendor counts this port with that table alone. It does not trust one reading of it: it reads each counter 20 times.
 - **From patch `0021` on**, `out` of `gswipr_p15` and `gswip_tx_redirect` of `ethtool -S lan0` come from that table, by the median of 15 readings. `gswip_tx_redirect_drop` is what the port dropped; `tx_drop` may count the same frames.
 - **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut) says it in a minute.
@@ -483,13 +483,14 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0028` | Writes in the kernel log the frames of an unknown Wi-Fi network (D16) | Always on |
 | `0029` | Fewer empty ticks of the timer that serves the Wi-Fi (S17) | `umt_adaptive`, on by default |
 | `0030` | Frames that the chip was about to give back [when it stopped](../../research/kernel-6.12/datapath/README.md) (T257) | `tx_frames_late` of the Wi-Fi driver: 1 waits, 2 finds them too |
+| `0031` | The VLAN table of the switch of `lan1`, [by number](../../research/kernel-6.12/datapath/README.md) (W29) | Only when the bridge filters VLANs |
 
 `0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts the defaults of the image back.
 
 **Corrected on 2026-12-22 (evening):** in the first versions of `0009`, each CPU used its own return port **even with everything off**. An audit found it. `dev` has the corrected one.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
-The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0026` since image 16 (§55), `0027` to `0029` since image 18.1 (§63). `0030` has not run there yet. The detour `0006` has never been switched on.
+The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0026` since image 16 (§55), `0027` to `0029` since image 18.1 (§63). `0030` and `0031` have not run there yet. The detour `0006` has never been switched on.
 
 ## Test on the i29
 

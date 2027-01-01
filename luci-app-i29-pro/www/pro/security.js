@@ -3,7 +3,7 @@
 
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t;
-    var cap = ctx.cap, callApi = ctx.callApi, toast = ctx.toast;
+    var callApi = ctx.callApi, toast = ctx.toast;
     var askConfirm = ctx.askConfirm, refreshAll = ctx.refreshAll;
 
     function loadConfigDiff() {
@@ -166,10 +166,9 @@
       }
 
       var itb = $('inv-tbody'); clearEl(itb);
-      var keys = ['thermal_guard', 'temp_ok', 'ppa_lan', 'ppa_wan', 'watchdog', 'steerd', 'mem_ok', 'overlay_ok', 'ucloud_stopped', 'cron_clean'];
+      var keys = ['thermal_guard', 'temp_ok', 'watchdog', 'steerd', 'mem_ok', 'overlay_ok'];
       var ch = hl.checks || {};
       if (d.steering && !d.steering.enable) keys = keys.filter(function (k) { return k !== 'steerd'; });   // off by choice: nothing to check
-      if (!cap('ppa')) keys = keys.filter(function (k) { return k !== 'ppa_lan' && k !== 'ppa_wan' && k !== 'ucloud_stopped' && k !== 'cron_clean'; });
       keys.forEach(function (k) {
         var tr = ce('tr');
         var td1 = ce('td', '', t('inv_' + k)); td1.dataset.label = t('th_invariant');

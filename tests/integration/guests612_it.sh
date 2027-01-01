@@ -16,7 +16,7 @@ for try in 1 2 3 4; do
 			[ -f "$r" ] && sed -i 's|https://downloads\.openwrt\.org|https://ftp.halifax.rwth-aachen.de/openwrt|g' "$r"
 		done
 	fi
-	if { apk update && apk add --cache-dir /tmp/apk-cache wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full nftables; } >/tmp/apk.log 2>&1; then
+	if { apk update && apk add --cache-dir /tmp/apk-cache wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full nftables tc-tiny iperf3; } >/tmp/apk.log 2>&1; then
 		ok_apk=1; break
 	fi
 	[ "$try" -lt 4 ] && sleep $((try * 5))
@@ -93,6 +93,45 @@ yes home0 1 "the home network still reaches the cable"
 echo "=== isolation off in /pro/"
 guest 24g guest0 false; guest 5g guest1 false; apply
 yes guest0 4 "guests see each other again, from one band to the other"
+
+echo "=== speed limits (W32): the real rules, on frames grouped by the kernel as on the i29"
+rate() { # SECTION DOWN UP DEV_DOWN DEV_UP, kb/s
+	R=$(echo "{\"section\":\"$1\",\"down_kbps\":$2,\"up_kbps\":$3,\"dev_down_kbps\":$4,\"dev_up_kbps\":$5}" | lua /usr/libexec/rpcd/i29pro call setQosConfig 2>&1)
+	case $R in *'"ok":true'*) ok "limits of $1: $2 $3 $4 $5" ;; *) ko "limits of $1: $2 $3 $4 $5: $R" ;; esac
+}
+speed() { ip netns exec "$1" iperf3 -c 192.0.2.1 -t 3 -O 1 -f k $2 2>&1 | awk '/receiver/ { print int($7) }'; }	# kb/s; $2 = -R: downwards
+near() { [ "${1:-0}" -gt $(($2 * 6 / 10)) ] && [ "$1" -lt $(($2 * 12 / 10)) ] && ok "$3: $1 kb/s for $2" || ko "$3: ${1:-nothing} kb/s for $2"; }
+free() { [ "${1:-0}" -gt 100000 ] && ok "$2: $1 kb/s" || ko "$2: ${1:-nothing} kb/s"; }
+ip netns exec lan0 iperf3 -s -D
+free "$(speed guest0)" "no limit at the start"
+rate radio0_1 0 0 4000 8000
+near "$(speed guest0)" 8000 "a guest sends"; near "$(speed guest0 -R)" 4000 "a guest receives"
+free "$(speed home0 -R)" "the main network of the band keeps its speed"
+nft list table netdev i29_rates | grep -q 'br-lan\|lan0' && ko "rules on the bridge or on a socket" || ok "no rule on the bridge nor on a socket: the switch goes on by itself"
+# Two devices of one network: each has its own limit; the limit of the network upwards holds them together
+ip -n guest0 link add d2 link c-guest0 type macvlan mode bridge; ip netns add second; ip -n guest0 link set d2 netns second
+ip -n second addr add 192.0.2.9/24 dev d2; ip -n second link set d2 up
+ip netns exec lan0 iperf3 -s -D -p 5202
+two() { ip netns exec second iperf3 -c 192.0.2.1 -p 5202 -t 3 -O 1 -f k $1 2>&1 | awk '/receiver/ { print int($7) }' > /tmp/second & A=$(speed guest0 $1); wait $!; B=$(cat /tmp/second); }
+two; near "$A" 8000 "two guests send, the first"; near "$B" 8000 "and the second"
+two -R; near "$A" 4000 "two guests receive, the first"; near "$B" 4000 "and the second"
+rate radio0_1 0 8000 0 0; two; near $((${A:-0} + ${B:-0})) 8000 "a limit for the whole network, both send"
+H1=$(nft -a list table netdev i29_rates); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+[ "$H1" = "$(nft -a list table netdev i29_rates)" ] && ok "--reapply leaves good limits alone" || ko "--reapply wrote good limits again"
+nft delete table netdev i29_rates; lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+near "$(speed guest0)" 8000 "rules lost, then --reapply"
+apply; lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+near "$(speed guest0)" 8000 "the Wi-Fi started again: the limit is back"
+if tc qdisc add dev lan0 root cake 2>/dev/null; then
+	tc qdisc del dev lan0 root
+	rate radio0_1 6000 0 0 0; near "$(speed guest0 -R)" 6000 "a limit for the whole network, downwards (cake)"
+	tc qdisc del dev guest0 root; lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1; tc qdisc show dev guest0 | grep -q 'cake.*bandwidth 6Mbit' && ok "--reapply puts cake back" || ko "cake is not back"
+else
+	echo "  skipped: this kernel has no cake"
+fi
+rate radio0_1 0 0 0 0; free "$(speed guest0)" "0 takes the limits away"
+nft list table netdev i29_rates >/dev/null 2>&1 && ko "the table stays" || ok "and the table"
+killall iperf3; ip netns del second
 
 echo "=== a guest network from before this option, after an upgrade"
 uci set wireless.radio0_1.isolate=1; uci set wireless.radio1_1.isolate=1

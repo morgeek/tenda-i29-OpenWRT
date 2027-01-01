@@ -158,7 +158,7 @@
   }
 
   // Multilingual synchronization
-  // What this image can do (getStatus.caps on Linux 6.12; nothing on the stock system, which offers everything).
+  // What this image can do (getStatus.caps; without it, everything is offered).
   // data-cap="x" is hidden when caps.x is false, data-cap-only="x" unless caps.x is true: no control without an effect.
   function cap(name) {
     var c = state.lastData && state.lastData.caps;
@@ -173,11 +173,6 @@
     if (c) document.querySelectorAll('[data-cap]').forEach(function (el) { show(el, c[el.getAttribute('data-cap')] !== false); });
     document.querySelectorAll('[data-cap-only]').forEach(function (el) { show(el, !!(c && c[el.getAttribute('data-cap-only')])); });
     if (!c) return;
-    if (I18N && I18N.setVariant && !state.variant) {   // the texts of the 6.12 image, from the first answer on
-      state.variant = '_ow'; I18N.setVariant('_ow'); I18N.applyDom(document);
-      $('page-title').textContent = t('tab_' + state.tab);
-      $('poll-btn').textContent = state.paused ? t('resume') : t('pause');
-    }
     // Controls never tried on a real i29: take data-untried off the title in index.html once a trial has succeeded.
     document.documentElement.style.setProperty('--untried', JSON.stringify(t('untried')));
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
@@ -498,7 +493,7 @@
   function renderBanners(d) { if (alertsMod) alertsMod.renderBanners(d); }
 
   // Socket names printed on the case: eth1 = LAN0/PoE, eth0_4 = LAN1.
-  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1', lan0: 'LAN0/PoE', lan1: 'LAN1' };   // stock names, then Linux 6.12's
+  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1', lan0: 'LAN0/PoE', lan1: 'LAN1' };   // the names of Tenda's system, then those of Linux
 
   // Replaces the Linux names by the socket names, in any text: 'eth1.20' reads 'LAN0/PoE VLAN 20'.
   function socketText(txt) {
@@ -592,11 +587,13 @@
   function syncRadioWidths() { if (wifiMod) wifiMod.syncRadioWidths(); }
   function hydrateRadioCfgForm(d, force) { if (wifiMod) wifiMod.hydrateRadioCfgForm(d, force); }
   function hydrateGuestForm(d, force) { if (wifiMod) wifiMod.hydrateGuestForm(d, force); }
+  function hydrateRatesForm(force) { if (wifiMod) wifiMod.hydrateRatesForm(force); }
   function openNet(sec, part) { if (wifiMod) wifiMod.openNet(sec, part); }
   function eachNet(call) { return wifiMod.eachNet(call); }
   function netNames() { return wifiMod.netNames(); }
   function netSecs() { return wifiMod.netSecs(); }
   function secBand(sec) { return wifiMod.secBand(sec); }
+  function readRates() { return wifiMod.readRates(); }
   function renderRoamEvents() { if (wifiMod) wifiMod.renderRoamEvents(); }
   function renderNdrCard(d) {
     var nb = $('ndr-badges'), nab = $('ndr-allow-badges'), ntb = $('ndr-tbody');
@@ -1546,6 +1543,7 @@
     netNames: netNames,
     netSecs: netSecs,
     secBand: secBand,
+    readRates: readRates,
     saveAbSnap: saveAbSnap,
     saved: saved,
     state: state,
@@ -1600,7 +1598,7 @@
   var extParityMod = window.I29_EXT_PARITY ? window.I29_EXT_PARITY.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
     callApi: callApi, toast: toast, askConfirm: askConfirm,
-    hydrateGuestForm: hydrateGuestForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed
+    hydrateGuestForm: hydrateGuestForm, hydrateRatesForm: hydrateRatesForm, editing: editing, saved: saved, socketText: socketText, fmtLinkSpeed: fmtLinkSpeed, refreshAll: refreshAll
   }) : null;
   function syncPortMode() { if (extParityMod) extParityMod.syncPortMode(); }
   function loadExtendedParity() { if (extParityMod) extParityMod.loadExtendedParity(); }

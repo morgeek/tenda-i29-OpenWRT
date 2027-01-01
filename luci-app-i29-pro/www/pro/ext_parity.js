@@ -4,13 +4,21 @@
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
     var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm;
-    var hydrateGuestForm = ctx.hydrateGuestForm, editing = ctx.editing, saved = ctx.saved, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed;
+    var hydrateGuestForm = ctx.hydrateGuestForm, editing = ctx.editing, saved = ctx.saved, socketText = ctx.socketText, fmtLinkSpeed = ctx.fmtLinkSpeed, refreshAll = ctx.refreshAll;
 
     function syncPortMode() {
       var p = (state.lanPorts || []).filter(function (x) { return x.iface === $('port-spd-if').value; })[0];
       if (p) $('port-spd-mode').value = p.mode;
     }
     if ($('port-spd-if')) $('port-spd-if').addEventListener('change', syncPortMode);
+
+    // The RADIUS server that the band has now. Its secret is never read back
+    function syncRadius() {
+      var p = ((state.lastData && state.lastData.primary_ssids) || {})[$('rad-band').value] || {};
+      $('rad-srv').value = p.auth_server || '';
+      $('rad-port').value = String(p.auth_port || 1812);
+    }
+    if ($('rad-band')) $('rad-band').addEventListener('change', syncRadius);
 
     function loadExtendedParity() {
       callApi('getExtendedStatus').then(function (r) {
@@ -75,11 +83,13 @@
           } else {
             ub.appendChild(ce('span', 'badge', t(r.uplink.enabled ? 'ext_up_wait' : 'disabled')));
           }
+          if (r.uplink.wifi_off) ub.appendChild(ce('span', 'badge badge-bad', t('ext_up_off')));
         }
         if (r.web_timeout_s != null && !editing('webto-form')) {
           $('webto-in').value = String(r.web_timeout_s);
           if (state.lastData && state.lastData.caps) state.idleSec = Number(r.web_timeout_s) || 0;
         }
+        if ($('radius-form') && !editing('radius-form')) syncRadius();
         if (r.load_balance && !editing('lb-form')) {
           $('lb-en').checked = !!r.load_balance.enabled;
           $('lb-max').value = String(r.load_balance.max_clients || 32);
@@ -108,18 +118,9 @@
         }
       }).catch(function () {});
       callApi('getQosConfig').then(function (q) {
-        if (!q || !$('qos-en')) return;
-        if (!editing('qos-form')) {
-          $('qos-en').checked = !!q.enabled;
-          $('qos-if').value = q.iface || 'wlan0.1';
-          $('qos-down').value = String(q.down_kbps || 0);
-        }
-        if (q.live != null && $('qos-badges')) {   // what the kernel runs, not what was saved
-          clearEl($('qos-badges'));
-          $('qos-badges').appendChild(ce('span', 'badge ' + (q.live ? 'badge-ok' : (q.enabled ? 'badge-bad' : '')),
-            q.live ? t('ext_qos_live', { band: q.iface === 'wlan2.1' ? '5 GHz' : '2.4 GHz', rate: q.live }) : t(q.enabled ? 'ext_qos_dead' : 'disabled')));
-        }
-        if ($('qos-ppa-note')) $('qos-ppa-note').hidden = !q.ppa_active;
+        if (!q || !q.nets) return;
+        state.rates = q.nets;
+        ctx.hydrateRatesForm(false);
       }).catch(function () {});
     }
     if ($('dhcp-pool-form')) {
@@ -144,16 +145,6 @@
         callApi('setLanPortSpeed', { iface: $('port-spd-if').value, mode: $('port-spd-mode').value }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) { saved('port-spd-form'); if (document.activeElement) document.activeElement.blur(); }
-          if (r.ok) loadExtendedParity();
-        });
-      });
-    }
-    if ($('qos-form')) {
-      $('qos-form').addEventListener('submit', function (e) {
-        e.preventDefault();
-        callApi('setQosConfig', { enabled: $('qos-en').checked, iface: $('qos-if').value, down_kbps: Number($('qos-down').value || 0), up_kbps: 0 }).then(function (r) {
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) { saved('qos-form'); if (document.activeElement) document.activeElement.blur(); }
           if (r.ok) loadExtendedParity();
         });
       });
@@ -335,7 +326,7 @@
         e.preventDefault();
         callApi('setRadiusSsid', { band: $('rad-band').value, auth_server: $('rad-srv').value.trim(), auth_port: Number($('rad-port').value || 1812), auth_secret: $('rad-sec').value }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) $('rad-sec').value = '';
+          if (r.ok) { $('rad-sec').value = ''; saved('radius-form'); refreshAll(true); }
         });
       });
     }

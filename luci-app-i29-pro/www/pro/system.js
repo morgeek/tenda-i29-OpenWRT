@@ -3,7 +3,7 @@
 
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
-    var cap = ctx.cap, callApi = ctx.callApi, ubusRpc = ctx.ubusRpc, toast = ctx.toast;
+    var callApi = ctx.callApi, ubusRpc = ctx.ubusRpc, toast = ctx.toast;
     var fmtBytes = ctx.fmtBytes, fmtDur = ctx.fmtDur;
     var loadHardwareOverview = ctx.loadHardwareOverview, renderOverview = ctx.renderOverview;
 
@@ -21,9 +21,7 @@
 
     function renderLogsFiltered() {
       var q = $('log-filter').value.trim().toLowerCase();
-      var hideDbg = !!($('log-hide-dbg') && $('log-hide-dbg').checked);
       var out = state.logs.filter(function (l) {
-        if (hideDbg && l.indexOf('td_multiap_steer: DBG') !== -1) return false;
         return !q || l.toLowerCase().indexOf(q) !== -1;
       });
       $('log-out').textContent = out.length ? out.join('\n') : t('no_log_lines');
@@ -144,11 +142,9 @@
       var sec = (state.lastData && state.lastData.security) || {}, tb = $('tune-badges'); clearEl(tb);
       [
         ['tune_rps', sec.rps_enabled],
-        ['tune_reboot', sec.sched_reboot_off],
-        ['tune_scan', sec.bg_scan_off],
         ['tune_ecdsa', sec.tls_key_type === 'ec'],
         ['tune_sysctl', sec.sysctl_hardened]
-      ].filter(function (it) { return cap('ppa') || (it[0] !== 'tune_reboot' && it[0] !== 'tune_scan'); }).forEach(function (it) {
+      ].forEach(function (it) {
         tb.appendChild(ce('span', 'badge ' + (it[1] ? 'badge-ok' : 'badge-warn'), t(it[0]) + ': ' + (it[1] ? 'ON' : 'OFF')));
       });
 
@@ -206,11 +202,8 @@
         db.appendChild(ce('span', 'badge ' + (s.nl80211_zero_fork ? 'badge-neutral' : 'badge-warn'),
           s.nl80211_zero_fork ? t('daemon_nl_on') : t('daemon_nl_fb', { n: s.fast_forks || 2 })));
       }
-      if (s.gswip_direct_ioctl || (s.caps && s.caps.gswip_ioctl)) {
-        db.appendChild(ce('span', 'badge badge-neutral', t('daemon_gswip_ioctl')));
-      }
       if (s.caps) {
-        ['mtlk', 'ppa', 'gswip', 'eip97'].forEach(function (k) {
+        ['eip97'].forEach(function (k) {
           if (s.caps[k]) db.appendChild(ce('span', 'badge badge-neutral', k.toUpperCase()));
         });
       }

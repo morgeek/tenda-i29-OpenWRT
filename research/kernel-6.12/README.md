@@ -195,6 +195,26 @@ The port follows OpenWrt 25.12.6. [`port/openwrt-update.sh`](port/openwrt-update
 OpenWrt has corrected since then to 25.12.7, the web server first (a hole that needs no password), and the kernel from 6.12.112 to 6.12.122 (T184).
 Before the next kernel, read K7 in [`port/apply.sh`](port/apply.sh). The build stops on any other version.
 
+### What the port has changed since our commit
+
+Our base is `04bbf10` (2026-12-13), between its alpha 5 and its alpha 6. Read up to **alpha 10** (`abb4fdc`, 2026-12-31). The port has the same processor and Wi-Fi chip, with another firmware (`gen6`, ours is `gen6b`). A change is taken by itself: our patches do not apply on its present head ([why](../../docs/history/SIMILAR_PROJECTS.md#upstream-fixes-since-our-base), with its former commit numbers).
+
+| Commit | What it does | Here |
+|---|---|---|
+| `28563bb`, `802c1d7`, `82dc8bf` | Several networks, reload and restart of the firmware | Ours: `0002`, `0009` |
+| `c710671` | Statuses, locks, scan, beacons | Ours: `0031` to `0052`, read point by point |
+| `8899e18` | Upload from the Wi-Fi to the cable | Taken: `0013`, `datapath/0006` |
+| `9d25500` | Group frames | Ours: `0010`, with the bit of our chip |
+| `90d9760` | Flow table read again when a network appears | Not needed: `flow_offloading` is off, the i29 is a bridge |
+| `26851e8` | Bytes, retries and failures of each device, counted by the firmware | To compare with ours (`0022`, `0029`, `0030`, `0057`): what is missing goes with W9 |
+| `f0c88c3` | The chip stops before its memory is given back | Taken: `0073`. Its change of the switch driver is not needed here |
+| `25029e5` | VLANs of the switch | Taken: `datapath/0031`, without its change for those who have no VLAN |
+| `ff1f0b9`, `e2669d7` | Client mode; the bridge behind a client is off there, its firmware refuses it | W12 |
+| `89fc2d5`, `abb4fdc` | Hardware table for routed traffic, PPPoE | F12: the i29 routes nothing |
+| OpenWrt 25.12.7 | Security updates | Taken by `openwrt-update.sh`, above |
+
+The numbers W and F are lines of [the plan](../../docs/PLAN.md).
+
 ### The same bytes twice
 
 Two builds of one commit give the same images (T185). Anybody can build again the image that runs on an i29, and check that it holds nothing
@@ -247,6 +267,9 @@ python3 tools/make_release.py ARTIFACT /build/one ~/i29-release-to-publish
   are the bytes of the CI, `guard.img` and `i29-install` those of the other build on that PC. OpenWrt takes versions and dates from git, so the archive keeps the one commit of the port and of each feed, without the content of a file.
 - **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**, but for one: the microcode of the
   sockets, `phy11g_ip_BE.bin`, which must be in each image and is published by [the maintainer's decision](../../docs/PLAN.md#decisions-in-force). `LICENSES.md` says that it is not free. `--draft` goes on, and writes in the folder that it must not be published.
+- **`--wifi FACTORY.bin`** (A60) adds one image, `i29-pro-COMMIT.bin`: the main image complete with the nine Wi-Fi files of the i29, taken from Tenda's official firmware, and their licence, `WIFI_LICENSE.txt`, from the same firmware. The ten files are known by their checksums. The result is
+  read again: these nine files and nothing else have changed. The image without them stays beside it, since the source gives that one. It is for the updates (`/pro/`, `sysupgrade`): a reset to the factory settings then keeps the Wi-Fi. The first installation still goes through the guide.
+  Tried on 2026-12-31 with Tenda's files and an image of the CI: nine files more, nothing else changed, the same bytes twice.
 - **Somebody who receives the folder** follows [the guide](../../docs/guides/FIRST_FLASH_6.12.md).
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a

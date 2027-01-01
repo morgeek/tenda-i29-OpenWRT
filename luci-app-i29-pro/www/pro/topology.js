@@ -53,7 +53,7 @@
       if (nb) nb.click();
     }
 
-    var pg = d.ping || {}, sys = d.system || {}, ppa = d.ppa || {}, th = d.thermal || {};
+    var pg = d.ping || {}, sys = d.system || {}, th = d.thermal || {};
     var ports = d.ports || [], p0 = ports[0] || {}, names = getSavedNames(), stas = d.stations || [];
     var knownSet = {}; (d.known_macs || []).forEach(function (m) { knownSet[m.toLowerCase()] = true; });
     var hasKnown = !!(d.known_macs && d.known_macs.length);
@@ -65,8 +65,7 @@
     (d.radios || []).forEach(function (r) { if (r.band === '5 GHz') r5 = r; else if (r.band === '2.4 GHz') r2 = r; });
     var st5 = stas.filter(function (s) { return s.band === '5 GHz'; }).sort(function (a, b) { return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0)); });
     var st2 = stas.filter(function (s) { return s.band !== '5 GHz'; }).sort(function (a, b) { return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0)); });
-    var hwPct = (ppa.bridge_hw_pct != null) ? ppa.bridge_hw_pct : ppa.hw_ratio_pct;
-    var hwRatio = !cap('ppa') ? ethNow + ' Mbps' : ((hwPct != null) ? ('PPA ' + hwPct + '% HW') : 'PPA HW');
+    var linkTxt = ethNow + ' Mbps';
     var modeTxt = (state.modeStatus && state.modeStatus.mode === 'router') ? 'ROUTER' : 'AP';
 
     // Animated Trunk edge: Gateway -> i29 Pro
@@ -74,7 +73,7 @@
     svg.appendChild(mk('path', { d: 'M162,148 L288,148', class: 'topo-edge ' + (trunkOk ? 'topo-edge-ok' : '') }));
     if (trunkOk) svg.appendChild(mk('path', { d: 'M162,148 L288,148', class: 'topo-flow topo-flow-ok' }));
     svg.appendChild(mk('text', { x: 225, y: 136, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, socketText(p0.name || 'eth1') + ' ' + (p0.up ? fmtLinkSpeed(p0.speed) : '—')));
-    svg.appendChild(mk('text', { x: 225, y: 164, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, hwRatio));
+    svg.appendChild(mk('text', { x: 225, y: 164, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, linkTxt));
 
     // Animated Radio edges: i29 Pro -> 5 GHz & 2.4 GHz
     svg.appendChild(mk('path', { d: 'M468,128 C504,128 504,74 540,74', class: 'topo-edge topo-edge-primary' }));
@@ -112,8 +111,7 @@
       ? ('Wi-Fi ' + topoWifiC + '°C • CPU ' + th.soc_temp_c + '°C')
       : ((th.temp_c != null ? th.temp_c : '-') + '°C');
     apG.appendChild(mk('text', { x: 378, y: 185, 'text-anchor': 'middle', class: 'topo-sub' }, topoTempLbl));
-    var hwFlows = (ppa.bridge_hw != null) ? ((ppa.bridge_hw || 0) + (ppa.route_hw || 0)) : null;
-    apG.appendChild(mk('text', { x: 378, y: 202, 'text-anchor': 'middle', class: 'topo-sub' }, (sys.mem_avail_kb ? (sys.mem_avail_kb / 1024).toFixed(1) + 'M RAM' : '') + (hwFlows != null ? (' • ' + hwFlows + ' HW') : '')));
+    apG.appendChild(mk('text', { x: 378, y: 202, 'text-anchor': 'middle', class: 'topo-sub' }, (sys.mem_avail_kb ? (sys.mem_avail_kb / 1024).toFixed(1) + 'M RAM' : '')));
     apG.addEventListener('click', function () { goTab('system'); });
     apG.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); goTab('system'); } });
     svg.appendChild(apG);

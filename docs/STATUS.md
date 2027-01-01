@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-31. What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2027-01-01. What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -14,8 +14,8 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its Wi-Fi files** | In the image itself. A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
 | **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
-| **On `main`** | `fa4872d` (`v6.60`): 88 commits after the image of the i29. Its kernel, its drivers and their patches are those of `v6.2`. The rest (`/pro/` and `rpcd` in modules, readings moved to C) ran on the i29 in part only |
-| **On `dev`** | After `v6.60`: the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). **Nothing of it has run on the i29** |
+| **On `main`** | `5001525` (2027-01-01, `#264`): the same files as `dev` at `026e9a6`, every check green there. Since the image of the i29: `/pro/` and `rpcd` in modules, readings moved to C (`v6.60`, ran on the i29 in part only); then the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). **Nothing of what comes after `v6.60` has run on the i29** |
+| **On `dev`** | More than `main`: what Tenda's system does and ours did not (T265: [the comparison](#compared-with-tendas-system), its lines that say *closed*, and the VLANs of the switch). **Nothing of it has run on the i29** |
 | **Next** | One image of `dev`, then its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
@@ -41,7 +41,7 @@ A release waits until every line is proven **on the i29**, or is written here as
 | R11 | 12 h of TCP and UDP | Not started | — | E62 |
 | R12 | No kernel fault, no DMA error, no memory that grows | Under way | None on images 12 to 15; `24 h 01` on image 15: `0` warnings/OOM/DMA errors, `MemAvailable 18.9 MB`, `SUnreclaim 16.0 MB` steady (§51) | A long run with the trend of the memory |
 | R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13; `69.2 °C` SoC / `60.0 °C` Wi-Fi after `24 h 01` on image 15 (§51) | D18 corrected on the i29, 24 h, then an hour with everything loaded (E64) |
-| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `#261` (T262) | Both with the release candidate |
+| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `026e9a6` (`dev`, 2026-12-31) | Both with the release candidate |
 | R15 | The i29 runs one CI image, unchanged | **Not now** | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Since `v6.2` the pages and the Lua modules are newer than the image | One image of `dev`, then the same comparison |
 
 First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go) hold today. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
@@ -64,27 +64,33 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 ## Compared with Tenda's system
 
-[Objective 8](PLAN.md#the-goal) is read here: what Tenda's system does, and where ours stands. All of it is due in the end, but its cloud and its controller. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](history/STOCK_UI_PARITY.md), our code.
+[Objective 8](PLAN.md#the-goal) is read here: what Tenda's system does, and where ours stands. **All of it is due before `v6.0.0`** (maintainer, 2026-12-31), but its cloud and its controller. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](history/STOCK_UI_PARITY.md), our code.
 
 | Function of Tenda's system | Ours | Line |
 |---|---|---|
-| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden, never run | F4, W24 |
+| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden: it has chosen on the simulated system, never on the i29 | F4, W24 |
 | Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). `/pro/` refuses both until channel 52 has passed | W7 |
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
-| 127 clients per band | 64, accepted by the maintainer for `v6.0.0` | W8 |
+| 127 clients per band (64 for each network at the start) | 64 at the start, 127 by a choice in `/pro/` (`0072`): on simulated radios only | W8 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
-| Client mode: joins another access point | None | W12 |
-| SNMP | Not in the image | F7 |
-| Uplink check that restarts the Wi-Fi or the i29 | Written, off by default. It has never had to act | F8 |
+| Uplink check that switches the Wi-Fi off, or restarts the i29 | In `/pro/`, an alert only at the start. It has acted on a virtual machine, never on the i29 | F8 |
 | Packet counters, time set by hand | **On the i29**: the counters answer, a false date is refused (HWF §60) | Done |
 | Read-only account | In the image, nobody has signed in with it | U1 |
-| Network mode (b/g/n/ax), MU-MIMO, OFDMA, air time | No control. Air time and MU-MIMO were [never on](reference/TENDA_WIFI_COMMANDS.md#in-short) in Tenda's own files | F9 |
-| WMM, U-APSD | In `/pro/`, without a trial | W11 |
+| Network mode (b, g, n, ax), devices of 802.11b, time between two keys | In the driver (`0071`) and in `/pro/`. The mode is closed until its trial, the time between two keys is open | F9 |
+| 7 networks on 2.4 GHz, 4 on 5 GHz | In `/pro/`, closed until the trial: 2 on each until then. All eleven at once on the simulated system | W31 |
+| Limits of speed for each device and each network, both ways | In `/pro/`, none at the start. Measured in a container; the former limit, for a whole band, was only set on the i29 (E34) | W32 |
+| Devices spread between several access points (off there at the start) | Between the bands of one i29 only | F1 |
+| MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
+| Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |
+| Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). Wanted after the release: W12, F12 | — |
+| WMM, U-APSD, WPA2 with a RADIUS server | WMM is closed in `/pro/` until the trial of the network mode. **U-APSD was a box without an effect:** the driver never said that the chip has it. It does since `0074`, closed until its trial. RADIUS is in `/pro/`, open: joined on simulated radios with the server of the image, never on the i29 | F9, W11 |
+| A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
+| RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
 | Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 
-**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), the load of the channels (there), the RTS threshold (kept by the driver since `0068`, hidden: W25), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
+**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), SNMP (F7b), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
 **Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
 **Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 

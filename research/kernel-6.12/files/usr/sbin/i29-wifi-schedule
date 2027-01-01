@@ -17,7 +17,8 @@ KNOWN=/tmp/i29_time_known	# written by hotplug.d/ntp/30-i29-wifi-schedule
 
 say() { logger -t i29-wifi-schedule "$*"; }
 block() { sed -n '/^# BEGIN i29-wifi-sched$/,/^# END i29-wifi-sched$/p' "$CRON" 2>/dev/null; }
-slots() { case "$1" in all) echo "radio0_0 radio1_0 radio0_1 radio1_1" ;; *) echo "radio0_1 radio1_1" ;; esac; }
+# "guest": every network but the main one of each band
+slots() { case "$1" in all) n=0-9 ;; *) n=1-9 ;; esac; uci -q show wireless | sed -n "s/^wireless\.\(radio[01]_[$n]\)=wifi-iface\$/\1/p" | tr '\n' ' '; }
 exists() { [ "$(uci -q get "wireless.$1")" = wifi-iface ]; }
 is_off() { [ "$(uci -q get "wireless.$1.disabled")" = 1 ]; }
 

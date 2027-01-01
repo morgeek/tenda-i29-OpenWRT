@@ -116,19 +116,38 @@ function M.setRadioConfig(args, ctx)
 	if code then return { ok = false, refused = code, error = text } end
 	if ht == "auto" then ht = "VHT" .. w end
 
+	-- Without a mode in the request the band keeps its own. The setup assistant asks like that
+	local set, mode = O.radio_mode(band), args.mode
+	if mode == nil or mode == set then
+		mode = set
+	elseif not O.P.mode_std(band, mode) then
+		return { ok = false, error = "Invalid network mode for " .. band }
+	elseif not O.caps().modes then
+		return { ok = false, error = "Another network mode has not been tried on the i29 yet" }
+	end
+	local std, top = O.P.mode_std(band, mode)
+	if w > top then
+		if args.htmode ~= "auto" and args.mode ~= nil then
+			return { ok = false, error = string.format("This network mode allows %d MHz at most", top) }
+		end
+		ht = "VHT" .. top
+	end
+	local more = ""
+	if mode ~= set then more = " && " .. table.concat(O.radio_mode_cmds(rname, mode, std), " && ") end
+
 	backup_once("wireless")
 	-- Nobody can confirm from a band that is silent: the guard waits for the end of the radar check
 	do_config_guard("arm", 60 + cac + (cac > 0 and 30 or 0))
 	if args.txpower == nil then
 		-- power left alone: a channel change must not lower it
 		exec_out(string.format(
-			"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.country='%s' && uci commit wireless",
-			rname, ch, rname, O.P.htmode_to_system(ht, band), rname, cty
+			"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.country='%s'%s && uci commit wireless",
+			rname, ch, rname, O.P.htmode_to_system(ht, band, mode), rname, cty, more
 		))
 	else
 		exec_out(string.format(
-			"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s' && uci commit wireless",
-			rname, ch, rname, O.P.htmode_to_system(ht, band), rname, txp, rname, cty
+			"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s'%s && uci commit wireless",
+			rname, ch, rname, O.P.htmode_to_system(ht, band, mode), rname, txp, rname, cty, more
 		))
 	end
 	fs.remove("/tmp/i29_slow.json")
@@ -164,7 +183,7 @@ function M.auditClientsHe(ctx)
 					elseif det.phy_mode_id == 3 then w5 = w5 + 1
 					else w4 = w4 + 1 end
 					if det.he_160_capable then h160 = h160 + 1 end
-					if det.key_mgmt == "WPA3-SAE" then wpa3 = wpa3 + 1 end
+					if det.key_mgmt:match("^WPA3") then wpa3 = wpa3 + 1 end
 					if (det.nss or 1) >= 2 then m2 = m2 + 1 end
 					if band == "5 GHz" then t5 = t5 + 1; if det.he_160_capable then h5 = h5 + 1 end end
 					local ip = arp_ip[mac] or "-"
@@ -250,8 +269,7 @@ function M.setMacFilter(args, ctx)
 	local exec_out = ctx.exec_out
 	local fs = ctx.fs
 	local sec = tostring(args.section or "")
-	local VALID_SEC = { radio0_0=true, radio1_0=true, radio0_1=true, radio1_1=true }
-	if not VALID_SEC[sec] then return { ok = false, error = "Invalid SSID section" } end
+	if not O.has_net(sec) then return { ok = false, error = "Invalid SSID section" } end
 
 	local mode = tostring(args.mode or "disabled")
 	if mode ~= "disabled" and mode ~= "allow" and mode ~= "deny" then
@@ -382,7 +400,7 @@ function M.steerStation(args, ctx)
 end
 
 function M.managePausedMacs(args, ctx)
-	local apply_ebtables_pause = ctx.apply_ebtables_pause
+	local apply_pause = ctx.apply_pause
 	local fs = ctx.fs
 	local read_paused_macs = ctx.read_paused_macs
 	local writefile_atomic = ctx.writefile_atomic
@@ -410,7 +428,7 @@ function M.managePausedMacs(args, ctx)
 		return { ok = false, error = "Invalid action (expected pause/resume/clear)" }
 	end
 	writefile_atomic(path, #list > 0 and (table.concat(list, "\n") .. "\n") or "", 600)
-	local applied = apply_ebtables_pause(list)
+	local applied = apply_pause(list)
 	fs.remove("/tmp/i29_slow.json")
 	if applied == false then
 		return { ok = false, error = "nftables refused the pause rules (kmod-nft-bridge missing?)", paused_macs = list }

@@ -131,12 +131,15 @@ cp /tmp/w0 /etc/config/wireless
 echo "=== main SSIDs"
 for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mgmt=SAE WPA-PSK WPA-PSK-SHA256|ieee80211w=1" "psk3-aes|wpa_key_mgmt=SAE|ieee80211w=2"; do
 	IFS='|' read -r enc mgmt mfp <<< "$e"
-	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":100,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
-	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=64
+	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":50,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
+	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=50
 	echo '{}' | lua "$PLUGIN" call getStatus > /tmp/st.json 2>/dev/null
 	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
 	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
 done
+
+call setPrimarySsid '{"band":"5g","ssid":"Maison é","encryption":"psk3-aes","key":"secret-key-1","maxassoc":100,"disabled":false}'; good "more devices than the band takes"; confirm
+ap radio1_0 "5 GHz without a limit of its own" "wpa_key_mgmt=SAE"; grep -q '^max_num_sta=' /tmp/ap.conf && ko "a limit of the network is left: $(grep '^max_num_sta=' /tmp/ap.conf)" || ok "no limit of its own: the driver has the one of the band"
 
 echo "=== 802.11r (FT) sets unique nasid accepted by hostapd (T208 / T220)"
 call setPrimarySsid '{"band":"5g","ssid":"Maison FT","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"ft":true,"mobility_domain":"29a0"}'; good "setPrimarySsid ft=true"; confirm
@@ -167,16 +170,82 @@ call setWifiTuning '{"dtim_period":3,"bss_transition":true}'; good "setWifiTunin
 ap radio1_0 "802.11v and DTIM" bss_transition=1 dtim_period=3
 call setWifiTuning '{"dtim_period":2,"bss_transition":false,"beacon_int":200,"rts_threshold":500,"fragm_threshold":1000,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'; good "setWifiTuning, every field"; confirm
 ap radio1_0 "every tuning field reaches hostapd" preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
+uci set wireless.radio1_0.uapsd=0; ap radio1_0 "U-APSD off, as the page writes it where the driver has it (E97)" uapsd_advertisement_enabled=0; uci revert wireless
 # Beacon, an option of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads it on the wifi-device
 for r in radio0 radio1; do
-	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 " ] && ok "$r: beacon set where OpenWrt reads it, no RTS threshold (refused by the driver)" || ko "$r: $(uci show wireless.$r)"
+	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 " ] && ok "$r: beacon set where OpenWrt reads it, no rts_threshold, which hostapd refused once" || ko "$r: $(uci show wireless.$r)"
+	[ -z "$(uci -q get wireless.$r.rts)" ] && ok "$r: the RTS threshold is closed (E86)" || ko "$r: $(uci show wireless.$r)"
 done
+echo rts > /etc/i29pro_trials.conf
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":500}'; good "RTS threshold, opened for its trial"; confirm
+[ "$(uci -q get wireless.radio0.rts) $(uci -q get wireless.radio1.rts)" = "500 500" ] && ok "rts on both radios" || ko "$(uci show wireless | grep rts)"
+ap radio1_0 "OpenWrt's schema takes it" dtim_period=2
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":2347}'; good "no threshold any more"
+uci show wireless | grep -q '\.rts' && ko "$(uci show wireless | grep rts)" || ok "the option is gone"
+call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
+[ "$(uci -q get wireless.radio1.rts)" = 500 ] && ok "the Config Guard puts the threshold back" || ko "$(uci show wireless.radio1)"
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"rts_threshold":2347}'; confirm
+rm /etc/i29pro_trials.conf
+# The network mode, 802.11b, WMM and the renewal of the key (F9), up to the file that hostapd reads: the radio part of it too
+mkdir -p /tmp/nl; cat > /tmp/nl/nl80211.uc <<'EOF'
+// What the i29's driver answers for a radio, as far as OpenWrt's scripts look: Wi-Fi 4, 5 and 6
+let ap = { iftypes: { ap: true }, he_cap_mac: [ 0, 0, 0, 0, 0, 0 ], he_cap_phy: [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
+let band = { ht_capa: 0x63, vht_capa: 0x20, iftype_data: [ ap ] };
+let constants = { NL80211_CMD_GET_WIPHY: 1, NLM_F_DUMP: 0x300 };
+export { constants as 'const' };
+export function request() { return { wiphy_bands: [ band, band ], extended_features: [], cipher_suites: [] }; };
+EOF
+radio_conf() { ucode -L /tmp/nl -L /usr/share/ucode "$SRC/tests/integration/radio612.uc" "$1" > /tmp/radio.conf 2>&1; }
+has() { local what=$1 l; shift; for l in "$@"; do case $l in !*) grep -q "^${l#!}" /tmp/radio.conf && { ko "$what: '${l#!}' is there"; return; } ;; *) grep -qx -- "$l" /tmp/radio.conf || { ko "$what: no line '$l'"; cat /tmp/radio.conf; return; } ;; esac; done; ok "$what"; }
+echo modes > /etc/i29pro_trials.conf
+OFDM="supported_rates=60 90 120 180 240 360 480 540"
+radio_conf radio0; has "2.4 GHz as it starts: Wi-Fi 4 and 6, without 802.11b" ieee80211n=1 ieee80211ax=1 "$OFDM" "basic_rates=60 120 240"
+mode() { call setRadioConfig "{\"band\":\"$1\",\"channel\":\"$2\",\"htmode\":\"$3\",\"mode\":\"$4\",\"country\":\"FR\"}"; good "mode $4"; confirm; }
+mode 24g 6 VHT20 bgnax; radio_conf radio0; has "b/g/n/ax" ieee80211n=1 ieee80211ax=1 !supported_rates !basic_rates
+mode 24g 6 VHT40 bgn; radio_conf radio0; has "b/g/n" ieee80211n=1 !ieee80211ax=1 !supported_rates; grep -q '^ht_capab=\[HT40+\]' /tmp/radio.conf && ok "on 40 MHz" || ko "$(grep ht_capab /tmp/radio.conf)"
+mode 24g 6 VHT20 bg; radio_conf radio0; has "b/g" !ieee80211n=1 !ieee80211ax=1 !supported_rates
+mode 24g 6 VHT20 b; radio_conf radio0; has "802.11b alone" !ieee80211n=1 "supported_rates=10 20 55 110" "basic_rates=10 20"
+mode 24g 6 VHT20 g; radio_conf radio0; has "802.11g alone: no rate of 802.11b is left" !ieee80211n=1 "$OFDM"
+mode 5g 36 VHT80 anac; radio_conf radio1; has "a/n/ac" ieee80211n=1 ieee80211ac=1 vht_oper_chwidth=1 !ieee80211ax=1
+mode 5g 36 VHT40 an; radio_conf radio1; has "a/n" ieee80211n=1 !ieee80211ac=1 !ieee80211ax=1
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"wmm":false}'; bad "WMM off is refused with Wi-Fi 4" '"refused":"wmm"'
+mode 5g 36 VHT20 a; radio_conf radio1; has "802.11a" !ieee80211n=1 !ieee80211ac=1 !ieee80211ax=1
+ap radio1_0 "WMM is on" wmm_enabled=1
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"wmm":false}'; good "WMM off"; confirm
+ap radio1_0 "WMM off is the last word" wmm_enabled=0; [ "$(grep '^wmm_enabled' /tmp/ap.conf | tail -1)" = wmm_enabled=0 ] && ok "after OpenWrt's own line" || ko "$(grep wmm /tmp/ap.conf)"
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"wmm":false}'; confirm; [ "$(uci -q get wireless.radio1_0.hostapd_bss_options)" = "wmm_enabled=0" ] && ok "asked twice, written once" || ko "$(uci show wireless.radio1_0)"
+mode 5g 36 VHT80 anacax; mode 24g 6 VHT20 gnax
+uci show wireless | grep -qE 'hostapd_bss_options|legacy_rates|supported_rates|basic_rates' && ko "left: $(uci show wireless | grep -E 'bss_options|_rates')" || ok "back to the start: nothing is left of the other modes"
+[ "$(uci get wireless.radio0.htmode) $(uci get wireless.radio1.htmode)" = "HE20 HE80" ] && ok "HE20 and HE80 again" || ko "$(uci show wireless | grep htmode)"
+rm /etc/i29pro_trials.conf
+ap radio1_0 "no renewal of its own: hostapd's day"; grep -q wpa_group_rekey /tmp/ap.conf && ko "$(grep rekey /tmp/ap.conf)"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"rekey":3600}'; good "a new key every hour"; confirm
+ap radio1_0 "the renewal reaches hostapd" wpa_group_rekey=3600
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false,"rekey":86400}'; confirm
+[ -z "$(uci -q get wireless.radio1_0.wpa_group_rekey)" ] && ok "a day: nothing in the settings" || ko "$(uci show wireless.radio1_0)"
+# OpenWrt gives a threshold to the driver and never takes it back: wifi-scripts/i29.uc does, before the radio starts
+mkdir -p /tmp/iw; cp "$SRC/research/kernel-6.12/wifi-scripts/i29.uc" /usr/share/ucode/wifi/
+printf '#!/bin/sh\n[ "$*" = "phy phy1 info" ] && cat /tmp/iw/info\n' > /tmp/iw/iw; chmod 755 /tmp/iw/iw
+radio() { PATH=/tmp/iw:$PATH ucode -e "import * as i29 from 'wifi.i29'; let d = { phy: 'phy1', config: $1, interfaces: {} }; i29.prepare(d); print(d.config.rts ?? 'nothing');"; }
+printf 'Wiphy phy1\n\tmax # scan SSIDs: 4\n\tFragmentation threshold: 1000\n' > /tmp/iw/info
+[ "$(radio "{}")" = nothing ] && ok "a driver without a threshold is not told anything" || ko "$(radio "{}")"
+printf '\tRTS threshold: 500\n' >> /tmp/iw/info
+[ "$(radio "{}")" = off ] && ok "a driver that still has one drops it" || ko "$(radio "{}")"
+[ "$(radio "{ rts: 300 }")" = 300 ] && ok "the one of the settings goes first" || ko "$(radio "{ rts: 300 }")"
 uci show wireless | grep -qE 'fragm_threshold|\.wmm=|radio[01]\.short_preamble' && ko "options that OpenWrt ignores: $(uci show wireless | grep -E 'fragm|wmm|preamble')" || ok "no option that OpenWrt ignores is written"
 call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; good "setRadiusSsid"; confirm
 ap radio1_0 "WPA-Enterprise" auth_server_addr=192.168.77.9 auth_server_port=1812 auth_server_shared_secret=radius-secret
 grep -q '^wpa_key_mgmt=.*WPA-EAP' /tmp/ap.conf && ok "with EAP" || ko "key management: $(grep key_mgmt /tmp/ap.conf)"
+# The form of the network has no such choice: saved as it was, for another name, it must not put the former passphrase back
+call getStatus '{}'; echo "$R" | grep -q '"auth_server":"192.168.77.9"' && ok "/pro/ shows the server" || ko "no server in the state"; echo "$R" | grep -q radius-secret && ko "the secret is in the state" || ok "without its secret"
+call setPrimarySsid '{"band":"5g","ssid":"Bureau","encryption":"wpa2","key":"","disabled":false}'; good "another name for it"; confirm
+ap radio1_0 "still WPA-Enterprise" ssid2='"Bureau"' auth_server_addr=192.168.77.9 auth_server_shared_secret=radius-secret; grep -q '^wpa_key_mgmt=.*WPA-EAP' /tmp/ap.conf && ok "with EAP" || ko "key management: $(grep key_mgmt /tmp/ap.conf)"
+call setPrimarySsid '{"band":"24g","ssid":"Bureau","encryption":"wpa2","key":"","disabled":false}'; bad "but not for a band without a server" "Unsupported encryption"
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; good "back to a passphrase"; confirm
 ap radio1_0 "WPA2 again" wpa_key_mgmt=WPA-PSK; grep -q auth_server /tmp/ap.conf && ko "RADIUS server left" || ok "no RADIUS left"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk3-aes","key":"secret-key-1","disabled":false}'; confirm
+call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; confirm
+ap radio1_0 "after WPA3 alone: protected frames are no longer wanted from everyone" ieee80211w=1
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk3-aes","key":"secret-key-1","disabled":false}'; confirm
 
 echo "=== MAC filter"
@@ -217,6 +286,38 @@ call manageMultiPsk '{"section":"radio1_0","action":"delete","id":1}'; good "one
 [ "$(uci show wireless | grep -c =wifi-station)" = 1 ] && ok "one left" || ko "$(uci show wireless | grep station)"
 call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; confirm
 uci show wireless | grep -q wifi-station && ko "keys left" || ok "none left"
+
+echo "=== nobody confirms: the list of the keys and the isolation of the guests go back with the network"
+undone() { call configGuard '{"action":"rollback"}'; good "$1"; sleep 2; }
+keys() { call getStatus '{}'; echo "$R" > /tmp/psk.json; echo "$(jsonfilter -i /tmp/psk.json -e '@.multi_psk.radio1_0.entries[*].label' | tr '\n' ' ')$(uci show wireless | grep -c =wifi-station)"; }
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; good "a first key"; undone "not confirmed"
+[ ! -e /etc/hostapd.psk.radio1_0 ] && [ "$(keys)" = 0 ] && ok "no key, and no list" || ko "$(keys), $(ls /etc/hostapd.psk.radio1_0)"
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Essai","mac":"","key":"other-key-2"}'; confirm
+call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; undone "not confirmed"
+[ "$(keys)" = "Essai 1" ] && ok "the key works again, and the page shows it" || ko "a key that works and that nobody sees: $(keys)"
+call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; confirm
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true,"block_lan":true,"allow_hosts":"192.168.77.9"}'; confirm
+cp /etc/i29pro_guest_iso.conf /tmp/iso0; grep -qx block_5g=1 /tmp/iso0 || ko "no isolation to begin with"
+call configureGuestSsid '{"band":"5g","enabled":false}'; good "the guests switched off"; undone "not confirmed"
+[ "$(uci -q get wireless.radio1_1.disabled)" = 0 ] && cmp -s /tmp/iso0 /etc/i29pro_guest_iso.conf && ok "they are back, still kept out of the home network" || ko "back without their isolation: $(tr '\n' ' ' < /etc/i29pro_guest_iso.conf)"
+
+echo "=== more networks on a band (W31): 7 on 2.4 GHz, 4 on 5 GHz"
+echo networks > /etc/i29pro_trials.conf
+for n in "24g 1" "24g 2" "24g 3" "24g 4" "24g 5" "24g 6" "5g 1" "5g 2" "5g 3"; do
+	call configureGuestSsid "{\"band\":\"${n% *}\",\"slot\":${n#* },\"enabled\":true,\"ssid\":\"Net ${n#* }\",\"key\":\"net-key-${n#* }\",\"isolate\":true}"; confirm
+done
+[ "$(uci show wireless | grep -c '^wireless.radio[01]_[0-9]=wifi-iface')" = 11 ] && ok "eleven networks" || ko "$(uci show wireless | grep '=wifi-iface')"
+for s in radio0_6 radio1_3; do ap $s "the last one, $s" "ssid2=\"Net ${s#*_}\"" wpa_passphrase=net-key-${s#*_} ap_isolate=1; done
+call manageMultiPsk '{"section":"radio0_4","action":"add","label":"Capteur","mac":"","key":"other-key-4"}'; good "a key of its own"; confirm; call setQosConfig '{"section":"radio0_4","up_kbps":900}'; good "a speed limit"
+call configureGuestSsid '{"band":"24g","slot":4,"remove":true}'; good "removed, but not confirmed"; [ ! -e /etc/hostapd.psk.radio0_4 ] && [ ! -s /etc/i29pro_qos.conf ] || ko "its keys or its limit stay"; undone "not confirmed"
+[ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && grep -q other-key-4 /etc/hostapd.psk.radio0_4 && grep -qx radio0_4=0,900,0,0 /etc/i29pro_qos.conf && ok "it is back, with its own keys and its limit" || ko "back without its keys or its limit: $(uci -q get wireless.radio0_4.ssid) $(cat /etc/i29pro_qos.conf)"
+call configureGuestSsid '{"band":"24g","slot":3,"remove":true}'; confirm; cp /etc/config/wireless /tmp/w3
+uci -q get wireless.radio0_3 >/dev/null && ko "not removed" || ok "one in the middle removed"
+sh "$SRC/research/kernel-6.12/files/usr/libexec/i29-wifi-compat"; cmp -s /tmp/w3 /etc/config/wireless && [ "$(uci -q get wireless.radio0_4.ssid)" = "Net 4" ] && ok "at the next start, those after it keep their names, so their keys" || ko "renamed: $(uci show wireless | grep ssid=)"
+call setSsidEnabled '{"section":"radio0_4","enabled":false}'; good "one switched off"; confirm
+for n in "24g 2" "24g 4" "24g 5" "24g 6" "5g 2" "5g 3"; do call configureGuestSsid "{\"band\":\"${n% *}\",\"slot\":${n#* },\"remove\":true}"; good "removed: $n"; confirm; done
+uci delete wireless.radio0_1; uci commit wireless; rm -f /etc/i29pro_trials.conf
+[ "$(uci show wireless | grep -c '=wifi-iface') $(uci show wireless | grep -c =wifi-station)" = "3 0" ] && ok "as before" || ko "left: $(uci show wireless | grep '=wifi-')"
 
 echo "=== network, applied by the real netifd"
 for i in lan0 lan1; do ip link add $i type veth peer name x$i; ip link set x$i up; done

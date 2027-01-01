@@ -22,29 +22,42 @@ function M.enc_for_ui(enc)
 	return enc
 end
 
-function M.htmode_to_system(ht, band)
-	if ht == "auto" then return (band == "5g") and "HE80" or "HE20" end
-	return (ht:gsub("^VHT", "HE"))
+-- The network modes of a band, as Tenda's page names them. OpenWrt has the newest standard in front of the width ("htmode"), and
+-- 802.11b apart ("legacy_rates", or its four rates alone).
+local MODES = {
+	["24g"] = { bgnax = "HE", gnax = "HE", bgn = "HT", gn = "HT", bg = "NOHT", g = "NOHT", b = "NOHT" },
+	["5g"] = { anacax = "HE", anac = "VHT", an = "HT", a = "NOHT" }
+}
+M.RATES_B = { "1000", "2000", "5500", "11000" }
+
+-- What OpenWrt calls the newest standard of a mode, and the widest channel that it has. nil: no such mode on this band
+function M.mode_std(band, mode)
+	local std = MODES[band] and MODES[band][mode]
+	return std, (std == "NOHT" and 20) or (std == "HT" and 40) or 160
+end
+
+-- The mode of a band from its settings. rates: "supported_rates", as uci shows them
+function M.mode_of(band, ht, legacy, rates)
+	local std = tostring(ht or ""):match("^%u+")
+	if band == "5g" then
+		return (std == "NOHT" and "a") or (std == "HT" and "an") or (std == "VHT" and "anac") or "anacax"
+	end
+	if std == "NOHT" and (tostring(rates or ""):gsub("[^%d ]", "")) == table.concat(M.RATES_B, " ") then return "b" end
+	return (legacy == "1" and "b" or "") .. ((std == "NOHT" and "g") or ((std == "HT" or std == "VHT") and "gn") or "gnax")
+end
+
+-- "VHT80" is what the page calls 80 MHz, whatever the mode
+function M.htmode_to_system(ht, band, mode)
+	local std = M.mode_std(band, mode) or "HE"
+	if std == "NOHT" then return std end
+	if ht == "auto" then ht = (band == "5g") and "VHT80" or "VHT20" end
+	return (ht:gsub("^%u+", std))
 end
 
 function M.htmode_for_ui(ht)
 	ht = tostring(ht or "")
 	if ht == "NOHT" then return "VHT20" end
 	return (ht:gsub("^EHT", "VHT"):gsub("^HE", "VHT"):gsub("[+-]$", ""))
-end
-
-function M.parse_iwlwav_temp(raw)
-	local s = tostring(raw or "")
-	local colon = s:match(":(.*)$")
-	if not colon then return nil end
-	local best = nil
-	for tok in colon:gmatch("(-?%d+)") do
-		local n = tonumber(tok)
-		if n and n >= -40 and n <= 150 then
-			if not best or n > best then best = n end
-		end
-	end
-	return best
 end
 
 function M.hex32_to_ipv6(h)

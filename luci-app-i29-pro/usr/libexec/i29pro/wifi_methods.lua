@@ -2,6 +2,41 @@
 -- Lazy-loaded via O.load_mod("wifi_methods") with an explicit ctx table.
 local M = {}
 
+local function write_guest_iso(iso, ctx)
+	local O, lines = ctx.O, {}
+	for _, sec in ipairs(O.GUESTS) do
+		local k, n = O.iso_key(sec), iso.nets[sec]
+		if k ~= sec or n.block or n.local_only then
+			lines[#lines + 1] = string.format("block_%s=%d\nlocal_%s=%d\n", k, n.block and 1 or 0, k, n.local_only and 1 or 0)
+		end
+	end
+	ctx.writefile_atomic("/" .. O.GUEST_ISO, table.concat(lines) .. "allow_hosts=" .. table.concat(iso.allow_hosts, ",") .. "\n", 600)
+end
+
+-- An added network goes away with all that is its own: extra keys and their list, isolation, VLAN interface
+function M.removeSsid(sec, ctx)
+	local O, exec_out = ctx.O, ctx.exec_out
+	if sec:match("_1$") then return { ok = false, error = "The guest network is switched off, not removed" } end
+	local u, list = exec_out("uci show wireless"), ctx.psk_file_path(sec)
+	ctx.backup_once("wireless")
+	ctx.do_config_guard("arm", nil, nil, { O.GUEST_ISO, O.QOS, list:sub(2) })
+	local cmds = { "uci -q delete wireless." .. sec }
+	for s in u:gmatch("wireless%.(i29psk_" .. sec .. "_%d+)=") do cmds[#cmds + 1] = "uci -q delete wireless." .. s end
+	cmds[#cmds + 1] = "uci commit wireless"
+	exec_out(table.concat(cmds, " && "))
+	if u:find("wireless." .. sec .. ".vlanid=", 1, true) then ctx.owrt_apply_vlans() end
+	ctx.fs.remove(list)
+	ctx.fs.remove("/tmp/i29_slow.json")
+	ctx.fs.remove("/tmp/i29_med.json")
+	local iso = ctx.read_guest_iso()
+	iso.nets[sec] = { block = false, local_only = false }
+	write_guest_iso(iso, ctx)
+	ctx.owrt_apply_guest_iso(iso)
+	O.load_mod("ext_methods").forget_rates(sec, O.rate_ctx())
+	O.wifi_reload()
+	return { ok = true, section = sec, removed = true, guard_armed = true }
+end
+
 function M.configureGuestSsid(args, ctx)
 	local O = ctx.O
 	local backup_once = ctx.backup_once
@@ -13,16 +48,23 @@ function M.configureGuestSsid(args, ctx)
 	local owrt_apply_vlans = ctx.owrt_apply_vlans
 	local read_guest_iso = ctx.read_guest_iso
 	local read_vlan_summary = ctx.read_vlan_summary
-	local writefile_atomic = ctx.writefile_atomic
-	local band = tostring(args.band or "")
-	local sec
-	if band == "24g" then
-		sec = "radio0_1"
-	elseif band == "5g" then
-		sec = "radio1_1"
-	else
+	local radio = ({ ["24g"] = "radio0", ["5g"] = "radio1" })[tostring(args.band or "")]
+	if not radio then
 		return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
 	end
+	-- 1 is the guest network, the others are those that the owner adds (W31)
+	local slot = tonumber(args.slot) or 1
+	local sec = radio .. "_" .. slot
+	if not O.is_guest(sec) then
+		return { ok = false, error = string.format("Invalid network number (1-%d on this band)", O.NETS[radio] - 1) }
+	end
+	if not O.has_net(sec) then
+		if args.remove == true or args.enabled ~= true then return { ok = false, error = "This network does not exist" } end
+		if not O.on_trial("networks") then
+			return { ok = false, error = "More than two networks on a band: not available yet, it waits for its trial on the i29" }
+		end
+	end
+	if args.remove == true then return M.removeSsid(sec, ctx) end
 
 	local enabled = (args.enabled == true)
 	local set_key = ""
@@ -52,6 +94,11 @@ function M.configureGuestSsid(args, ctx)
 			if #allow_hosts_clean < 4 then allow_hosts_clean[#allow_hosts_clean + 1] = tok end
 		end
 	end
+	local rekey, why
+	if args.rekey ~= nil then
+		rekey, why = O.rekey_cmd(sec, args.rekey)
+		if not rekey then return { ok = false, error = why } end
+	end
 	-- 6.12 (A54): with the VLANs off, owrt_apply_vlans() puts every network on the home one. Refused, not done without a
 	-- word. With them on, a new number joins their list, as in setQvlanConfig: otherwise no socket would carry it
 	local vlanlist
@@ -76,7 +123,7 @@ function M.configureGuestSsid(args, ctx)
 
 	backup_once("wireless")
 	if vlanlist then backup_once("vlan") end
-	do_config_guard("arm")
+	do_config_guard("arm", nil, nil, { O.GUEST_ISO })
 	ensure_ssid_section(sec)
 
 	if not enabled then
@@ -96,6 +143,7 @@ function M.configureGuestSsid(args, ctx)
 		else
 			cmd = cmd .. string.format(" && { uci -q delete wireless.%s.vlanid || true; }", sec)
 		end
+		if rekey then cmd = cmd .. " && " .. rekey end
 		cmd = cmd .. " && uci commit wireless"
 		exec_out(cmd)
 		if vlanlist then exec_out("uci set vlan.global.vlanlist='" .. vlanlist .. "' && uci commit vlan") end
@@ -112,24 +160,17 @@ function M.configureGuestSsid(args, ctx)
 	fs.remove("/tmp/i29_slow.json")
 	fs.remove("/tmp/i29_med.json")
 	local iso = read_guest_iso()
+	local mine = iso.nets[sec]
 	if not enabled then
-		if band == "24g" then iso.block_24g, iso.local_24g = false, false else iso.block_5g, iso.local_5g = false, false end
+		mine.block, mine.local_only = false, false
 	else
-		if args.block_lan ~= nil then
-			if band == "24g" then iso.block_24g = (args.block_lan == true) else iso.block_5g = (args.block_lan == true) end
-		end
-		if args.local_only ~= nil then
-			if band == "24g" then iso.local_24g = (args.local_only == true) else iso.local_5g = (args.local_only == true) end
-		end
+		if args.block_lan ~= nil then mine.block = (args.block_lan == true) end
+		if args.local_only ~= nil then mine.local_only = (args.local_only == true) end
 	end
 	if allow_hosts_clean ~= nil then
 		iso.allow_hosts = allow_hosts_clean
 	end
-	writefile_atomic("/etc/i29pro_guest_iso.conf",
-		string.format("block_24g=%d\nblock_5g=%d\nlocal_24g=%d\nlocal_5g=%d\nallow_hosts=%s\n",
-			iso.block_24g and 1 or 0, iso.block_5g and 1 or 0,
-			iso.local_24g and 1 or 0, iso.local_5g and 1 or 0,
-			table.concat(iso.allow_hosts, ",")), 600)
+	write_guest_iso(iso, ctx)
 	if not owrt_apply_guest_iso(iso) then
 		O.wifi_reload()
 		return { ok = false, section = sec, enabled = enabled, guard_armed = true, error = "nftables refused the guest isolation rules (kmod-nft-bridge missing?)" }
@@ -235,6 +276,40 @@ function M.scanRf(args, ctx)
 	return { ok = true, band = band, ifname = ifn, aps = aps, channels = channels, evil_twins = evil_twins }
 end
 
+-- How many devices each band takes, all its networks together. At once and without a cut of the Wi-Fi: the driver looks at it for
+-- each new device. i29-net-tune says it again at each start. A network that had the former top as a limit of its own loses it, or
+-- it would stay at 64: that one cuts the Wi-Fi, with the usual way back.
+function M.setMaxClients(args, ctx)
+	local O, fs = ctx.O, ctx.fs
+	local n = tonumber(args.max_clients)
+	if n ~= O.FEW_STA and n ~= O.MOST_STA then
+		return { ok = false, error = string.format("Invalid max_clients (%d or %d)", O.FEW_STA, O.MOST_STA) }
+	end
+	if not fs.stat(O.MAX_STA_KNOB) then
+		return { ok = false, error = "This Wi-Fi driver cannot change it: nothing was changed" }
+	end
+	if not ctx.writefile_atomic("/etc/i29pro_max_clients", n .. "\n", 644) then
+		return { ok = false, error = "Failed to write /etc/i29pro_max_clients" }
+	end
+	ctx.writefile_direct(O.MAX_STA_KNOB, n .. "\n")
+	local took = tonumber(fs.readfile(O.MAX_STA_KNOB) or "")
+	if took ~= n then return { ok = false, error = "The Wi-Fi driver refused it (still " .. tostring(took) .. ")" } end
+	local cmds = {}
+	if n == O.MOST_STA then
+		for sec in ctx.exec_out("uci show wireless"):gmatch("wireless%.([%w_]+)%.maxassoc='?" .. O.FEW_STA .. "'?%f[^%d']") do
+			cmds[#cmds + 1] = "uci -q delete wireless." .. sec .. ".maxassoc"
+		end
+	end
+	if #cmds > 0 then
+		ctx.backup_once("wireless")
+		ctx.do_config_guard("arm")
+		ctx.exec_out("sh -c " .. ctx.shq(table.concat(cmds, " && ") .. " && uci commit wireless"))
+		O.wifi_reload()
+	end
+	fs.remove("/tmp/i29_slow.json")
+	return { ok = true, max_clients = n, guard_armed = (#cmds > 0) or nil }
+end
+
 function M.setWifiTuning(args, ctx)
 	local O = ctx.O
 	local do_config_guard = ctx.do_config_guard
@@ -267,8 +342,6 @@ function M.setWifiTuning(args, ctx)
 	if args.rts_threshold ~= nil then
 		local rt = math.floor(tonumber(args.rts_threshold) or 2347)
 		if rt < 256 then rt = 256 elseif rt > 2347 then rt = 2347 end
-		cmds[#cmds + 1] = string.format("uci set wireless.radio0.rts_threshold='%d'", rt)
-		cmds[#cmds + 1] = string.format("uci set wireless.radio1.rts_threshold='%d'", rt)
 		res.rts_threshold = rt
 	end
 	if args.short_preamble ~= nil then
@@ -284,26 +357,28 @@ function M.setWifiTuning(args, ctx)
 		cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.max_inactivity='%d'", mi)
 		res.max_inactivity = mi
 	end
-	if args.wmm ~= nil then
-		local wm = (args.wmm == true) and "1" or "0"
-		cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.wmm='%s'", wm)
-		cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.wmm='%s'", wm)
-		res.wmm = (wm == "1")
+	if args.wmm ~= nil and O.caps().wmm_switch then
+		res.wmm = (args.wmm == true)
+		for _, bd in ipairs({ "24g", "5g" }) do
+			if not res.wmm and O.P.mode_std(bd, O.radio_mode(bd)) ~= "NOHT" then
+				return { ok = false, refused = "wmm", error = "Wi-Fi 4, 5 and 6 need WMM: choose a network mode without them on both bands first" }
+			end
+		end
 	end
-	if args.uapsd ~= nil then
+	if args.uapsd ~= nil and O.caps().uapsd_switch then
 		local ua = (args.uapsd == true) and "1" or "0"
 		cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.uapsd='%s'", ua)
 		cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.uapsd='%s'", ua)
 		res.uapsd = (ua == "1")
 	end
 	-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
-	-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
-	-- RTS: on the driver before patch 0060 hostapd gave up ("Could not set RTS threshold for kernel driver") and the band
-	-- stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). Since then: see setRtsThreshold.
+	-- and wmm do nothing there (see O.wmm_cmds), and the preamble belongs to the SSID: take them away and say what is refused.
+	-- RTS: never rts_threshold, which goes to hostapd: on the driver before patch 0060 it gave up ("Could not set RTS threshold
+	-- for kernel driver") and the band stayed down, whatever the value, 2347 included (seen on the i29, 2026-12-22). "rts" goes
+	-- to the driver through iw. 2347 is no threshold; the option is then taken away, and wifi-scripts/i29.uc tells the driver.
 	local out = {}
 	for _, c in ipairs(cmds) do
-		if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true) and not c:find("rts_threshold", 1, true)
-			and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
+		if not c:find("fragm_threshold", 1, true) and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
 	end
 	if res.short_preamble ~= nil then
 		for _, sec in ipairs({ "radio0_0", "radio1_0" }) do
@@ -313,7 +388,16 @@ function M.setWifiTuning(args, ctx)
 	for _, o in ipairs({ "radio0.fragm_threshold", "radio1.fragm_threshold", "radio0.rts_threshold", "radio1.rts_threshold", "radio0.short_preamble", "radio1.short_preamble", "radio0_0.wmm", "radio1_0.wmm" }) do
 		out[#out + 1] = "{ uci -q delete wireless." .. o .. " || true; }"
 	end
-	res.fragm_threshold, res.rts_threshold, res.wmm = nil, nil, nil
+	res.fragm_threshold = nil
+	if res.wmm ~= nil then for _, c in ipairs(O.wmm_cmds(res.wmm)) do out[#out + 1] = c end end
+	if not O.caps().rts then res.rts_threshold = nil end
+	for _, r in ipairs({ "radio0", "radio1" }) do
+		if res.rts_threshold == 2347 then
+			out[#out + 1] = "{ uci -q delete wireless." .. r .. ".rts || true; }"
+		elseif res.rts_threshold then
+			out[#out + 1] = string.format("uci set wireless.%s.rts='%d'", r, res.rts_threshold)
+		end
+	end
 	cmds = out
 	cmds[#cmds + 1] = "uci commit wireless"
 	os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_tune.bak 2>/dev/null || true")
@@ -352,13 +436,15 @@ function M.setPrimarySsid(args, ctx)
 		["none"]           = "0"
 	}
 	local wval = ENC_MAP[enc]
-	if not wval then
+	-- What this form does not offer, a RADIUS server (setRadiusSsid), stays when the page sends it back as it was
+	local stays = not wval and enc ~= "" and enc == O.P.enc_for_ui((exec_out("uci -q get wireless." .. sec .. ".encryption"):gsub("%s+$", "")))
+	if not wval and not stays then
 		return { ok = false, error = "Unsupported encryption mode" }
 	end
 
 	local key = tostring(args.key or "")
 	local set_key = false
-	if enc ~= "none" then
+	if enc ~= "none" and not stays then
 		if key ~= "" then
 			if #key < 8 or #key > 63 or key:match("['\r\n%z`$\\]") then
 				return { ok = false, error = "Invalid passphrase (8-63 chars, no quotes or control chars)" }
@@ -373,7 +459,7 @@ function M.setPrimarySsid(args, ctx)
 	end
 
 	local top = O.MAX_STA
-	local maxa = math.floor(tonumber(args.maxassoc) or math.min(64, top))
+	local maxa = math.floor(tonumber(args.maxassoc) or top)
 	if maxa < 1 then maxa = 1 elseif maxa > top then maxa = top end
 	local hid = (args.hidden == true) and "1" or "0"
 	local iso = (args.isolate == true) and "1" or "0"
@@ -385,22 +471,31 @@ function M.setPrimarySsid(args, ctx)
 	if args.ft == true and enc ~= "psk2-aes" then
 		return { ok = false, error = "802.11r (ft_psk_generate_local) requires WPA2-PSK (psk2-aes)" }
 	end
+	local rekey, why
+	if args.rekey ~= nil then
+		rekey, why = O.rekey_cmd(sec, args.rekey)
+		if not rekey then return { ok = false, error = why } end
+	end
 
 	backup_once("wireless")
 	do_config_guard("arm")
 	ensure_ssid_section(sec)
 	local cmds = {
 		string.format("uci set wireless.%s.ssid='%s'", sec, ssid),
-		string.format("uci set wireless.%s.encryption='%s'", sec, O.P.enc_to_system(enc)),
-		string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval),
 		string.format("uci set wireless.%s.hidden='%s'", sec, hid),
 		string.format("uci set wireless.%s.isolate='%s'", sec, iso),
-		string.format("uci set wireless.%s.maxassoc='%d'", sec, maxa),
+		-- the top is that of the band: no limit of its own, which would stay when the band takes more (setMaxClients)
+		string.format(maxa < top and "uci set wireless.%s.maxassoc='%d'" or "{ uci -q delete wireless.%s.maxassoc || true; }", sec, maxa),
 		string.format("uci set wireless.%s.disabled='%s'", sec, dis)
 	}
-	-- the way back from WPA-Enterprise (setRadiusSsid)
-	for _, o in ipairs({ "ieee8021x", "auth_server", "auth_port", "auth_secret" }) do
-		cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+	if rekey then cmds[#cmds + 1] = rekey end
+	if not stays then
+		cmds[#cmds + 1] = string.format("uci set wireless.%s.encryption='%s'", sec, O.P.enc_to_system(enc))
+		cmds[#cmds + 1] = string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval)
+		-- the way back from WPA-Enterprise (setRadiusSsid)
+		for _, o in ipairs({ "ieee8021x", "auth_server", "auth_port", "auth_secret" }) do
+			cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+		end
 	end
 	if set_key then
 		cmds[#cmds + 1] = string.format("uci set wireless.%s.key='%s'", sec, key)
@@ -451,7 +546,6 @@ function M.setPrimarySsid(args, ctx)
 end
 
 function M.manageMultiPsk(args, ctx)
-	local MULTI_PSK_IFACE = ctx.MULTI_PSK_IFACE
 	local O = ctx.O
 	local backup_once = ctx.backup_once
 	local do_config_guard = ctx.do_config_guard
@@ -463,8 +557,7 @@ function M.manageMultiPsk(args, ctx)
 	local unquote = ctx.unquote
 	local write_psk_file = ctx.write_psk_file
 	local sec = tostring(args.section or "")
-	local ifname = MULTI_PSK_IFACE[sec]
-	if not ifname then
+	if not O.has_net(sec) then
 		return { ok = false, error = "Invalid SSID slot" }
 	end
 	local action = tostring(args.action or "")
@@ -477,10 +570,14 @@ function M.manageMultiPsk(args, ctx)
 	local target = psk_file_path(sec)
 	local entries = O.psk_entries(sec, w, true)
 
-	local function clear_slot()
-		fs.remove(target)
+	-- Before the list is written: it goes back with the keys if nobody confirms
+	local function keep()
 		backup_once("wireless")
-		do_config_guard("arm")
+		do_config_guard("arm", nil, nil, { target:sub(2) })
+	end
+	local function clear_slot()
+		keep()
+		fs.remove(target)
 		return owrt_apply_psk(sec, {})
 	end
 
@@ -495,11 +592,10 @@ function M.manageMultiPsk(args, ctx)
 		if #entries == 0 then
 			return clear_slot()
 		end
+		keep()
 		if not write_psk_file(target, entries) then
 			return { ok = false, error = "Failed to write " .. target }
 		end
-		backup_once("wireless")
-		do_config_guard("arm")
 		return owrt_apply_psk(sec, entries)
 	end
 
@@ -529,12 +625,11 @@ function M.manageMultiPsk(args, ctx)
 	end
 
 	entries[#entries + 1] = { label = lbl, mac = mac, key = key }
+	keep()
 	if not write_psk_file(target, entries) then
 		return { ok = false, error = "Failed to write " .. target }
 	end
 	fs.remove("/tmp/i29_slow.json")
-	backup_once("wireless")
-	do_config_guard("arm")
 	return owrt_apply_psk(sec, entries)
 end
 

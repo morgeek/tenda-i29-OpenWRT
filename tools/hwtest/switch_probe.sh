@@ -12,7 +12,7 @@
 #
 # The report goes to $I29_OUT/eth/read.txt (outside the repository). Only a --mask report may be copied to
 # tests/fixtures/stock-eth-<date>/. Syntax of every switch_cli line was already run on this router, see
-# tests/fixtures/stock-2026-12-16/2-gswip/. Sent with `i29 'sh -s'`, like clock_probe.sh.
+# tests/fixtures/stock-2026-12-16/2-gswip/ of the branch legacy. Sent with `i29 'sh -s'`, like clock_probe.sh.
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/common.sh"
 

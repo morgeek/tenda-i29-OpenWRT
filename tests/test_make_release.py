@@ -4,10 +4,14 @@
 import hashlib, io, lzma, os, shutil, struct, subprocess, sys, tarfile, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, "tools")]
+import i29_wifi_fw as wifi                                      # noqa: E402
+
 TOOL = os.path.join(ROOT, "tools", "make_release.py")
 CHIP = "port/target/linux/lantiq/xrx500/base-files/lib/firmware/lantiq/phy11g_ip_BE.bin"
 CODE = bytes(range(256)) * 8                                    # stands for the microcode of the sockets, the only one that is published
 OTHER = bytes(range(255, -1, -1)) * 8                           # and for a file of a vendor
+WIFI = {"one.bin": b"\5" * 5000, "two.bin": b"\6" * 70}         # and for the Wi-Fi files of the i29
 fails = 0
 
 if sys.platform == "win32" or not all(shutil.which(t) for t in ("mksquashfs", "unsquashfs", "zstd", "git")):
@@ -91,7 +95,7 @@ def build(top, packages=PACKAGES, info=INFO, root=None, ram=packed(CODE), rescue
         put(os.path.join(top, "root", n), d)
     subprocess.run(["mksquashfs", os.path.join(top, "root"), os.path.join(top, "sq"), "-nopad", "-all-root", "-no-progress"], check=True, stdout=subprocess.DEVNULL)
     with open(os.path.join(top, "sq"), "rb") as fh:
-        main = image(b"kernel" * 900, fh.read())
+        main = wifi.add_metadata(image(b"kernel" * 900, fh.read()), b'{"supported_devices":["tenda,i29-guard"]}')
     put(os.path.join(top, "b", "i29", "ours.c"), "int i29;")
     commit(os.path.join(top, "b", "i29"))
     for n, d in {".gitignore": "/dl\n/tmp\n/bin\n/files\n/feeds\n/.config\n/package/feeds\nprivate-key.pem\n", "version.date": "1700000000\n", "COPYING": "GPL text", "LICENSES/ISC": "ISC text",
@@ -134,9 +138,17 @@ def check(what, ok, seen=""):
         print(seen)
 
 
-def refused(what, top, *texts, **how):
-    rc, seen = run(top, **how)
-    check(what, rc == 1 and "STOPPED" in seen and all(t in seen for t in texts) and not os.path.exists(os.path.join(top, "out")), seen)
+def refused(what, top, *texts, more=(), says="STOPPED", **how):
+    rc, seen = run(top, *more, **how)
+    check(what, rc == 1 and says in seen and all(t in seen for t in texts) and not os.path.exists(os.path.join(top, "out")), seen)
+
+
+def factory(path, files):
+    """Tenda's system, as far as this tool reads it"""
+    for n, d in files.items():
+        put(os.path.join(path, "lib/firmware", n), d)
+    subprocess.run(["mksquashfs", path, path + ".bin", "-nopad", "-all-root", "-no-progress"], check=True, stdout=subprocess.DEVNULL)
+    return path + ".bin"
 
 
 def without_licence(n):
@@ -194,6 +206,42 @@ with tempfile.TemporaryDirectory() as t:
         run(good, out="again")
         with open(p("good/out/SHA256SUMS"), encoding="utf-8") as x, open(p("good/again/SHA256SUMS"), encoding="utf-8") as y:
             check("made twice, the same bytes", x.read() == y.read())
+    put(p("wifi.sha256"), "".join("%s  %s\n" % (hashlib.sha256(d).hexdigest(), n) for n, d in WIFI.items()))
+
+    def whole(files, name="tenda", licence=b"Intel text"):
+        return ("--wifi", factory(p(name), files), "--wifi-list", p("wifi.sha256"), "--wifi-licence", hashlib.sha256(licence).hexdigest())
+    asked_for = whole(dict(WIFI, LICENSE=b"Intel text", **{"other.bin": OTHER}))
+    if name:
+        check("no word of the Wi-Fi files when they are not asked for", "WIFI_LICENSE" not in page("LICENSES.md") + page("SOURCE.md") and "WIFI_LICENSE.txt" not in os.listdir(p("good/out/" + name)))
+        rc, seen = run(good, *asked_for, out="whole")
+        check("with the Wi-Fi files: accepted", rc == 0 and "READY" in seen, seen)
+        top = p("good/whole/" + name)
+
+        def data(n):
+            with open(os.path.join(top, n), "rb") as fh:
+                return fh.read()
+        extra = sorted(set(os.listdir(top)) - set(os.listdir(p("good/out/" + name))))
+        check("two files more, the image and the licence", extra == ["WIFI_LICENSE.txt", name + ".bin"] and data("WIFI_LICENSE.txt") == b"Intel text", extra)
+        body, meta = wifi.split_metadata(data(name + ".bin"))
+        put(p("whole.sq"), body[body.index(b"hsqs"):])
+        subprocess.run(["unsquashfs", "-no-progress", "-d", p("whole.root"), p("whole.sq")], stdout=subprocess.DEVNULL, check=False)
+        got = {}
+        for n in os.listdir(p("whole.root/lib/firmware")):
+            if os.path.isfile(p("whole.root/lib/firmware/" + n)):
+                with open(p("whole.root/lib/firmware/" + n), "rb") as fh:
+                    got[n] = fh.read()
+        check("the image has these files and no other of Tenda's, and says so to the i29", got == dict(WIFI, **{"regulatory.db": b"free"}) and wifi.MARK.encode() in meta, sorted(got))
+        plain = "openwrt-tenda_i29-guard-squashfs-sysupgrade.bin"
+        with open(p("good/out/%s/%s" % (name, plain)), "rb") as fh:
+            check("the image without them stays beside it, as it was built", fh.read() == data(plain) and wifi.MARK.encode() not in data(plain))
+        check("both pages say which image has them", name + ".bin" in data("LICENSES.md").decode() and "](WIFI_LICENSE.txt)" in data("LICENSES.md").decode() and "`%s` is the image `%s`" % (name + ".bin", plain) in data("SOURCE.md").decode(),
+              data("LICENSES.md").decode())
+        with tarfile.open(p("good/whole/%s-source.tar.gz" % name)) as tar:
+            check("they are not in the source", [m.name for m in tar if m.name.endswith((*WIFI, "LICENSE", "other.bin"))] == [])
+        for d in (p("good/whole"), top):
+            r = subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=d, capture_output=True, text=True, check=False)
+            check("the checksums are right in " + os.path.basename(d), r.returncode == 0, r.stdout + r.stderr)
+        check("and name the two files", all("  %s\n" % n in data("SHA256SUMS").decode() for n in extra), data("SHA256SUMS").decode())
     check("a folder that is not empty", "is not empty" in run(good)[1])
     build(p("repo/x"))
     commit(p("repo"))
@@ -216,6 +264,13 @@ with tempfile.TemporaryDirectory() as t:
     pages = [os.path.join(w, f) for w, _, fs in os.walk(p("v3/out")) for f in fs if f in ("SOURCE.md", "LICENSES.md")]
     check("--draft goes on, and both pages say that it must not be published", rc == 0 and "DRAFT" in seen and "READY" not in seen and len(pages) == 2
           and all("Never publish this folder" in open(x, encoding="utf-8").read() for x in pages), seen)
+    v8 = build(p("v8"))
+    for what, files, says, text in (("the Wi-Fi files without their licence", WIFI, "STOPPED", "the licence of the Wi-Fi files is not there"),
+                                    ("with another licence", dict(WIFI, LICENSE=b"other text"), "STOPPED", "is not the known one"),
+                                    ("one Wi-Fi file missing", {"one.bin": WIFI["one.bin"], "LICENSE": b"Intel text"}, "ERROR", "two.bin is missing"),
+                                    ("one Wi-Fi file changed", dict(WIFI, LICENSE=b"Intel text", **{"two.bin": b"other"}), "ERROR", "two.bin")):
+        refused(what, v8, text, more=whole(files, name=what.replace(" ", "-")), says=says)
+    refused("an image where more than these files changes", build(p("v9"), root={"lib/firmware/fw_gen6.bin": OTHER}), "other changes than the nine files: lib/firmware/fw_gen6.bin", more=("--draft", *asked_for))
     refused("an image whose files cannot be read is not said to be clean", build(p("v4"), ram=b"kernel" * 900), "its files cannot be read")
     refused("a package without licence", build(p("l1"), packages=without_licence("bar")), "bar: no licence")
     refused("a package that the build does not know", build(p("l2"), packages=dict(PACKAGES, strange=("1", "MIT"))), "strange: the build does not know this package")

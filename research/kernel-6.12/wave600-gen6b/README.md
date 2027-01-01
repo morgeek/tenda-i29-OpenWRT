@@ -1,7 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0070`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0074`)
 
 **State (2026-12-31):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0062`
-([which image](../../../docs/STATUS.md#what-runs)); `0064` to `0070` wait for the next one, and `0063` is a draft (`#232`). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
+([which image](../../../docs/STATUS.md#what-runs)); `0064` to `0074` wait for the next one, and `0063` is a draft (`#232`). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
 Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) ; what Tenda's Wi-Fi did and ours does: [`docs/history/WIFI_6.12_PARITY.md`](../../../docs/history/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
@@ -73,6 +73,10 @@ where the board has answered them.
 | `0068` | **The RTS threshold is kept** (W25): each network gets it when it starts, and again after a restart of the firmware. Without a threshold, as at the start, nothing is sent. **Applies after `0060`** | Fake firmware. **Not on the board**: E86 |
 | `0069` | `scan_param_d4` takes 0 or 1, the two values that Intel's driver writes (W24). Still 0 at the start | Simulated. **Not on the board**: E85 says whether 1 finds more networks |
 | `0070` | **When the driver is removed, the networks go before the memory of the rings**, as after a load that fails. A scan under way still asked the chip for something, and the chip read frames in memory already given back. Nothing on the i29 removes the driver while it runs | Fake firmware: KASAN saw it once in the CI (run `52993267068`); the fake chip now refuses that order each time |
+| `0071` | **The chip is told the modes of each network** (F9): Wi-Fi 4, 5 and 6 as the beacon announces them, and its rates as soon as one is of 802.11b. Until then it heard Wi-Fi 4 and 6, and 5 on 5 GHz, for every network. With OpenWrt's default the message has the same bytes as before. A client with neither WMM nor Wi-Fi 4 is no longer added as one that has WMM | Fake firmware: six pairs of modes, a restart of the firmware. **Not on the board**: E91 |
+| `0072` | **Up to 127 clients for each band, for who asks for them** (W8): the parameter `max_clients`, 64 at the start, 1 to 127 at any time, without a cut. When it goes down, those that are there stay. The tables of the clients leave the main structure of the driver, which had almost reached its 64 KiB. `/pro/` writes it, `i29-net-tune` puts it back at each start. **Needs `0046` and `0048`** | Fake firmware: 127 on each band, one more refused, a crash with all of them, back to 64. The whole system of the image with 128 clients on each band ([`iwlwav/vm`](../iwlwav/README.md)). **Not on the board**: E92 |
+| `0073` | **The chip stops before its memory goes back** (W30), when the driver is removed and when its start fails after the firmware has started. The rings and the buffers went first until then, while the firmware still wrote there. As the port since alpha 10 (`f0c88c3`), with the start that fails added. **Applies after `0070` and `0072`** | Fake firmware: a ring that goes back while the firmware runs is a violation, the driver before fails each time. Nothing on the i29 removes the driver |
+| `0074` | **U-APSD, for who asks for it** (W11): a sleeping client fetches what waits for it with a frame of its own. Tenda's system announces it; this driver never said that the chip has it, so `uapsd_advertisement_enabled` had no effect, and the firmware was never told which clients want it. The parameter `uapsd=1`, given at the load, changes both. **Off at the start** | Fake firmware: neither announced nor told without the parameter or without the setting, both with the two. Announced by the whole system of the image on the simulated chip. **Not on the board**: E97 |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
@@ -165,7 +169,7 @@ The first point is answered: on 2.4 GHz the field holds one bit more, and all fr
 ## Known limits
 
 - **DirectConnect is required on the i29.** Without the switch driver, the Wi-Fi driver allocates 20,480 receive buffers, about 50 MB of the 128. Patch 0003 removes them when DirectConnect is active; patch 0008 gives the firmware the 2,048 it still needs in that mode (about 3.5 MB).
-- 64 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`) since `0048`, 32 up to image 15; the vendor driver takes 127. One more is refused, since `0046` without a word to the firmware.
+- 64 stations per radio for all SSIDs together since `0048`, 32 up to image 15; up to 127, as the vendor driver, with `max_clients` since `0072`. One more is refused, since `0046` without a word to the firmware.
 - **Changing the TX power while a station is connected** made the AX50's firmware assert (NexeliaWRT). Since `0009` the driver
   does not send it then, and with `0040` it still does not on an AX50. `i29-thermal` switches transmit antennas off instead, as Tenda's thermal script, through
   `set_antenna` (patch 0006, works on the board). The TX power was raised on the board to 20/23 dBm (France's limits, HW_FINDINGS §22)

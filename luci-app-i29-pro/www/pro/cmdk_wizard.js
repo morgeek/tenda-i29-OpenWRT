@@ -103,9 +103,8 @@
         [
           [t('wiz_sec_https'), !!(sec.https_enabled && sec.redirect_https)],
           [t('wiz_sec_guard'), true],
-          [cap('ppa') ? t('wiz_sec_cron') : '', sec.cron_clean !== false],
           [t('wiz_sec_tok'), !!sec.metrics_token_active]
-        ].filter(function (row) { return row[0]; }).forEach(function (row) {
+        ].forEach(function (row) {
           var item = ce('div', 'wiz-check-item');
           item.appendChild(ce('span', '', row[0]));
           item.appendChild(ce('span', 'badge ' + (row[1] ? 'badge-ok' : 'badge-warn'), row[1] ? t('wiz_sec_active') : 'OFF'));

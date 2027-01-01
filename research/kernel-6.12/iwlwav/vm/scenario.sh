@@ -88,6 +88,17 @@ left=$(ls /tmp/i29-thermal.phy* 2>/dev/null | wc -l)
 echo "MESURE antennes=$n antennes_restees=$left"
 logread | grep i29-thermal | tail -n 4
 sleep 5
+
+# The channel at night (i29-auto-channel, F4), with the commands of trial E96. The chip says that 11, where 2.4 GHz is, is busy 60 % of
+# the time, 6 for 40 % and 1 for 5 % (run.sh): it goes to 1, once
+echo "=== CHANNEL"
+canal() { iw dev phy0-ap0 info | sed -n 's/^[[:space:]]*channel \([0-9]*\) .*/\1/p'; }
+iw dev phy0-ap0 survey dump | grep -c frequency            # one channel only before a scan
+i29-auto-channel --dry-run; C0=$(canal)
+i29-auto-channel --now; C1=$(canal)
+sleep 20
+i29-auto-channel --now
+echo "MESURE canal_avant=$C0 canal_apres=$C1 canal_ensuite=$(canal) canal_reglage=$(uci get wireless.radio0.channel) reseaux_24=$(iw dev | grep -c 'Interface phy0-ap')"
 uci set wireless.radio0_1.ssid=Maison2; uci commit; wifi reload; sleep 25
 state "renamed"; iw dev | grep -E "Interface|ssid|addr"
 uci set wireless.radio0_1.disabled=1; uci commit; wifi reload; sleep 25

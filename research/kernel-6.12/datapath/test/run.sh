@@ -9,6 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 begin=$(date +%s)
 files=$1/target/linux/lantiq/files
 python3 "$here/test_gswip.py" "$files"
+python3 "$here/test_vlan.py" "$files"
 m=/tmp/datapath; rm -rf "$m"; mkdir -p "$m/include"
 cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$here/shortcut.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"

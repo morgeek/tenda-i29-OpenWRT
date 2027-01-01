@@ -285,34 +285,144 @@ function M.setSettingsCopy(args, ctx)
 	return { ok = rc == 0 or rc == true, reboot = act == "retry" or nil }
 end
 
+-- Speed limits (W32), /etc/i29pro_qos.conf: "radio0_1=down,up,dev_down,dev_up" in kb/s, 0 = none. The first two are for a network as a
+-- whole, the others for each of its devices. cake holds "down" and shares it between the devices. The others are nftables rules on
+-- the Wi-Fi interface, never on the bridge nor on a socket, where they would stop right_auto: what goes over is dropped, and the
+-- sender slows down. Both die with the interface (Wi-Fi reload, reboot): reapply_rates() puts them back.
+local RATES = { "down", "up", "dev_down", "dev_up" }
+
+local function read_rates(ctx)
+	local raw, nets = "\n" .. (ctx.readfile("/" .. ctx.O.QOS) or ""), {}
+	for sec, d, u, dd, du in raw:gmatch("\n(radio[01]_%d)=(%d+),(%d+),(%d+),(%d+)") do
+		nets[sec] = { down = tonumber(d), up = tonumber(u), dev_down = tonumber(dd), dev_up = tonumber(du) }
+	end
+	-- Written before T265: one limit, for the main network of a band
+	local old = raw:find("\nenabled=1", 1, true) and ({ ["wlan0.1"] = "radio0_0", ["wlan2.1"] = "radio1_0" })[raw:match("\niface=([^\n]+)") or ""]
+	if old then nets[old] = { down = tonumber(raw:match("\ndown_kbps=(%d+)")) or 0, up = 0, dev_down = 0, dev_up = 0 } end
+	return nets
+end
+
+local function save_rates(nets, ctx)
+	local lines = {}
+	for sec, n in pairs(nets) do
+		if n.down + n.up + n.dev_down + n.dev_up > 0 then
+			lines[#lines + 1] = string.format("%s=%d,%d,%d,%d\n", sec, n.down, n.up, n.dev_down, n.dev_up)
+		end
+	end
+	table.sort(lines)
+	ctx.writefile_atomic("/" .. ctx.O.QOS, table.concat(lines), 600)
+end
+
+-- What the kernel runs: the limit of cake on each Wi-Fi interface, in kb/s, and the interface of the rules of each network.
+-- tbl: there is a table, even an empty one
+local function live_rates(ctx)
+	local live, unit = { cake = {}, rules = {} }, { [""] = 0.001, K = 1, M = 1000, G = 1000000 }
+	for dev, v, u in ctx.exec_out("tc qdisc show"):gmatch("qdisc cake [^\n]-dev (%S+) root[^\n]-bandwidth (%d+)(%a-)bit") do
+		if ctx.wifi().slot[dev] then live.cake[dev] = tonumber(v) * (unit[u] or 0) end
+	end
+	local out = ctx.exec_out("nft list table netdev i29_rates")
+	live.tbl = out ~= ""
+	for sec, dev in out:gmatch('chain %l+_net_(radio[01]_%d) {%s+type filter hook %l+ device[^"\n]*"([^"\n]+)"') do live.rules[sec] = dev end
+	return live
+end
+
+-- true: the kernel does what is asked for; false: it does not; nil: this network is not on the air
+local function rate_state(sec, n, live, ctx)
+	local dev = ctx.wifi().real[ctx.slot[sec]]
+	if not dev or not dev:match("^[%w%._%-]+$") or not ctx.fs.access(ctx.SYSROOT .. "/sys/class/net/" .. dev) then return nil end
+	return (live.cake[dev] or 0) == n.down and live.rules[sec] == (n.up + n.dev_down + n.dev_up > 0 and dev or nil), dev
+end
+
+-- A tenth of a second may go through at once, 128 kB at least: the kernel groups frames up to 64 kB, and TCP needs more than one
+local function over(kbps)
+	return string.format("limit rate over %d bytes/second burst %d bytes", kbps * 125, math.max(131072, math.floor(kbps * 12.5)))
+end
+
+local function chain(lines, sec, dev, way, device, network)
+	if device + network == 0 then return end
+	local hook, addr = way == "up" and "ingress" or "egress", way == "up" and "saddr" or "daddr"
+	if device > 0 then lines[#lines + 1] = string.format("\tset %s_%s { type ether_addr; flags dynamic,timeout; timeout 1m; size 256; }", way, sec) end
+	lines[#lines + 1] = string.format("\tchain %s_net_%s {", way, sec)
+	lines[#lines + 1] = string.format('\t\ttype filter hook %s device "%s" priority 10; policy accept;', hook, dev)
+	lines[#lines + 1] = "\t\tether type { arp, 0x888e } accept"
+	if way == "down" then lines[#lines + 1] = "\t\tether daddr & 01:00:00:00:00:00 == 01:00:00:00:00:00 accept" end
+	if device > 0 then lines[#lines + 1] = string.format("\t\tupdate @%s_%s { ether %s %s } drop", way, sec, addr, over(device)) end
+	if network > 0 then lines[#lines + 1] = "\t\t" .. over(network) .. " drop" end
+	lines[#lines + 1] = "\t}"
+end
+
+local function apply_rates(nets, ctx)
+	local live, lines = live_rates(ctx), { "table netdev i29_rates", "delete table netdev i29_rates", "table netdev i29_rates {" }
+	local kept = {}
+	for sec, n in pairs(nets) do
+		local state, dev = rate_state(sec, n, live, ctx)
+		if state ~= nil then
+			if n.down > 0 then
+				kept[dev] = true
+				ctx.exec_out(string.format("tc qdisc replace dev %s root cake bandwidth %dkbit besteffort dual-dsthost", dev, n.down))
+			end
+			chain(lines, sec, dev, "up", n.dev_up, n.up)
+			chain(lines, sec, dev, "down", n.dev_down, 0)
+		end
+	end
+	for dev in pairs(live.cake) do
+		if not kept[dev] then ctx.exec_out("tc qdisc del dev " .. dev .. " root") end
+	end
+	if #lines > 3 then
+		lines[#lines + 1] = "}"
+	else
+		lines[3] = nil
+		if not live.tbl then return true end
+	end
+	return ctx.O.nft_load(lines)
+end
+
+-- Every network, not only the ones with a limit: phy0-ap0 stays when the main network is switched off, with the limits it had, and
+-- belongs to the next one
+function M.reapply_rates(ctx)
+	local nets, live, none = read_rates(ctx), live_rates(ctx), { down = 0, up = 0, dev_down = 0, dev_up = 0 }
+	for sec in pairs(ctx.slot) do
+		local state = rate_state(sec, nets[sec] or none, live, ctx)
+		if state == false or state == nil and live.rules[sec] then return apply_rates(nets, ctx) end
+	end
+end
+
+-- With its network, when the owner removes it
+function M.forget_rates(sec, ctx)
+	local nets = read_rates(ctx)
+	if nets[sec] then
+		nets[sec] = nil
+		save_rates(nets, ctx)
+		apply_rates(nets, ctx)
+	end
+end
+
 function M.getQosConfig(ctx)
-	local O = ctx.O
-	local c = O.qos_conf()
-	return {
-		enabled = c.enabled, iface = c.iface, down_kbps = c.down_kbps, up_kbps = 0, ppa_active = false, ppa_note = "",
-		live = c.enabled and O.qos_live(c.iface) or false
-	}
+	local nets, live, res = read_rates(ctx), live_rates(ctx), {}
+	for sec, n in pairs(nets) do
+		local state = rate_state(sec, n, live, ctx)
+		res[sec] = { down_kbps = n.down, up_kbps = n.up, dev_down_kbps = n.dev_down, dev_up_kbps = n.dev_up, on_air = state ~= nil, live = state == true }
+	end
+	return { ok = true, nets = res }
 end
 
 function M.setQosConfig(args, ctx)
-	local O = ctx.O
-	local writefile_atomic = ctx.writefile_atomic
-	local en = (args.enabled == true)
-	local iface = tostring(args.iface or "wlan0.1")
-	if iface ~= "br-lan" and iface ~= "wlan0.1" and iface ~= "wlan2.1" then
-		return { ok = false, error = "Invalid interface (br-lan, wlan0.1, or wlan2.1)" }
+	local O, sec, n = ctx.O, tostring(args.section or ""), {}
+	if not O.has_net(sec) then return { ok = false, error = "Invalid SSID section" } end
+	for _, k in ipairs(RATES) do
+		local v = tonumber(args[k .. "_kbps"] or 0)
+		if not v or v ~= math.floor(v) or v ~= 0 and (v < 500 or v > 1000000) then
+			return { ok = false, error = "Invalid rate (500-1000000 kb/s, 0 = no limit)" }
+		end
+		n[k] = v
 	end
-	local down = math.floor(tonumber(args.down_kbps) or 0)
-	local up = math.floor(tonumber(args.up_kbps) or 0)
-	if down < 0 or down > 1000000 or up < 0 or up > 1000000 then
-		return { ok = false, error = "Invalid rate (0-1000000 kbps)" }
-	end
-	if iface == "br-lan" then return { ok = false, error = "Choose a Wi-Fi band: a limit on br-lan would only slow this page down" } end
-	if en and down < 1000 then return { ok = false, error = "Invalid rate (1000-1000000 kbps)" } end
-	writefile_atomic("/etc/i29pro_qos.conf", string.format("enabled=%d\niface=%s\ndown_kbps=%d\n", en and 1 or 0, iface, down), 600)
-	local applied, why = O.apply_qos({ enabled = en, iface = iface, down_kbps = down })
-	return { ok = applied, error = why, enabled = en, iface = iface, down_kbps = down, up_kbps = 0,
-		live = en and O.qos_live(iface) or false }
+	local nets = read_rates(ctx)
+	nets[sec] = n
+	save_rates(nets, ctx)
+	local ok = apply_rates(nets, ctx)
+	local state = rate_state(sec, n, live_rates(ctx), ctx)
+	if not ok or state == false then return { ok = false, section = sec, error = "Saved, but the kernel refused this limit" } end
+	return { ok = true, section = sec, on_air = state ~= nil, live = state == true }
 end
 
 function M.checkFirmwareImage(args, ctx)
@@ -443,8 +553,8 @@ function M.setUplinkWatchdog(args, ctx)
 	local ip2 = tostring(args.ip2 or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	local iv = math.floor(tonumber(args.interval_s) or 60)
 	local act = tostring(args.action or "alert")
-	if act ~= "alert" and act ~= "wifi_restart" and act ~= "reboot" then
-		return { ok = false, error = "Invalid action (expected 'alert', 'wifi_restart', or 'reboot')" }
+	if act ~= "alert" and act ~= "wifi_off" and act ~= "reboot" then
+		return { ok = false, error = "Invalid action (expected 'alert', 'wifi_off' or 'reboot')" }
 	end
 	local fa = math.floor(tonumber(args.fails_before_action) or 3)
 	if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
@@ -452,10 +562,18 @@ function M.setUplinkWatchdog(args, ctx)
 	if ip1 ~= "" and not O.V.valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
 	if ip2 ~= "" and not O.V.valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
 	if iv < 60 then iv = 60 elseif iv > 3600 then iv = 3600 end	-- checked from cron, every minute at most
+	if en and act ~= "alert" then	-- F8: an address that never answers would leave the house without Wi-Fi, or restart the i29
+		local some = false
+		for _, ip in ipairs({ ip1, ip2 }) do
+			some = some or (ip ~= "" and ctx.exec_out("ping -c 2 -W 2 '" .. ip .. "' >/dev/null 2>&1 && echo yes"):match("yes") ~= nil)
+		end
+		if not some then return { ok = false, error = "No answer from these addresses now: nothing was changed" } end
+	end
 	writefile_atomic("/etc/i29pro_uplink.conf",
 		string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\naction=%s\nfails_before_action=%d\n",
 			en and 1 or 0, ip1, ip2, iv, act, fa), 600)
-	for _, f in ipairs({ "state", "fails", "alert", "actions", "last_action" }) do fs.remove("/tmp/i29_uplink." .. f) end
+	-- Not "wifi_off": the health guard reads it within the minute, and switches on again the Wi-Fi that it holds off
+	for _, f in ipairs({ "state", "fails", "alert", "seen" }) do fs.remove("/tmp/i29_uplink." .. f) end
 	fs.remove("/etc/i29_uplink_reboots")
 	return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv, action = act, fails_before_action = fa }
 end
@@ -495,12 +613,15 @@ function M.setRadiusSsid(args, ctx)
 	end
 	backup_once("wireless")
 	do_config_guard("arm")
+	-- After WPA3 alone, which wants protected management frames: a client of WPA2 may not have them
+	if exec_out("uci -q get wireless." .. sec .. ".ieee80211w"):gsub("%s+", "") == "2" then exec_out("uci set wireless." .. sec .. ".ieee80211w='1'") end
 	exec_out(string.format(
 		"uci set wireless.%s.encryption='wpa2' && uci set wireless.%s.ieee8021x='1' && " ..
 		"uci set wireless.%s.auth_server='%s' && uci set wireless.%s.auth_port='%d' && " ..
 		"uci set wireless.%s.auth_secret='%s' && uci commit wireless",
 		sec, sec, sec, srv, sec, port, sec, secret
 	))
+	ctx.fs.remove("/tmp/i29_slow.json")	-- the page shows it at once
 	O.wifi_reload()
 	return { ok = true, band = band, auth_server = srv, auth_port = port, guard_armed = true }
 end

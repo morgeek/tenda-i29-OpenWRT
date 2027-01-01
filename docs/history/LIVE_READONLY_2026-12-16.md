@@ -6,7 +6,7 @@ Run over SSH on the maintainer's router (stock kernel 4.9.206, Pro stack install
 13:13. They follow the first series of the day ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md)).
 Nothing was written to flash or to `/overlay`: no `uci commit`, no service restart, no Wi-Fi reload, no reboot.
 
-Raw outputs of items 1 to 5: [`tests/fixtures/stock-2026-12-16/`](../../tests/fixtures/stock-2026-12-16/README.md) (identifiers redacted).
+Raw outputs of items 1 to 5: [`tests/fixtures/stock-2026-12-16/`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy/tests/fixtures/stock-2026-12-16) of the branch `legacy` (identifiers redacted).
 The outputs of items 6 and 7 stay off Git: the calibration belongs to one device, and the memory log holds raw words of Linux RAM.
 
 ## Summary
@@ -207,7 +207,7 @@ No mismatch in any comparison.
 
 | Source | What it shows |
 |---|---|
-| Counters of this router ([`proc_mtlk_wlan0.txt`](../../tests/fixtures/stock-2026-12-16/3-wifi/proc_mtlk_wlan0.txt), `wlan2`) | 82,554 probe responses sent on 2.4 GHz and 32,676 on 5 GHz, **all** by `wlan0.1` and `wlan2.1`. `wlan0` and `wlan2`: 0 sent, 0 dropped, and no packet ever received or sent |
+| Counters of this router ([`proc_mtlk_wlan0.txt`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tests/fixtures/stock-2026-12-16/3-wifi/proc_mtlk_wlan0.txt), `wlan2`) | 82,554 probe responses sent on 2.4 GHz and 32,676 on 5 GHz, **all** by `wlan0.1` and `wlan2.1`. `wlan0` and `wlan2`: 0 sent, 0 dropped, and no packet ever received or sent |
 | The stock `mtlk.ko`, disassembled (build `5ee0c7f0…`, the one this router reports) | It holds the messages `Dummy Master VAP, not setting beacon info in FW`. In the receive path (`.text` offset `0x7211c`), a management frame sent to the master VAP is dropped unless it is a probe response: authentication and association requests never reach hostapd |
 | Public source of the same driver ([`iwlwav-dev`](https://github.com/maxlinear/iwlwav-dev) `fca84700`, `core.c`) | Same rule, with its comment: "drop unicast frames sent to a dummy master VAP" |
 

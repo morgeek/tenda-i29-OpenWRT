@@ -14,6 +14,8 @@
 //    reject or drop the network (seen on the i29, docs/reference/HW_FINDINGS_2026-12-20.md section 21). beacon_prot set in
 //    /etc/config/wireless still wins. Not with MaxLinear's driver: there, on the simulated chip, the same change made a
 //    WPA2 network of the other radio refuse its client (2026-12-21, cause not found); it keeps OpenWrt's default.
+// 4. No RTS threshold in the settings ("rts" of the radio): OpenWrt only ever gives one to the driver, which keeps it until the
+//    i29 restarts. A driver that has one is told to drop it.
 
 import { log } from 'wifi.common';
 import * as fs from 'fs';
@@ -48,6 +50,12 @@ function add(mac, n) {
 	return join(':', map(b, (v) => sprintf('%02x', v)));
 }
 
+function has_rts_threshold(phy) {
+	let p = fs.popen(`iw phy ${phy} info`), text = p?.read('all') ?? '';
+	p?.close();
+	return index(text, 'RTS threshold:') >= 0;
+}
+
 export function prepare(data) {
 	let config = data.config;
 	let sys = `/sys/class/ieee80211/${data.phy}`;
@@ -56,6 +64,9 @@ export function prepare(data) {
 		for (let k, v in data.interfaces)
 			if (v.config.beacon_prot == null)
 				v.config.beacon_prot = false;
+
+	if (config.rts == null && has_rts_threshold(data.phy))
+		config.rts = 'off';
 
 	if (read(sys + '/macaddress') == NONE && !config.macaddr_base) {
 		let mac = ethernet_address();

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Wi-Fi schedule of /pro/, and its 2FA, through a real power cut, on OpenWrt 25.12 / Linux 6.12 in a virtual machine.
 
-    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp | --notime]      # needs what wifi612_vm.py needs, and root (UDP port 123)
+    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp | --notime | --watch]      # needs what wifi612_vm.py needs, and root (UDP port 123)
 
 Real: crond, ntpd and its hotplug call, uci, netifd, hostapd on simulated radios (mac80211_hwsim), and the cut (the machine
 is killed). The time comes from a small NTP server here, that says the hour the test wants. The machine starts again with the
@@ -9,6 +9,8 @@ hour of the cut, as the i29 does without a clock of its own.
 --old: the repository given by I29_REPO_ROOT has no i29-wifi-schedule; the Wi-Fi is then expected to stay off (the defect).
 --totp: 2FA instead of the schedule: a start without network time, then with it.
 --notime: the power comes back in the night and no server gives the time: 15 minutes, for the 11 of the real ntpd.
+--watch: Connection Watch that acts (F8), with the commands of trial E95: the Wi-Fi off while nothing answers, then one restart of
+the machine and no second one. 35 minutes: it never restarts in the first ten after a start.
 """
 import argparse
 import base64
@@ -68,10 +70,7 @@ class VM(w.VM):
              "-drive", "file=%s,format=raw,if=virtio" % image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
              "-netdev", "user,id=n,net=192.168.1.0/24,host=192.168.1.2,dns=192.168.1.3,hostfwd=tcp:127.0.0.1:2261-192.168.1.1:22",
              "-device", "virtio-net-pci,netdev=n"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-        time.sleep(1)
-        self.s = socket.create_connection(("127.0.0.1", 4601))
-        self.s.settimeout(1)
-        self.text = ""
+        self.listen()
 
     def cut(self):
         self.p.kill()
@@ -124,6 +123,59 @@ def totp(vm, clock, restart):
 
 
 ON_AIR = "iw dev | grep -c 'ssid Maison'"
+UPTIME = "cut -d. -f1 /proc/uptime"
+
+
+def watch(vm):
+    """The address that is watched is one of the machine's own, given and taken away: nothing else changes, and SSH stays."""
+    there, gone = "ip addr add 192.0.2.1/32 dev lo", "ip addr del 192.0.2.1/32 dev lo"
+    ask = {"enabled": True, "ip1": "192.0.2.1", "ip2": "", "interval_s": 60, "fails_before_action": 2}
+    seen = "ls /tmp/i29_uplink.seen"
+
+    def alerts():
+        return " / ".join(vm.rpc("getHealth").get("alerts") or [])
+
+    print("=== the Wi-Fi off until one answers", flush=True)
+    r = vm.rpc("setUplinkWatchdog", {**ask, "action": "wifi_off"})
+    w.check(r.get("ok") is False and "No answer" in r.get("error", ""), "an address that does not answer now is refused: %s" % r)
+    vm.sh(there)
+    w.check(vm.rpc("setUplinkWatchdog", {**ask, "action": "wifi_off"}).get("ok") is True, "one that answers is taken")
+    w.check(vm.until(seen, "^/tmp/i29_uplink.seen$", 90) is not None and vm.sh(ON_AIR) == "2", "crond asks it; both networks on the air")
+    vm.sh(gone)
+    w.check(vm.until(ON_AIR, "^0$", 240) is not None, "it is gone: the Wi-Fi goes off")
+    w.check("Wi-Fi off, no answer from 192.0.2.1" in alerts(), "/pro/ says why: " + alerts())
+    r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-2", "disabled": False})
+    vm.rpc("configGuard", {"action": "confirm"})
+    time.sleep(100)
+    w.check(r.get("ok") is True and vm.sh(ON_AIR) == "0", "a setting saved meanwhile does not start it for long")
+    vm.sh(there)
+    w.check(vm.until(ON_AIR, "^2$", 120) is not None, "it answers again: the Wi-Fi is back")
+    time.sleep(70)
+    w.check(vm.sh(ON_AIR) == "2" and "answer" not in alerts(), "and stays: " + (alerts() or "no alert"))
+    print(vm.sh("logread | grep 'i29-health' | tail -5"))
+
+    print("=== one restart", flush=True)
+    w.check(vm.rpc("setUplinkWatchdog", {**ask, "action": "reboot"}).get("ok") is True, "the other action")
+    w.check(vm.until(seen, "^/tmp/i29_uplink.seen$", 90) is not None, "it answers")
+    first = vm.sh("cat /proc/sys/kernel/random/boot_id")
+    vm.sh(gone)
+    end, up, last = time.time() + 1000, 0, first
+    while time.time() < end and last == first:
+        time.sleep(5)
+        now = vm.sh(UPTIME + "; cat /proc/sys/kernel/random/boot_id", quiet=True)
+        if now is None or "\n" not in now:
+            subprocess.run(["ssh", "-o", "ControlPath=" + vm.key + ".sock", "-O", "exit", "x"], capture_output=True, check=False)
+            continue
+        if now.split()[1] == first:
+            up = int(now.split()[0])
+        last = now.split()[1]
+    w.check(last != first and up >= 595, "the machine has restarted, after %d s" % up + ("" if last != first else ". Its console:\n" + vm.text[-3000:]))
+    w.check(vm.until(ON_AIR, "^2$", 200) is not None, "its Wi-Fi is on, though nothing answers")
+    vm.until(UPTIME, "^(7[5-9]|[89][0-9])[0-9]$", 1000)
+    w.check(vm.sh("cat /proc/sys/kernel/random/boot_id") == last, "no second restart: " + str(vm.sh(UPTIME)) + " s after the start")
+    w.check("no answer from 192.0.2.1" in alerts(), "the alert is there: " + alerts())
+    vm.sh(there)
+    w.check(vm.until("ls /etc/i29_uplink_reboots 2>&1", "No such file", 130) is not None, "it answers: the next outage may restart it once again")
 
 
 def main():
@@ -132,6 +184,7 @@ def main():
     ap.add_argument("--old", action="store_true")
     ap.add_argument("--totp", action="store_true")
     ap.add_argument("--notime", action="store_true")
+    ap.add_argument("--watch", action="store_true")
     a = ap.parse_args()
     w.REPO = os.environ.get("I29_REPO_ROOT", w.REPO)
     os.makedirs(a.cache, exist_ok=True)
@@ -171,6 +224,9 @@ def main():
             vm.rpc("setPrimarySsid", {"band": band, "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
             vm.rpc("configGuard", {"action": "confirm"})
         w.check(vm.until(ON_AIR, "^2$", 90) is not None, "both networks on the air")
+        if a.watch:
+            watch(vm)
+            return
         r = vm.rpc("setWifiSchedule", {"enabled": True, "target": "all", "off_hour": 23, "on_hour": 7})
         w.check(r.get("ok") is True and r["wifi_schedule"]["off_hour"] == 23, "schedule 23:00 to 07:00, all networks")
 
@@ -231,7 +287,7 @@ def main():
     finally:
         vm.p.kill()
         vm.p.wait()
-        print("\n" + ("2FA" if a.totp else "Wi-Fi schedule") + " through a power cut " + ("PASSED" if not w.failures and sys.exc_info()[0] is None else "FAILED (%d)" % len(w.failures)))
+        print("\n" + ("2FA through a power cut" if a.totp else "Connection Watch" if a.watch else "Wi-Fi schedule through a power cut") + " " + ("PASSED" if not w.failures and sys.exc_info()[0] is None else "FAILED (%d)" % len(w.failures)))
 
 
 if __name__ == "__main__":

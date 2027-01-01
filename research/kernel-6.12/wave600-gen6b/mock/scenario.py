@@ -71,7 +71,16 @@ def until(done, seconds=20, more=0.0):
     return lines + (log() if more else [])
 
 
+TRIGGERED = "triggering hardware fault recovery"
+crashes = 0  # those that the driver had noticed when the last one was asked for
+
+
 def cmd(text):
+    global crashes
+    if text in ("crash", "hang"):
+        before = sh("dmesg")[1]
+        # One more to wait for, unless the last recovery is still under way: the driver then says nothing new
+        crashes = before.count(TRIGGERED) - (TRIGGERED in before and "RECOVERY COMPLETED" not in before[before.rindex(TRIGGERED):])
     with open(DBG + "cmd", "w") as fh:
         fh.write(text)
 
@@ -1050,11 +1059,12 @@ NAMES = "wlan0", "wlan0-guest", "wlan0-iot"
 
 
 def said():
-    """What the driver said since the last crash."""
+    """What the driver said since the last crash, once it has noticed it: on a busy computer the end of the recovery before was
+    taken for the end of this one, and the clients came back too early."""
     text = sh("dmesg")[1]
-    if "triggering hardware fault recovery" not in text:
+    if text.count(TRIGGERED) <= crashes:
         return ""
-    begin = text.rindex("\n", 0, text.rindex("triggering hardware fault recovery"))
+    begin = text.rindex("\n", 0, text.rindex(TRIGGERED))
     return "\n".join(re.findall(r"wave600_mock: (.*(?:recover|RECOVER).*)", text[begin:]))
 
 
@@ -1624,6 +1634,53 @@ check(moves == ["STA_ADD 0.0", "STA_REMOVE 1.0"], "a client that changes band: a
 stop(proc)
 log()
 
+print("=== the modes of a network (0071)")
+TWO = f"interface=wlan0\ndriver=nl80211\ncountry_code=FR\nhw_mode=g\nchannel=6\nssid=Home\nbssid={HOME}\n"
+FIVE_A = "interface=wlan1\ndriver=nl80211\ncountry_code=FR\nieee80211d=1\nhw_mode=a\nchannel=36\nssid=Home\n"
+OFDM = "supported_rates=60 90 120 180 240 360 480 540\nbasic_rates=60 120 240\n"  # OpenWrt without "legacy_rates"
+N, AC, AX = "ieee80211n=1\n", "ieee80211ac=1\n", "ieee80211ax=1\n"
+USUAL, ALL_G, ONLY_B = "8c129824b048606c", "02040b160c1218243048606c", "02040b16"
+NONE = "f" * 16
+VHT, HE_2, HE_5 = "faff0000" * 2, "faff" * 2 + "f" * 8, "faff" * 4
+MODES = [  # settings of 2.4 GHz, of 5 GHz, and what the chip must be told: flags, rates, modulations of Wi-Fi 4, 5 and 6
+    ("802.11g/n/ax and a/n/ac/ax, as OpenWrt starts", OFDM + N + AX, N + AC + AX, (5, USUAL, "ffff", NONE, HE_2), (7, USUAL, "ffff", VHT, HE_5)),
+    ("802.11b/g/n/ax and a/n/ac", N + AX, N + AC, (5, ALL_G, "ffff", NONE, HE_2), (3, USUAL, "ffff", VHT, NONE)),
+    ("802.11b/g/n and a/n", N, N, (1, ALL_G, "ffff", NONE, NONE), (1, USUAL, "ffff", NONE, NONE)),
+    ("802.11b/g and a", "wmm_enabled=1\n", "", (0, ALL_G, "0000", NONE, NONE), (0, USUAL, "0000", NONE, NONE)),
+    ("802.11b alone", "supported_rates=10 20 55 110\nbasic_rates=10 20\n", "", (0, ONLY_B, "0000", NONE, NONE), (0, USUAL, "0000", NONE, NONE)),
+    ("802.11g alone", OFDM, "", (0, USUAL, "0000", NONE, NONE), (0, USUAL, "0000", NONE, NONE)),
+]
+
+
+def modes(lines):
+    return {int(r): (int(flags, 16), *rest) for r, flags, *rest in
+            re.findall(r"^MODES (\d)\.0 flags=(\w+) rates=(\w+) mcs=(\w+) (\w+) (\w+)$", "\n".join(lines), re.M)}
+
+
+def wmm_of(sta, extra=ie(221, bytes.fromhex("0050f202000100"))):
+    """What the chip is told about the priorities of a client."""
+    seen = re.findall(rf"^STA_ADD 0\.0 sid=\d+ {sta} flags=(\w+)", "\n".join(associate(0, HOME, sta, "Home", False, 0, extra)), re.M)
+    return [int(value, 16) & 2 for value in seen]
+
+
+begun = violations()
+for name, two, five, *wanted in MODES:
+    log()
+    proc = start_hostapd(TWO + two, FIVE_A + five)
+    told = modes(log())
+    check(told == dict(enumerate(wanted)), f"{name}: the chip is told what the beacons say", (told, wanted))
+    if "b/g and a" in name:
+        cmd("crash")
+        lines = until(lambda new: count(after_restart(new), r"^MODES [01]\.0 ") == 2)
+        check(modes(after_restart(lines)) == dict(enumerate(wanted)), "and once more after a restart of the firmware", lines[-30:])
+        wait_said("RECOVERY COMPLETED", 60)  # the client comes once the restart is over
+        check(wmm_of(PHONE) == [2] and wmm_of(LAMP, b"") == [0], "a client without WMM is not taken for one that has it", log())
+    if "g alone" in name:
+        check(wmm_of(PHONE) == [0], "nor one that has it, when WMM is switched off", log())
+    stop(proc)
+check(violations() == begun, "and nothing out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])[-8:]))
+log()
+
 if GEN6B == "1":
     print("=== a client that says nothing (0044)")
     # hostapd looks after 12 s, then again up to 20 s later, and sends a silent client away 4 s after that
@@ -1735,19 +1792,28 @@ def answers(lines, sta, kind="1000"):
 
 
 def arrive_all(radio, stas):
-    """They all come at once: every authentication, then every association request."""
+    """They all come at once: every authentication, then every association request. The driver has 127 places for management
+    frames, which the chip gives back by itself and the mock when its log is read: hence the reading on the way. Without it,
+    one frame more of hostapd meanwhile took the place of the last answer."""
     bssid, lines = BANDS[radio][1], []
     rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
     body = struct.pack("<HH", 0x0421, 10) + ie(0, b"Home") + rates
     for frame, kind in ((mgmt(0xB0, bssid, "02:00:00:00:00:00", struct.pack("<HHH", 0, 1, 0)), "b000"), (mgmt(0x00, bssid, "02:00:00:00:00:00", body), "1000")):
-        for sta in stas:
-            cmd(f"rxm {radio} 0 " + (frame[:10] + mac(sta) + frame[16:]).hex())
         waiting = {mac(sta).hex() for sta in stas}
 
         def seen(new):
             waiting.difference_update(re.findall(rf"^MTX {radio}\.0 \S+ len=\d+ {kind}\w{{4}}(\w{{12}})", "\n".join(new), re.M))
             return not waiting
+        for n, sta in enumerate(stas, 1):
+            cmd(f"rxm {radio} 0 " + (frame[:10] + mac(sta) + frame[16:]).hex())
+            if n % 100 == 0:
+                lines += log()
+                seen(lines)
         lines += until(seen, 60)
+        if waiting:
+            one = ":".join(re.findall("..", min(waiting)))
+            print(f"  {BANDS[radio][0]}, {kind}: {len(waiting)} of {len(stas)} without an answer, {reading('mgmt_full')} frames without a place. The sockets, and what hostapd says of {one}:\n",
+                  sh(f"awk 'NR == 1 || $2 == 16' /proc/net/netlink; grep {one} /tmp/order.log | tail -n 20; tail -n 20 /tmp/order.log; dmesg | tail -n 10")[1], flush=True)
     return lines
 
 
@@ -1763,7 +1829,7 @@ def listed(radio):
 
 
 begun = violations()
-check("Maximum associated stations in AP mode: 64" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
+check("Maximum associated stations in AP mode: 127" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
 proc = start_hostapd(HEAD, FIVE_AX)
 log()
 begin, number = time.time(), {}
@@ -1830,6 +1896,57 @@ for radio in (0, 1):
     leave_all(radio, sorted(now[radio]))
 check(full == [MANY, MANY] and [reading("sids0"), reading("sids1")] == [0, 0], "half of them leave and return three times, then all leave: every number is given back",
       (full, reading("sids0"), reading("sids1")))
+
+print("=== 127 clients on each band, for who asks for them (0072)")
+MOST = "/sys/module/wave600_mock/parameters/max_clients"
+check(open(MOST).read().strip() == str(MANY), "not asked for: 64")
+with open(MOST, "w") as fh:
+    fh.write("127")
+more = {radio: [f"02:aa:00:0{radio + 1}:01:{n:02x}" for n in range(127)] for radio in (0, 1)}
+begin, taken, refused = time.time(), {}, {}
+for radio in (0, 1):
+    lines = arrive_all(radio, more[radio])
+    sids = set(re.findall(rf"^STA_ADD {radio}\.0 sid=(\d+) ", "\n".join(lines), re.M))
+    taken[radio] = (len(sids), listed(radio) == set(more[radio]), reading(f"sids{radio}"))
+    lines = arrive_all(radio, [LATE])
+    refused[radio] = (answers(lines, LATE), count(lines, "^STA_"), reading(f"sids{radio}"))
+print(f"  ({time.time() - begin:.0f} s for 254 clients)")
+check(taken == {0: (127, True, 127), 1: (127, True, 127)}, "127 clients on each band, each with its own number", taken)
+check(refused == {0: ([17], 0, 127), 1: ([17], 0, 127)}, "one more is told that there is no room, and the firmware hears nothing of it", refused)
+if DC == "1":
+    everyone = {radio: {mac(sta).hex() for sta in more[radio]} for radio in (0, 1)}
+    cmd("queue 0")
+    first = {radio: reached(radio) for radio in (0, 1)}
+    cmd("queue 0")
+    second = {radio: reached(radio) for radio in (1, 0)}
+    cmd("queue -1")
+    check([len(first[0]), len(first[1])] == [127, 17] and all(first[radio] | second[radio] == everyone[radio] for radio in (0, 1)),
+          "a group frame for all of them does not fit in a queue of 144: the next one goes first to those that had none", [len(x) for x in (*first.values(), *second.values())])
+cmd("crash")
+back = wait_said("RECOVERY COMPLETED", 60)
+time.sleep(1)
+check(back is not None and not listed(0) and not listed(1), "a crash with every place taken", (back, said()))
+log()
+for radio in (0, 1):
+    lines = arrive_all(radio, more[radio])
+    check(listed(radio) == set(more[radio]) and reading(f"sids{radio}") == 127, f"{BANDS[radio][0]}: all of them come back", (len(listed(radio)), lines[-5:]))
+with open(MOST, "w") as fh:
+    fh.write(str(MANY))
+lines = leave_all(0, more[0][:10]) + arrive_all(0, [LATE])
+check(answers(lines, LATE) == [17] and len(listed(0)) == 117, "64 again: those that are there stay, a new one is refused", (answers(lines, LATE), len(listed(0))))
+lines = leave_all(0, more[0][10:64]) + arrive_all(0, [LATE])
+check(answers(lines, LATE) == [0] and len(listed(0)) == MANY, "and taken once there are fewer than 64", (answers(lines, LATE), len(listed(0))))
+leave_all(0, sorted(listed(0)))
+leave_all(1, more[1])
+check([reading("sids0"), reading("sids1")] == [0, 0] and violations() == begun, "all leave: every number is given back", (reading("sids0"), reading("sids1"), violations() - begun))
+for wrong, room in (("0", 1), ("500", 127)):
+    with open(MOST, "w") as fh:
+        fh.write(wrong)
+    arrive_all(0, more[0][:3])
+    check(len(listed(0)) == min(room, 3), f"max_clients={wrong} counts as {room}", len(listed(0)))
+    leave_all(0, sorted(listed(0)))
+with open(MOST, "w") as fh:
+    fh.write(str(MANY))
 
 knob("refuse_sta", 1)
 lines = arrive_all(0, [LATE])
@@ -2214,6 +2331,21 @@ sh(f"iw phy {phy} interface add left type __ap && ip link set left up")
 errors = open(DBG + "errors").read().strip()
 rc, out = sh("rmmod wave600_mock")
 check(rc == 0 and "wlan" not in sh("ip link show")[1] and "left" not in sh("ip link show")[1], "module removed", out)
+running = [line for line in sh("dmesg")[1].splitlines() if "VIOLATION the memory of a ring goes back while the firmware runs" in line]
+check(not running, "the chip is stopped before its memory goes back (0073)", running[:1])
+
+print("=== a sleeping client that fetches its frames: U-APSD (0074)")
+ASKS = ie(221, bytes.fromhex("0050f20200012f"))  # for the four kinds of traffic, two frames at a time
+for param, wanted, aired, told in (("", 1, [], ("0", "0")), ("uapsd=1", 0, [], ("0", "0")), ("uapsd=1", 1, ["0", "1"], ("f", "1"))):
+    sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} {param} && ip link set wlan0 address {HOME}")
+    proc = start_hostapd(HEAD + f"wmm_enabled=1\nuapsd_advertisement_enabled={wanted}\n", FIVE_AX + f"wmm_enabled=1\nuapsd_advertisement_enabled={wanted}\n")
+    said_so = re.findall(r"^APSD (\d)\.0 1$", "\n".join(log()), re.M)
+    got = [re.findall(rf"^STA_ADD {radio}\.0 sid=\d+ {sta} flags=\w+ apsd=(\w+)/(\d) ", "\n".join(associate(0, bssid, sta, "Home", False, radio, asks)), re.M)
+           for radio, bssid in ((0, HOME), (1, FIVE)) for sta, asks in ((PHONE, ASKS), (LAPTOP, WIFI6))]
+    check(sorted(said_so) == aired and got == [[told], [("0", "0")]] * 2,
+          f"{param or 'not asked for'}, uapsd_advertisement_enabled={wanted}: {'announced on both bands, and the chip is told of the client that asks for it' if aired else 'neither announced nor told to the chip'}", (said_so, got))
+    stop(proc)
+    sh("rmmod wave600_mock")
 
 print("=== module removal at bad moments")
 sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC}")
@@ -2237,7 +2369,7 @@ check(rc == 0 and not left, "while one band scans and the other listens for rada
 for how, what in ((1, "just after a crash"), (2, "while a recovery waits for its next try")):
     rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_probe={how}")
     time.sleep(7)  # the next try would have come, on memory that is no longer the driver's
-    left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]
+    left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG|VIOLATION the memory", line)]
     check(rc not in (0, 137) and not left and "wlan" not in sh("ip link show")[1], f"a load that fails {what}: nothing of the driver runs afterwards", (rc, out, left[:3]))
 rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_map=3")
 left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]

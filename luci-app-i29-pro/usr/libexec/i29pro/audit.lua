@@ -5,7 +5,7 @@ local M = {}
 -- Methods that change something: written in the audit log
 M.AUD = {
 	setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-	setTxPowerLimit=1, setCpuProfile=1, setRtsThreshold=1, manageDhcpLease=1,
+	setTxPowerLimit=1, setCpuProfile=1, setMaxClients=1, manageDhcpLease=1,
 	managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 	setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 	setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
@@ -58,6 +58,7 @@ function M.safe_audit_summary(method, args, res, redact_url)
 	if method == "setPrimarySsid" then return string.format("band=%s ssid=%s", tostring(args.band or ""), tostring(args.ssid or ""))
 	elseif method == "setRadioConfig" then return string.format("band=%s ch=%s ht=%s tx=%s", tostring(args.band or ""), tostring(args.channel or ""), tostring(args.htmode or ""), tostring(args.txpower or ""))
 	elseif method == "setTxPowerLimit" then return string.format("24g=%s 5g=%s", tostring(args.tx24 or ""), tostring(args.tx5 or ""))
+	elseif method == "setMaxClients" then return "max_clients=" .. tostring(args.max_clients or "")
 	elseif method == "setCpuProfile" then return "profile=" .. tostring(args.profile or "")
 	elseif method == "csaSwitchChannel" then return string.format("band=%s freq=%s bw=%s", tostring(args.band or ""), tostring(res.freq or ""), tostring(res.bw_mhz or ""))
 	elseif method == "steerStation" then return string.format("%s -> ch %s", tostring(args.mac or ""), tostring(res.target_channel or ""))
@@ -76,8 +77,11 @@ function M.safe_audit_summary(method, args, res, redact_url)
 	elseif method == "manageMultiPsk" then return string.format("%s %s %s", tostring(args.action or ""), tostring(args.section or ""), tostring(args.label or ""))
 	elseif method == "setAcmeConfig" then return string.format("en=%s dom=%s", tostring(args.enabled == true), tostring(args.domain or ""))
 	elseif method == "setMacFilter" then return string.format("%s mode=%s", tostring(args.section or ""), tostring(args.mode or ""))
+	elseif method == "setQosConfig" then
+		return string.format("%s kb/s: down=%s up=%s each device: down=%s up=%s", tostring(args.section or ""), tostring(args.down_kbps or 0),
+			tostring(args.up_kbps or 0), tostring(args.dev_down_kbps or 0), tostring(args.dev_up_kbps or 0))
 	elseif method == "setBandSteering" then return "enable=" .. tostring(args.enable == true)
-	elseif method == "configureGuestSsid" then return string.format("band=%s en=%s", tostring(args.band or ""), tostring(args.enabled == true))
+	elseif method == "configureGuestSsid" then return string.format("band=%s network=%d %s", tostring(args.band or ""), (tonumber(args.slot) or 1) + 1, args.remove == true and "removed" or "en=" .. tostring(args.enabled == true))
 	elseif method == "setSsidEnabled" then return string.format("section=%s en=%s", tostring(args.section or ""), tostring(args.enabled == true))
 	elseif method == "uploadTlsCert" then return "custom cert installed"
 	elseif method == "restoreBackup" then return "archive restored"

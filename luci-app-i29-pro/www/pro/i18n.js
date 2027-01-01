@@ -29,13 +29,8 @@
     return cur;
   }
 
-  // '_ow' on Linux 6.12: a text with that suffix replaces the stock system's.
-  var variant = '';
-  function setVariant(v) { variant = v || ''; }
-
   function t(key, vars) {
     var d = DICT[cur] || DICT.en;
-    if (variant && DICT.en[key + variant] != null) key += variant;
     var s = (d && d[key] != null) ? d[key] : (DICT.en[key] != null ? DICT.en[key] : key);
     if (!vars) return s;
     return String(s).replace(/\{(\w+)\}/g, function (_, k) {
@@ -66,7 +61,6 @@
     detectLang: detectLang,
     getLang: function () { return cur; },
     setLang: setLang,
-    setVariant: setVariant,
     t: t,
     applyDom: applyDom
   };

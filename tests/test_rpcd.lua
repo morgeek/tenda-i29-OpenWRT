@@ -180,10 +180,6 @@ assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
 assert(not mod.valid_ipv4("010.1.1.1") and not mod.valid_ipv4("192.168.1.0000000007"), "One address, one spelling: 010 is 8 for some programs")
 assert(mod.valid_ipv6_cidr("fd00::1/64") and not mod.valid_ipv6_cidr("fd00::1 /64") and not mod.valid_ipv6_cidr("fd00::1\nx/64"))
-do
-	local r = mod.methods.setRtsThreshold.call({ radio = "radio0", rts = "500" })
-	assert(r.ok == false and r.refused == "rts", "Closed until trial E86 has passed on the i29")
-end
 -- traceroute ends before rpcd stops the call, 30 s, and loses the whole answer: hops x questions x seconds
 do
 	local f = assert(io.open("luci-app-i29-pro/usr/libexec/i29pro/system_methods.lua"))
@@ -230,9 +226,6 @@ do	-- channel, width: what the radio cannot start on is refused, the radar check
 	assert(mod.radio_plan("24g", "auto", "VHT20") == nil and mod.radio_plan("24g", "6", "auto") == 20)
 end
 assert(not mod.valid_cpu_profile("powersave") and not mod.valid_cpu_profile(""))
-assert(mod.parse_iwlwav_temp("wlan0     gTemperature:84\n") == 84)
-assert(mod.parse_iwlwav_temp("wlan2     gTemperature: 82 85\n") == 85)
-assert(mod.parse_iwlwav_temp("invalid") == nil)
 
 -- 4. restoreBackup archive path allowlist / traversal tests
 assert(mod.restore_allowed_rel("etc/config/wireless"))

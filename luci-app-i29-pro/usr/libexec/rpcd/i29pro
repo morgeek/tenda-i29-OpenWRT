@@ -79,9 +79,9 @@ end
 -- Tenda's 4.9 system has its own plugin on the branch legacy. I29_SYSROOT prefixes the /sys paths: for the tests only.
 --
 -- Names seen by /pro/ stay those of Tenda's system: the SSID slots wlan0.1 (2.4 GHz),
--- wlan2.1 (5 GHz), wlan0.2, wlan2.2, and the netdev key "eth1" for the LAN0 (PoE) socket.
+-- wlan2.1 (5 GHz), wlan0.2, wlan2.2..., and the netdev key "eth1" for the LAN0 (PoE) socket.
 -- wifi_real() turns a slot name into the interface hostapd really runs (phy1-ap0...), found
--- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1
+-- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1...
 -- (research/kernel-6.12/files/usr/libexec/i29-wifi-compat gives them these names).
 -- ---------------------------------------------------------------------------------------------
 local PLATFORM = "owrt"	-- in the answers, and in the backups: one of the 4.9 system is not restored here
@@ -96,9 +96,37 @@ local function shq(s)
 	return "'" .. (tostring(s):gsub("'", "'\\''")) .. "'"
 end
 
--- Slot name <-> wireless section (stock names, kept on owrt by i29-wifi-compat).
-local SLOT_SECTION = { ["wlan0.1"] = "radio0_0", ["wlan2.1"] = "radio1_0", ["wlan0.2"] = "radio0_1", ["wlan2.2"] = "radio1_1" }
-local SECTION_SLOT = { radio0_0 = "wlan0.1", radio1_0 = "wlan2.1", radio0_1 = "wlan0.2", radio1_1 = "wlan2.2" }
+-- Slot name <-> wireless section (the names of Tenda's system, kept by i29-wifi-compat).
+-- Networks of each band, as many as on Tenda's page (W31): 0 the main one, 1 the guest one, then those that the owner adds
+O.NETS = { radio0 = 7, radio1 = 4 }
+O.GUESTS = {}	-- every name but those of the main networks, the usual guest networks first
+local SLOT_SECTION, SECTION_SLOT = {}, {}
+for k = 0, 6 do
+	for radio, slot in pairs({ radio0 = "wlan0.", radio1 = "wlan2." }) do
+		if k < O.NETS[radio] then
+			SLOT_SECTION[slot .. (k + 1)], SECTION_SLOT[radio .. "_" .. k] = radio .. "_" .. k, slot .. (k + 1)
+			if k > 0 then O.GUESTS[#O.GUESTS + 1] = radio .. "_" .. k end
+		end
+	end
+end
+table.sort(O.GUESTS, function(a, b) return a:reverse() < b:reverse() end)
+
+function O.is_guest(sec)
+	return SECTION_SLOT[sec] ~= nil and not sec:match("_0$")
+end
+-- A network that may be changed: an added one only if it is there
+function O.has_net(sec)
+	return SECTION_SLOT[sec] ~= nil and (sec:match("_[01]$") ~= nil or exec_out("uci -q get wireless." .. sec):find("wifi%-iface") ~= nil)
+end
+
+-- The networks to look at: the main and the guest one of each band, there or not yet, and the added ones. u: "uci show wireless"
+function O.sections(u)
+	local list = { "radio0_0", "radio1_0" }
+	for _, sec in ipairs(O.GUESTS) do
+		if sec:match("_1$") or u:find("wireless." .. sec .. "=wifi-iface", 1, true) then list[#list + 1] = sec end
+	end
+	return list
+end
 
 -- owrt: AP interfaces from netifd and their phy, read once per call of the plugin.
 local _wifi
@@ -244,8 +272,7 @@ local function owrt_temps()
 	return t
 end
 
--- Ethernet sockets. Stock: switch ports read with switch_cli. owrt: DSA ports in sysfs.
--- LAN0 = PoE socket (GSWIP-R port 1, stock eth1), LAN1 = GSWIP-L port 5 (stock eth0_4).
+-- Ethernet sockets: DSA ports in sysfs. LAN0 = PoE socket (GSWIP-R port 1), "eth1" for /pro/; LAN1 = GSWIP-L port 5, "eth0_4".
 local OWRT_PORTS = {
 	{ dev = "lan0", key = "eth1", role = "gswr", socket = "LAN0" },
 	{ dev = "lan1", key = "eth0_4", role = "gswl", socket = "LAN1" }
@@ -273,15 +300,14 @@ local function owrt_netdev_counters(dev)
 	return {
 		rx_bytes   = rx,
 		tx_bytes   = tx,
-		hw_rmon    = false,
 		rx_fcs_err = tonumber(sysread(base .. "rx_crc_errors") or "") or 0,
 		rx_drops   = tonumber(sysread(base .. "rx_dropped") or "") or 0,
 		tx_drops   = tonumber(sysread(base .. "tx_dropped") or "") or 0
 	}
 end
 
--- owrt offload: OpenWrt's flow offload (PAE on the GRX350) instead of Intel PPA. Conntrack
--- marks offloaded flows [OFFLOAD] (software fast path) or [HW_OFFLOAD] (PAE).
+-- The flows of the router mode, in OpenWrt's flow offload. Conntrack marks them [OFFLOAD] (software fast path) or
+-- [HW_OFFLOAD] (PAE). /pro/ calls this table "ppa", as i29prod.
 local function owrt_offload()
 	local fw = exec_out("uci -q show firewall")
 	local sw_on = (fw:match("%.flow_offloading='?1'?") ~= nil)
@@ -297,22 +323,13 @@ local function owrt_offload()
 		backend        = "flowtable",
 		lan_enabled    = sw_on and hw_on,
 		wan_enabled    = sw_on and hw_on,
-		lan_max        = 0,
-		lan_collisions = 0,
-		wan_max        = 0,
-		wan_collisions = 0,
-		bridge_hw      = 0,
-		bridge_sw      = 0,
 		route_hw       = hw,
 		route_sw       = sw + plain,
-		mpe_ipv4       = 0,
-		mpe_ipv6       = 0,
-		mpe_accel      = hw_on,
 		hw_ratio_pct   = (tot > 0) and math.floor((hw * 100) / tot) or ((sw_on and hw_on) and 100 or 0)
 	}
 end
 
--- Paused clients: ebtables on stock, an nftables bridge table on owrt (kmod-nft-bridge).
+-- Paused clients: an nftables bridge table (kmod-nft-bridge).
 local function owrt_apply_pause(list)
 	local lines = { "table bridge i29_pause", "delete table bridge i29_pause" }
 	if #list > 0 then
@@ -335,8 +352,7 @@ local function owrt_apply_pause(list)
 	return out:find("NFT_OK", 1, true) ~= nil
 end
 
--- Broadcast / multicast storm limit. Stock: GSWIP meter through switch_cli. owrt: the DSA driver
--- has no storm offload, so an nftables bridge rule drops what passes 10 Mbit/s per class.
+-- Broadcast / multicast storm limit. The DSA driver has no storm offload, so an nftables bridge rule drops what passes 10 Mbit/s per class.
 local function owrt_storm_state()
 	local t = exec_out("nft list table bridge i29_storm 2>/dev/null")
 	return {
@@ -398,13 +414,13 @@ local function owrt_bridge_fdb(limit)
 	return res
 end
 
--- Settings on owrt (T30, 2026-12-17). /pro/ keeps sending and showing the stock values; they are
+-- Settings (T30, 2026-12-17). /pro/ sends and shows the values of Tenda's page; they are
 -- translated here. Written as they are, netifd's schema would refuse the radio or hostapd would
 -- start without a key: no Wi-Fi at all. Checked against the real scripts of 25.12 by
 -- tests/integration/settings612_it.sh.
 -- Channel width and encryption mapping helpers live in usr/libexec/i29pro/parsers.lua (O.P).
 
--- The stock image has the four SSID sections; OpenWrt creates one per radio.
+-- /pro/ wants the main and the guest network of each band; OpenWrt creates one per radio.
 local function ensure_ssid_section(sec)
 	-- A new 25.12 has no country, and 5 GHz stays silent without one. /pro/ shows FR then: apply it.
 	local radio = "wireless." .. (sec:match("^radio%d") or "radio0")
@@ -413,6 +429,10 @@ local function ensure_ssid_section(sec)
 	if exec_out("uci -q get wireless." .. sec):find("wifi%-iface") then return end
 	exec_out(string.format("uci set wireless.%s=wifi-iface && uci set wireless.%s.device='%s' && uci set wireless.%s.mode='ap' && " ..
 		"uci set wireless.%s.network='lan' && uci set wireless.%s.disabled='1'", sec, sec, sec:match("^radio%d"), sec, sec, sec))
+	-- like the main network of the band (O.wmm_cmds)
+	if exec_out("uci -q get " .. radio .. "_0.hostapd_bss_options"):find("wmm_enabled=0", 1, true) then
+		exec_out("uci add_list wireless." .. sec .. ".hostapd_bss_options='wmm_enabled=0'")
+	end
 end
 
 -- Section of the bridge br-lan in /etc/config/network (it has no name).
@@ -422,8 +442,7 @@ local function owrt_bridge_section()
 	return sec and ("network." .. sec) or nil
 end
 
--- VLANs: the stock script builds eth1.N interfaces and ebtables rules from /etc/config/vlan. Here the
--- same file becomes a VLAN-aware bridge: one bridge-vlan per VLAN, "lan" on the management VLAN,
+-- VLANs: /etc/config/vlan becomes a VLAN-aware bridge: one bridge-vlan per VLAN, "lan" on the management VLAN,
 -- one interface without address per VLAN that an SSID uses. Returns false when there is no bridge.
 local function owrt_apply_vlans()
 	local br = owrt_bridge_section()
@@ -440,7 +459,7 @@ local function owrt_apply_vlans()
 	end
 	local w = exec_out("uci show wireless")
 	local ssid_net = {}
-	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
+	for _, sec in ipairs(O.sections(w)) do
 		if w:find("wireless." .. sec .. "=wifi-iface", 1, true) then
 			local id = tonumber((w:match("wireless%." .. sec .. "%.vlanid='?(%d+)'?"))) or mgr
 			ssid_net[sec] = (on and id ~= mgr) and id or 0
@@ -514,7 +533,7 @@ local function owrt_steering_cmds(en, l5, l2, delta)
 end
 
 -- A backup holds network and Wi-Fi settings that only fit the system they come from. The 6.12 image
--- carries /etc/i29pro_platform; a backup without it comes from the stock system.
+-- carries /etc/i29pro_platform; a backup without it comes from Tenda's system (4.9).
 local function backup_platform(dir)
 	return (readfile(dir .. "/etc/i29pro_platform") == "owrt") and "owrt" or "stock"
 end
@@ -528,40 +547,53 @@ end
 -- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
 -- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
 -- Off unless block_lan=true is set on a guest SSID. On the Wi-Fi interface, not on the bridge: right_auto goes on (offload/0003).
+O.GUEST_ISO = "etc/i29pro_guest_iso.conf"	-- the guard takes it back with the network (do_config_guard, rels)
+-- In this file: block_24g and local_24g for the guest network of 2.4 GHz, ..._5g, and ..._radio0_2 for an added one
+function O.iso_key(sec)
+	return ({ radio0_1 = "24g", radio1_1 = "5g" })[sec] or sec
+end
 local function read_guest_iso()
-	local raw = readfile("/etc/i29pro_guest_iso.conf") or ""
-	local allow = {}
+	local raw = "\n" .. (readfile("/" .. O.GUEST_ISO) or "")
+	local allow, nets = {}, {}
 	for tok in (raw:match("allow_hosts=([^\r\n]*)") or ""):gmatch("[^,%s]+") do
 		if O.V.valid_ipv4(tok) and #allow < 4 then allow[#allow + 1] = tok end
 	end
-	return {
-		block_24g   = (raw:match("block_24g=(%d)") == "1"),
-		block_5g    = (raw:match("block_5g=(%d)") == "1"),
-		local_24g   = (raw:match("local_24g=(%d)") == "1"),
-		local_5g    = (raw:match("local_5g=(%d)") == "1"),
-		allow_hosts = allow
-	}
+	for _, sec in ipairs(O.GUESTS) do
+		local k = O.iso_key(sec)
+		nets[sec] = { block = raw:find("\nblock_" .. k .. "=1", 1, true) ~= nil, local_only = raw:find("\nlocal_" .. k .. "=1", 1, true) ~= nil }
+	end
+	return { nets = nets, allow_hosts = allow }
+end
+
+-- The interfaces that need rules, among those that exist right now (netdev ingress requires live devices)
+function O.guest_iso_devs(cfg)
+	local w, active = owrt_wifi(), {}
+	for _, sec in ipairs(O.GUESTS) do
+		local n = cfg.nets[sec]
+		-- Before netifd says it: the usual name of a guest network, unless it is the one of another network
+		local usual = ({ radio0_1 = "phy0-ap1", radio1_1 = "phy1-ap1" })[sec]
+		local dev = w.real[SECTION_SLOT[sec]] or (usual and not w.slot[usual] and usual)
+		if (n.block or n.local_only) and dev and dev:match("^[%w._%-]+$") and fs.access(SYSROOT .. "/sys/class/net/" .. dev) then
+			active[#active + 1] = { dev = dev, block = n.block, local_only = n.local_only }
+		end
+	end
+	return active
+end
+
+function O.nft_load(lines)
+	local tmp = os.tmpname() -- a name of its own: hotplug calls this once for each interface
+	local f = io.open(tmp, "w")
+	if not f then return false end
+	f:write(table.concat(lines, "\n") .. "\n")
+	f:close()
+	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
+	os.remove(tmp)
+	return out:find("NFT_OK", 1, true) ~= nil
 end
 
 local function owrt_apply_guest_iso(cfg)
-	local w = owrt_wifi().real
-	local dev24 = w["wlan0.2"] or "phy0-ap1"
-	local dev5  = w["wlan2.2"] or "phy1-ap1"
-	local bands = {}
-	if cfg.block_24g or cfg.local_24g then
-		bands[#bands + 1] = { dev = dev24, block = cfg.block_24g, local_only = cfg.local_24g }
-	end
-	if cfg.block_5g or cfg.local_5g then
-		bands[#bands + 1] = { dev = dev5, block = cfg.block_5g, local_only = cfg.local_5g }
-	end
-	-- Keep only interfaces that exist right now (netdev ingress requires live devices)
-	local active, any_block = {}, false
-	for _, b in ipairs(bands) do
-		if b.dev:match("^[%w._%-]+$") and nixio.fs.access("/sys/class/net/" .. b.dev) then
-			active[#active + 1] = b
-			if b.block then any_block = true end
-		end
-	end
+	local active, any_block = O.guest_iso_devs(cfg), false
+	for _, b in ipairs(active) do any_block = any_block or b.block end
 	-- Remove any legacy bridge table too so br-lan stays free for right_auto wired offload
 	local lines = {
 		"table bridge i29_guest_iso",
@@ -598,14 +630,7 @@ local function owrt_apply_guest_iso(cfg)
 		end
 		lines[#lines + 1] = "}"
 	end
-	local tmp = os.tmpname() -- a name of its own: hotplug calls this once for each interface
-	local f = io.open(tmp, "w")
-	if not f then return false end
-	f:write(table.concat(lines, "\n") .. "\n")
-	f:close()
-	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
-	os.remove(tmp)
-	return out:find("NFT_OK", 1, true) ~= nil
+	return O.nft_load(lines)
 end
 
 -- mask_len and lan_mask_ok live in usr/libexec/i29pro/validators.lua (O.V).
@@ -614,34 +639,10 @@ end
 
 -- Functions of the 6.12 side, in one table: Lua 5.1 allows 200 local names per file.
 
--- Rate limit of the Wi-Fi of one band (/etc/i29pro_qos.conf): cake on the interface that hostapd runs,
--- so it limits what the clients of that band receive together. A qdisc dies with its interface (Wi-Fi
--- reload, reboot): O.reapply() puts it back.
-function O.qos_conf()
-	local raw = readfile("/etc/i29pro_qos.conf") or ""
-	return {
-		enabled   = (raw:match("enabled=(%d)") == "1"),
-		iface     = raw:match("iface=([%w%.%-]+)") or "wlan0.1",
-		down_kbps = tonumber(raw:match("down_kbps=(%d+)")) or 0
-	}
-end
-
-function O.qos_live(slot)
-	local dev = owrt_wifi().real[slot]
-	if not dev then return false end
-	return exec_out("tc qdisc show dev " .. dev):match("qdisc cake[^\n]*bandwidth (%S+)") or false
-end
-
-function O.apply_qos(conf)
-	for _, slot in ipairs({ "wlan0.1", "wlan2.1" }) do
-		if O.qos_live(slot) then exec_out("tc qdisc del dev " .. owrt_wifi().real[slot] .. " root") end
-	end
-	if not conf.enabled or conf.down_kbps <= 0 then return true end
-	local dev = owrt_wifi().real[conf.iface]
-	if not dev then return false, "This band has no running Wi-Fi: the limit will apply when it is back" end
-	exec_out(string.format("tc qdisc replace dev %s root cake bandwidth %dkbit besteffort dual-dsthost", dev, conf.down_kbps))
-	if not O.qos_live(conf.iface) then return false, "The kernel refused the rate limit (kmod-sched-cake missing?)" end
-	return true
+-- Speed limits of the networks: usr/libexec/i29pro/ext_methods.lua. The guard takes the file back with the network
+O.QOS = "etc/i29pro_qos.conf"
+function O.rate_ctx()
+	return { O = O, exec_out = exec_out, readfile = readfile, writefile_atomic = writefile_atomic, fs = fs, SYSROOT = SYSROOT, wifi = owrt_wifi, slot = SECTION_SLOT }
 end
 
 -- LAN sockets: netifd limits what the socket announces to the other end (speed, duplex), with
@@ -681,7 +682,7 @@ function O.uplink_conf()
 	local raw = readfile("/etc/i29pro_uplink.conf") or ""
 	local st = readfile("/tmp/i29_uplink.state") or ""
 	local act = raw:match("action=([a-z_]+)") or "alert"
-	if act ~= "wifi_restart" and act ~= "reboot" then act = "alert" end
+	if act ~= "wifi_off" and act ~= "reboot" then act = "alert" end
 	local fa = tonumber(raw:match("fails_before_action=(%d+)")) or 3
 	if fa < 2 then fa = 2 elseif fa > 10 then fa = 10 end
 	return {
@@ -692,6 +693,7 @@ function O.uplink_conf()
 		action              = act,
 		fails_before_action = fa,
 		state               = st:match("^(%a+)"),
+		wifi_off            = fs.readfile("/tmp/i29_uplink.wifi_off") ~= nil,
 		checked             = tonumber(st:match("^%a+ (%d+)"))
 	}
 end
@@ -700,11 +702,14 @@ function O.web_timeout()
 	return tonumber(readfile("/etc/i29pro_webtimeout") or "") or 0
 end
 
--- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, patch 0048; tests/test_wave600_pairs.py compares them).
-O.MAX_STA = 64
+-- Devices of a band that the wave600 driver accepts: 64, or 127 for who asks for them (patch 0072; tests/test_wave600_pairs.py
+-- compares both numbers). A driver without that choice takes 64.
+O.FEW_STA, O.MOST_STA = 64, 127
+O.MAX_STA_KNOB = SYSROOT .. "/sys/module/wave600_wifi/parameters/max_clients"
+O.MAX_STA = tonumber(readfile(O.MAX_STA_KNOB) or "") or O.FEW_STA
 
 -- What this image can really do. /pro/ hides the rest, and the methods refuse it: nothing may answer
--- "OK" without an effect. Stock: nil, everything is offered as before.
+-- "OK" without an effect.
 function O.has_cmd(name)
 	for _, d in ipairs({ "/usr/sbin/", "/usr/bin/", "/sbin/", "/bin/" }) do
 		if fs.stat(d .. name) then return true end
@@ -759,23 +764,30 @@ function O.may_call(sid, method)
 		method .. "\"}' 2>/dev/null"):find('"access": true', 1, true) ~= nil
 end
 
+-- What is in the image but closed until its trial has passed on the i29 (docs/guides/I29_TRIALS.md). To try it there, its name on
+-- a line of this file, which stays through an upgrade: no image has to be built for a trial.
+function O.on_trial(name)
+	return ("\n" .. (readfile("/etc/i29pro_trials.conf") or "") .. "\n"):gsub("%s+", "\n"):find("\n" .. name .. "\n", 1, true) ~= nil
+end
+
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	return {
 		router_mode  = O.router_enabled(),
-		ppa          = false,
-		wmm_switch   = false,
+		wmm_switch   = O.on_trial("modes"),
+		uapsd_switch = (sysread("/sys/module/wave600_wifi/parameters/uapsd") or ""):find("Y", 1, true) ~= nil, -- E97: hostapd announces it only if the driver says it can
 		frag         = false,
-		rts          = false, -- see setRtsThreshold
+		modes        = O.on_trial("modes"), -- E91: the network mode and WMM off. The driver follows them since patch 0071
+		more_networks = O.on_trial("networks"), -- E93: up to 7 names on 2.4 GHz and 4 on 5 GHz
+		rts          = O.on_trial("rts"), -- E86. The driver has it since patch 0060, each network that starts since 0068
 		btm_switch   = false, -- without 802.11v usteer has nothing to do, see owrt_steering_cmds
 		acs          = false, -- see O.radio_plan
 		radar        = false, -- channels 52 to 140 and 160 MHz, see O.radio_refused
 		country      = false, -- another country than the one in use, see O.radio_refused
 		he160        = false, -- nl80211 gives the width in use, not what a client could do
 		air_stats    = false, -- no noise, airtime, SNR nor retries from the wave600 driver
-		updates      = false, -- the published release is the stock 4.9 image
+		updates      = false, -- the published release is still the image of Tenda's 4.9 system
 		tx_scale     = false, -- one power control, the limit card
-		qos_lan      = false,
 		snmp         = O.has_cmd("snmpd"),
 		acme         = O.has_cmd("i29acme"), -- the fleet too: it asks the other i29 through it
 		-- i29-auto-channel waits for its trial (F4). Shown only where it is on, to turn it off
@@ -788,7 +800,8 @@ function O.caps()
 		qos          = O.has_cmd("tc"),
 		button_reboot = true,
 		wifi_added   = O.wifi_files_added(), -- the page says it before a factory reset
-		max_clients  = O.MAX_STA
+		max_clients  = O.MAX_STA,
+		more_clients = readfile(O.MAX_STA_KNOB) ~= nil
 	}
 end
 
@@ -799,7 +812,7 @@ end
 function O.radio_plan(band, ch, ht)
 	local n = tonumber(ch)
 	if not n then return nil, "This Wi-Fi driver cannot choose a channel by itself: the band would stay off. Pick a channel." end
-	local w = tonumber(tostring(ht):match("(%d+)$"))
+	local w = tonumber(tostring(ht):match("(%d+)$")) or (ht == "NOHT" and 20 or nil)
 	if band ~= "5g" then return w or 20, 0 end
 	local top = (n == 140 and 20) or (n >= 132 and 40) or 160
 	w = w or math.min(80, top)
@@ -834,7 +847,7 @@ function O.restore_fit(stage)
 			local ch, ht = get(r .. ".channel", there), get(r .. ".htmode", there)
 			if not fits(d[1], ch, ht) then
 				local c, h = get(r .. ".channel"), get(r .. ".htmode")
-				if not fits(d[1], c, h) or not h:match("^%u+%d+$") then c, h = d[2], d[3] end
+				if not fits(d[1], c, h) or not (h == "NOHT" or h:match("^%u+%d+$")) then c, h = d[2], d[3] end
 				put("channel", ch, c)
 				if h ~= ht then put("htmode", ht, h) end
 			end
@@ -958,6 +971,54 @@ local function unquote(v)
 	return (v:gsub("^'(.*)'$", "%1"):gsub('^"(.*)"$', "%1"):gsub("' '", " "))
 end
 
+-- The network mode of a band in the settings (O.P.mode_of)
+function O.radio_mode(band)
+	local u, r = exec_out("uci show wireless"), "wireless%." .. (band == "5g" and "radio1" or "radio0") .. "%."
+	return O.P.mode_of(band, unquote(u:match(r .. "htmode=([^\n]+)")), unquote(u:match(r .. "legacy_rates=([^\n]+)")),
+		u:match(r .. "supported_rates=([^\n]+)"))
+end
+
+-- WMM of the networks of a band, or of both. OpenWrt has no setting for it, its scripts always turn it on: a line for hostapd,
+-- which reads it after theirs
+local WMM_OFF = "hostapd_bss_options='wmm_enabled=0'"
+function O.wmm_cmds(on, r)
+	local out = {}
+	for sec, dev in exec_out("uci show wireless"):gmatch("wireless%.([%w_]+)%.device='?(radio%d)'?") do
+		if r == nil or r == dev then
+			out[#out + 1] = "{ uci -q del_list wireless." .. sec .. "." .. WMM_OFF .. " || true; }"
+			if not on then out[#out + 1] = "uci add_list wireless." .. sec .. "." .. WMM_OFF end
+		end
+	end
+	return out
+end
+
+-- Everything of a mode but "htmode". Wi-Fi 4, 5 and 6 need WMM: it comes back with them
+function O.radio_mode_cmds(r, mode, std)
+	local out = (std ~= "NOHT") and O.wmm_cmds(true, r) or {}
+	local function add(...) out[#out + 1] = string.format(...) end
+	for _, o in ipairs({ "legacy_rates", "supported_rates", "basic_rates" }) do add("{ uci -q delete wireless.%s.%s || true; }", r, o) end
+	if mode == "b" then
+		for n, rate in ipairs(O.P.RATES_B) do
+			add("uci add_list wireless.%s.supported_rates='%s'", r, rate)
+			if n < 3 then add("uci add_list wireless.%s.basic_rates='%s'", r, rate) end
+		end
+	elseif mode:sub(1, 1) == "b" then
+		add("uci set wireless.%s.legacy_rates='1'", r)
+	end
+	return out
+end
+
+-- The time between two keys of a network, in seconds, 0 for never. hostapd takes a day by itself: then nothing is written
+O.REKEY = 86400
+function O.rekey_cmd(sec, value)
+	local v = tonumber(value)
+	if not v or v ~= math.floor(v) or (v ~= 0 and (v < 60 or v > 99999)) then
+		return nil, "Invalid key renewal (0 for never, or 60 to 99999 seconds)"
+	end
+	if v == O.REKEY then return "{ uci -q delete wireless." .. sec .. ".wpa_group_rekey || true; }" end
+	return string.format("uci set wireless.%s.wpa_group_rekey='%d'", sec, v)
+end
+
 local function read_known_macs()
 	local raw = fs.readfile("/etc/i29pro_known_macs") or ""
 	local list = {}
@@ -982,7 +1043,7 @@ local function read_paused_macs()
 	return read_mac_list("/etc/i29pro_paused_macs")
 end
 
-local function apply_ebtables_pause(list)
+local function apply_pause(list)
 	return owrt_apply_pause(list)
 end
 
@@ -1198,7 +1259,11 @@ local function probe_sta_he_owrt(ifn, mac)
 	if enc:match("^sae%-mixed") then
 		auth_lbl = (c.mfp == true) and "WPA3-SAE" or "WPA2-PSK"
 	elseif enc:match("^sae") then auth_lbl = "WPA3-SAE"
-	elseif enc:match("^psk") then auth_lbl = "WPA2-PSK" end
+	elseif enc:match("^psk") then auth_lbl = "WPA2-PSK"
+	elseif enc:match("^wpa") then	-- a RADIUS server
+		local three = enc:match("^wpa3") and (c.mfp == true or not enc:match("mixed"))
+		auth_lbl = three and "WPA3-Enterprise" or "WPA2-Enterprise"
+	end
 	local function mbps(r)
 		local v = tonumber(r:match("^([%d%.]+)%s*MBit/s") or "")
 		return v and (math.floor(v * 10 + 0.5) / 10) or 0
@@ -1287,8 +1352,6 @@ local function owrt_read_steering()
 		lrssi_5    = num("i29_lrssi_5", -85),
 		lrssi_2    = num("band_steering_min_snr", -60),
 		rssi_delta = num("signal_diff_threshold", 0),
-		td_enable  = false,
-		td_rssi_5g = -75,
 		backend    = "usteer"
 	}
 end
@@ -1354,7 +1417,7 @@ local function read_ssid_slots()
 	-- Only read safe non-secret fields; NEVER extract or expose option key/password.
 	local SAFE_FIELDS = {
 		device = true, ifname = true, ssid = true, disabled = true,
-		encryption = true, isolate = true, vlanid = true, mode = true
+		encryption = true, isolate = true, vlanid = true, mode = true, wpa_group_rekey = true
 	}
 	local slots = {}
 	local order = {}
@@ -1381,7 +1444,8 @@ local function read_ssid_slots()
 				disabled   = (s.disabled == "1"),
 				encryption = O.P.enc_for_ui(s.encryption or "none"),
 				isolate    = (s.isolate == "1"),
-				vlanid     = tonumber(s.vlanid) or 0
+				vlanid     = tonumber(s.vlanid) or 0,
+				rekey      = tonumber(s.wpa_group_rekey) or O.REKEY
 			}
 		end
 	end
@@ -1402,7 +1466,7 @@ local function read_netdev()
 			end
 		end
 	end
-	-- Same keys as on stock: "eth1" = LAN0 socket, "eth0_4" = LAN1, wlanX.1 = primary SSIDs.
+	-- The keys are the names of Tenda's system: "eth1" = LAN0 socket, "eth0_4" = LAN1, wlanX.1 = primary SSIDs.
 	for _, p in ipairs(OWRT_PORTS) do
 		res[p.key] = owrt_netdev_counters(p.dev)
 	end
@@ -1423,8 +1487,6 @@ local function scan_procs()
 		steerd   = false,
 		thermal  = false,
 		watchdog = false,
-		tenda_ui = false,
-		ucloud   = false,
 		iperf3   = false
 	}
 	local iter = fs.dir("/proc")
@@ -1437,16 +1499,8 @@ local function scan_procs()
 				if cmd:find("/usr/sbin/dropbear", 1, true) then svcs.dropbear = true end
 				if cmd:find("/usr/sbin/uhttpd", 1, true) then svcs.uhttpd = true end
 				if cmd:find("/sbin/rpcd", 1, true) then svcs.rpcd = true end
-				if cmd:find("steerd", 1, true) then svcs.steerd = true end
-				if cmd:find("limitTemperature.sh", 1, true) then svcs.thermal = true end
-				if cmd:find("ap_watchdog.sh", 1, true) then svcs.watchdog = true end
-				if cmd:match("^/usr/sbin/httpd%s") or cmd:match("^/usr/sbin/httpd$") then
-					svcs.tenda_ui = true
-				end
-				if cmd:find("/bin/ucloud", 1, true) then svcs.ucloud = true end
 				if cmd:find("iperf3 -s", 1, true) then svcs.iperf3 = true end
-				-- 6.12: i29-thermal replaces limitTemperature.sh; usteer or DAWN replace steerd;
-				-- procd respawns hostapd, which is what ap_watchdog.sh did.
+				-- "steerd" is the band steering, "watchdog" procd: it starts a service again that has stopped
 				if cmd:find("i29-thermal", 1, true) then svcs.thermal = true end
 				if not svcs.thermal and cmd:find("i29prod", 1, true) and fs.access("/tmp/i29-thermal.native") then
 					svcs.thermal = true
@@ -1613,7 +1667,7 @@ local function list_active_radios()
 		local noise = surv:match("noise:%s*(-?%d+)")
 		if noise then r.noise_dbm = tonumber(noise) end
 		r.rx_dropped = tonumber(sysread("/sys/class/net/" .. r.ifname .. "/statistics/rx_dropped") or "")
-		-- /pro/ keeps the stock slot names; the real interface stays in r.dev.
+		-- /pro/ keeps the slot names; the real interface stays in r.dev.
 		r.dev = r.ifname
 		r.ifname = wifi_slot(r.ifname)
 	end
@@ -1701,7 +1755,7 @@ local function read_hw_fast_cached(radios)
 	if cached then return cached end
 
 	local t = owrt_temps()
-	-- temp_c drives the alerts: the hottest radio, as gPVT is on stock.
+	-- temp_c drives the alerts: the hottest radio.
 	local hot = t.rf5_c or t.rf24_c
 	if t.rf24_c and t.rf5_c then hot = math.max(t.rf24_c, t.rf5_c) end
 	local hw = {
@@ -1850,9 +1904,6 @@ local function read_security_info()
 	end
 
 	local cron_txt = fs.readfile("/etc/crontabs/root") or ""
-	local cron_clean = (cron_txt:find("check_ucloud_process.sh", 1, true) == nil)
-	local sched_reboot_off = (cron_txt:find("schedulereboot", 1, true) == nil)
-	local bg_scan_off = (cron_txt:find("iw_scan.sh", 1, true) == nil)
 	local rps_val = sysread("/sys/class/net/" .. wifi_real("wlan2.1") .. "/queues/rx-0/rps_cpus") or "0"
 	local rps_enabled = (rps_val ~= "" and rps_val ~= "0")
 	local led_sched = { enabled = false, off_hour = 23, on_hour = 7 }
@@ -1886,10 +1937,7 @@ local function read_security_info()
 		-- rp_filter is for a router; the 6.12 image is an access point and OpenWrt leaves it off
 		sysctl_hardened      = syncookies,
 		rps_enabled          = rps_enabled,
-		sched_reboot_off     = sched_reboot_off,
-		bg_scan_off          = bg_scan_off,
 		metrics_token_active = metrics_auth,
-		cron_clean           = cron_clean,
 		ssh_keys             = ssh_keys,
 		led_schedule         = led_sched,
 		tls_cert             = read_tls_cert_info(),
@@ -1907,8 +1955,8 @@ function O.wifi_tuning()
 			local here = false
 			for k, v in (fs.readfile("/var/run/hostapd-" .. phy .. ".conf") or ""):gmatch("([%w_]+)=([^\n]*)") do
 				if k == "interface" or k == "bss" then here = (v == ifn) end
-				if k == "interface" and here then for _, g in ipairs({ "beacon_int", "rts_threshold" }) do c[g] = c["_" .. g] end end
-				if k == "beacon_int" or k == "rts_threshold" then c["_" .. k] = v end
+				if k == "interface" and here then c.beacon_int = c._beacon_int end
+				if k == "beacon_int" then c._beacon_int = v end
 				if here then c[k] = v end
 			end
 		end
@@ -1916,7 +1964,8 @@ function O.wifi_tuning()
 	end
 	local a, b = main_bss("wlan0.1"), main_bss("wlan2.1")
 	local n = function(v, d) return tonumber(v) or d end
-	local rts = n(b.rts_threshold or a.rts_threshold, -1)
+	-- hostapd does not have the RTS threshold: the driver says it, and says nothing without one
+	local rts = O.phy_info("5g"):match("RTS threshold: (%d+)") or O.phy_info("24g"):match("RTS threshold: (%d+)")
 	return {
 		dtim_24g        = n(a.dtim_period, 2),
 		dtim_5g         = n(b.dtim_period, 2),
@@ -1925,11 +1974,11 @@ function O.wifi_tuning()
 		pmf_24g         = n(a.ieee80211w, 0),
 		pmf_5g          = n(b.ieee80211w, 0),
 		beacon_int      = n(b.beacon_int or a.beacon_int, 100),
-		rts_threshold   = (rts < 0) and 2347 or rts,
+		rts_threshold   = n(rts, 2347),
 		short_preamble  = (a.preamble == "1"),
 		max_inactivity  = n(b.ap_max_inactivity or a.ap_max_inactivity, 300),
 		uapsd           = (b.uapsd_advertisement_enabled == "1"),
-		wmm             = true	-- always on in OpenWrt, and needed by Wi-Fi 4, 5 and 6
+		wmm             = b.wmm_enabled ~= "0" and a.wmm_enabled ~= "0"	-- see O.wmm_cmds
 	}
 end
 
@@ -1950,7 +1999,7 @@ local function read_wifi_schedule()
 			local h, cmd = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*%s+(.+)$")
 			if h and cmd then
 				enabled = true
-				-- 6.12: "i29-wifi-schedule off guest"; stock, and 6.12 before 2026-12-23: "uci set ...disabled=1"
+				-- "i29-wifi-schedule off guest"; images before 2026-12-23: "uci set ...disabled=1"
 				local what, whom = cmd:match("i29%-wifi%-schedule (%a+) (%a+)")
 				if whom == "all" or cmd:find("radio0_0", 1, true) then target = "all" end
 				if what == "off" or cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
@@ -1981,6 +2030,7 @@ local function read_radio_config()
 			txpower_auto = auto,
 			channel     = (ch ~= "" and ch or "auto"),
 			htmode      = (ht ~= "" and O.P.htmode_for_ui(ht) or def_ht),
+			mode        = O.radio_mode(rname == "radio1" and "5g" or "24g"),
 			txpower     = txp,
 			min_txpower = mn,
 			max_txpower = mx,
@@ -2008,8 +2058,13 @@ local function read_primary_ssids()
 			maxassoc        = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or O.MAX_STA
 		}
 		s.maxassoc = math.min(s.maxassoc, O.MAX_STA) -- the driver stops there anyway
+		s.rekey = tonumber(unquote(u:match("wireless%." .. sec .. "%.wpa_group_rekey=([^\n]+)"))) or O.REKEY
 		s.ieee80211r = (unquote(u:match("wireless%." .. sec .. "%.ieee80211r=([^\n]+)")) == "1")
 		s.mobility_domain = unquote(u:match("wireless%." .. sec .. "%.mobility_domain=([^\n]+)"))
+		if s.encryption:match("^wpa") then -- the RADIUS server of setRadiusSsid, without its secret
+			s.auth_server = unquote(u:match("wireless%." .. sec .. "%.auth_server=([^\n]+)"))
+			s.auth_port = tonumber(unquote(u:match("wireless%." .. sec .. "%.auth_port=([^\n]+)"))) or 1812
+		end
 		return s
 	end
 	return {
@@ -2021,7 +2076,7 @@ end
 local function read_mac_filter()
 	local u = exec_out("uci show wireless")
 	local res = {}
-	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
+	for _, sec in ipairs(O.sections(u)) do
 		local mf = unquote(u:match("wireless%." .. sec .. "%.macfilter=([^\n]+)")):lower()
 		local ml_raw = u:match("wireless%." .. sec .. "%.maclist=([^\n]+)") or ""
 		local macs, seen = {}, {}
@@ -2040,13 +2095,6 @@ local function read_mac_filter()
 	end
 	return res
 end
-
-local MULTI_PSK_IFACE = {
-	radio1_0 = "wlan2.1",
-	radio0_0 = "wlan0.1",
-	radio1_1 = "wlan2.2",
-	radio0_1 = "wlan0.2"
-}
 
 local function is_psk_file_supported(enc)
 	local e = tostring(enc or ""):lower()
@@ -2135,7 +2183,7 @@ end
 local function read_multi_psk(u)
 	local w = u or exec_out("uci show wireless")
 	local res = {}
-	for _, sec in ipairs({ "radio1_0", "radio0_0", "radio1_1", "radio0_1" }) do
+	for _, sec in ipairs(O.sections(w)) do
 		local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
 		if enc == "" then enc = "none" end
 		local pfile = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
@@ -2196,7 +2244,7 @@ local function read_rollback_status()
 	return { armed = true, remaining_sec = rem }
 end
 
-local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb, cron_clean)
+local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb)
 	-- Band steering matters only when it is switched on
 	local steer_on = exec_out("uci -q show usteer"):find("enabled='1'", 1, true) ~= nil
 		or exec_out("uci -q show dawn"):find("enabled='1'", 1, true) ~= nil
@@ -2206,8 +2254,7 @@ local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb, cron
 		watchdog       = services.watchdog == true,
 		steerd         = (not steer_on) or services.steerd == true,
 		mem_ok         = (mem_avail_kb >= 15360),
-		overlay_ok     = (overlay_avl_kb >= 300),
-		cron_clean     = (cron_clean ~= false)
+		overlay_ok     = (overlay_avl_kb >= 300)
 	}
 	local alerts = {}
 	if not checks.thermal_guard then alerts[#alerts + 1] = "i29-thermal stopped" end
@@ -2216,7 +2263,6 @@ local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb, cron
 	if not checks.steerd then alerts[#alerts + 1] = "Band steering daemon stopped" end
 	if not checks.mem_ok then alerts[#alerts + 1] = "Low available RAM (< 15 MiB)" end
 	if not checks.overlay_ok then alerts[#alerts + 1] = "Low /overlay space (< 300 KiB)" end
-	if not checks.cron_clean then alerts[#alerts + 1] = "Legacy ucloud cron entry present" end
 	-- /overlay not mounted: the settings are in RAM and the next start loses them (U11). Normal in the first minutes of a
 	-- new system, while its storage is being prepared.
 	local mounts = sysread("/proc/mounts")
@@ -2238,7 +2284,7 @@ local function eval_health(thermal, services, mem_avail_kb, overlay_avl_kb, cron
 	return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
 end
 
-local function build_fast_status(cron_clean)
+local function build_fast_status()
 	local services = scan_procs()
 	local med = read_med_cached()
 	local hw  = read_hw_fast_cached(med.radios)
@@ -2309,7 +2355,7 @@ local function build_fast_status(cron_clean)
 		return list
 	end
 
-	local health = eval_health(thermal, services, mem_avail, ov_avl, cron_clean)
+	local health = eval_health(thermal, services, mem_avail, ov_avl)
 	local nd = read_netdev()
 	local hist = append_history(nd, thermal.temp_c, cpu_pct, #hw.stations)
 
@@ -2417,8 +2463,7 @@ end
 
 local function get_status()
 	local slow = read_slow_cached()
-	local cron_clean = (slow.security and slow.security.cron_clean)
-	local st = build_fast_status(cron_clean)
+	local st = build_fast_status()
 	st.vlan          = slow.vlan
 	st.ssids         = slow.ssids
 	st.security      = slow.security
@@ -2443,12 +2488,10 @@ local function get_status()
 end
 
 -- secs: how long the change may stay unconfirmed (60 by default)
--- Asks for a Wi-Fi reload, one second later so that the answer still reaches the page. On 6.12 one program does them all,
+-- Asks for a Wi-Fi reload, one second later so that the answer still reaches the page. One program does them all,
 -- one at a time: two changes saved together give one reload. "network": the whole network, the Wi-Fi with it.
 function O.wifi_reload(what)
-	local old = (what and "/etc/init.d/network reload; " or "") .. "/sbin/wifi reload"
-	old = "[ -x /usr/sbin/i29-wifi-reload ] && exec /usr/sbin/i29-wifi-reload " .. (what or "wifi") .. "; sleep 1; " .. old
-	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(" .. old .. ") >/dev/null 2>&1 </dev/null &' ")
+	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(i29-wifi-reload " .. (what or "wifi") .. ") >/dev/null 2>&1 </dev/null &' ")
 end
 
 -- One change of the settings at a time (B7). rpcd starts one process per request: two pages that save together would share
@@ -2466,8 +2509,7 @@ end
 
 -- Network and Wi-Fi again, for the two ways back of the guard: shell commands, to put between single quotes
 function O.reload_all_cmd()
-	local old = "/etc/init.d/network reload 2>/dev/null; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh 2>/dev/null; /sbin/wifi reload 2>/dev/null; "
-	return "if [ -x /usr/sbin/i29-wifi-reload ]; then /usr/sbin/i29-wifi-reload network & else " .. old .. "fi; "
+	return "/usr/sbin/i29-wifi-reload network & "
 end
 
 -- What the guard does when nobody confirmed: shell commands, to put between single quotes
@@ -2481,19 +2523,15 @@ function O.rollback_cmd(tok)
 		"  if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
 		"    if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
 		"  fi; " ..
-		"  if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then " ..
-		"    if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
-		"  fi; " ..
 		"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
-		"  ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
-		"  for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+		"  nft delete table bridge i29_pause 2>/dev/null; " ..
+		"  for vif in /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 		O.reload_all_cmd() ..
 		"  /etc/init.d/firewall reload 2>/dev/null; " ..
 		"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
 		"  /etc/init.d/dropbear reload 2>/dev/null; " ..
-		"  /etc/init.d/steerd restart 2>/dev/null; " ..
 		"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
-		"  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; " ..
+		"  sleep 8; nft delete table netdev i29_guest_iso 2>/dev/null; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; " ..
 		"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
 		"fi"
 end
@@ -2508,7 +2546,7 @@ function O.keep_files(dir, stage, rels)
 	for _, rel in ipairs(rels) do
 		local cfg = rel:match("^etc/config/([^/]+)$")
 		local now = fs.readfile("/" .. rel)
-		if not seen[rel] and now ~= fs.readfile(stage .. "/" .. rel) and not (cfg and fs.stat(dir .. "/cfg/" .. cfg)) then
+		if not seen[rel] and not (stage and now == fs.readfile(stage .. "/" .. rel)) and not (cfg and fs.stat(dir .. "/cfg/" .. cfg)) then
 			if now then
 				local copy = dir .. "/files/" .. rel
 				os.execute(string.format("mkdir -p %s && cp -p /%s %s 2>/dev/null", copy:match("^(.*)/"), rel, copy))
@@ -2525,7 +2563,7 @@ O.FILES_BACK = "if [ -f /etc/i29_rollback/list ]; then " ..
 	"  /etc/init.d/cron restart; [ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd restart; " ..
 	"fi 2>/dev/null; "
 
--- stage, rels: for a restore, see O.keep_files
+-- stage, rels: for a restore, see O.keep_files. rels without stage: files that the change is about to write
 local function do_config_guard(action, secs, stage, rels)
 	secs = math.floor(tonumber(secs) or 60)
 	local SNAP_DIR = "/etc/i29_rollback"
@@ -2564,22 +2602,20 @@ local function do_config_guard(action, secs, stage, rels)
 				local a, b = fs.readfile(src), fs.readfile(dst)
 				if a == nil or a ~= b then ok_snap = false end
 			end
-			for _, cfg in ipairs({ "network", "wireless", "firewall", "dhcp", "system", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer", "usteer" }) do
+			for _, cfg in ipairs({ "network", "wireless", "firewall", "dhcp", "system", "uhttpd", "dropbear", "vlan", "usteer" }) do
 				snap("/etc/config/" .. cfg, NEW .. "/cfg/" .. cfg)
 			end
 			snap("/etc/uhttpd.crt", NEW .. "/tls/uhttpd.crt")
 			snap("/etc/uhttpd.key", NEW .. "/tls/uhttpd.key")
-			local dns_en, td_en = "0\n", "0\n"
+			local dns_en = "0\n"
 			local rcd = fs.dir("/etc/rc.d")
 			if rcd then
 				for e in rcd do
 					if e:match("^S%d+dnsmasq$") then dns_en = "1\n" end
-					if e:match("^S%d+td_client_ip$") then td_en = "1\n" end
 				end
 			end
 			ok_snap = ok_snap and (not rels or O.keep_files(NEW, stage, rels))
 				and writefile_atomic(NEW .. "/dnsmasq_en", dns_en)
-				and writefile_atomic(NEW .. "/td_client_ip_en", td_en)
 				and writefile_atomic(NEW .. "/armed", "1\n")
 			if ok_snap then
 				os.execute("rm -rf " .. SNAP_DIR .. " && mv " .. NEW .. " " .. SNAP_DIR)
@@ -2627,14 +2663,11 @@ local function do_config_guard(action, secs, stage, rels)
 			"if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
 			"  if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
 			"fi; " ..
-			"if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then " ..
-			"  if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
-			"fi; " ..
 			"rm -rf /etc/i29_rollback && " ..
-			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
-			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
-			"; sleep 8; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
+			"(sleep 1; nft delete table bridge i29_pause 2>/dev/null; " ..
+			"for vif in /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
+			"; sleep 8; nft delete table netdev i29_guest_iso; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -2671,14 +2704,12 @@ local methods = {
 	},
 	getFastStatus = {
 		call = function()
-			local slow = read_cache("/tmp/i29_slow.json", 60)
-			local cron_clean = slow and slow.security and slow.security.cron_clean
-			return build_fast_status(cron_clean)
+			return build_fast_status()
 		end
 	},
 	getHealth = {
 		call = function()
-			return O.load_mod("misc_methods").getHealth({ eval_health = eval_health, fs = fs, read_hw_fast_cached = read_hw_fast_cached, read_med_cached = read_med_cached, read_slow_cached = read_slow_cached, scan_procs = scan_procs })
+			return O.load_mod("misc_methods").getHealth({ eval_health = eval_health, fs = fs, read_hw_fast_cached = read_hw_fast_cached, read_med_cached = read_med_cached, scan_procs = scan_procs })
 		end
 	},
 	getRoamingEvents = {
@@ -2752,9 +2783,9 @@ local methods = {
 		end
 	},
 	configureGuestSsid = {
-		args = { band = "string", enabled = "boolean", ssid = "string", key = "string", isolate = "boolean", vlanid = "number", block_lan = "boolean", local_only = "boolean", allow_hosts = "string" },
+		args = { band = "string", enabled = "boolean", ssid = "string", key = "string", isolate = "boolean", vlanid = "number", block_lan = "boolean", local_only = "boolean", allow_hosts = "string", rekey = "number", slot = "number", remove = "boolean" },
 		call = function(args)
-			return O.load_mod("wifi_methods").configureGuestSsid(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, ensure_ssid_section = ensure_ssid_section, exec_out = exec_out, fs = fs, owrt_apply_guest_iso = owrt_apply_guest_iso, owrt_apply_vlans = owrt_apply_vlans, read_guest_iso = read_guest_iso, read_vlan_summary = read_vlan_summary, writefile_atomic = writefile_atomic })
+			return O.load_mod("wifi_methods").configureGuestSsid(args, { O = O, psk_file_path = psk_file_path, backup_once = backup_once, do_config_guard = do_config_guard, ensure_ssid_section = ensure_ssid_section, exec_out = exec_out, fs = fs, owrt_apply_guest_iso = owrt_apply_guest_iso, owrt_apply_vlans = owrt_apply_vlans, read_guest_iso = read_guest_iso, read_vlan_summary = read_vlan_summary, writefile_atomic = writefile_atomic })
 		end
 	},
 	setSsidEnabled = {
@@ -2849,7 +2880,7 @@ local methods = {
 	},
 	getPacketData = {
 		call = function()
-			return O.load_mod("system_methods").getPacketData({ fs = fs })
+			return O.load_mod("system_methods").getPacketData({ O = O, fs = fs })
 		end
 	},
 	setSystemTime = {
@@ -2962,13 +2993,13 @@ local methods = {
 		end
 	},
 	setPrimarySsid = {
-		args = { band = "string", ssid = "string", encryption = "string", key = "string", hidden = "boolean", isolate = "boolean", maxassoc = "number", disabled = "boolean", ft = "boolean", mobility_domain = "string" },
+		args = { band = "string", ssid = "string", encryption = "string", key = "string", hidden = "boolean", isolate = "boolean", maxassoc = "number", disabled = "boolean", ft = "boolean", mobility_domain = "string", rekey = "number" },
 		call = function(args)
 			return O.load_mod("wifi_methods").setPrimarySsid(args, { O = O, SECTION_SLOT = SECTION_SLOT, backup_once = backup_once, do_config_guard = do_config_guard, ensure_ssid_section = ensure_ssid_section, exec_out = exec_out, fs = fs, readfile = readfile, wifi_real = wifi_real })
 		end
 	},
 	setRadioConfig = {
-		args = { band = "string", channel = "string", htmode = "string", txpower = "number", country = "string" },
+		args = { band = "string", channel = "string", htmode = "string", txpower = "number", country = "string", mode = "string" },
 		call = function(args)
 			return O.load_mod("wifi_extra_methods").setRadioConfig(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs })
 		end
@@ -3018,7 +3049,7 @@ local methods = {
 	manageMultiPsk = {
 		args = { section = "string", action = "string", label = "string", mac = "string", key = "string", id = "number" },
 		call = function(args)
-			return O.load_mod("wifi_methods").manageMultiPsk(args, { MULTI_PSK_IFACE = MULTI_PSK_IFACE, O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, is_psk_file_supported = is_psk_file_supported, owrt_apply_psk = owrt_apply_psk, psk_file_path = psk_file_path, unquote = unquote, write_psk_file = write_psk_file })
+			return O.load_mod("wifi_methods").manageMultiPsk(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, is_psk_file_supported = is_psk_file_supported, owrt_apply_psk = owrt_apply_psk, psk_file_path = psk_file_path, unquote = unquote, write_psk_file = write_psk_file })
 		end
 	},
 	setAcmeConfig = {
@@ -3078,7 +3109,7 @@ local methods = {
 	managePausedMacs = {
 		args = { action = "string", mac = "string" },
 		call = function(args)
-			return O.load_mod("wifi_extra_methods").managePausedMacs(args, { apply_ebtables_pause = apply_ebtables_pause, fs = fs, read_paused_macs = read_paused_macs, writefile_atomic = writefile_atomic })
+			return O.load_mod("wifi_extra_methods").managePausedMacs(args, { apply_pause = apply_pause, fs = fs, read_paused_macs = read_paused_macs, writefile_atomic = writefile_atomic })
 		end
 	},
 	getTotpStatus = {
@@ -3148,6 +3179,12 @@ local methods = {
 			return O.load_mod("misc_methods").setTxPowerLimit(args, { O = O, fs = fs, radio_set_txpower = radio_set_txpower, read_tx_limit = read_tx_limit, writefile_atomic = writefile_atomic })
 		end
 	},
+	setMaxClients = {
+		args = { max_clients = "number" },
+		call = function(args)
+			return O.load_mod("wifi_methods").setMaxClients(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, shq = shq, writefile_atomic = writefile_atomic, writefile_direct = writefile_direct })
+		end
+	},
 	setCpuProfile = {
 		args = { profile = "string" },
 		call = function(args)
@@ -3167,7 +3204,7 @@ local methods = {
 }
 
 -- ---------------------------------------------------------------------------------------------
--- Home Assistant over MQTT 5 (i29-mqttd, docs/reference/MQTT_HOME_ASSISTANT_SPEC.md). Both systems (stock 4.9 and 6.12).
+-- Home Assistant over MQTT 5 (i29-mqttd, docs/reference/MQTT_HOME_ASSISTANT_SPEC.md).
 --   haState / haCommand: called by i29-mqttd over ubus (no session), and by nobody else in practice.
 --   getMqtt / setMqtt / testMqtt / mqttAction: the "Home Assistant" page of /pro/.
 -- The password never leaves the router: getMqtt only says whether one is set.
@@ -3310,14 +3347,14 @@ methods.setSettingsCopy = {
 
 methods.getQosConfig = {
 	call = function()
-		return O.load_mod("ext_methods").getQosConfig({ O = O })
+		return O.load_mod("ext_methods").getQosConfig(O.rate_ctx())
 	end
 }
 
 methods.setQosConfig = {
-	args = { enabled = "boolean", iface = "string", down_kbps = "number", up_kbps = "number" },
+	args = { section = "string", down_kbps = "number", up_kbps = "number", dev_down_kbps = "number", dev_up_kbps = "number" },
 	call = function(args)
-		return O.load_mod("ext_methods").setQosConfig(args, { O = O, writefile_atomic = writefile_atomic })
+		return O.load_mod("ext_methods").setQosConfig(args, O.rate_ctx())
 	end
 }
 
@@ -3357,7 +3394,7 @@ methods.getFirmwareUpgrade = {
 methods.setUplinkWatchdog = {
 	args = { enabled = "boolean", ip1 = "string", ip2 = "string", interval_s = "number", action = "string", fails_before_action = "number" },
 	call = function(args)
-		return O.load_mod("ext_methods").setUplinkWatchdog(args, { O = O, fs = fs, writefile_atomic = writefile_atomic })
+		return O.load_mod("ext_methods").setUplinkWatchdog(args, { O = O, fs = fs, writefile_atomic = writefile_atomic, exec_out = exec_out })
 	end
 }
 
@@ -3371,7 +3408,7 @@ methods.setWebTimeout = {
 methods.setRadiusSsid = {
 	args = { band = "string", auth_server = "string", auth_port = "number", auth_secret = "string" },
 	call = function(args)
-		return O.load_mod("ext_methods").setRadiusSsid(args, { O = O, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out })
+		return O.load_mod("ext_methods").setRadiusSsid(args, { O = O, fs = fs, backup_once = backup_once, do_config_guard = do_config_guard, exec_out = exec_out })
 	end
 }
 
@@ -3412,12 +3449,12 @@ end
 -- True when a guest interface that is up has no rule of its own. The table alone proves nothing: when a Wi-Fi
 -- reload removes an interface, Linux 6.12 takes the rules off it for good and leaves the table and its chains.
 function O.guest_iso_unhooked(cfg)
-	local w, live = owrt_wifi().real, exec_out("nft list table netdev i29_guest_iso")
-	local function unhooked(on, dev)
-		return on and nixio.fs.access("/sys/class/net/" .. dev) and live:find('"' .. dev .. '"', 1, true) == nil
+	local devs = O.guest_iso_devs(cfg)
+	local live = #devs > 0 and exec_out("nft list table netdev i29_guest_iso") or ""
+	for _, b in ipairs(devs) do
+		if live:find('"' .. b.dev .. '"', 1, true) == nil then return true end
 	end
-	return unhooked(cfg.block_24g or cfg.local_24g, w["wlan0.2"] or "phy0-ap1") or
-		unhooked(cfg.block_5g or cfg.local_5g, w["wlan2.2"] or "phy1-ap1") or false
+	return false
 end
 
 -- "i29pro --reapply-guest": the rules of the guest networks alone, as soon as their interface exists.
@@ -3427,7 +3464,7 @@ end
 -- reload (hotplug.d/net/30-i29-reapply), every 5 minutes (i29-health-guard.sh) and after a rollback.
 function O.reapply_guest_iso()
 	local gi = read_guest_iso()
-	if (gi.block_24g or gi.block_5g or gi.local_24g or gi.local_5g) and O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
+	if O.guest_iso_unhooked(gi) then owrt_apply_guest_iso(gi) end
 end
 
 function O.reapply()
@@ -3440,8 +3477,7 @@ function O.reapply()
 		local live = owrt_storm_state()
 		if live.broadcast ~= bc or live.multicast ~= mc then owrt_apply_storm(bc, mc) end
 	end
-	local q = O.qos_conf()
-	if q.enabled and not O.qos_live(q.iface) then O.apply_qos(q) end
+	if fs.access("/" .. O.QOS) then O.load_mod("ext_methods").reapply_rates(O.rate_ctx()) end
 	-- usteer keeps the 802.11k lists itself while it runs
 	if exec_out("pidof usteerd") == "" then
 		local ok_n, list = pcall(json.parse, fs.readfile("/etc/i29pro_neighbors.json") or "[]")
@@ -3529,13 +3565,6 @@ methods.getTrafficSummary = {
 methods.getModeStatus = {
 	call = function()
 		return O.load_mod("rf_dhcp_methods").getModeStatus({ fs = fs, O = O, exec_out = exec_out })
-	end
-}
-
-methods.setRtsThreshold = {
-	args = { radio = "string", rts = "string" },
-	call = function(args)
-		return O.load_mod("rf_dhcp_methods").setRtsThreshold(args, { O = O })
 	end
 }
 
@@ -3674,7 +3703,6 @@ elseif arg[1] == "--export-test" then
 		totp_gate_blocks    = O.T.totp_gate_blocks,
 		totp_fail_count     = O.T.totp_fail_count,
 		valid_ubus_sid      = O.V.valid_ubus_sid,
-		parse_iwlwav_temp   = O.P.parse_iwlwav_temp,
 		parse_hostapd_roaming = O.P.parse_hostapd_roaming,
 		nas_valid_pubkey    = O.N.nas_valid_pubkey,
 		nas_key_line        = O.N.nas_key_line,

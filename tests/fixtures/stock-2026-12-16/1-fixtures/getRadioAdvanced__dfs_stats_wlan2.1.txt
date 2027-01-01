@@ -1,3 +1,0 @@
-Sub Band DFS configured counter value 0
-Sub Band DFS current counter value 0
-Radar detection history, last 50 radar detections:

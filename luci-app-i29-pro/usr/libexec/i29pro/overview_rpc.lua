@@ -48,10 +48,9 @@ function M.system_overview(ctx)
 
 	local PROTECTED = {
 		boot = true, done = true, network = true, system = true, sysctl = true,
-		ppa = true, limitTemperature = true, ap_watchdog = true, steerd = true,
-		wireless = true, dropbear = true, uhttpd = true, rpcd = true, firewall = true,
+		dropbear = true, uhttpd = true, rpcd = true, firewall = true,
 		cron = true, log = true, urandom_seed = true, sysfixtime = true,
-		-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
+		-- the Wi-Fi daemon, its thermal guard and the boot confirmation
 		wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 	}
 	local procd
@@ -116,7 +115,7 @@ end
 
 function M.hardware_overview(ctx)
 	local fs = ctx.fs
-	local readfile, sysread = ctx.readfile, ctx.sysread
+	local readfile = ctx.readfile
 	local wifi_slot = ctx.wifi_slot
 
 	local arp_by_mac = {}
@@ -150,32 +149,10 @@ function M.hardware_overview(ctx)
 		backend         = "nftables"
 	}
 
-	local gswip_qos = {
-		class_mode    = 0,
-		traffic_class = 0
-	}
-
-	local mods_txt = fs.readfile("/proc/modules") or ""
-	local irq_txt = fs.readfile("/proc/interrupts") or ""
-	local eip_irqs = 0
-	for line in irq_txt:gmatch("[^\n]+") do
-		if line:find("SafeXcel", 1, true) or line:find("EIP97_IPSec", 1, true) then
-			local c0, c1, c2 = line:match("^%s*%d+:%s*(%d+)%s+(%d+)%s+(%d+)")
-			eip_irqs = eip_irqs + (tonumber(c0) or 0) + (tonumber(c1) or 0) + (tonumber(c2) or 0)
-		end
-	end
-	local crypto_eip97 = {
-		loaded = (mods_txt:match("crypto_safexcel%s") ~= nil)
-			or ((sysread("/proc/crypto") or ""):find("safexcel", 1, true) ~= nil),
-		irq_total = eip_irqs
-	}
-
 	local bmode = readfile("/etc/i29pro_button.mode") or "led_stealth"
 	return {
 		gswip_macs   = macs,
 		gswip_storm  = gswip_storm,
-		gswip_qos    = gswip_qos,
-		crypto_eip97 = crypto_eip97,
 		button_mode  = bmode,
 		tx_limit     = ctx.read_tx_limit(),
 		cpufreq      = ctx.read_cpufreq_info(),

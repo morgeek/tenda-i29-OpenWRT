@@ -56,6 +56,8 @@ makes it refuse that request: the radar channel must not start. After a crash it
 **64 clients on each band (`0046`, `0048`):** the fake firmware has 127 numbers for each band, 0 to 126 and 128 to 254 as the real one, and counts those that it has given (`sids0`, `sids1`). A number taken back before its client, or a message about a client that it does not know, is a
 violation. `refuse_sta` makes it refuse the next `STA_ADD`. 128 clients come at once, one more on each band is told that there is no room, the firmware stops with all of them, they come back, and half of them leave and return three times.
 
+**127 clients on each band (`0072`):** the same with `max_clients` at 127: each client has its number, one more on each band is told that there is no room, a group frame reaches those that had none first when the queue is too short for all, the firmware stops with all of them and they come back. Then 64 again while they are there, until there is room; a value under 1 or over 127.
+
 **Management frames that wait (`0047`):** the fake chip gives a frame back with its number and checks that it is still what it was when it came. The setting `hold` makes it keep those for a client that it knows (1, as for one that sleeps) or all of them (2), or never
 give any back (3).
 
@@ -72,11 +74,17 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 
 **Answers that come late (`0067`):** Elsewhere the simulated chip answers in place of the message queue of the driver; `real_ipc.c` puts the real one, `wave600_ipc.c` as it is, beside it. The command `late` lets one request go past its time limit, then answers it while the next one waits: the second caller must get its own answer, and nothing may be written where the first one kept its own. Two slots, free or taken: the driver before fails both.
 
+**The counters of the rings:** the chip takes what the driver acknowledges (`out_cntr`) from what waits (`out_status`) at once. So does the mock, through `mock_map.h`. Until 2027-01-01 the number stayed for 20 ms: a second NAPI run meanwhile, as at the end of a restart, counted the same frame twice, and every later frame came almost a whole ring late. A frame of a client that comes while the firmware is held in reset, or before the driver reads its rings, is lost, as in the air.
+
 **Receive buffers that cannot be mapped (`0065`):** `mock_map.h` stands between the driver and `dma_map_single()`. `fail_map` refuses the n-th mapping while the ring is filled: each buffer must be given back once, and the clean-up must not go through a table that is gone. The driver before stops on both, with KASAN.
 
 **Limits and settings that last (`0064`, `0066`, `0068`, `0069`):** short login frames, marked by the firmware or not; seven networks for each radio, as `iw phy` says, and an eighth refused; the RTS threshold given to a network that starts later, after a crash, and set while the band is off; a parameter of the scan that takes 0 or 1.
 
-**The end of the driver (`0070`):** the module of the test is removed by the lines of `wave600_pci_remove()` themselves, which `run.sh` takes from the driver; until 2026-12-31 the test had its own copy of their order. `mock_map.h` also stands before `dma_free_coherent()`: the memory of a ring that goes back while there is still a radio is a violation. The driver before fails each time, where KASAN needed a scan at the wrong moment.
+**The modes of a network (`0071`):** the fake firmware keeps the flags and the rates of each `SET_BSS`. The scenario starts the two bands with six pairs of modes, from 802.11b alone to Wi-Fi 6, reads what the beacons announce on the air, and compares. It does it again after a crash, and lets a client without WMM come. The driver before fails 104 checks.
+
+**U-APSD (`0074`):** the module is loaded three times, without the parameter, with it and a setting that refuses, with both. The fake firmware logs what the beacon announces and what it is told of each client; a client named without the announcement is a violation.
+
+**The end of the driver (`0070`):** the module of the test is removed by the lines of `wave600_pci_remove()` themselves, which `run.sh` takes from the driver; until 2026-12-31 the test had its own copy of their order. `mock_map.h` also stands before `dma_free_coherent()`: the memory of a ring that goes back while there is still a radio is a violation. The driver before fails each time, where KASAN needed a scan at the wrong moment. Since `0073` it is one too while the firmware runs: it must be held in reset first, also when a start fails.
 
 **Many crashes in a row:** with a third number, `1:1:100` for instance, `run.sh` plays `restarts.py` in place of `scenario.py`: a hundred crashes, 16 clients that come back each time, and a frame each way. The memory of the kernel, the DMA mappings and the free frames of the switch (2000 in the chip at each crash, and up to three that have left without being back) must be at the end what they were after the first five, and the
 kernel (`CONFIG_DMA_API_DEBUG`) checks that each buffer is given to the chip once and taken back once, with the same size and direction. A hundred of them on 2026-12-25, with the DMA streams on: seven minutes, 26 mappings after the first five and after the last, and no more memory in the kernel. KASAN keeps up to 30 MB of what is freed, for a while: the test makes it let go before each count.

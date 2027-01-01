@@ -21,11 +21,12 @@ end
 
 function M.setAutoChannel(args)
 	local en = (args.enabled == true or args.enabled == 1 or args.enabled == "1")
-	local f = io.open("/etc/i29pro_autochannel.conf", "w")
+	local f = io.open("/etc/i29pro_autochannel.conf", "r")
+	local rest = f and f:read("*a") or ""	-- hours and channels that somebody has written there stay
+	if f then f:close() end
+	f = io.open("/etc/i29pro_autochannel.conf", "w")
 	if not f then return { ok = false, error = "cannot write /etc/i29pro_autochannel.conf" } end
-	f:write("enable=" .. (en and "1" or "0") .. "\n" ..
-		"start_hour=2\nend_hour=5\nmin_gain_pct=15\nmax_clients=0\n" ..
-		"chans_2g=\"1 6 11\"\nchans_5g=\"36 40 44 48\"\n")
+	f:write("enable=" .. (en and "1" or "0") .. "\n" .. (rest:gsub("enable=[^\n]*\n?", "")))
 	f:close()
 	return { ok = true, enabled = en }
 end
@@ -83,33 +84,6 @@ function M.getModeStatus(ctx)
 	local sta = out:match("sta_supported=(%w+)") == "yes"
 	local supp = out:match("wpa_supplicant=(%w+)") == "on"
 	return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
-end
-
--- Closed (caps.rts) until trial E86 has passed on the i29. The driver has the command since patch 0060, and since patch 0068
--- each network that starts gets the value too; both ran on the simulated chip only.
-function M.setRtsThreshold(args, ctx)
-	if not ctx.O.caps().rts then
-		return { ok = false, refused = "rts", error = "An RTS threshold has not been tried on the i29 yet" }
-	end
-	local r = tostring(args.radio or "")
-	if r ~= "radio0" and r ~= "radio1" then
-		return { ok = false, error = "Invalid radio (expected radio0 or radio1)" }
-	end
-	local val = tostring(args.rts or ""):lower():gsub("%s+", "")
-	local is_off = (val == "off" or val == "0" or val == "")
-	local num = tonumber(val)
-	if not is_off and (not num or num < 1 or num > 2347 or num ~= math.floor(num)) then
-		return { ok = false, error = "Invalid RTS threshold (expected 'off' or 1-2347)" }
-	end
-	if is_off then
-		os.execute("uci -q delete wireless." .. r .. ".rts; uci commit wireless")
-	else
-		os.execute(string.format("uci set wireless.%s.rts='%d'; uci commit wireless", r, num))
-	end
-	local phy = (r == "radio1") and "phy1" or "phy0"
-	local arg_val = is_off and "off" or tostring(num)
-	local rc = os.execute("iw phy " .. phy .. " set rts " .. arg_val .. " >/dev/null 2>&1")
-	return { ok = true, radio = r, rts = is_off and "off" or num, applied_live = (rc == 0 or rc == true) }
 end
 
 function M.getDhcpLeases(ctx)
