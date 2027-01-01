@@ -38,6 +38,16 @@ wait $b1; wait $b2; wait $b3
 sed -n '/<!-- follow.sh: start -->/,/<!-- follow.sh: end -->/p' "$here/../../../../docs/reference/HW_BRIDGE_OFFLOAD_6.12.md" |
 	grep -vE '^(```|<!--)' > "$m/doc.sh" || true	# if there is none, the first machine says so
 
+vm() { # vm <part> <options>. QEMU itself can crash before Linux says a word (seen once, 2027-01-01): that start is made again, once
+	for try in 1 2; do
+		{ rc=0; timeout 600 qemu-system-x86_64 -cpu max,la57=off -m 900 $2 -nographic -no-reboot -kernel "$kernel/arch/x86/boot/bzImage" \
+			-initrd "$m/$1.gz" -append "console=ttyS0 panic=-1 quiet" < /dev/null 2>&1 || rc=$?; echo $rc > "$m/$1.rc"; } | tr -d '\r' > "$m/$1.out"
+		case $(cat "$m/$1.rc") in 134|139) ;; *) return 0;; esac	# SIGABRT, SIGSEGV
+		if grep -q TEST "$m/$1.out"; then return 0; fi
+		echo "$1: QEMU crashed before the test began, start $try of 2"
+	done
+}
+
 for part in $parts; do
 	r=$m/root-$part; cp -a /rootfs "$r"
 	mod=fast; cpus=2 clock=
@@ -45,8 +55,7 @@ for part in $parts; do
 	cp "$m/$mod/follow_test.ko" "$m/doc.sh" "$here/follow_guest.sh" "$r/"
 	printf '#!/bin/sh\nexec /bin/sh /follow_guest.sh %s\n' $part > "$r/init"; chmod +x "$r/init"
 	(cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > "$m/$part.gz"
-	timeout 600 qemu-system-x86_64 -cpu max,la57=off -m 900 -smp $cpus $clock -nographic -no-reboot -kernel "$kernel/arch/x86/boot/bzImage" \
-		-initrd "$m/$part.gz" -append "console=ttyS0 panic=-1 quiet" < /dev/null 2>&1 | tr -d '\r' > "$m/$part.out" &
+	vm $part "-smp $cpus $clock" &
 done
 wait
 bad=0
