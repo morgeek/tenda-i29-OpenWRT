@@ -1154,7 +1154,7 @@
       alt_ram_low_w: 'Solo quedan {ram} MiB de 128 MiB libres; Linux podría cerrar servicios por falta de memoria (OOM).',
       alt_ram_low_f: 'Busque los procesos más grandes en Procesos y registros, o reinicie el punto de acceso.',
       alt_ov_low_t: 'Flash /overlay casi llena ({ov} KiB libres)',
-      alt_ov_low_w: 'La partición /overlay (3 MiB) solo tiene {ov} KiB libres; los cambios pueden fallar al guardar.',
+      alt_ov_low_w: 'Solo quedan {ov} KiB para los ajustes (/overlay); los cambios pueden fallar al guardar.',
       alt_ov_low_f: 'Borre archivos o volcados antiguos en /overlay antes de guardar ajustes.',
       alt_ndr_arp_t: 'Posible ARP Spoofing / conflicto IP ({n})',
       alt_ndr_arp_w: 'El Mini-NDR detectó {n} cambio(s) inesperado(s) de MAC para una misma IP ({detail}), típico de conflicto IP o ataque MITM.',

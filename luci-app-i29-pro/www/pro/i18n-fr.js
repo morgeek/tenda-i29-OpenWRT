@@ -1154,7 +1154,7 @@
       alt_ram_low_w: 'Il ne reste que {ram} MiB de RAM libre sur 128 MiB : le noyau Linux risque de tuer un service en arrière-plan (OOM).',
       alt_ram_low_f: 'Cherchez les plus gros processus dans Processus & Journaux, ou redémarrez la borne.',
       alt_ov_low_t: 'Mémoire flash /overlay saturée ({ov} KiB libres)',
-      alt_ov_low_w: 'La partition /overlay (3 MiB) n\'a plus que {ov} KiB libres : les sauvegardes de configuration ou certificats risquent d\'échouer.',
+      alt_ov_low_w: 'Il ne reste que {ov} KiB pour les réglages (/overlay) : les sauvegardes de configuration ou certificats risquent d\'échouer.',
       alt_ov_low_f: 'Supprimez les anciens dumps ou fichiers volumineux dans /overlay avant toute modification.',
       alt_ndr_arp_t: 'Conflit IP ou usurpation ARP ({n})',
       alt_ndr_arp_w: 'Le Mini-NDR C a détecté {n} changement(s) brutal(aux) d\'adresse MAC pour une même IP ({detail}). Cela indique soit un doublon d\'IP fixe, soit une tentative d\'interception ARP (MITM) sur le réseau local.',

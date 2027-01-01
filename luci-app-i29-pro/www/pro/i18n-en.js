@@ -1154,7 +1154,7 @@
       alt_ram_low_w: 'Only {ram} MiB of RAM remains free out of 128 MiB, which can trigger the Linux OOM killer on background daemons.',
       alt_ram_low_f: 'Look for the largest processes in Processes & Logs, or restart the access point.',
       alt_ov_low_t: 'Flash Storage Nearly Full ({ov} KiB free)',
-      alt_ov_low_w: 'The 3 MiB JFFS2 /overlay partition only has {ov} KiB free. Configuration saves, backups, or TLS certificates may fail.',
+      alt_ov_low_w: 'Only {ov} KiB are left for the settings (/overlay). Configuration saves, backups, or TLS certificates may fail.',
       alt_ov_low_f: 'Delete old diagnostic dumps or unnecessary files on /overlay before modifying configuration.',
       alt_ndr_arp_t: 'ARP Spoofing / IP Conflict ({n})',
       alt_ndr_arp_w: 'The C Mini-NDR detected {n} LAN event(s) where an IP address changed MAC unexpectedly ({detail}). This can mean a rogue device intercepting LAN traffic (MITM) or an IP conflict.',
