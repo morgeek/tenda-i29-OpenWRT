@@ -4,7 +4,7 @@ local M = {}
 
 -- Methods that change something: written in the audit log
 M.AUD = {
-	setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
+	setPrimarySsid=1, setRadioConfig=1, steerStation=1,
 	setTxPowerLimit=1, setCpuProfile=1, setMaxClients=1, manageDhcpLease=1,
 	managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 	setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
@@ -17,7 +17,7 @@ M.AUD = {
 	setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
 	factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
 	setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
-	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1, setSettingsCopy=1, setSystemTime=1
+	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1, setSettingsCopy=1, setSystemTime=1, setTrial=1
 }
 
 -- Of these, the ones that write no setting, or that last: they do not wait for the others (O.change_lock)
@@ -60,7 +60,7 @@ function M.safe_audit_summary(method, args, res, redact_url)
 	elseif method == "setTxPowerLimit" then return string.format("24g=%s 5g=%s", tostring(args.tx24 or ""), tostring(args.tx5 or ""))
 	elseif method == "setMaxClients" then return "max_clients=" .. tostring(args.max_clients or "")
 	elseif method == "setCpuProfile" then return "profile=" .. tostring(args.profile or "")
-	elseif method == "csaSwitchChannel" then return string.format("band=%s freq=%s bw=%s", tostring(args.band or ""), tostring(res.freq or ""), tostring(res.bw_mhz or ""))
+	elseif method == "setTrial" then return string.format("%s=%s", tostring(args.name or ""), tostring(res.state or ""))
 	elseif method == "steerStation" then return string.format("%s -> ch %s", tostring(args.mac or ""), tostring(res.target_channel or ""))
 	elseif method == "managePausedMacs" then return string.format("%s %s", tostring(args.action or ""), tostring(args.mac or "all"))
 	elseif method == "manageTotp" then return string.format("action=%s", tostring(args.action or ""))

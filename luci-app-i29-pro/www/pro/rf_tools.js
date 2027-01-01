@@ -58,17 +58,15 @@
       }
       var curBandLbl = band === '5g' ? '5 GHz' : '2.4 GHz';
       var curRadio = (state.lastData && state.lastData.radios || []).filter(function (x) { return x.band === curBandLbl; })[0];
-      if (curRadio && Number(curRadio.channel) !== bestCh && csaPossible(band)) {
-        var bOpt = ce('button', 'btn btn-sm btn-primary', t('rf_csa_opt_btn', { ch: bestCh }));
-        bOpt.id = 'rf-csa-opt-btn'; bOpt.type = 'button';
+      if (curRadio && Number(curRadio.channel) !== bestCh) {
+        var bOpt = ce('button', 'btn btn-sm btn-primary', t('rf_use_ch', { ch: bestCh }));
+        bOpt.id = 'rf-use-ch-btn'; bOpt.type = 'button';
         bOpt.addEventListener('click', function () {
-          askConfirm(t('dlg_csa_t'), t('dlg_csa_b', { band: curBandLbl, ch: bestCh }), t('csa_btn')).then(function (yes) {
-            if (!yes) return;
-            callApi('csaSwitchChannel', { band: band, channel: bestCh, persist: true }).then(function (cr) {
-              toast(cr.ok ? t('toast_csa_ok', { freq: cr.freq || '', bw: cr.bw_mhz || '' }) : (cr.error || cr.output || t('failed')), !cr.ok);
-              if (cr.ok) { loadRadioAdvanced(); refreshAll(true); }
-            });
-          });
+          // The form of the radio does it, with its present width, and asks first
+          $('rcfg-band').value = band;
+          $('rcfg-band').dispatchEvent(new Event('change'));
+          $('rcfg-ch').value = String(bestCh);
+          $('radio-cfg-form').dispatchEvent(new Event('submit', { cancelable: true }));
         });
         chWrap.appendChild(bOpt);
       }

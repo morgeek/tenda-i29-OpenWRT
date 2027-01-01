@@ -269,8 +269,8 @@ def set_param(name, value):
         fh.write(str(value))
 
 
-def sid_of(lines, sta):
-    found = re.search(r"STA_ADD 0\.(\d+) sid=(\d+) " + sta, "\n".join(lines))
+def sid_of(lines, sta, radio=0):
+    found = re.search(rf"STA_ADD {radio}\.(\d+) sid=(\d+) " + sta, "\n".join(lines))
     return (int(found[1]), int(found[2])) if found else (None, None)
 
 
@@ -1552,14 +1552,31 @@ check("CAC was aborted" in text and "CAC finished" not in text and count(lines, 
       "a band switched off during the wait", (text, lines))
 sh("ip link set wlan1 up")
 
-for place, event, what in (("FR", "radar 1", "when a radar comes"), ("US", "crash", "after a crash, elsewhere than in Europe")):
+
+
+def hears(vap, sid, sta, radio=0):
+    """Where a frame of a client comes out, with the time that a loaded computer may take."""
+    there = receive(vap, sid, sta, radio=radio)
+    for _ in range(10):
+        there = there or ears.heard()
+    return there
+
+
+for place, event, what in (("FR", "radar 1", "when a radar comes, and the client with it"), ("US", "crash", "after a crash, elsewhere than in Europe")):
     country(place)
     asked(place="?")
     proc = start_hostapd(f"interface=wlan1\ndriver=nl80211\ncountry_code={place}\nieee80211d=1\nieee80211h=1\nhw_mode=a\nchannel=132\nssid=Five\n")
     first = channels(asked(place=place))
+    follows = event != "crash"
+    if follows:
+        client = sid_of(associate(0, FIVE, LAPTOP, "Five", False, radio=1), LAPTOP, radio=1)
+        ears = Listen(("wlan1",))
+        asked(place="?")
     cmd(event)
-    lines = asked(lambda seen: count(seen, r"^SET_BSS 1\.0$"), place=place, seconds=30)
-    check(first == [(1, 132), (0, 132)] and count(lines, r"^SET_BSS 1\.0$") == 1 and channels(lines)[-1][1] != 132 and violations() == begun,
+    lines = asked(lambda seen: count(seen, r"^BEACON 1\.0 " if follows else r"^SET_BSS 1\.0$"), place=place, seconds=30)
+    check(first == [(1, 132), (0, 132)] and count(lines, r"^SET_BSS 1\.0$") == (0 if follows else 1) and channels(lines)[-1][1] != 132 and violations() == begun
+          and (not follows or [kind for kind, _ in channels(lines)] == [2] and count(lines, "^SET_CHAN 1 .* ms=500 .* silent=1 ") == 1
+               and not count(lines, "^STA_REMOVE ") and hears(*client, LAPTOP, radio=1) == ["wlan1"]),
           f"hostapd waits, starts, and leaves for another channel {what}", (first, lines, open("/tmp/order.log").read()[-1500:]))
     stop(proc)
 country("FR")
@@ -1864,6 +1881,9 @@ if DC == "1":
     cmd("queue -1")
 else:
     check(all(len(send(BANDS[radio][0], last[radio])) == 1 for radio in (0, 1)), "a frame for the last one goes to it")
+set_param("address_first", 1)  # until the end of this section: with clients that leave, come back and a crash (W22)
+astray = {sta: lines for radio in (0, 1) for sta in crowd[radio][::9] if [line.split()[1:3] for line in (lines := send(BANDS[radio][0], sta))] != [[f"{radio}.0", f"sid{number[radio][sta]}"]]}
+check(not astray and send("wlan0", LATE) == [] and send("wlan1", crowd[0][0]) == [], "the address of a client read first (0076): each frame goes to its client, none to a stranger or to a client of the other band", astray)
 if GEN6B == "1":
     new_reading()
     for radio in (0, 1):
@@ -1896,6 +1916,7 @@ for radio in (0, 1):
     leave_all(radio, sorted(now[radio]))
 check(full == [MANY, MANY] and [reading("sids0"), reading("sids1")] == [0, 0], "half of them leave and return three times, then all leave: every number is given back",
       (full, reading("sids0"), reading("sids1")))
+set_param("address_first", 0)
 
 print("=== 127 clients on each band, for who asks for them (0072)")
 MOST = "/sys/module/wave600_mock/parameters/max_clients"
@@ -2139,6 +2160,64 @@ for nth in range(6, 60):  # the last ones are its group key
         bad.append((nth, "no client", log()[-6:]))
     stop(proc)
 check(cut >= 3 and not bad and violations() == begun, f"with hostapd, {cut} times: its network comes with its group key, and a client joins it", bad)
+
+print("=== a change of channel that the clients follow (0075)")
+GONE = "^(STA_REMOVE|STOP_VAP|REMOVE_VAP|SET_BSS|ADD_VAP|ENABLE_RADIO) "
+
+
+def switch(mhz, beacons, name="wlan0"):
+    return subprocess.Popen(["hostapd_cli", "-p", "/run/hostapd", "-i", name, "chan_switch", str(beacons), str(mhz), "bandwidth=20", "ht"],
+                            stdout=subprocess.DEVNULL)
+
+
+def where_are(names):
+    return [int(re.search(r"channel (\d+)", sh(f"iw dev {name} info")[1] + "channel 0")[1]) for name in names]
+
+
+begun = violations()
+proc = start_hostapd(HEAD + OTHERS)
+home = sid_of(associate(0, HOME, LAPTOP, "Home", False), LAPTOP)
+guest = sid_of(associate(1, GUEST, PHONE, "Guest", False), PHONE)
+ears = Listen(NETS)
+log()
+begin = time.time()
+order = switch(2462, 10)
+time.sleep(0.3)  # "iw dev info" would wait for the end
+before = hears(*home, LAPTOP), hears(*guest, PHONE), time.time() - begin
+order.wait(20)
+took = time.time() - begin
+lines = until(lambda new: all(count(new, rf"^BEACON 0\.{vap} ") for vap in NETS.values()), 10)
+check(before[:2] == (["wlan0"], ["wlan0-guest"]) and before[2] < 1 < took and where_are(NETS) == [11] * 3 and count(lines, "^SET_CHAN 0 ") == 1
+      and count(lines, "^SET_CHAN 0 .* type=2 ch=11 ms=1000 .* silent=0 ") == 1 and not count(lines, GONE)
+      and (hears(*home, LAPTOP), hears(*guest, PHONE)) == (["wlan0"], ["wlan0-guest"]) and violations() == begun,
+      f"ten beacons of warning for three networks at once: the clients stay, their frames go on meanwhile and after ({took:.1f} s)", (before, took, where_are(NETS), lines))
+knob("refuse_csa", 1)
+switch(2412, 5).wait(20)
+time.sleep(0.3)
+lines = log()
+knob("refuse_csa", 0)
+check(where_are(NETS) == [11] * 3 and count(lines, "^SET_CHAN 0 refused") == 3 and not count(lines, GONE) and hears(*home, LAPTOP) == ["wlan0"],
+      "the firmware refuses: everybody stays where they are", lines)
+knob("refuse_chan", 1)
+switch(2437, 5).wait(20)
+lines = until(lambda new: all(count(new, rf"^BEACON 0\.{vap} ") for vap in NETS.values()), 10)
+check(where_are(NETS) == [6] * 3 and count(lines, "^SET_CHAN 0 refused") == 1 and not count(lines, GONE) and violations() == begun,
+      "it refuses once: the request of the next network moves all three", lines)
+switch(2412, 5).wait(20)
+lines = until(lambda new: all(count(new, rf"^BEACON 0\.{vap} ") for vap in NETS.values()), 10)
+check(where_are(NETS) == [1] * 3 and not count(lines, GONE) and violations() == begun, "and the next change goes through", lines)
+order = switch(2462, 20)
+time.sleep(0.5)
+cmd("crash")
+order.wait(40)
+wait_said("RECOVERY COMPLETED", 40)
+time.sleep(3)
+lines = after_restart(log())
+there = where_are(NETS)
+check(len(set(there)) == 1 and there[0] in (1, 11) and all(map(on_air, NETS)) and channels(lines, 0)[-1][1] == there[0] and violations() == begun,
+      "a crash during the warning: the three networks come back on one channel, the one that they say", (there, lines))
+stop(proc)
+log()
 
 print("=== a change of channel with another beacon interval (0052)")
 proc = start_hostapd(HEAD + "beacon_int=200\n")

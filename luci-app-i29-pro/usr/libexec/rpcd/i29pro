@@ -538,12 +538,6 @@ local function backup_platform(dir)
 	return (readfile(dir .. "/etc/i29pro_platform") == "owrt") and "owrt" or "stock"
 end
 
--- owrt: has the Wi-Fi driver told cfg80211 it can announce a channel switch?
-local function owrt_phy_has_csa(phy)
-	local info = exec_out("iw phy " .. phy .. " info")
-	return info:find("channel_switch", 1, true) ~= nil
-end
-
 -- Guest / IoT LAN isolation (F2 / T207): blocks private LAN ranges and router UI ports from guest
 -- interfaces while allowing DHCP, DNS, Internet, and an optional IPv4 allowlist (Home Assistant / MQTT).
 -- Off unless block_lan=true is set on a guest SSID. On the Wi-Fi interface, not on the bridge: right_auto goes on (offload/0003).
@@ -739,17 +733,18 @@ function O.phy_info(band)
 	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
 	return phy and exec_out("iw phy " .. phy .. " info") or "", phy
 end
--- W7 (docs/PLAN.md): a radar channel, or another country while the access point runs, can stop the Wi-Fi
--- firmware of the i29, and the driver does not refuse them yet. Returns nil when the request may go on, or why not, for the
--- page (a word) and for the others (a sentence). To take away with W7.
+-- W7 (docs/PLAN.md): a radar channel, or another country while the access point runs, stopped the Wi-Fi firmware of the i29
+-- until the corrections of the driver (0032 to 0034). Closed until the trial "radar" (E66). Returns nil when the request may
+-- go on, or why not, for the page (a word) and for the others (a sentence).
 function O.radio_refused(cac, cty)
+	if O.on_trial("radar") then return end
 	if cac > 0 then
-		return "radar", "Channels 52 to 140 and 160 MHz are not offered yet: they can stop the Wi-Fi of the i29. Choose 36, 40, 44 or 48, 80 MHz at most."
+		return "radar", "Channels 52 to 140 and 160 MHz wait for their trial on the i29 (radar). Choose 36, 40, 44 or 48, 80 MHz at most."
 	end
 	for _, r in ipairs({ "radio0", "radio1" }) do
 		local cur = exec_out("uci -q get wireless." .. r .. ".country"):gsub("%s+", ""):upper()
 		if cty and cur ~= "" and cur ~= "00" and cur ~= cty then
-			return "country", "The country (" .. cur .. ") cannot be changed while the Wi-Fi runs: it can stop it."
+			return "country", "Another country than " .. cur .. " waits for its trial on the i29 (radar)."
 		end
 	end
 end
@@ -779,8 +774,22 @@ function O.on_trial(name)
 	return ("\n" .. (readfile("/etc/i29pro_trials.conf") or "") .. "\n"):gsub("%s+", "\n"):find("\n" .. name .. "\n", 1, true) ~= nil
 end
 
+O.UAPSD_KNOB, O.DRIVER_LOAD = "/sys/module/wave600_wifi/parameters/uapsd", "/etc/modules.d/60-wave600-wifi"
+-- For the card of /pro/: "on", "off" or "restart" (on once the i29 has started again). What this image does not have is not in the list
+function O.trials(csa)
+	local t = { csa = csa or nil, rts = true, modes = true, networks = true, night_channel = true, radar = true }
+	for name in pairs(t) do t[name] = O.on_trial(name) and "on" or "off" end
+	local now = sysread(O.UAPSD_KNOB)
+	if now then
+		local wanted = (readfile(O.DRIVER_LOAD) or ""):find("uapsd=1", 1, true) ~= nil
+		t.uapsd = (now:find("Y", 1, true) ~= nil) == wanted and (wanted and "on" or "off") or "restart"
+	end
+	return t
+end
+
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
+	local csa = (i24 .. i5):find("channel_switch", 1, true) ~= nil -- the driver can announce another channel (patch 0075)
 	return {
 		router_mode  = O.has_cmd("dnsmasq") and O.has_cmd("fw4"), -- offered: the page can change the mode
 		router_on    = O.router_on(),
@@ -793,20 +802,20 @@ function O.caps()
 		rts          = O.on_trial("rts"), -- E86. The driver has it since patch 0060, each network that starts since 0068
 		btm_switch   = false, -- without 802.11v usteer has nothing to do, see owrt_steering_cmds
 		acs          = false, -- see O.radio_plan
-		radar        = false, -- channels 52 to 140 and 160 MHz, see O.radio_refused
-		country      = false, -- another country than the one in use, see O.radio_refused
+		radar        = O.on_trial("radar"), -- E66: channels 52 to 140 and 160 MHz, see O.radio_refused
+		country      = O.on_trial("radar"), -- another country than the one in use
 		he160        = false, -- nl80211 gives the width in use, not what a client could do
 		air_stats    = false, -- no noise, airtime, SNR nor retries from the wave600 driver
 		updates      = false, -- the published release is still the image of Tenda's 4.9 system
 		tx_scale     = false, -- one power control, the limit card
 		snmp         = O.has_cmd("snmpd"),
 		acme         = O.has_cmd("i29acme"), -- the fleet too: it asks the other i29 through it
-		-- i29-auto-channel waits for its trial (F4). Shown only where it is on, to turn it off
-		night_channel = (readfile("/etc/i29pro_autochannel.conf") or ""):find("enable=1", 1, true) ~= nil,
+		-- i29-auto-channel waits for its trial (F4). Shown where it is on too, to turn it off
+		night_channel = O.on_trial("night_channel") or (readfile("/etc/i29pro_autochannel.conf") or ""):find("enable=1", 1, true) ~= nil,
 		sta_bridge   = false, -- client mode never proven on this driver, and a client cannot join br-lan without WDS
 		radius       = exec_out("sh -c 'hostapd -veap && echo YES'"):find("YES", 1, true) ~= nil,
-		csa_24       = i24:find("channel_switch", 1, true) ~= nil,
-		csa_5        = i5:find("channel_switch", 1, true) ~= nil,
+		csa          = csa and O.on_trial("csa"), -- E99: hostapd then tells the devices, see wifi-scripts/hostapd-follow-channel.patch
+		trials       = O.trials(csa),
 		cpufreq      = sysread("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ~= nil,
 		qos          = O.has_cmd("tc"),
 		button_reboot = true,
@@ -847,7 +856,7 @@ function O.restore_fit(stage)
 		local n = tonumber(ch) or 0
 		if band == "24g" then return n >= 1 and n <= 13 end
 		local w, cac = O.radio_plan(band, ch, ht)
-		return w ~= nil and cac == 0 and n >= 36
+		return w ~= nil and (cac == 0 or O.on_trial("radar")) and n >= 36
 	end
 	for r, d in pairs({ radio0 = { "24g", "1", "HE20" }, radio1 = { "5g", "36", "HE80" } }) do
 		local function put(opt, was, new)
@@ -863,7 +872,7 @@ function O.restore_fit(stage)
 				if h ~= ht then put("htmode", ht, h) end
 			end
 			local cty, cur = get(r .. ".country", there):upper(), get(r .. ".country"):upper()
-			if cur:match("^%u%u$") and cur ~= cty then put("country", cty, cur) end
+			if cur:match("^%u%u$") and cur ~= cty and not O.on_trial("radar") then put("country", cty, cur) end
 		end
 	end
 	if #out > 0 then exec_out("uci " .. there .. "commit wireless") end
@@ -2021,7 +2030,7 @@ local function read_wifi_schedule()
 			end
 		end
 	end
-	return { enabled = enabled, target = target, off_hour = off_h, on_hour = on_h }
+	return r
 end
 
 local function read_radio_config()
@@ -3056,12 +3065,6 @@ local methods = {
 			return O.load_mod("wifi_extra_methods").steerStation(args, { hapd_ubus_ok = hapd_ubus_ok, list_active_radios = list_active_radios, wifi_real = wifi_real })
 		end
 	},
-	csaSwitchChannel = {
-		args = { band = "string", channel = "number", persist = "boolean" },
-		call = function(args)
-			return O.load_mod("wifi_methods").csaSwitchChannel(args, { O = O, exec_out = exec_out, fs = fs, hapd_ubus_ok = hapd_ubus_ok, owrt_phy_has_csa = owrt_phy_has_csa, owrt_wifi = owrt_wifi, wifi_real = wifi_real })
-		end
-	},
 	managePausedMacs = {
 		args = { action = "string", mac = "string" },
 		call = function(args)
@@ -3489,6 +3492,13 @@ methods.getRadioSurvey = {
 methods.getAutoChannel = {
 	call = function()
 		return O.load_mod("rf_dhcp_methods").getAutoChannel()
+	end
+}
+
+methods.setTrial = {
+	args = { name = "string", on = "boolean" },
+	call = function(args)
+		return O.load_mod("misc_methods").setTrial(args, { O = O, fs = fs, readfile = readfile, writefile_atomic = writefile_atomic })
 	end
 }
 

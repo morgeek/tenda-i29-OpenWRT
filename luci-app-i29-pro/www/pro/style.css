@@ -789,6 +789,11 @@ button.badge:hover { border-color: var(--border-strong); background: var(--surfa
 .health-banner { flex-direction: column; align-items: stretch; gap: 8px; }
 .health-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .alert-list { display: flex; flex-direction: column; gap: 8px; }
+.trial-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.trial-text { min-width: 0; }
+.trial-text .badge { margin-left: 8px; }
+.trial-text .muted { margin-top: 3px; }
+.trial-row .btn { flex: none; }
 .alert-item {
   display: flex;
   align-items: flex-start;

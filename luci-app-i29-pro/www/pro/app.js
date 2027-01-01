@@ -176,11 +176,7 @@
     // Controls never tried on a real i29: take data-untried off the title in index.html once a trial has succeeded.
     document.documentElement.style.setProperty('--untried', JSON.stringify(t('untried')));
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
-    syncCsaBtn();
-  }
-  function csaPossible(band) { return cap(band === '5g' ? 'csa_5' : 'csa_24'); }
-  function syncCsaBtn() {
-    if ($('rcfg-csa-btn') && $('rcfg-band')) $('rcfg-csa-btn').hidden = !csaPossible($('rcfg-band').value);
+    if (systemMod) systemMod.renderTrials();
   }
 
   function syncLang(code) {
@@ -578,7 +574,7 @@
     txDbmToPct: txDbmToPct, socketText: socketText, renderAbTable: renderAbTable,
     fmtClientHost: fmtClientHost, normalizePssidEnc: normalizePssidEnc,
     findSsidWpaMismatch: findSsidWpaMismatch, updateTxPowerReadout: updateTxPowerReadout,
-    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm, editing: editing, saved: saved
+    askConfirm: askConfirm, editing: editing, saved: saved
   }) : null;
   function renderWifi(d) { if (wifiMod) wifiMod.renderWifi(d); }
   function renderPssidWpaWarn(d) { if (wifiMod) wifiMod.renderPssidWpaWarn(d); }
@@ -944,7 +940,7 @@
   // Lazy tabs: Processes & Logs
   var systemMod = window.I29_SYSTEM ? window.I29_SYSTEM.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
-    cap: cap, callApi: callApi, ubusRpc: ubusRpc, toast: toast,
+    cap: cap, callApi: callApi, ubusRpc: ubusRpc, toast: toast, refreshAll: refreshAll,
     fmtBytes: fmtBytes, fmtDur: fmtDur,
     loadHardwareOverview: loadHardwareOverview, renderOverview: renderOverview
   }) : null;
@@ -1481,7 +1477,7 @@
 
   var rfToolsMod = window.I29_RF_TOOLS ? window.I29_RF_TOOLS.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
-    csaPossible: csaPossible, askConfirm: askConfirm,
+    askConfirm: askConfirm,
     callApi: callApi, toast: toast, refreshAll: refreshAll,
     loadRadioAdvanced: loadRadioAdvanced, fmtBytes: fmtBytes
   }) : null;

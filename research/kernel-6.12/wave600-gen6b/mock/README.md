@@ -84,6 +84,10 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 
 **U-APSD (`0074`):** the module is loaded three times, without the parameter, with it and a setting that refuses, with both. The fake firmware logs what the beacon announces and what it is told of each client; a client named without the announcement is a violation.
 
+**A change of channel that the clients follow (`0075`):** three networks on 2.4 GHz and one on 5 GHz, each with its client. hostapd announces the switch; the fake firmware puts ten beacons of warning on the air of each network, moves, and answers. Each client must still receive and send on the new channel, with its keys, without a new association. Then a firmware that refuses (`refuse_csa`), a request refused once, a crash during the countdown, and a radar, where nothing but the warning may go out.
+
+**The address of a client first (`0076`):** the section of the 64 clients runs with `address_first=1`, the one of the 127 without.
+
 **The end of the driver (`0070`):** the module of the test is removed by the lines of `wave600_pci_remove()` themselves, which `run.sh` takes from the driver; until 2026-12-31 the test had its own copy of their order. `mock_map.h` also stands before `dma_free_coherent()`: the memory of a ring that goes back while there is still a radio is a violation. The driver before fails each time, where KASAN needed a scan at the wrong moment. Since `0073` it is one too while the firmware runs: it must be held in reset first, also when a start fails.
 
 **Many crashes in a row:** with a third number, `1:1:100` for instance, `run.sh` plays `restarts.py` in place of `scenario.py`: a hundred crashes, 16 clients that come back each time, and a frame each way. The memory of the kernel, the DMA mappings and the free frames of the switch (2000 in the chip at each crash, and up to three that have left without being back) must be at the end what they were after the first five, and the

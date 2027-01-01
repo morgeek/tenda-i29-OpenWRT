@@ -285,10 +285,6 @@ async function main() {
     await page.click('.txp-preset[data-pct="50"]');
     const txAfter50 = await page.textContent('#rcfg-txp-val');
     assert(txAfter50.includes('dBm') && !txAfter50.startsWith('100%'), `Expected 50% preset update, got: ${txAfter50}`);
-    await page.click('#rcfg-csa-btn');
-    await page.waitForSelector('#confirm-dialog[open]');
-    await page.click('#confirm-ok-btn');
-    await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
     // A network switched off and on again: a success looks like one
     const iot = page.locator('#ssid-tbody tr[data-section="radio0_1"]');
     assert.match(await iot.innerText(), /Guest \/ IoT 2\.4 GHz/, 'a network has a name, not only a section');
@@ -452,7 +448,10 @@ async function main() {
     await page.locator('#rf-diag-list .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#rf-24-btn');
     await page.locator('#rf-channels', { hasText: 'Ch 1' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#rf-csa-opt-btn', { hasText: 'Ch 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#rf-use-ch-btn', { hasText: 'Channel 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#rf-use-ch-btn');
+    await page.locator('#confirm-dialog[open]', { hasText: '2.4 GHz radio moves to channel 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.keyboard.press('Escape');
     await page.locator('#rf-evil-banner', { hasText: 'de:ad:be:ef:00:01' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#rf-evil-banner .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
 
@@ -846,7 +845,7 @@ async function main() {
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await o.click('.nav-btn[data-tab="wifi"]');
     await o.click('#wsub-tab-ssids');
-    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn', '#rcfg-mode']);
+    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-mode']);
     for (const [sec, mark] of [['radio0_1', 'none'], ['radio1_0', '"not tried on the i29 yet"']]) {
       await o.locator(`#ssid-tbody tr[data-section="${sec}"] [data-act="edit"]`).click();
       assert.equal(await untried('#net-title'), mark, `${sec}: tried on the i29 or not`);
@@ -877,8 +876,29 @@ async function main() {
     await answered({ ok: false, refused: 'radar', error: 'raw words' }, 'Choose channel 36, 40, 44 or 48');
     await answered({ ok: false, refused: 'busy', error: 'raw words' }, 'another change is being saved');
     await answered({ ok: false, not_saved: '/etc/config/wireless', error: 'raw words' }, 'could not write /etc/config/wireless');
+    // Another channel: the page says that the devices lose the Wi-Fi, or that they follow once the trial is open, and only if nothing else changes
+    const asks = async (ch, ht) => {
+      await o.selectOption('#rcfg-ch', ch);
+      if (ht) await o.selectOption('#rcfg-ht', ht);
+      await o.click('#radio-cfg-form button[type=submit]');
+      const words = await o.textContent('#confirm-body');
+      await o.keyboard.press('Escape');
+      await o.selectOption('#rcfg-band', '24g'); await o.selectOption('#rcfg-band', '5g');   // as saved
+      return /follow/.test(words);
+    };
+    assert(!(await asks('44')), 'the trial is closed: no promise that the devices follow');
+    await o.click('.nav-btn[data-tab="system"]');
+    const trial = (n) => o.locator(`#trials-list button[data-trial="${n}"]`);
+    assert.equal(await o.locator('#trials-list .trial-row').count(), 7, 'the trials that this image has');
+    await trial('csa').click();
+    await o.locator('#trials-list button[data-trial="csa"]', { hasText: 'Close' }).waitFor({ state: 'visible', timeout: 5000 });
+    await trial('uapsd').click();
+    await o.locator('#trials-list .trial-row', { hasText: 'Restart the i29' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.click('.nav-btn[data-tab="wifi"]');
+    await o.click('#wsub-tab-ssids');
+    assert(await asks('44'), 'the trial is open: the devices follow');
+    assert(!(await asks('36')) && !(await asks('44', 'VHT40')), 'the same channel, or another width too: nothing to follow');
     await o.selectOption('#rcfg-band', '24g');
-    assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')) && !(await o.isVisible('#wtune-uapsd')), '6.12: ignored tuning options offered');
@@ -956,6 +976,8 @@ async function main() {
     await opened.click('.nav-btn[data-tab="wifi"]');
     await opened.click('#wsub-tab-ssids');
     const widths = () => opened.locator('#rcfg-ht option:not([disabled])').evaluateAll((e) => e.map((x) => x.value));
+    assert.deepEqual([(await opened.locator('#rcfg-ch option').evaluateAll((e) => e.map((x) => x.value))).includes('52'), (await widths()).includes('VHT160'), await opened.evaluate(() => document.querySelector('#rcfg-country').readOnly)],
+      [true, true, false], 'the trial of the radar channels does not open them, 160 MHz and the country');
     assert.equal(await opened.inputValue('#rcfg-mode'), 'anacax', 'the mode in use is not the one shown');
     await opened.selectOption('#rcfg-mode', 'an');
     assert.deepEqual([await widths(), await opened.inputValue('#rcfg-ht')], [['VHT20', 'VHT40', 'auto'], 'VHT40'], 'Wi-Fi 4 with more than 40 MHz');

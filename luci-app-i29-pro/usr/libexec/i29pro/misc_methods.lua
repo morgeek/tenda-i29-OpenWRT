@@ -486,4 +486,28 @@ function M.startIperf3(ctx)
 	return { ok = true, port = 5201 }
 end
 
+-- Opens or closes what waits for its trial on a real i29 (docs/guides/I29_TRIALS.md): a name in /etc/i29pro_trials.conf
+function M.setTrial(args, ctx)
+	local O, readfile = ctx.O, ctx.readfile
+	local name, on = tostring(args.name or ""), args.on == true or args.on == "true"
+	if O.caps().trials[name] == nil then return { ok = false, error = "This system has no trial of this name" } end
+	if name == "uapsd" then
+		-- A parameter of the driver, read when it is loaded
+		local text, n = (readfile(O.DRIVER_LOAD) or ""):gsub(" uapsd=%d", ""):gsub("(wave600_wifi[^\n]*)", on and "%1 uapsd=1" or "%1")
+		if n ~= 1 or not ctx.writefile_atomic(O.DRIVER_LOAD, text, 644) then return { ok = false, error = "Cannot write " .. O.DRIVER_LOAD } end
+	else
+		local keep = {}
+		for w in (readfile("/etc/i29pro_trials.conf") or ""):gmatch("%S+") do
+			if w ~= name then keep[#keep + 1] = w end
+		end
+		if on then keep[#keep + 1] = name end
+		if not ctx.writefile_atomic("/etc/i29pro_trials.conf", table.concat(keep, "\n") .. "\n", 644) then
+			return { ok = false, error = "Cannot write /etc/i29pro_trials.conf" }
+		end
+		if name == "night_channel" and not on and ctx.fs.stat("/etc/i29pro_autochannel.conf") then O.load_mod("rf_dhcp_methods").setAutoChannel({ enabled = false }) end
+	end
+	ctx.fs.remove("/tmp/i29_slow.json")
+	return { ok = true, name = name, state = O.caps().trials[name] }
+end
+
 return M

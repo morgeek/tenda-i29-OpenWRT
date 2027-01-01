@@ -12,7 +12,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, by its name on a line of `/etc/i29pro_trials.conf`: `echo rts >> /etc/i29pro_trials.conf`, then load `/pro/` again. An upgrade keeps the file; without it, all is closed again. The names: `rts` (E86), `modes` (E91), `networks` (E93).
+6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `night_channel` (E96), `radar` (E66); U-APSD (E97) is a parameter of the driver, and needs a restart.
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
 
@@ -34,6 +34,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Scan of the radio during a call | A scan with 15 devices connected, nobody lost (HWF §65) | E73 |
 | Scan that finds the neighbours | One network only, before the longer wait of `0058` (W24) | E85 |
 | RTS threshold | Nothing. `/pro/` hides it | E86 |
+| A change of channel that the devices follow (CSA) | Nothing. Without it they lose the Wi-Fi for some seconds | E99 |
 | Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
 | More than two networks on a band | Two on 2.4 GHz (HWF §65). `/pro/` offers no third one | E93 |
 | Speed limits of a network and of each device | The former one, for a whole band, was set and read back (HWF, E34); no speed measured under it | E94 |
@@ -261,6 +262,8 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E96** | The automatic channel at night, below | 2.4 GHz, some seconds when its channel changes | F4 |
 | **E97** | U-APSD and the tuning of the radio, below. An image with `0074` | One restart; the Wi-Fi, some seconds at each change | W11 |
 | **E98** | A network with a RADIUS server, below. A phone | 5 GHz for its usual devices, a quarter of an hour | W11 |
+| **E99** | Another channel during a call, below. An image of T268 | The band, some seconds, if a device does not follow | W28 |
+| **E101** | The client of a frame found by its address, below. An image of T268 | Nothing expected | W22 |
 | **E100** | The router mode and back, below. An image of T268, a computer on a cable | The whole network of the i29, a minute at each change | F12 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
@@ -309,7 +312,7 @@ ip -4 addr show br-lan.1 | grep -c 'inet '                 # 1: the i29 answers 
 Nobody gives addresses in VLAN 20: give `10.20.0.2/24` to a computer on `LAN1` and `10.20.0.3/24` to one on the guest network. They must reach each other, and neither must reach a device of the house. Then `LAN1` as *trunk* and the computer with a VLAN interface `20`: the same.
 The way back: the VLANs off, *Confirm*. The computer gets an address of the house again, `right_auto` says `on`, and `iperf3` between the cables is back at about 930 Mb/s.
 
-**E66.** The country and a scan cut short passed (HWF §52). What is left is a radar channel. The new channel is not saved: a restart brings the usual one back.
+**E66.** The country and a scan cut short passed (HWF §52). What is left is a radar channel. From `/pro/`: open *Radar channels* in *Functions on Trial*, then channel 52 in the settings of 5 GHz, and *Confirm* once the band is back. By SSH, as here, the new channel is not saved: a restart brings the usual one back.
 
 ```sh
 dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # note the number
@@ -495,6 +498,33 @@ ubus call i29pro setRadiusSsid '{"band":"5g","auth_server":"127.0.0.1","auth_por
 
 **Way back:** do nothing for five minutes; or cut the power, the change is undone at the start as long as nobody has confirmed it. PPPoE needs the modem of the provider, or a box that accepts a second session: for who has one.
 
+**E99.** `/pro/`, *System & Startup*, *Functions on Trial*: open *Another channel without a cut*. A phone in a video call, or a computer that pings the gateway, on each band. By SSH, to see it from the side of the i29:
+
+```sh
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                                                   # note the number
+iw dev phy0-ap0 station dump | grep -E '^Station|connected time'                        # who is there, and since when
+```
+
+Then *Wi-Fi*, *Edit* of the radio: another channel and nothing else (11 in place of 6; 44 in place of 36). The page says that the devices move with it.
+
+```sh
+logread | grep -E 'the clients are told|AP-CSA-FINISHED' | tail -n 4                      # Channel 6 -> 11 on phy phy0: the clients are told, then AP-CSA-FINISHED freq=2462
+iw dev phy0-ap0 info | grep channel                                                     # the new channel
+iw dev phy0-ap0 station dump | grep -E '^Station|connected time'                        # the same devices, and their time goes on: they have not joined again
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                                                   # the same number
+```
+
+Passed: the call goes on, at most one second of silence. A device that does not know the announcement joins again by itself in some seconds: write its kind down. Once on each band, then back. A change of width or of mode still restarts the band.
+
+**E101.** The speed through the processors, off, on and off again, from a Wi-Fi 6 device to a server on the cable and back (`iperf3 -c SERVER -t 30`, then `-R`), with as many devices on the band as the house has:
+
+```sh
+P=/sys/module/wave600_wifi/parameters/address_first
+for v in 0 1 0; do echo $v > $P; cat $P; cat /proc/stat | head -n 1; sleep 75; cat /proc/stat | head -n 1; done   # one iperf3 each way in each 75 s
+```
+
+Compared: the speed, and the share of `softirq` (the seventh figure of the line `cpu`) between two lines. Nothing to see with few devices is a result: the switch then stays off.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -605,9 +635,8 @@ Pressed too late, the main system starts with the button held, and letting it go
 
 | What | Why | Waits for |
 |---|---|---|
-| Channels 52 to 140, by any other way than E66 | `/pro/` refuses them | W7, E66 |
+| Channels 52 to 140, 160 MHz, another country, but in E66 | `/pro/` refuses them while their trial is closed | W7, E66 |
 | 160 MHz | Tried once on the i29, for some minutes on channel 36 (HWF §64). It needs the radar channels, and gives 20 dBm in place of 23. `/pro/` refuses it | W7, after E66 |
-| Change of channel without a cut | The driver does not offer it to `hostapd` | W7, after E66 |
 | `short_path` 3, `shortcut` 2 | The network stopped with the first (D14), the second gives received buffers to an output in the same way. Both off for good | — |
 | `flow_offloading_hw` | Never in this configuration: it takes routed traffic only | F12 |
 | `tx_frames` above 2048 | No gain (HWF §63), more buffers at risk | E88 |

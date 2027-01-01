@@ -3,9 +3,40 @@
 
   function init(ctx) {
     var $ = ctx.$, ce = ctx.ce, clearEl = ctx.clearEl, t = ctx.t, state = ctx.state;
-    var callApi = ctx.callApi, ubusRpc = ctx.ubusRpc, toast = ctx.toast;
+    var callApi = ctx.callApi, ubusRpc = ctx.ubusRpc, toast = ctx.toast, refreshAll = ctx.refreshAll;
     var fmtBytes = ctx.fmtBytes, fmtDur = ctx.fmtDur;
     var loadHardwareOverview = ctx.loadHardwareOverview, renderOverview = ctx.renderOverview;
+
+    // What the image keeps closed until its trial on a real i29: a line of /etc/i29pro_trials.conf
+    var TRIALS = ['csa', 'networks', 'modes', 'rts', 'night_channel', 'radar', 'uapsd'];
+    function renderTrials() {
+      var card = $('trials-card'), box = $('trials-list'), has = (state.lastData && state.lastData.caps && state.lastData.caps.trials) || {};
+      var mine = TRIALS.filter(function (n) { return has[n]; }), key = JSON.stringify([mine.map(function (n) { return has[n]; }), t('trials_title')]);
+      card.hidden = !mine.length;
+      if (box.dataset.key === key) return;   // somebody may be on one of its buttons
+      box.dataset.key = key;
+      clearEl(box);
+      mine.forEach(function (n) {
+        var on = has[n] === 'on', row = ce('div', 'trial-row'), text = ce('div', 'trial-text'), b = ce('button', 'btn btn-sm' + (on ? '' : ' btn-primary'), t(on ? 'trials_close' : 'trials_open'));
+        var name = ce('strong', '', t('trial_' + n));
+        name.id = 'trial-' + n;
+        text.appendChild(name);
+        text.appendChild(ce('span', 'badge ' + (on ? 'badge-ok' : has[n] === 'restart' ? 'badge-warn' : ''), t(has[n] === 'restart' ? 'trials_restart' : on ? 'trials_on' : 'trials_off')));
+        text.appendChild(ce('div', 'muted', t('trial_' + n + '_d')));
+        b.type = 'button'; b.dataset.trial = n; b.setAttribute('aria-describedby', name.id);
+        b.disabled = has[n] === 'restart';
+        b.addEventListener('click', function () {
+          b.disabled = true;
+          callApi('setTrial', { name: n, on: !on }).then(function (r) {
+            toast(r.ok ? t('trials_ok', { name: t('trial_' + n), st: t(r.state === 'restart' ? 'trials_restart' : r.state === 'on' ? 'trials_on' : 'trials_off') }) : (r.error || t('failed')), !r.ok);
+            b.disabled = false;
+            if (r.ok) refreshAll(true);
+          }).catch(function () { b.disabled = false; });
+        });
+        row.appendChild(text); row.appendChild(b);
+        box.appendChild(row);
+      });
+    }
 
     function renderProcesses() {
       var q = $('proc-filter').value.trim().toLowerCase(), tb = $('proc-tbody'); clearEl(tb);
@@ -263,6 +294,7 @@
       computerTz: computerTz,
       renderClockHint: renderClockHint,
       renderSystemData: renderSystemData,
+      renderTrials: renderTrials,
       loadBackupCards: loadBackupCards,
       renderNasBackup: renderNasBackup,
       renderDaemonStats: renderDaemonStats,

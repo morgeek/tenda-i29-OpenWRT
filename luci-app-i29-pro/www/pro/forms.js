@@ -503,6 +503,12 @@
         var width = ht === 'auto' ? Math.min(80, radioTopWidth(Number(ch))) : Number(ht.replace(/\D/g, ''));
         var radar = (!cap('acs') && band === '5g') ? radarCheckSec(Number(ch), width) : 0;
         if (radar) body += ' ' + t('dlg_rcfg_radar', { min: radar / 60 });
+        // Only the channel is another one: the system tells the devices, which follow (hostapd-follow-channel.patch has the same conditions)
+        var was = (state.lastData && state.lastData.radio_config || {})[band] || {};
+        if (cap('csa') && !radar && Number(ch) > 0 && ch !== String(was.channel) && ht === String(was.htmode).replace(/^HT/, 'VHT') && !(band === '24g' && width === 40) &&
+            cty === String(was.country || 'FR').toUpperCase() && (!cap('modes') || $('rcfg-mode').value === was.mode)) {
+          body = t('dlg_rcfg_follow', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ch: ch });
+        }
         askConfirm(t('dlg_rcfg_t'), body, t('dlg_apply_wifi')).then(function (yes) {
           if (!yes) return;
           var rq = { band: band, channel: ch, htmode: ht, country: cty };
@@ -516,20 +522,6 @@
       });
     }
     if ($('wav-adv-refresh')) $('wav-adv-refresh').addEventListener('click', loadRadioAdvanced);
-    if ($('rcfg-csa-btn')) {
-      $('rcfg-csa-btn').addEventListener('click', function () {
-        var band = $('rcfg-band').value, rawCh = $('rcfg-ch').value, ch = Number(rawCh);
-        if (!rawCh || rawCh === 'auto' || !(ch > 0)) { toast(t('toast_csa_need_ch'), true); return; }
-        var bLbl = band === '5g' ? '5 GHz' : '2.4 GHz';
-        askConfirm(t('dlg_csa_t'), t('dlg_csa_b', { band: bLbl, ch: ch }), t('csa_btn')).then(function (yes) {
-          if (!yes) return;
-          callApi('csaSwitchChannel', { band: band, channel: ch, persist: true }).then(function (r) {
-            toast(r.ok ? t('toast_csa_ok', { freq: r.freq || '', bw: r.bw_mhz || '' }) : (r.error || r.output || t('failed')), !r.ok);
-            if (r.ok) { saved('radio-cfg-form'); loadRadioAdvanced(); refreshAll(true); }
-          });
-        });
-      });
-    }
     if ($('macf-form')) {
       $('macf-form').addEventListener('submit', function (e) {
         e.preventDefault();

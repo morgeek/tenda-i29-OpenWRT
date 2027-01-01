@@ -469,12 +469,6 @@
     if (obj === 'i29pro' && method === 'pollFleetPeers') {
       return { ok: true, peers: fleetPeers.map(function (p) { if (!p.has_pin) return { id: p.id, name: p.name, host: p.host, port: p.port, online: false, error: 'pin_required' }; return { id: p.id, name: p.name, host: p.host, port: p.port, online: true, temp_c: 72, cpu_pct: 8, clients: 4, ch5: '44', ch24: '6' }; }) };
     }
-    if (obj === 'i29pro' && method === 'csaSwitchChannel') {
-      var cb = args.band === '24g' ? '24g' : '5g';
-      var chNum = Number(args.channel) || (cb === '5g' ? 36 : 11);
-      radioCfg[cb].channel = String(chNum);
-      return { ok: true, output: 'OK', freq: cb === '5g' ? (5000 + chNum * 5) : (2407 + chNum * 5), bw_mhz: cb === '5g' ? 80 : 20, center_freq1: 5210, persisted: !!args.persist };
-    }
     if (obj === 'i29pro' && method === 'setWizardDone') {
       wizardDone = (args.done !== false);
       return { ok: true, wizard_done: wizardDone };
@@ -560,8 +554,9 @@
   var OW = {
     caps: {
       router_mode: true, router_on: false, ap_on: true, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
-      snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
-      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
+      snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa: false, radar: false, country: false,
+      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true,
+      trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off' }
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60, action: 'alert', fails_before_action: 3, wifi_off: false },
@@ -573,7 +568,7 @@
     cpu: 'default'
   };
   // &demo_trials=1: what a trial opens (a line in /etc/i29pro_trials.conf, a parameter of the driver)
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks'].forEach(function (c) { OW.caps[c] = true; });
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country'].forEach(function (c) { OW.caps[c] = true; });
   var ROUTER = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1 };   // what a router has
   var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
@@ -591,6 +586,13 @@
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (m === 'setWifiTuning') window.lastTuning = a;
+    if (m === 'setTrial') {
+      var opens = { csa: ['csa'], rts: ['rts'], modes: ['modes', 'wmm_switch'], networks: ['more_networks'], night_channel: ['night_channel'], uapsd: [] }[a.name];
+      if (!opens) return { ok: false, error: 'This system has no trial of this name' };
+      opens.forEach(function (c) { OW.caps[c] = !!a.on; });
+      OW.caps.trials[a.name] = a.name === 'uapsd' ? 'restart' : a.on ? 'on' : 'off';
+      return { ok: true, name: a.name, state: OW.caps.trials[a.name] };
+    }
     if (m === 'setMaxClients') { OW.caps.max_clients = a.max_clients; return { ok: true, max_clients: a.max_clients }; }
     if (m === 'setBandSteering') { OW.steer = !!a.enable; window.lastSteer = a; }
     if (m === 'restoreBackup') return { ok: true, entries: 12, guard_armed: true, replaced: [{ radio: 'radio1', option: 'channel', from: '100', to: '36' }] };

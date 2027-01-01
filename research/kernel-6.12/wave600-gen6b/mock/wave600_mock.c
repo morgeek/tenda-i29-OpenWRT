@@ -39,6 +39,7 @@
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   lose_poll  the firmware keeps the next n questions about a silent client, without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
+ *   refuse_csa      1: a change of channel that is announced is refused
  *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
  *   crash_at  the firmware crashes at the n-th request from now on that is not the recovery's (1: the next one)
  *   mute_beacon  so many times the firmware does not say that it has taken a new beacon
@@ -121,7 +122,7 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, lose_poll, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, refuse_csa, lose_chan, lose_power, lose_poll, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
@@ -332,6 +333,7 @@ static bool fw_is_stats(u16 id) { return gen6b && id == WAVE600_UM_MAN_GET_STATI
  * The rest is the order of the vendor driver (core_config.c, core_cfg_set_chan(); scan_support.c).
  */
 static atomic_t chan_pending[2], ant_pending[2];	/* requests that the firmware holds */
+static u32 chan_ms[2];	/* the countdown of an announced change of channel: its answer comes once the radio has moved */
 
 static bool fw_moves_vap(u16 id) { return id == WAVE600_UM_MAN_ADD_VAP_REQ || id == WAVE600_UM_MAN_REMOVE_VAP_REQ; }
 
@@ -392,13 +394,13 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 	bool valid = fw_channel_valid(p), radar_chan = false;
 	int i;
 
-	ml("SET_CHAN %d low=%u width=%u type=%u ch=%u ms=%u radar=%u bg=%u code=%02x\n", r, low, width, type, primary,
-	   get_unaligned_le16(p + 4), p[11], p[9], p[34]);
+	ml("SET_CHAN %d low=%u width=%u type=%u ch=%u ms=%u radar=%u bg=%u silent=%u code=%02x\n", r, low, width, type, primary,
+	   get_unaligned_le16(p + 4), p[11], p[9], p[7], p[34]);
 	if (!valid)
 		violation("SET_CHAN for radio %d with a field that the firmware refuses: %36ph", r, p);
 	if (late_radar && !--late_radar)
 		fw_radar(r);
-	if (!valid || (refuse_chan && !--refuse_chan)) {
+	if (!valid || (refuse_chan && !--refuse_chan) || (refuse_csa && type == W600_SWITCH_TYPE_CSA)) {
 		ml("SET_CHAN %d refused\n", r);
 		cfm[10] = 1;
 		if (gen6b)
@@ -412,6 +414,10 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 		violation("SET_CHAN on radio %d without a VAP: firmware assert 620/0/10", r);
 	if (type > W600_SWITCH_TYPE_CSA)
 		violation("SET_CHAN of type %u: firmware assert 710/0/10", type);
+	if (type == W600_SWITCH_TYPE_CSA && !fw_beaconing(r))
+		violation("radio %d announces a change of channel, and no network is on the air", r);
+	if (p[8] || (p[7] && type != W600_SWITCH_TYPE_CSA))
+		violation("SET_CHAN of type %u stops the traffic: before %u, after %u", type, p[7], p[8]);
 	if (type == W600_SWITCH_TYPE_NORMAL && fw_beaconing(r) && primary != fw[r].on_air)
 		violation("radio %d tuned to channel %u under APs whose beacons say %u", r, primary, fw[r].on_air);
 	for (i = 0; i < 1 << width; i++)
@@ -680,6 +686,23 @@ static void fw_beacon_set(int r, u32 vap, const struct wave600_umi_beacon_set *b
 		fw_beacon_take(r, vap);
 }
 
+/*
+ * The channel in a beacon (DS parameters, HT operation) is the one of the radio. The firmware announces a change by itself and writes
+ * the new channel in the beacons that it has: the next ones from hostapd must agree, and must not carry an announcement of their own.
+ */
+static void fw_beacon_channel(int r, u8 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
+{
+	u16 len = le16_to_cpu(b->part1_len) + le16_to_cpu(b->part2_len) + le16_to_cpu(b->part3_len) + le16_to_cpu(b->part4_len) +
+		  le16_to_cpu(b->part5_len);
+	const u8 *ds = cfg80211_find_ie(WLAN_EID_DS_PARAMS, bcn + 36, len - 36), *ht = cfg80211_find_ie(WLAN_EID_HT_OPERATION, bcn + 36, len - 36);
+	u8 says = ht && ht[1] ? ht[2] : ds && ds[1] ? ds[2] : 0;
+
+	if (cfg80211_find_ie(WLAN_EID_CHANNEL_SWITCH, bcn + 36, len - 36) || cfg80211_find_ie(WLAN_EID_EXT_CHANSWITCH_ANN, bcn + 36, len - 36))
+		violation("beacon of VAP %d.%u announces a change of channel: the firmware does that", r, vap);
+	if (fw[r].vap[vap].bss && says && says != fw[r].primary && !fw[r].open)
+		violation("beacon of VAP %d.%u says channel %u, the radio is on %u", r, vap, says, fw[r].primary);
+}
+
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
 {
 	int i;
@@ -799,6 +822,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		if (!ether_addr_equal(bcn + 16, fw[r].vap[vap].bssid))
 			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
 		fw_beacon_caps(r, vap, b, bcn);
+		fw_beacon_channel(r, vap, b, bcn);
 		fw[r].vap[vap].beacon = true;
 		fw_beacon_set(r, vap, b, bcn);
 		break;
@@ -1036,8 +1060,10 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 	init_completion(&cmd->done);
 	if (fw_is_stats(id))
 		pending = atomic_inc_return(&stats_pending);
-	else if (id == WAVE600_UM_SET_CHAN_REQ)
+	else if (id == WAVE600_UM_SET_CHAN_REQ) {
 		pending = atomic_inc_return(&chan_pending[r]);
+		slow = max(slow, chan_ms[r]);
+	}
 	else if (id == WAVE600_MC_MAN_SET_ANTENNAS_REQ)
 		pending = atomic_inc_return(&ant_pending[r]);
 	else if (fw_moves_vap(id))
@@ -1107,6 +1133,11 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 			violation("request %04x not adapted: %d", req_id, n);
 		if (!wave600_msg_xlate(wdev, &fw_id))
 			return -EOPNOTSUPP;
+	}
+	if (req_id == WAVE600_UM_SET_CHAN_REQ) {
+		const u8 *p = req;
+
+		chan_ms[radio_idx & 1] = p[6] == W600_SWITCH_TYPE_CSA ? get_unaligned_le16(p + 4) : 0;
 	}
 	ret = fw_wait_answer(wdev, radio_idx, req_id, timeout_ms);
 	if (ret)
@@ -2531,13 +2562,6 @@ static int __init mock_init(void)
 		mock_free();
 		return ret;
 	}
-	/*
-	 * The driver implements channel_switch but does not announce it, so hostapd
-	 * never asks for one on real hardware. Announce it here to test the code, on
-	 * 2.4 GHz only: a radar on 5 GHz then goes the way it goes on real hardware.
-	 */
-	mdev->radios[0].wiphy->flags |= WIPHY_FLAG_HAS_CHANNEL_SWITCH;
-	mdev->radios[0].wiphy->max_num_csa_counters = 10;
 	mdir = debugfs_create_dir("wave600_mock", NULL);
 	debugfs_create_file("log", 0400, mdir, NULL, &log_fops);
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
@@ -2550,6 +2574,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("fail_boot", 0600, mdir, &fail_boot);
 	debugfs_create_u32("lose_stats", 0600, mdir, &lose_stats);
 	debugfs_create_u32("refuse_chan", 0600, mdir, &refuse_chan);
+	debugfs_create_u32("refuse_csa", 0600, mdir, &refuse_csa);
 	debugfs_create_u32("lose_chan", 0600, mdir, &lose_chan);
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
 	debugfs_create_u32("lose_poll", 0600, mdir, &lose_poll);

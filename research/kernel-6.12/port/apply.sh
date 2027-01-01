@@ -53,6 +53,9 @@ grep -qxF "	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))" "$mac80211_uc" || f
 sed -i "s#^	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))\$#	if (fs.access('/usr/sbin/wpa_supplicant', 'x') \&\& (length(supplicant_data) > 0 || global.ubus.list('wpa_supplicant')))#" "$mac80211_uc"
 [ "$(grep -c "global.ubus.list('wpa_supplicant')" "$mac80211_uc")" = 1 ] || fail "mac80211.sh: AP-only supplicant.setup guard failed"
 
+# A change of channel that the clients follow, where a restart of the radio lost them (W28). Off until its trial has passed
+patch -d "$port" -p1 -F0 --no-backup-if-mismatch < "$k/wifi-scripts/hostapd-follow-channel.patch" || fail "hostapd.uc has changed: hostapd-follow-channel.patch"
+
 # A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
 mkdir -p "$port/package/system/uci/patches"
 cp "$k/uci/100-commit-keep-the-file-when-the-write-fails.patch" "$port/package/system/uci/patches/"

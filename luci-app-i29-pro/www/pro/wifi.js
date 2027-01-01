@@ -7,7 +7,7 @@
     var txDbmToPct = ctx.txDbmToPct, socketText = ctx.socketText, renderAbTable = ctx.renderAbTable;
     var fmtClientHost = ctx.fmtClientHost, normalizePssidEnc = ctx.normalizePssidEnc;
     var findSsidWpaMismatch = ctx.findSsidWpaMismatch, updateTxPowerReadout = ctx.updateTxPowerReadout;
-    var syncCsaBtn = ctx.syncCsaBtn, askConfirm = ctx.askConfirm;
+    var askConfirm = ctx.askConfirm;
     var editing = ctx.editing, saved = ctx.saved;
 
     // The same name for a network everywhere on the page; the name of its section is for the logs
@@ -557,7 +557,6 @@
       txEl.min = '10'; txEl.max = '100';
       txEl.value = String(txDbmToPct(txDbm, mn, mx));
       updateTxPowerReadout();
-      syncCsaBtn();
       $('rcfg-country').value = String(cfg.country || 'FR').toUpperCase();
       $('rcfg-country').readOnly = !cap('country');
     }
