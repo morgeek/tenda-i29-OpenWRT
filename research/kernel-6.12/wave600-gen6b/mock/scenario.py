@@ -619,7 +619,12 @@ if GEN6B == "1":
     check(again and again * 5 == lost * 3 and again < 1000 and re.search(r"tx bitrate:.*HE-MCS 9 HE-NSS 2 HE-GI 0 ", out),
           "stats_period=1: iw shows the retries since the first reading, and the real rate", out)
 
-    srv_rc, srv_out = sh("iw dev wlan0 survey dump")
+    # The noise is that of the last statistics. Without it when they are just being read, once a second here: the driver does not wait
+    for _ in range(3):
+        srv_rc, srv_out = sh("iw dev wlan0 survey dump")
+        if "noise:" in srv_out:
+            break
+        time.sleep(1.3)  # it keeps its answer for a second
     check(srv_rc == 0 and "[in use]" in srv_out
           and re.search(r"noise:\s*-93 dBm", srv_out)
           and re.search(r"channel active time:\s*100 ms", srv_out)
