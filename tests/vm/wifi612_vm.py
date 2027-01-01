@@ -588,7 +588,7 @@ def roaming(vm):
         alg = re.findall(r"AP-STA-CONNECTED \S+ auth_alg=(\w+)", logs)
         ok = "bssid=" + both[to] in status and "COMPLETED" in status and len(got) > 200 and alg[-1:] == (["ft"] if fast else ["open"]) and longest < (50 if fast else 150)
         # An access point of this machine that answers after 0.2 s is asked twice, and takes the second time for another beginning:
-        # the phone goes back. Seen once in some twenty walks, with five other machines on the same computer
+        # the phone goes back. Three fast walks in eight with five other machines on the same computer, none in four without them
         if not ok and again and "(try 2/" in vm.sh("logread | sed 's/.*root: walk$/WALK/' | awk '/^WALK$/ { s = \"\" } { s = s $0 \"\\n\" } END { printf \"%s\", s }'"):
             print("  (asked twice, the machine is slow: once more)", flush=True)
             return walk(to, fast, False)
