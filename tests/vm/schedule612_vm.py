@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Wi-Fi schedule of /pro/, and its 2FA, through a real power cut, on OpenWrt 25.12 / Linux 6.12 in a virtual machine.
 
-    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp | --notime | --watch]      # needs what wifi612_vm.py needs, and root (UDP port 123)
+    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp | --notime | --watch | --mode]      # needs what wifi612_vm.py needs, and root (UDP port 123)
 
 Real: crond, ntpd and its hotplug call, uci, netifd, hostapd on simulated radios (mac80211_hwsim), and the cut (the machine
 is killed). The time comes from a small NTP server here, that says the hour the test wants. The machine starts again with the
@@ -11,13 +11,16 @@ hour of the cut, as the i29 does without a clock of its own.
 --notime: the power comes back in the night and no server gives the time: 15 minutes, for the 11 of the real ntpd.
 --watch: Connection Watch that acts (F8), with the commands of trial E95: the Wi-Fi off while nothing answers, then one restart of
 the machine and no second one. 35 minutes: it never restarts in the first ten after a start.
+--mode: the access point becomes a router (F12) and the power goes before anybody confirms, then after: what comes back.
 """
 import argparse
 import base64
 import calendar
 import hashlib
 import hmac
+import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -60,30 +63,88 @@ class Clock:
 
 
 class VM(w.VM):
-    def __init__(self, work, image, rtc, first):     # pylint: disable=super-init-not-called
-        self.key = os.path.join(work, "key")
-        if first:
-            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
-        accel = ["-enable-kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else []
-        self.p = subprocess.Popen(
-            ["qemu-system-x86_64", "-M", "q35", "-m", "512", "-smp", "2", *accel, "-nographic", "-monitor", "none", "-rtc", "base=" + rtc,
-             "-drive", "file=%s,format=raw,if=virtio" % image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
-             "-netdev", "user,id=n,net=192.168.1.0/24,host=192.168.1.2,dns=192.168.1.3,hostfwd=tcp:127.0.0.1:2261-192.168.1.1:22",
-             "-device", "virtio-net-pci,netdev=n"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-        self.listen()
+    """A machine that starts at a given hour, as the i29 has no clock of its own."""
+
+    def __init__(self, work, image, rtc):
+        # A second socket, with nothing at the other end
+        super().__init__(work, image, "-rtc", "base=" + rtc, "-netdev", "hubport,id=m,hubid=1", "-device", "virtio-net-pci,netdev=m")
 
     def cut(self):
         self.p.kill()
         self.p.wait()
-        self.s.close()
-        subprocess.run(["rm", "-f", self.key + ".sock"], check=False)
+        self.off()
 
     def wait_ssh(self):
         for _ in range(90):
             if self.sh("true", quiet=True) is not None:
                 return
             time.sleep(2)
-        raise SystemExit("no SSH")
+        raise SystemExit("no SSH. Its console:\n" + self.text[-3000:])
+
+
+# The sockets have the names of the i29
+PORTS = """cat > /etc/init.d/ports <<'E'
+#!/bin/sh /etc/rc.common
+START=08
+boot() { for n in 0 1; do ip link set eth$n down; ip link set eth$n name lan$n; done; }
+E
+chmod 755 /etc/init.d/ports; /etc/init.d/ports enable; /etc/init.d/i29-rollback enable
+uci -q delete network.@device[0].ports; uci add_list network.@device[0].ports=lan0; uci add_list network.@device[0].ports=lan1
+uci -q delete network.wan; uci -q delete network.wan6; uci commit network; /usr/sbin/i29-mode services"""   # a PC with two sockets starts as a router
+KEPT = "uci export network; uci export dhcp; uci export firewall; uci export wireless; ls /etc/rc.d | grep -v ports; ls /etc/sysctl.d; pidof odhcpd >/dev/null && echo ANNOUNCES"
+CALL = "echo '%s' | lua /usr/libexec/rpcd/i29pro call %s"
+
+
+def mode(vm, restart):
+    """Access point, router, and the power cut in between. The router has no SSH on the side of the box: read at the console."""
+    def typed(cmd, timeout=60):
+        if "root@" not in vm.text[-200:]:
+            vm.s.sendall(b"\n")
+            time.sleep(3)
+        at = len(vm.text)
+        vm.s.sendall(("\n%s; echo THE$((20+9))END\n" % cmd).encode())
+        end = time.time() + timeout
+        while time.time() < end and "THE29END" not in vm.text[at:]:
+            time.sleep(0.5)
+        return vm.text[at:].replace("\r", "")
+
+    def becomes_router():
+        end = time.time() + 120
+        while time.time() < end:
+            out = typed("cat /tmp/i29_mode.now; ip -4 -o addr show; pidof dnsmasq >/dev/null && echo SERVES")
+            if re.search(r"(?m)^router$", out) and " 192.168.10.1/" in out and re.search(r"lan0 +inet 192\.168\.1\.\d+/", out) and re.search("(?m)^SERVES$", out):
+                return True
+            time.sleep(3)
+        print(out)
+        return False
+
+    w.no_dhcp_server(vm)
+    vm.sh(PORTS)
+    vm.restart()
+    before = vm.sh(KEPT)
+    want = {"mode": "router", "wan_port": "lan0", "wan_proto": "dhcp", "lan_ip": "192.168.10.1", "lan_mask": "255.255.255.0"}
+    now = vm.rpc("getNetworkOverview").get("device_mode", {})
+    w.check("lan0" in before and now.get("mode") == "ap", "an access point on two sockets: %s" % now.get("mode"))
+    for confirmed in (False, True):
+        print("=== a router, %s, and the power goes" % ("confirmed" if confirmed else "which nobody has confirmed"), flush=True)
+        r = vm.rpc("setDeviceMode", want)
+        w.check(r.get("ok") is True, "/pro/ makes it a router%s" % ("" if r.get("ok") else ": %s" % r))
+        if not w.check(becomes_router(), "its own network, an address from the box, a DHCP server"):
+            return
+        if confirmed:
+            w.check('"ok":true' in typed(CALL % ('{"action":"confirm"}', "configGuard")), "confirmed")
+        time.sleep(10)
+        vm = restart("2027-01-10T12:30:00")
+        if confirmed:
+            w.check(vm.console(r"Please press Enter to activate this console", 400) and becomes_router(), "it starts as a router")
+            out = typed(CALL % (json.dumps(dict(now["profiles"]["ap"], mode="ap")), "setDeviceMode"))    # the form of /pro/ holds what it was
+            w.check('"ok":true' in out, "an access point again%s" % ("" if '"ok":true' in out else ": " + out))
+        vm.wait_ssh()
+        now_ap = vm.until("cat /tmp/i29_mode.now", "^ap$", 120)     # written last, once the services are those of this mode
+        after = vm.sh(KEPT)
+        if not w.check(after == before and now_ap is not None, "the access point as before, to the letter%s" % ("" if confirmed else ": the power cut has said no")):
+            old, new = before.splitlines(), after.splitlines()
+            print("\n".join(["- " + line for line in old if line not in new] + ["+ " + line for line in new if line not in old]) + "\n" + vm.sh("logread | grep -i 'i29-rollback'"))
 
 
 def code(secret, now):
@@ -185,6 +246,7 @@ def main():
     ap.add_argument("--totp", action="store_true")
     ap.add_argument("--notime", action="store_true")
     ap.add_argument("--watch", action="store_true")
+    ap.add_argument("--mode", action="store_true")
     a = ap.parse_args()
     w.REPO = os.environ.get("I29_REPO_ROOT", w.REPO)
     os.makedirs(a.cache, exist_ok=True)
@@ -202,7 +264,7 @@ def main():
         fh.write(zlib.decompressobj(31).decompress(data))
     clock = Clock()
     clock.set("2027-01-10 12:00:00")     # far from 23:00: a slow start must not pass it, crond does not run again the minutes of a small step back
-    vm = VM(work, image, "2027-01-10T12:00:00", True)
+    vm = VM(work, image, "2027-01-10T12:00:00")
     try:
         vm.boot()
         w.prepare(vm, work)
@@ -211,14 +273,19 @@ def main():
         vm.sh("uci set wireless.radio2=wifi-device; uci set wireless.radio2.type=mac80211; uci set wireless.radio2.path=virtual/mac80211_hwsim/hwsim2; "
               "uci set wireless.radio2.band=6g; uci set wireless.radio2.country=FR; uci set wireless.radio2.disabled=1; uci commit wireless")
         vm.sh("uci -q delete system.ntp.server; uci add_list system.ntp.server=192.168.1.2; uci set system.ntp.enabled=1; uci commit system; /etc/init.d/sysntpd restart")
+        def restart(rtc):
+            nonlocal vm
+            vm.cut()
+            vm = VM(work, image, rtc)
+            return vm
+        if a.mode:
+            mode(vm, restart)
+            return
         if a.totp:
-            def restart(rtc):
-                nonlocal vm
-                vm.cut()
-                vm = VM(work, image, rtc, False)
-                vm.wait_ssh()
+            def again(rtc):
+                restart(rtc).wait_ssh()
                 return vm
-            totp(vm, clock, restart)
+            totp(vm, clock, again)
             return
         for band in ("24g", "5g"):
             vm.rpc("setPrimarySsid", {"band": band, "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
@@ -242,7 +309,7 @@ def main():
             print("=== power cut, power back at once, no server gives the time", flush=True)
             vm.cut()
             clock.mute = True
-            vm = VM(work, image, "2027-01-10T23:05:00", False)
+            vm = VM(work, image, "2027-01-10T23:05:00")
             vm.wait_ssh()
             time.sleep(120)
             w.check(vm.sh(ON_AIR + "; ls /tmp/i29_time_known 2>/dev/null") == "0", "two minutes after the start the Wi-Fi waits: " + str(vm.sh("cut -d. -f1 /proc/uptime")) + " s")
@@ -258,7 +325,7 @@ def main():
         vm.cut()
         clock.set("2027-01-11 09:00:00")
         asked = clock.asked
-        vm = VM(work, image, "2027-01-10T23:05:00", False)
+        vm = VM(work, image, "2027-01-10T23:05:00")
         vm.wait_ssh()
         now = vm.until("date '+%F %H'", "2027-01-11 09", 120)
         w.check(now is not None and clock.asked > asked, "the i29's clock is set by the network: " + vm.sh("date"))
@@ -275,7 +342,7 @@ def main():
             vm.sh("sync")
             vm.cut()
             clock.set("2027-01-12 01:00:00")
-            vm = VM(work, image, "2027-01-11T21:00:00", False)
+            vm = VM(work, image, "2027-01-11T21:00:00")
             vm.wait_ssh()
             w.check(vm.until("date '+%F %H'", "2027-01-12 01", 120) is not None and vm.until(ON_AIR, "^0$", 90) is not None, "the hour 'off' was missed: the Wi-Fi goes off")
             print("=== 07:00, crond", flush=True)
@@ -287,7 +354,7 @@ def main():
     finally:
         vm.p.kill()
         vm.p.wait()
-        print("\n" + ("2FA through a power cut" if a.totp else "Connection Watch" if a.watch else "Wi-Fi schedule through a power cut") + " " + ("PASSED" if not w.failures and sys.exc_info()[0] is None else "FAILED (%d)" % len(w.failures)))
+        print("\n" + ("2FA through a power cut" if a.totp else "Connection Watch" if a.watch else "Access point and router through a power cut" if a.mode else "Wi-Fi schedule through a power cut") + " " + ("PASSED" if not w.failures and sys.exc_info()[0] is None else "FAILED (%d)" % len(w.failures)))
 
 
 if __name__ == "__main__":

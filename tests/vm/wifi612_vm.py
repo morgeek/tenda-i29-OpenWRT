@@ -426,7 +426,7 @@ def settings(vm):
 def no_dhcp_server(vm):
     """What the first start of the image does, on a board that it knows: 91-i29-access-point."""
     with open(os.path.join(REPO, "research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"), "rb") as fh:
-        vm.ssh("n=$(cat /tmp/sysinfo/board_name); echo tenda,i29-guard > /tmp/sysinfo/board_name; sh -s; echo \"$n\" > /tmp/sysinfo/board_name", input=fh.read())
+        vm.ssh("uci -q delete dhcp.lan.ignore; n=$(cat /tmp/sysinfo/board_name); echo tenda,i29-guard > /tmp/sysinfo/board_name; sh -s; echo \"$n\" > /tmp/sysinfo/board_name", input=fh.read())
     return check(vm.sh("uci -q get dhcp.lan.ignore; uci -q get dhcp.lan.ra").split() == ["1", "disabled"], "no DHCP server and no IPv6 announcement from an access point")
 
 

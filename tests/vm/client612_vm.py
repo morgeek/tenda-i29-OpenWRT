@@ -137,6 +137,7 @@ def page(vm):
             break
         time.sleep(3)
     w.check(vm.until("ls /sys/class/net/br-lan/brif; " + OWN, r"(?s)lan0.*channel 36", 90) is not None, "an access point, its socket lan0")
+    w.no_dhcp_server(vm)
     before = vm.sh(KEPT)
     w.check(vm.rpc("getStatus")["caps"].get("client_mode") is False, "the page does not offer it: its trial is closed")
     w.check(vm.rpc("setTrial", {"name": "client", "on": True}).get("ok") is True and vm.rpc("getStatus")["caps"].get("client_mode") is True, "opened in Functions on Trial: offered")
@@ -154,7 +155,9 @@ def page(vm):
     fw = vm.until("nft list ruleset | grep phy1-sta0", r"(?s)input_wan.*srcnat_wan|srcnat_wan.*input_wan", 30)
     w.check(fw is not None, "the firewall: nothing comes in by the client, and what goes out takes its address")
     w.check("3 packets received" in vm.sh("ping -c 3 10.77.0.1"), "the other side answers")
-    w.check(vm.sh("/etc/init.d/dnsmasq enabled && pidof dnsmasq") != "" and vm.sh("cat /tmp/i29_mode.now") == "client", "a DHCP server for our own network")
+    # i29-mode waits for the network first, then dnsmasq looks for another server
+    serves = vm.until("cat /tmp/i29_mode.now; /etc/init.d/dnsmasq enabled && pidof dnsmasq", r"^client\n\d+", 90)
+    w.check(serves is not None, "a DHCP server for our own network%s" % ("" if serves else ": " + vm.sh("cat /tmp/i29_mode.now; /etc/init.d/dnsmasq enabled; echo $?; ps w | grep 'dnsmas[q]\\|i29-mod[e]'")))
     link = vm.rpc("getModeStatus").get("link", {})
     w.check(link.get("connected") is True and link.get("ssid") == "The phone" and link.get("signal", 0) < 0 and str(link.get("ip", "")).startswith("10.77."), "/pro/ shows the network and its signal: %s" % link)
     vm.rpc("configGuard", {"action": "confirm"})
