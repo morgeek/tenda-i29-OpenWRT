@@ -22,6 +22,7 @@ on:
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_COPY: https://github.com/morgeek/openwrt-tp-link-ax50.git   # when the first one does not answer (A15)
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # same as research-kernel-xrx500.yml
 
 jobs:
@@ -51,10 +52,8 @@ jobs:
 
       - name: Fetch the port at the pinned commit and apply the driver patches
         run: |
-          git init -q port && cd port
-          git remote add origin "$PORT_REPO"
-          git fetch -q --depth 1 origin "$PORT_SHA"
-          git checkout -q FETCH_HEAD
+          sh i29/research/kernel-6.12/port/fetch.sh port
+          cd port
           git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
 
       # Some of them change the Wi-Fi driver too (0012, 0020): every test below runs on the code of the image
@@ -103,10 +102,8 @@ jobs:
 
       - name: Fetch the port at the pinned commit and apply the driver patches
         run: |
-          git init -q port && cd port
-          git remote add origin "$PORT_REPO"
-          git fetch -q --depth 1 origin "$PORT_SHA"
-          git checkout -q FETCH_HEAD
+          sh i29/research/kernel-6.12/port/fetch.sh port
+          cd port
           git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
 
       # Some of them change the Wi-Fi driver too (0012, 0020): every test below runs on the code of the image
@@ -145,11 +142,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the port at the pinned commit and apply all patches
         run: |
-          (git init -q port && cd port &&
-            git remote add origin "$PORT_REPO" &&
-            git fetch -q --depth 1 origin "$PORT_SHA" &&
-            git checkout -q FETCH_HEAD &&
-            git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch)
+          sh i29/research/kernel-6.12/port/fetch.sh port
+          (cd port && git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch)
           for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
             patch -d port -p1 -F0 -N -s < "$p"
           done

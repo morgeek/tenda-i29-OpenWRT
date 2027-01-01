@@ -51,6 +51,7 @@ permissions:
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_COPY: https://github.com/morgeek/openwrt-tp-link-ax50.git   # when the first one does not answer (A15)
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
 
@@ -87,12 +88,7 @@ jobs:
         run: python3 i29/tools/uboot_dump.py
 
       - name: Fetch the port at the pinned commit
-        run: |
-          git init -q port && cd port
-          git remote add origin "$PORT_REPO"
-          git fetch -q --depth 1 origin "$PORT_SHA"
-          git checkout -q FETCH_HEAD
-          git log -1 --format='%H %cI %s'
+        run: sh i29/research/kernel-6.12/port/fetch.sh port
 
       - name: Apply the i29 patches to the wave600 driver (gen6b firmware, several SSIDs)
         working-directory: port
