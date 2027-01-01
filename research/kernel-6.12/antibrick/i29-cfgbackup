@@ -7,6 +7,8 @@
 #   i29-cfgbackup save          main system: keep a copy of the settings (sysupgrade -b), only if they changed
 #   i29-cfgbackup watch         main system: save every 10 minutes (procd service i29-cfgbackup)
 #   i29-cfgbackup request       restore the newest copy at the first start of a newly written main system (i29-flash does it)
+#   i29-cfgbackup upgrade       main system, just before an update that keeps the settings: save, then "request" in case the power goes
+#                               once the new system is written and before its settings are. If they arrive, nothing is put back
 #   i29-cfgbackup restore [if-asked]
 #                               main system: unpack the newest copy over / (at the first start, when asked: uci-defaults)
 #   i29-cfgbackup retry         main system: put back the copy that could not be at the first start (three tries, then /pro/ says it)
@@ -37,6 +39,7 @@ LOCK=${TMPDIR:-/tmp}/i29-cfgbackup.lock
 OFF=${TMPDIR:-/tmp}/i29-cfgbackup.off	# in RAM: gone at the next start
 ALERT=${TMPDIR:-/tmp}/i29_restore.alert	# one line for i29prod and /pro/ while a copy waits
 BACK=${ROOT%/}/etc/.i29-restored	# number of the copy put back at the first start, until the next save
+KEPT=${ROOT%/}/sysupgrade.tgz	# the settings that an update has written after the new system: there until the end of its first start
 TRIES=3
 WAITS=" 1 0 $TRIES"	# end of the line of a copy that waits: asked for, not done, three tries
 
@@ -163,6 +166,18 @@ save() {
 	say "settings saved: copy $num, $len bytes"
 }
 
+# The file $BACK goes with the settings (keep.d): with them, the new system finds this number there and puts nothing back.
+# At its first save, or at the next one here if the update does not begin, the request is marked as done.
+upgrade() {
+	save
+	cur=$(newest)
+	[ -n "$cur" ] || die "no copy of the settings"
+	# shellcheck disable=SC2086
+	set -- $cur
+	[ "$6" = 0 ] || return 0	# one that waits keeps its own answer
+	echo "$2" > "$BACK" && mark "$1" 128 R
+}
+
 restore() {
 	cur=$(newest)
 	[ -n "$cur" ] || { [ "$1" = if-asked ] && return 0; die "no copy of the settings"; }
@@ -170,7 +185,7 @@ restore() {
 	set -- $cur "$1"
 	if [ "$9" = if-asked ]; then
 		[ "$6$7" = 10 ] && [ "$8" -lt "$TRIES" ] || return 0
-		[ "$(cat "$BACK" 2>/dev/null)" != "$2" ] || return 0	# done just before an upgrade that kept the settings (keep.d)
+		[ "$(cat "$BACK" 2>/dev/null)" = "$2" ] && gzip -t < "$KEPT" 2>/dev/null && return 0	# they have come with an update, and not only their beginning
 		tries=$8
 		until e=$(unpack "$1" "$3"); do
 			mark "$1" $((144 + 16 * tries)) F
@@ -222,6 +237,7 @@ case "${1:-status}" in
 		[ -z "$cur" ] || { set -- $cur; echo "copy $2 of $(date_of "$5") could not be put back in $TRIES tries: i29-cfgbackup retry, or keep"; }
 		exit 0 ;;
 	save) save ;;
+	upgrade) upgrade ;;
 	watch)
 		"$0" tell
 		sleep "${I29_CFG_FIRST:-300}"
@@ -257,5 +273,5 @@ case "${1:-status}" in
 		$ERASE "$DEV" >/dev/null || die "erase failed: run the same command again"
 		[ -z "$(newest)" ] || die "the copy is still there after the erase"
 		say "both copies of the settings erased" ;;
-	*) die "status, save, watch, request, restore, retry, keep, tell, extract, erase or forget" ;;
+	*) die "status, save, upgrade, watch, request, restore, retry, keep, tell, extract, erase or forget" ;;
 esac

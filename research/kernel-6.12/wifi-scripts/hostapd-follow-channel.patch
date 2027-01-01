@@ -1,0 +1,87 @@
+Subject: [PATCH] hostapd: follow a change of channel without a restart
+
+With "wifi reload", a radio whose channel is the only new setting is stopped and started again, and its clients are lost for
+some seconds. Announce the switch (CSA) instead, as "ubus call hostapd switch_channel" does, and keep the restart for what
+cannot be announced: another width, a channel that wants a radar check, 40 MHz on 2.4 GHz, a driver without CSA.
+
+iface_may_follow() is the switch of the i29 image, off until its trial has passed. It does not go with this patch to others.
+
+Tested with mac80211_hwsim and a client (tests/vm/wifi612_vm.py --channel), and with the driver of the i29 on a simulated chip.
+
+--- a/package/network/services/hostapd/files/hostapd.uc
++++ b/package/network/services/hostapd/files/hostapd.uc
+@@ -515,13 +515,73 @@
+ 	return if_bss[ifname];
+ }
+ 
++// The settings of a radio without the lines that follow from its channel
++function radio_config_rest(config)
++{
++	let rest = [];
++
++	for (let line in config.radio.data)
++		if (!match(line, /^(vht|he)_oper_centr_freq_seg0_idx=/))
++			push(rest, replace(line, /^(ht_capab=.*\[HT40)[+-]\]/, "$1]"));
++
++	return rest;
++}
++
++// i29: off until its trial has passed, see docs/guides/I29_TRIALS.md
++function iface_may_follow()
++{
++	return !!match(readfile("/etc/i29pro_trials.conf") ?? "", /(^|\n)csa(\n|$)/);
++}
++
++// Only the channel is another one: the clients are told and follow, where a restart of the interface loses them.
++// False if it cannot be done that way: the caller then restarts it, as for any other setting.
++function iface_follow_channel(name, config, old_config)
++{
++	let iface = hostapd.interfaces[name];
++	let channel = int(config.radio.channel);
++
++	if (!iface_may_follow() || !iface || iface.state() != "ENABLED" || hostapd.data.pending_config[name])
++		return false;
++
++	if (!(channel > 0) || config.radio.channel == old_config.radio.channel ||
++	    !is_equal(old_config.bss, config.bss) ||
++	    !is_equal(radio_config_rest(old_config), radio_config_rest(config)))
++		return false;
++
++	for (let line in config.radio.data) {
++		// 6 GHz has channel numbers of its own
++		if (match(line, /^op_class=/))
++			return false;
++		// 40 MHz on 2.4 GHz: hostapd looks for the networks around first
++		if (channel <= 14 && match(line, /^ht_capab=.*HT40/))
++			return false;
++	}
++
++	let frequency = channel > 14 ? 5000 + channel * 5 : channel == 14 ? 2484 : 2407 + channel * 5;
++	let info = iface_freq_info(iface, config, { frequency });
++	if (!info)
++		return false;
++
++	info.csa_count = 10;
++	if (!iface.switch_channel(info)) {
++		hostapd.printf(`Channel ${old_config.radio.channel} -> ${channel} on phy ${name}: refused, the interface starts again`);
++		return false;
++	}
++
++	hostapd.printf(`Channel ${old_config.radio.channel} -> ${channel} on phy ${name}: the clients are told`);
++	return true;
++}
++
+ function iface_reload_config(name, phydev, config, old_config)
+ {
+ 	let phy = phydev.name;
+ 
+-	if (!old_config || !is_equal(old_config.radio, config.radio))
++	if (!old_config)
+ 		return false;
+ 
++	if (!is_equal(old_config.radio, config.radio))
++		return iface_follow_channel(name, config, old_config);
++
+ 	if (is_equal(old_config.bss, config.bss))
+ 		return true;
+ 

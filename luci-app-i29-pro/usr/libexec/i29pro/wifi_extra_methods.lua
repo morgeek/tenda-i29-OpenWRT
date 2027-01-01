@@ -312,26 +312,10 @@ function M.setMacFilter(args, ctx)
 	return { ok = true, section = sec, mode = mode, count = #list, guard_armed = true }
 end
 
-function M.setWifiSchedule(args, ctx)
-	local fs = ctx.fs
-	local read_wifi_schedule = ctx.read_wifi_schedule
-	local writefile_atomic = ctx.writefile_atomic
-	local enabled = (args.enabled == true)
-	local target = (args.target == "all") and "all" or "guest"
-	local off_h = math.floor(tonumber(args.off_hour) or 0)
-	local on_h  = math.floor(tonumber(args.on_hour) or 7)
-	if off_h < 0 then off_h = 0 elseif off_h > 23 then off_h = 23 end
-	if on_h < 0 then on_h = 0 elseif on_h > 23 then on_h = 23 end
-
-	local function mk_cmd(val)
-		-- It remembers what it switched off, and catches up after a power cut
-		return "/usr/sbin/i29-wifi-schedule " .. (val == 1 and "off " or "on ") .. target
-	end
-
-	local cron_path = "/etc/crontabs/root"
-	local raw = fs.readfile(cron_path) or ""
-	local lines, skip = {}, false
-	for line in raw:gmatch("[^\r\n]+") do
+-- Writes the rules (O.P.wifi_schedule) in the crontab, in place of the former ones
+local function write_schedule(r, ctx)
+	local cron_path, lines, skip = "/etc/crontabs/root", {}, false
+	for line in (ctx.fs.readfile(cron_path) or ""):gmatch("[^\r\n]+") do
 		if line == "# BEGIN i29-wifi-sched" then
 			skip = true
 		elseif line == "# END i29-wifi-sched" then
@@ -340,20 +324,51 @@ function M.setWifiSchedule(args, ctx)
 			lines[#lines + 1] = line
 		end
 	end
-	if enabled then
+	local rules, names = {}, {}
+	if r.enabled then rules[1] = { r.target, r } end
+	for sec in pairs(r.networks) do names[#names + 1] = sec end
+	table.sort(names)
+	for _, sec in ipairs(names) do rules[#rules + 1] = { sec, r.networks[sec] } end
+	if #rules > 0 then
 		lines[#lines + 1] = "# BEGIN i29-wifi-sched"
-		lines[#lines + 1] = string.format("0 %d * * * %s", off_h, mk_cmd(1))
-		lines[#lines + 1] = string.format("0 %d * * * %s", on_h, mk_cmd(0))
+		for _, rule in ipairs(rules) do
+			-- It remembers what it switched off, and catches up after a power cut
+			lines[#lines + 1] = string.format("0 %d * * * /usr/sbin/i29-wifi-schedule off %s", rule[2].off_hour or 0, rule[1])
+			lines[#lines + 1] = string.format("0 %d * * * /usr/sbin/i29-wifi-schedule on %s", rule[2].on_hour or 7, rule[1])
+		end
 		lines[#lines + 1] = "# END i29-wifi-sched"
 	end
-	if not writefile_atomic(cron_path, table.concat(lines, "\n") .. "\n") then
-		return { ok = false, error = "Failed to write /etc/crontabs/root" }
-	end
+	if not ctx.writefile_atomic(cron_path, table.concat(lines, "\n") .. "\n") then return false end
 	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+	return true
+end
+
+-- target: "guest" or "all", or a network that gets hours of its own (F6)
+function M.setWifiSchedule(args, ctx)
+	local O, r = ctx.O, ctx.read_wifi_schedule()
+	local target = tostring(args.target or "guest")
+	local function hour(v, def) return math.max(0, math.min(23, math.floor(tonumber(v) or def))) end
+	local rule = { off_hour = hour(args.off_hour, 0), on_hour = hour(args.on_hour, 7) }
+	if target:match("^radio[01]_%d$") then
+		if not O.has_net(target) then return { ok = false, error = "This network does not exist" } end
+		r.networks[target] = (args.enabled == true) and rule or nil
+	else
+		r.enabled, r.target = (args.enabled == true), (target == "all") and "all" or "guest"
+		r.off_hour, r.on_hour = rule.off_hour, rule.on_hour
+	end
+	if not write_schedule(r, ctx) then return { ok = false, error = "Failed to write /etc/crontabs/root" } end
 	-- Removed or moved during the night: what it had switched off comes back
 	os.execute("/usr/sbin/i29-wifi-schedule saved >/dev/null 2>&1 </dev/null")
-	fs.remove("/tmp/i29_slow.json")
-	return { ok = true, wifi_schedule = read_wifi_schedule() }
+	ctx.fs.remove("/tmp/i29_slow.json")
+	return { ok = true, wifi_schedule = ctx.read_wifi_schedule() }
+end
+
+-- A network that is added in the place of a former one does not take its hours
+function M.forget_schedule(sec, ctx)
+	local r = ctx.O.P.wifi_schedule(ctx.fs.readfile("/etc/crontabs/root") or "")
+	if not r.networks[sec] then return end
+	r.networks[sec] = nil
+	write_schedule(r, ctx)
 end
 
 function M.steerStation(args, ctx)
@@ -436,6 +451,84 @@ function M.managePausedMacs(args, ctx)
 	return { ok = true, paused_macs = list }
 end
 
+-- The pairing code: what another i29 needs to read the state of this one, in one line that the owner copies from page to page.
+-- "i29-1-", then in Base64 for addresses: address, port, fingerprint of the HTTPS key, token, name, and a sum against a slip of the
+-- copy. It opens the state (/cgi-bin/status.json and metrics), nothing that changes a setting.
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+local function b64url(s)
+	local out, acc, n = {}, 0, 0
+	for i = 1, #s do
+		acc, n = acc * 256 + s:byte(i), n + 8
+		while n >= 6 do
+			n = n - 6
+			local v = math.floor(acc / 2 ^ n)
+			acc = acc - v * 2 ^ n
+			out[#out + 1] = B64:sub(v + 1, v + 1)
+		end
+	end
+	if n > 0 then local v = acc * 2 ^ (6 - n); out[#out + 1] = B64:sub(v + 1, v + 1) end
+	return table.concat(out)
+end
+local function b64url_read(s)
+	local out, acc, n = {}, 0, 0
+	for i = 1, #s do
+		local v = B64:find(s:sub(i, i), 1, true)
+		if not v then return nil end
+		acc, n = acc * 64 + v - 1, n + 6
+		if n >= 8 then
+			n = n - 8
+			local b = math.floor(acc / 2 ^ n)
+			acc = acc - b * 2 ^ n
+			out[#out + 1] = string.char(b)
+		end
+	end
+	return n < 6 and acc == 0 and table.concat(out) or nil
+end
+local function sum_of(s)
+	local a, b = 1, 0
+	for i = 1, #s do a = (a + s:byte(i)) % 65521; b = (b + a) % 65521 end
+	return string.format("%04x%04x", b, a)
+end
+
+function M.fleet_code(p)
+	local body = table.concat({ p.host, p.port, p.pin, p.token, p.name }, "\n")
+	return "i29-1-" .. b64url(body .. "\n" .. sum_of(body))
+end
+
+-- The fields of a code, or nil. They are judged like those typed by hand, in manageFleetPeers
+function M.fleet_code_read(code)
+	code = tostring(code or ""):gsub("%s+", "")
+	local data = #code < 600 and code:match("^i29%-1%-([%w_%-]+)$")
+	data = data and b64url_read(data)
+	local body, sum = (data or ""):match("^(.*)\n(%x+)$")
+	if not body or sum_of(body) ~= sum then return nil end
+	local host, port, pin, token, name = body:match("^([^\n]+)\n(%d+)\n([^\n]+)\n([^\n]+)\n([^\n]*)$")
+	if not host then return nil end
+	return { host = host, port = tonumber(port), pin = pin, token = token, name = name }
+end
+
+-- The code of this i29
+local function own_code(ctx)
+	local fs = ctx.fs
+	local ok_j, lan = pcall(ctx.json.parse, ctx.exec_out("ubus call network.interface.lan status"))
+	local v4 = ok_j and type(lan) == "table" and type(lan["ipv4-address"]) == "table" and lan["ipv4-address"][1]
+	local host = type(v4) == "table" and tostring(v4.address or "") or ""
+	if not ctx.valid_peer_host(host) then return { ok = false, error = "This i29 has no private IPv4 address" } end
+	local port = tonumber(ctx.exec_out("uci -q get uhttpd.main.listen_https"):match("%]?:(%d+)")) or 443
+	local cert = ctx.read_tls_cert_info()
+	if not ctx.valid_spki_pin(cert.spki_sha256) then return { ok = false, error = "The HTTPS certificate of this i29 cannot be read" } end
+	local path = "/etc/i29pro_metrics.token"
+	local token = (fs.readfile(path) or ""):gsub("%s+", "")
+	if token == "" then -- as i29-rollback does at the start
+		token = ctx.exec_out("dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum"):match("^(%x+)") or ""
+		if #token ~= 32 or not ctx.writefile_atomic(path, token .. "\n", 600) then return { ok = false, error = "The access token could not be made" } end
+		fs.remove("/tmp/i29_slow.json")
+	end
+	if not ctx.valid_peer_token(token) then return { ok = false, error = "The access token of this i29 cannot be used: choose another one" } end
+	local name = (ctx.readfile("/proc/sys/kernel/hostname") or ""):gsub("[^%w%-%._ ]", ""):sub(1, 32)
+	return { ok = true, host = host, code = M.fleet_code({ host = host, port = port, pin = cert.spki_sha256, token = token, name = name }) }
+end
+
 function M.manageFleetPeers(args, ctx)
 	local O = ctx.O
 	local fs = ctx.fs
@@ -446,6 +539,15 @@ function M.manageFleetPeers(args, ctx)
 	local writefile_atomic = ctx.writefile_atomic
 	local act = tostring(args.action or "")
 	local path = "/etc/i29pro_fleet.json"
+	if act == "code" then return own_code(ctx) end
+	if act == "add_code" then
+		local p = M.fleet_code_read(args.code)
+		if not p then return { ok = false, error = "This is not a whole pairing code: copy it again" } end
+		-- A name of one's own, and another address when the i29 has moved since
+		local name, host = tostring(args.name or ""), tostring(args.host or "")
+		args = { name = name ~= "" and name or p.name, host = host ~= "" and host or p.host, port = p.port, pin = p.pin, token = p.token }
+		act = "add"
+	end
 	local raw = fs.readfile(path) or "[]"
 	local ok_p, peers = pcall(json.parse, raw)
 	if not ok_p or type(peers) ~= "table" then peers = {} end

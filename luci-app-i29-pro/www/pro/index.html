@@ -27,7 +27,7 @@
         <div class="login-logo" aria-hidden="true"><i></i></div>
         <div>
           <h1 id="login-title" data-i18n="login_title">i29 Pro</h1>
-          <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 • Intel GRX350 based on OpenWrt 25.12</p>
+          <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 • AX3000</p>
         </div>
       </div>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
@@ -63,7 +63,7 @@
         <button id="fpw-btn" type="button" class="btn btn-primary btn-block" data-i18n="fpw_btn">Save and continue</button>
       </div>
       <div class="login-foot">
-        <span class="muted">Linux 6.12 LTS • AX3000</span>
+        <span class="muted">Linux 6.12 LTS • Intel GRX350 based on OpenWrt 25.12</span>
       </div>
     </form>
   </section>
@@ -153,7 +153,7 @@
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_temp">Chip Temperature</div><div id="kpi-temp" class="kpi-val">—</div><div id="kpi-temp-sub" class="kpi-sub">—</div></article>
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_cpu">CPU Usage</div><div id="kpi-cpu" class="kpi-val">—</div><div id="kpi-cpu-sub" class="kpi-sub">—</div></article>
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ram">RAM Available</div><div id="kpi-ram" class="kpi-val">—</div><div class="bar"><i id="bar-ram"></i></div><div id="kpi-ram-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ov">Overlay Free</div><div id="kpi-ov" class="kpi-val">—</div><div class="bar"><i id="bar-ov"></i></div><div id="kpi-ov-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ov">Free Storage</div><div id="kpi-ov" class="kpi-val">—</div><div class="bar"><i id="bar-ov"></i></div><div id="kpi-ov-sub" class="kpi-sub">—</div></article>
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_sta">Wi-Fi Clients</div><div id="kpi-sta" class="kpi-val">—</div><div id="kpi-sta-sub" class="kpi-sub">—</div></article>
           </div>
           <article id="topo-card" class="card topo-hero">
@@ -476,18 +476,19 @@
           <article id="mode-card" class="card" data-cap="router_mode">
             <div class="card-head">
               <div>
-                <h2 data-i18n="dm_title">Operating Mode (AP Bridge / Wi-Fi Router)</h2>
-                <p class="muted dm-sub" data-i18n="dm_desc">Switch between Bridge Access Point (recommended behind an existing router) and opt-in NAT Wi-Fi Router (LAN1 = WAN, LAN0 + Wi-Fi = LAN) under the 60 s Anti-Lockout Guard.</p>
+                <h2 data-untried data-i18n="dm_title">Operating Mode</h2>
+                <p class="muted dm-sub" data-i18n="dm_desc">Access point on the network of your box, or router with a network of its own. Each mode keeps its settings: changing loses nothing.</p>
               </div>
               <button id="mode-wiz-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
             </div>
             <div id="mode-badges" class="badges-wrap mb-10"></div>
-            <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Disclaimer — switching to Router mode dedicates LAN1 to WAN (DHCP/Static), keeps LAN0 + Wi-Fi in br-lan, enables dnsmasq DHCP/DNS, odhcpd, fw4 NAT and caps conntrack at 8192 (128 MiB RAM). Do not connect LAN0 to another DHCP server. Wired/Wi-Fi traffic restarts briefly under the 60 s auto-rollback guard.</div>
+            <div id="mode-form-home">
             <form id="mode-cfg-form" class="guest-grid">
-              <label class="field"><span data-i18n="dm_mode_lbl">Device Mode</span>
+              <label class="field" id="dm-mode-field"><span data-i18n="dm_mode_lbl">Device Mode</span>
                 <select id="dm-mode">
-                  <option value="ap" data-i18n="dm_opt_ap">Access Point (Bridge AP)</option>
-                  <option value="router" data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</option>
+                  <option value="ap" data-i18n="dm_opt_ap">Access point</option>
+                  <option value="router" data-i18n="dm_opt_router">Router</option>
+                  <option value="client" data-i18n="dm_opt_client">Wi-Fi client</option>
                 </select>
               </label>
               <div id="dm-ap-fields" class="guest-grid col-full">
@@ -498,9 +499,15 @@
                 <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-ap-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
               </div>
               <div id="dm-router-fields" class="guest-grid col-full" hidden>
-                <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option><option value="pppoe" data-i18n="dm_wan_pppoe">PPPoE (FTTH)</option></select></label>
-                <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged LAN0)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
-                <label class="field"><span data-i18n="dm_lan_vlan">LAN VLAN ID (optional trunk)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
+                <div id="dm-cl-fields" class="guest-grid col-full" hidden>
+                  <label class="field"><span data-i18n="dm_cl_band">Band of the network to join</span><select id="dm-cl-band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
+                  <label class="field"><span data-i18n="dm_cl_ssid">Name of the network to join</span><input id="dm-cl-ssid" type="text" maxlength="32" autocomplete="off" spellcheck="false"></label>
+                  <label class="field"><span data-i18n="dm_cl_sec">Its security</span><select id="dm-cl-sec"><option value="psk2">WPA2</option><option value="sae">WPA3</option><option value="none" data-i18n="dm_cl_open">None (open network)</option></select></label>
+                  <label class="field"><span data-i18n="dm_cl_key">Its password</span><input id="dm-cl-key" type="password" minlength="8" maxlength="63" autocomplete="new-password"></label>
+                  <label class="field"><span data-i18n="dm_cl_sockets">Sockets for your devices</span><select id="dm-cl-sockets"><option value="both">LAN0 / PoE + LAN1</option><option value="lan0">LAN0 / PoE</option><option value="lan1">LAN1</option></select></label>
+                </div>
+                <label class="field" id="dm-wan-port-lbl"><span data-i18n="dm_wan_port">Socket of the box</span><select id="dm-wan-port"><option value="lan0">LAN0 / PoE</option><option value="lan1">LAN1</option></select></label>
+                <label class="field"><span data-i18n="dm_wan_proto">Connection</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">Automatic (box)</option><option value="static" data-i18n="lan_static">Static IPv4</option><option value="pppoe" data-i18n="dm_wan_pppoe">PPPoE</option></select></label>
                 <div id="dm-wan-pppoe" class="guest-grid col-full" hidden>
                   <label class="field"><span data-i18n="dm_pppoe_user">PPPoE Username</span><input id="dm-pppoe-user" type="text" maxlength="128" autocomplete="off" placeholder="user@isp"></label>
                   <label class="field"><span data-i18n="dm_pppoe_pass">PPPoE Password</span><input id="dm-pppoe-pass" type="password" maxlength="128" autocomplete="new-password"></label>
@@ -509,20 +516,30 @@
                   <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.2"></label>
                   <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-wan-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0"></label>
                   <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-wan-gw" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.1"></label>
-                  <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-wan-dns" type="text" maxlength="64" placeholder="1.1.1.1 9.9.9.9"></label>
                 </div>
-                <label class="field"><span data-i18n="dm_r_lan_ip">Router LAN IPv4 (Wi-Fi Subnet)</span><input id="dm-lan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.10.1" value="192.168.10.1"></label>
+                <label class="field"><span data-i18n="dm_r_lan_ip">Address of the i29 on its own network</span><input id="dm-lan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.10.1" value="192.168.10.1"></label>
                 <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-lan-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0" value="255.255.255.0"></label>
-                <label class="field"><span data-i18n="dm_dhcp_start">DHCP Start Offset</span><input id="dm-dhcp-start" type="number" min="2" max="240" value="100"></label>
-                <label class="field"><span data-i18n="dm_dhcp_limit">DHCP Pool Size</span><input id="dm-dhcp-limit" type="number" min="10" max="240" value="150"></label>
+                <details class="col-full">
+                  <summary data-i18n="dm_more">More settings</summary>
+                  <div class="guest-grid mt-10">
+                    <label class="field"><span data-i18n="dm_dhcp_start">First address given</span><input id="dm-dhcp-start" type="number" min="2" max="240" value="100"></label>
+                    <label class="field"><span data-i18n="dm_dhcp_limit">Number of addresses</span><input id="dm-dhcp-limit" type="number" min="10" max="240" value="150"></label>
+                    <label class="field"><span data-i18n="dm_wan_dns">DNS servers (empty: those of the box)</span><input id="dm-wan-dns" type="text" maxlength="64" placeholder="1.1.1.1 9.9.9.9"></label>
+                    <label class="field" id="dm-wan-vlan-lbl"><span data-i18n="dm_wan_vlan">VLAN towards the Internet (0: none)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
+                    <label class="field" id="dm-lan-vlan-lbl"><span data-i18n="dm_lan_vlan">VLAN on the other socket (0: none)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
+                    <label class="check-lbl col-full"><input id="dm-ipv6" type="checkbox" checked> <span data-i18n="dm_ipv6">IPv6, when the box gives a prefix</span></label>
+                    <label class="check-lbl col-full" id="dm-wan-admin-lbl"><input id="dm-wan-admin" type="checkbox"> <span data-i18n="dm_wan_admin">This page and SSH also from the network of the box</span></label>
+                  </div>
+                </details>
               </div>
-              <p id="dm-topo-preview" class="muted mono topo-line"></p>
+              <ul id="dm-notes" class="col-full dm-notes"></ul>
               <div class="row-gap">
                 <button id="dm-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
               </div>
             </form>
+            </div>
           </article>
-          <article class="card">
+          <article class="card" data-cap="ap_on">
             <h2 data-untried data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
             <p class="muted" data-i18n="lan_cfg_desc">Configure the access point LAN IPv4 address, netmask, gateway and upstream DNS under 60s Anti-Lockout Config Guard.</p>
             <form id="lan-cfg-form" class="guest-grid">
@@ -536,7 +553,7 @@
               </div>
             </form>
           </article>
-          <article class="card">
+          <article class="card" data-cap="ap_on">
             <h2 data-untried data-i18n="ipv6_cfg_title">IPv6 Configuration (br-lan)</h2>
             <p class="muted" data-i18n="ipv6_cfg_desc">Manage dual-stack IPv6 (SLAAC auto-configuration, static ULA/global CIDR, or disable IPv6 on br-lan) under 60s Anti-Lockout Guard.</p>
             <form id="ipv6-cfg-form" class="guest-grid">
@@ -602,7 +619,7 @@
               </form>
             </article>
           </div>
-          <div class="grid-2" data-cap="router_mode">
+          <div class="grid-2" data-cap="router_on">
             <article class="card">
               <h2 data-i18n="ext_dhcp_title">DHCP Pool (Router Mode)</h2>
               <form id="dhcp-pool-form" class="guest-grid">
@@ -615,7 +632,7 @@
                 </div>
               </form>
             </article>
-            <article class="card">
+            <article class="card" data-cap="wan_mac">
               <h2 data-i18n="ext_mac_title">WAN MAC Clone</h2>
               <form id="wan-mac-form" class="row-gap">
                 <label class="field"><span data-i18n="ext_mac_label">Cloned MAC (blank = factory)</span><input id="wan-mac-in" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></label>
@@ -809,7 +826,7 @@
             <div class="grid-2">
               <article class="card">
                 <h2 data-i18n="radio_cfg_title">Radio Settings</h2>
-                <p class="muted" data-i18n="radio_cfg_desc">Sets the channel and its width. Channels 52 to 140, 160 MHz and another country are not offered yet: they can stop the Wi-Fi of the i29.</p>
+                <p class="muted" data-i18n="radio_cfg_desc">Sets the channel and its width. Channels 52 to 140, 160 MHz and another country are on trial: they open in the System page, Functions on Trial.</p>
                 <form id="radio-cfg-form" class="guest-grid">
                   <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band" data-picks><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
                   <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
@@ -831,7 +848,6 @@
                   </details>
                   <div class="row-gap">
                     <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
-                    <button id="rcfg-csa-btn" type="button" class="btn" data-i18n="csa_btn">Switch Channel Without Dropping Wi-Fi</button>
                   </div>
                 </form>
               </article>
@@ -988,16 +1004,6 @@
                 <label class="field"><span data-i18n="ext_rad_sec">Shared Secret</span><input id="rad-sec" type="password" maxlength="64"></label>
                 <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
               </form>
-              <h3 data-cap="sta_bridge" data-i18n="ext_sta_title">Client Bridge (Wi-Fi Uplink)</h3>
-              <form id="sta-form" class="guest-grid" data-cap="sta_bridge">
-                <select id="sta-band" aria-label="Band" data-i18n-aria="th_band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select>
-                <label class="field"><span data-i18n="ext_sta_ssid">Uplink SSID</span><input id="sta-ssid" type="text" maxlength="32"></label>
-                <label class="field"><span data-i18n="ext_sta_key">Passphrase</span><input id="sta-key" type="password" maxlength="63"></label>
-                <div class="row-gap">
-                  <label class="check-lbl"><input id="sta-en" type="checkbox"> <span data-i18n="ext_sta_en">Enable STA Bridge</span></label>
-                  <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
-                </div>
-              </form>
             </article>
           </div>
 
@@ -1035,7 +1041,7 @@
             </article>
             <article class="card">
               <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
-              <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs. After a power cut, the right state comes back once the time is known. If no time server answers, the Wi-Fi is on after about ten minutes.</p>
+              <p class="muted" data-i18n="wsched_desc">Switches the Wi-Fi off at one hour and on again at another: the guests, all the networks, or one network, whose own hours then go before the others. After a power cut, the right state comes back once the time is known. If no time server answers, the Wi-Fi is on after about ten minutes.</p>
               <p class="muted tz-hint" hidden><span></span></p>
               <form id="wsched-form" class="row-gap">
                 <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
@@ -1049,40 +1055,57 @@
                 <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="wsched-on" type="number" min="0" max="23" value="7" class="num-sm" aria-label="Wi-Fi on hour" data-i18n-aria="aria_wsched_on"></label>
                 <button id="wsched-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
               </form>
+              <div id="wsched-rules" class="row-gap" hidden></div>
             </article>
           </div>
 
           <div id="wsub-panel-fleet" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-fleet" hidden>
-            <article id="fleet-card" class="card" data-cap="acme">
+            <article id="fleet-card" class="card" data-cap="fleet">
               <div class="card-head">
-                <h2 data-untried data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
-                <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Poll Fleet</button>
+                <h2 data-untried data-i18n="fleet_title">My other i29s</h2>
+                <div class="row-gap">
+                  <button id="fleet-code-btn" type="button" class="btn btn-sm" data-i18n="fleet_code_btn">Code of this i29</button>
+                  <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Read Again</button>
+                </div>
               </div>
-              <p class="muted" data-i18n="fleet_desc">Monitor multiple i29 Pro APs over LAN HTTPS directly from this console (local LAN IPs only).</p>
+              <p class="muted" data-i18n="fleet_desc">The state of your other i29s on this page: temperature, load, channels, clients. Each one is read over HTTPS, and only if it holds the key that its code names.</p>
               <div tabindex="0" role="region" aria-labelledby="fleet-cap" class="table-wrapper mb-10">
                 <table>
-                  <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">Federated Multi-AP Fleet</caption>
+                  <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">My other i29s</caption>
                   <thead><tr><th data-i18n="fleet_ap">AP Name / Host</th><th data-i18n="th_state">Status</th><th data-i18n="kpi_temp">Chip Temperature</th><th data-i18n="kpi_cpu">CPU Usage</th><th>5G / 2.4G</th><th data-i18n="kpi_sta">Clients</th><th data-i18n="th_action">Action</th></tr></thead>
                   <tbody id="fleet-tbody"></tbody>
                 </table>
               </div>
-              <form id="fleet-form" class="guest-grid">
-                <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
-                <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
-                <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
-                <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
-                <label class="field"><span data-i18n="fleet_pin_lbl">Peer SPKI Pin</span><input id="fleet-pin" type="text" inputmode="text" autocomplete="off" maxlength="52" placeholder="sha256//…" required></label>
-                <p class="muted" data-i18n="fleet_pin_help">Copy the sha256// SPKI pin from the peer’s HTTPS certificate screen.</p>
+              <div id="fleet-code-box" hidden>
+                <label class="field"><span data-i18n="fleet_code_out">Code of this i29</span><textarea id="fleet-code-out" rows="3" readonly spellcheck="false" autocomplete="off"></textarea></label>
+                <p class="muted" data-i18n="fleet_code_warn">Paste it on the page of the other i29. Whoever has it can read the state of this one (clients, channels, load), and change nothing. A new access token, in Monitoring &amp; Audit, makes it useless.</p>
+              </div>
+              <form id="fleet-code-form" class="guest-grid">
+                <label class="field"><span data-i18n="fleet_code_lbl">Code of the other i29</span><input id="fleet-code" type="text" maxlength="600" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="i29-1-…" required></label>
                 <div class="row-gap">
-                  <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
+                  <button id="fleet-code-add" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add</button>
                 </div>
               </form>
+              <details id="fleet-manual" class="adv-details">
+                <summary data-i18n="fleet_manual">Without a code</summary>
+                <form id="fleet-form" class="guest-grid">
+                  <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
+                  <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
+                  <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
+                  <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
+                  <label class="field"><span data-i18n="fleet_pin_lbl">Peer SPKI Pin</span><input id="fleet-pin" type="text" inputmode="text" autocomplete="off" maxlength="52" placeholder="sha256//…" required></label>
+                  <p class="muted" data-i18n="fleet_pin_help">Copy the sha256// SPKI pin from the peer’s HTTPS certificate screen.</p>
+                  <div class="row-gap">
+                    <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add</button>
+                  </div>
+                </form>
+              </details>
             </article>
             <article id="nr-card" class="card">
               <div class="card-head">
                 <h2 data-untried data-i18n="nr_title">802.11k Neighbor Reports</h2>
                 <div class="row-gap">
-                  <button id="btn-nbr-sync-fleet" data-cap="acme" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
+                  <button id="btn-nbr-sync-fleet" data-cap="fleet" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">From My Other i29s</button>
                   <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to AP</button>
                 </div>
               </div>
@@ -1143,7 +1166,7 @@
               <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect the firewall counters.</pre>
             </details>
           </article>
-          <article class="card" data-cap="router_mode">
+          <article class="card" data-cap="router_on">
             <h2 data-i18n="ext_pf_title">Port Forwarding (DNAT)</h2>
             <form id="pf-form" class="guest-grid mb-10">
               <label class="field"><span data-i18n="ext_pf_name">Rule Name</span><input id="pf-name" type="text" maxlength="24" placeholder="web"></label>
@@ -1240,6 +1263,11 @@
               <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab" data-i18n-aria="aria_cron_edit"></textarea>
             </article>
           </div>
+          <article id="trials-card" class="card" hidden>
+            <h2 data-i18n="trials_title">Functions on Trial</h2>
+            <p class="muted" data-i18n="trials_desc">They are in this system, but have never run on a real i29. Open one at a time, when nobody needs the network, and do what its line says. Before you close one, put its settings back.</p>
+            <div id="trials-list"></div>
+          </article>
           <article id="pkt-data-card" class="card">
             <h2 id="pkt-data-cap" data-i18n="pkt_data_title">Packet Counters by Interface &amp; Band</h2>
             <div tabindex="0" role="region" aria-labelledby="pkt-data-cap" class="table-wrapper"><table class="tbl"><thead><tr><th data-i18n="th_iface">Interface</th><th>RX pkts</th><th>TX pkts</th><th>RX</th><th>TX</th><th>Err</th><th>Drop</th></tr></thead><tbody id="pkt-data-body"></tbody></table></div>
@@ -1344,11 +1372,12 @@
             </article>
           </div>
           <article class="card" data-cap="snmp">
-            <h2 data-cap="snmp">SNMP</h2>
+            <h2 data-untried data-cap="snmp">SNMP</h2>
+            <p class="muted" data-cap="snmp" data-i18n="ext_snmp_hint">For a monitoring program on your network: uptime, memory, load, storage and traffic of each interface. Read only, from your network only, SNMP v2c on UDP port 161. The community (8 to 32 letters, digits, - or _) travels in clear: use it nowhere else.</p>
             <form id="snmp-form" class="guest-grid" data-cap="snmp">
-              <label class="field"><span data-i18n="ext_snmp_name">SNMP System Name</span><input id="snmp-name" type="text" maxlength="48" value="i29"></label>
+              <label class="field"><span data-i18n="ext_snmp_name">Description</span><input id="snmp-name" type="text" maxlength="64" value="i29 Pro"></label>
               <label class="field"><span data-i18n="ext_snmp_loc">Location</span><input id="snmp-loc" type="text" maxlength="64"></label>
-              <label class="field"><span data-i18n="ext_snmp_comm">RO Community</span><input id="snmp-comm" type="text" maxlength="32" value="public"></label>
+              <label class="field"><span data-i18n="ext_snmp_comm">Community (read only)</span><input id="snmp-comm" type="text" minlength="8" maxlength="32" pattern="[A-Za-z0-9_\-]{8,32}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
               <div class="row-gap">
                 <label class="check-lbl"><input id="snmp-en" type="checkbox"> <span data-i18n="ext_snmp_en">Enable SNMP</span></label>
                 <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
@@ -1448,7 +1477,7 @@
                 </form>
               </article>
               <article class="card" id="acme-card" data-cap="acme">
-                <h2 data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
+                <h2 data-untried data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
                 <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
                 <div id="acme-status-line" class="badges-wrap mb-10"></div>
                 <form id="acme-form" class="guest-grid">
@@ -1764,6 +1793,7 @@
     <div id="cd-hw-box" class="hw-inspector my-8" aria-live="polite"></div>
     <div id="cd-spark-wrap" class="spark-wrap my-8"><svg id="cd-spark" class="spark cli-spark" viewBox="0 0 420 90" preserveAspectRatio="none"></svg></div>
     <div id="cd-spark-leg" class="legend mb-8"></div>
+    <div id="cd-story" class="mb-8" aria-live="polite" hidden></div>
     <div class="row-gap" id="cd-actions"></div>
     <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
   </dialog>
@@ -1781,21 +1811,23 @@
     </div>
 
     <div id="wiz-pane-1" class="wiz-pane">
-      <p class="muted" data-i18n="wiz_s1_desc">How do you want to use this product? Access Point extends your existing router; Router mode (opt-in) creates its own NAT/DHCP network.</p>
+      <p class="muted" data-i18n="wiz_s1_desc">How do you want to use the i29? You can change at any time: each mode keeps its settings.</p>
       <div class="wiz-cards">
         <button id="wiz-card-ap" type="button" class="wiz-card" data-wiz-mode="ap">
-          <strong data-i18n="dm_opt_ap">Access Point (Bridge AP)</strong>
-          <span class="muted" data-i18n="wiz_ap_card">Bridges LAN0/PoE port + Wi-Fi 6 into your existing router/box LAN. Ideal with upstream router or Pi-hole/AdGuard.</span>
+          <strong data-i18n="dm_opt_ap">Access point</strong>
+          <span class="muted" data-i18n="wiz_ap_card">The two sockets and the Wi-Fi join the network of your box, which gives the addresses. The usual choice.</span>
         </button>
         <button id="wiz-card-router" data-cap="router_mode" type="button" class="wiz-card" data-wiz-mode="router">
-          <strong data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</strong>
-          <span class="muted" data-i18n="wiz_rt_card">Uses LAN1 as WAN (DHCP/Static) and serves a NAT/firewall LAN on LAN0 + Wi-Fi with grx500_pae offload, dnsmasq and conntrack=8192.</span>
+          <strong data-i18n="dm_opt_router">Router</strong>
+          <span class="muted" data-i18n="wiz_rt_card">The i29 makes a network of its own behind your box or your modem, with its firewall, and gives the addresses.</span>
+        </button>
+        <button id="wiz-card-client" data-cap="client_mode" type="button" class="wiz-card" data-wiz-mode="client">
+          <strong data-i18n="dm_opt_client">Wi-Fi client</strong>
+          <span class="muted" data-i18n="wiz_cl_card">No cable to your box: the i29 joins its Wi-Fi, and makes a network of its own for your devices.</span>
         </button>
       </div>
-      <div class="row-gap mt-10 jc-between">
-        <label class="check-lbl" data-cap="router_mode"><input id="wiz-apply-mode" type="checkbox"> <span data-i18n="wiz_apply_mode_chk">Apply selected mode change when finishing</span></label>
-        <button id="wiz-go-net-btn" data-cap="router_mode" type="button" class="btn btn-sm" data-i18n="wiz_open_mode_tab">Advanced Mode Settings…</button>
-      </div>
+      <p id="wiz-mode-now" class="muted mt-10" data-i18n="wiz_mode_now">This is the present mode. Its addresses are in the Network page.</p>
+      <div id="wiz-mode-slot" class="mt-10"></div>
     </div>
 
     <div id="wiz-pane-2" class="wiz-pane" hidden>

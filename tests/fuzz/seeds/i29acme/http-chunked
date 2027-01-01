@@ -1,0 +1,12 @@
+HTTP/1.1 100 Continue
+
+HTTP/1.1 200 OK
+Transfer-Encoding: chunked
+Replay-Nonce: n
+
+5;x=1
+hello
+0a
+, you two.
+0
+

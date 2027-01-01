@@ -1,14 +1,14 @@
 #!/bin/sh
 # Build the wave600 driver against the fake firmware and run scenario.py in QEMU.
 # Usage, in the container of ./Dockerfile:  run.sh DRIVER_DIR GRX500_DATAPATH_C GRX500_DCDP_H [gen6b:dc[:crashes] ...]
-# With a number of crashes, 1:1:100 for instance, restarts.py runs in place of scenario.py
+# With a number of crashes, 1:1:100 for instance, restarts.py runs in place of scenario.py; with 1:1:client, client.py
 set -e
 grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: see kernel.config"; exit 1; }
 grep -q "^CONFIG_DMA_API_DEBUG=y" /linux/.config || { echo "DMA_API_DEBUG is not in the test kernel: build the image again"; exit 1; }
 grep -q "^CONFIG_BUG=y" /linux/.config || { echo "BUG is not in the test kernel, so its warnings are silent: build the image again"; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 DRV=$1 DATAPATH=$2 DCDP_H=$3; shift 3
-[ $# -gt 0 ] || set -- 1:1 1:0 0:1 0:0
+[ $# -gt 0 ] || set -- 1:1 1:0 0:1 0:0 1:1:client 1:0:client
 M=/tmp/mock; rm -rf "$M"; mkdir -p "$M/include/linux"
 cp "$DRV"/wave600*.c "$DRV"/wave600*.h "$HERE/wave600_mock.c" "$HERE/real_ipc.c" "$M/"
 cp "$HERE/mock_map.h" "$M/include/"
@@ -74,7 +74,7 @@ print("static void wave600_driver_removed(struct wave600_dev *wdev)\n{\n" + re.s
 PY
 cat > "$M/Makefile" <<'MK'
 obj-m := wave600_mock.o
-wave600_mock-objs := mock_main.o real_ipc.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o wave600_stats.o wave600_gen6b_stats.o
+wave600_mock-objs := mock_main.o real_ipc.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o wave600_stats.o wave600_gen6b_stats.o wave600_client.o
 ccflags-y := -I$(src)/include -I$(src) -include $(src)/include/mips_compat.h
 # Formats of the port that are right on the 32-bit i29 only
 CFLAGS_wave600_stats.o := -Wno-format
@@ -82,7 +82,7 @@ CFLAGS_wave600_dma.o := -include $(src)/include/mock_map.h
 MK
 mv "$M/wave600_mock.c" "$M/mock_main.c"
 make -s -C /linux M="$M" modules
-R=/tmp/root; rm -rf $R; cp -a /rootfs $R; cp "$M/wave600_mock.ko" "$HERE/scenario.py" "$HERE/restarts.py" $R/
+R=/tmp/root; rm -rf $R; cp -a /rootfs $R; cp "$M/wave600_mock.ko" "$HERE/scenario.py" "$HERE/restarts.py" "$HERE/client.py" $R/
 cat > $R/init <<'I'
 #!/bin/sh
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -90,7 +90,7 @@ mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; m
 dmesg -n 1; ip link set lo up
 for w in $(cat /proc/cmdline); do case $w in mock=*) a=${w#mock=};; esac; done
 # Stopped by a kernel oops ("Segmentation fault") or by an exception: the console is quiet, so say what the kernel saw
-case $a in *:*:*) s=/restarts.py;; *) s=/scenario.py;; esac
+case $a in *:client) s=/client.py;; *:*:*) s=/restarts.py;; *) s=/scenario.py;; esac
 python3 $s $(echo "$a" | tr : ' ') || { echo "scenario stopped, end of dmesg:"; dmesg | tail -n 80; }
 poweroff -f
 I
@@ -99,7 +99,8 @@ rc=0
 for mode in "$@"; do
 	# la57=off: with five levels of page tables Linux 6.12 forgets them for a moment when it starts, and a timer interrupt
 	# just then is a false alarm of KASAN, which is off from then on
-	timeout 1500 qemu-system-x86_64 -cpu max,la57=off -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage -initrd /tmp/initrd.gz \
+	# About 12 minutes on a machine of the CI (2027-01-01), over 25 on a PC that does five other things
+	timeout 2100 qemu-system-x86_64 -cpu max,la57=off -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage -initrd /tmp/initrd.gz \
 		-append "console=ttyS0 panic=-1 quiet log_buf_len=16M ipv6.disable=1 random.trust_cpu=on mock=$mode" 2>&1 | stdbuf -o0 tr -d '\r' | tee /tmp/out.$mode
 	grep -q "^SCENARIO PASSED" /tmp/out.$mode || rc=1
 done

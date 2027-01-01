@@ -1,7 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0074`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0078`)
 
-**State (2026-12-31):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0062`
-([which image](../../../docs/STATUS.md#what-runs)); `0064` to `0074` wait for the next one, and `0063` is a draft (`#232`). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
+**State (2027-01-01):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0070`
+([which image](../../../docs/STATUS.md#what-runs)); `0071` to `0078` wait for the next one. There is no `0063`: a draft, closed (`#232`, W22). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. Since image 15 the firmware has crashed by itself once, on `db6d62e` (D17, §65).
 Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) ; what Tenda's Wi-Fi did and ours does: [`docs/history/WIFI_6.12_PARITY.md`](../../../docs/history/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
@@ -77,6 +77,10 @@ where the board has answered them.
 | `0072` | **Up to 127 clients for each band, for who asks for them** (W8): the parameter `max_clients`, 64 at the start, 1 to 127 at any time, without a cut. When it goes down, those that are there stay. The tables of the clients leave the main structure of the driver, which had almost reached its 64 KiB. `/pro/` writes it, `i29-net-tune` puts it back at each start. **Needs `0046` and `0048`** | Fake firmware: 127 on each band, one more refused, a crash with all of them, back to 64. The whole system of the image with 128 clients on each band ([`iwlwav/vm`](../iwlwav/README.md)). **Not on the board**: E92 |
 | `0073` | **The chip stops before its memory goes back** (W30), when the driver is removed and when its start fails after the firmware has started. The rings and the buffers went first until then, while the firmware still wrote there. As the port since alpha 10 (`f0c88c3`), with the start that fails added. **Applies after `0070` and `0072`** | Fake firmware: a ring that goes back while the firmware runs is a violation, the driver before fails each time. Nothing on the i29 removes the driver |
 | `0074` | **U-APSD, for who asks for it** (W11): a sleeping client fetches what waits for it with a frame of its own. Tenda's system announces it; this driver never said that the chip has it, so `uapsd_advertisement_enabled` had no effect, and the firmware was never told which clients want it. The parameter `uapsd=1`, given at the load, changes both. **Off at the start** | Fake firmware: neither announced nor told without the parameter or without the setting, both with the two. Announced by the whole system of the image on the simulated chip. **Not on the board**: E97 |
+| `0075` | **A change of channel that the clients follow** (CSA, W28). `0034` had written the call, and hostapd never used it: the driver did not say that it can (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`), nor that two countdowns fit in a beacon. Said now. The firmware does the rest, as with Intel's driver: ten beacons of warning in all the networks of the band, then the radio moves with its clients. All networks are told at once, `block_tx` after a radar reaches the chip, a refusal goes back to hostapd. **Nobody asks for it by itself but hostapd after a radar**; a new channel in the settings does, once the trial `csa` is open ([`hostapd-follow-channel.patch`](../wifi-scripts/hostapd-follow-channel.patch)) | Fake firmware: the same client with the same keys on the new channel, for each network; a refusal; a crash during the countdown; a radar. On simulated radios, with the whole system: E99. **Not on the board** |
+| `0076` | **The address of a client first** (W22), with the parameter `address_first=1`, at any time: each frame that goes through the processors looks for its client, and waited for the memory (`sync`) once for each place of the table in use. Now once, for the one that is looked for. **Off at the start** | Fake firmware: 64 clients on each band that receive, leave, come back and go through a crash with it. What it saves is for the i29: E101 |
+| `0077` | **Beam forming for one client at a time** (S9), with the parameter `beamforming=1`, on 5 GHz: announced in Wi-Fi 5 and 6, and the firmware in its explicit mode. Off before one antenna is switched off, and after a crash until the driver is loaded again. The limit of power for a beam is 3 dB under the one of the channel, since both antennas add up. **Off at the start** | Fake firmware: what is announced and told, the order with the antennas, the limits, a crash. Whether a client hears better is for the i29: E102 |
+| `0078` | **A network that joins another access point** (W12): an interface of the type *station*, one for each radio, beside up to six networks of our own. Open, WPA2 and WPA3, protected management frames, Wi-Fi 4 to 6: [what it does, and its limits](#client-mode-0078). The port has it for the firmware of the AX50 (`ff1f0b9`, Mateusz Przybylski), this one is for that of the i29. **Without such a network nothing of it runs**: the access points send the same messages as before, in the same order (compared on `0074`). **Needs [`datapath/0032`](../datapath/README.md)** | Fake firmware, with the real `wpa_supplicant` ([`client.py`](mock/README.md)); the scripts of OpenWrt on simulated radios ([`client612_vm.py`](../../../tests/vm/client612_vm.py)). **Not on the board**: E130 |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
@@ -145,7 +149,7 @@ Applies on 0001. Several SSIDs per radio; before, the driver refused the second 
 | Subject | Behaviour | Source |
 |---|---|---|
 | VAP IDs | 0..6 on each radio, 7 for the hidden master VAP (`0019`). VAP 0 is the interface created with the radio and is never deleted | vendor `hw_mmb.c` `hw_radio_limits_db`: 8 VAPs, 127 stations per radio |
-| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core; the i29's firmware only stores the values (read) |
+| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core, so the driver does not send it there when the networks move to another channel: the AX50 then keeps the power limits of the channel before, to be settled on an AX50 before this series is proposed for it. The i29's firmware only stores the values (read), and gets them each time |
 | Last AP | Switches the radio off | |
 | Received frames | Attributed by address **and** by the VAP and station IDs of the PMAC header (byte 4, 5 low bits, and byte 5). No match: dropped | Intel kernel: `struct pmac_rx_hdr` (`datapath_api_gswip30.h`), `update_port_vap()`; vendor `mtlk_mmb_dcdp_rx()` |
 | Group keys | Station ID `0x1ff` on gen6b; the VAP is in the request descriptor | vendor `wave_core_get_all_sta_sid()` |
@@ -175,10 +179,7 @@ The first point is answered: on 2.4 GHz the field holds one bit more, and all fr
   `set_antenna` (patch 0006, works on the board). The TX power was raised on the board to 20/23 dBm (France's limits, HW_FINDINGS §22)
   ([study §10](../../../docs/reference/WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
 - **Changing the country while an AP runs:** up to image 14, the limits do not reach the networks on the air. Corrected by `0033`; on an AX50 they come with the next start of a network.
-- Channel switch announcement (CSA) is written but not announced to cfg80211, so hostapd cannot use it: after a radar it stops the network and starts it on
-  another channel. The original driver has the same gap (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`, `max_num_csa_counters`). Tenda's system and ours for 4.9 (branch `legacy`) have a channel change without disconnection.
-  The bench announces it on 2.4 GHz to test the code. Still to write before it can be tried on the i29: the time from the real beacon interval, one message `NORMAL` when no beacon is left to count, the start and the end told to
-  hostapd for each network, and no other request to the firmware in between.
+- Channel switch announcement (CSA): since `0075`. The call of the driver waits for the end of the countdown (a second at most with ten beacons, and the firmware takes 3 s at most), and the other requests for this radio wait with it.
 - **A new transmit power on a network on the air:** up to image 14, sent as an offset, and only when no client is connected. The next channel message then sends the limits with it too: less power than asked, never more. Corrected by `0040`.
 
 ## Channel, country and radar: the vendor's order and ours
@@ -211,6 +212,40 @@ Written before any of it ran on the i29. **Since then the country, the power and
 processor, 0 at the start; neither a channel message nor a report changes it, so once after each start is enough. The report (`0x3318`) comes in the name of the master VAP: right with `0019` and `0020`. When there is much traffic the firmware weighs a detection once more
 before it reports it. Some false ones are left: Intel's driver ignores what `hostapd` asks here "until false radar detection is fixed" (`core_config.c`). The weakest radar it looks for has -64 dBm, by the vendor's header; the driver leaves that value alone.
 On the whole simulated system `hostapd` left channel 52 in the second of the report and drew channel 116, which asks for a minute of silence too: 62 s without 5 GHz. In Europe it draws among all the channels, as the standard wants.
+
+## Client mode (`0078`)
+
+W12. Read on 2027-01-01 in Intel's driver of the same generation (`ugw_8.4.2`: `mac80211.c`, `core.c`, `mhi_umi.h`). To the firmware a client network is one more VAP, of the kind "VSTA", and the access point that it joins is its only station. **No message is
+new to this firmware but one** (`SET_BEACON_INTERVAL`, `0x5d`); the others are those of our access points, with the layouts that `0001` adapts. Simulated only: whether the firmware of the i29 takes them in this order is what E130 tries.
+
+| When | Messages, in the order of Intel's driver | What is different for a client |
+|---|---|---|
+| Before the first frame | `ADD_VAP` | Operation mode 3 in place of 0 |
+| | `REQUEST_SID` | For the access point. The number goes back (`REMOVE_SID`) if there is no connection in the end |
+| | `SET_BSS`, `SET_BEACON_INTERVAL`, `SET_WMM_PARAMETERS` | What the beacon of the other says. No beacon of ours, and no `SET_AP_BEACON_INFO` |
+| Authentication, association | The management ring | `wpa_supplicant` decides, the driver makes the frames: three tries each, as `mac80211` |
+| Answer to the association | `STA_ADD` | The access point. No wider than its channel; with four addresses the flag `0x01` and `wds_client_type` 1 |
+| Login | `SET_KEY`, `SET_802_1X_FILTER` | The pairwise key waits until the last login frame has left, 0.2 s at most: that frame is not ciphered |
+| The end | `STA_REMOVE`, `STOP_VAP_TRAFFIC`, `REMOVE_VAP` | At each try that fails too: a second `SET_BSS` would be an assert |
+
+What it does beside that:
+
+- **One channel for the radio.** Our own networks of the band have the primary channel of the client. A wider one widens the radio. For a narrower one the client connects again with less, because an access point hears of it at the association only, and keeps to it until its interface goes down, as at each change of the settings. On another channel, the one that is there first stays.
+- **The access point changes its channel:** the client follows at the announced moment. With networks of our own, `hostapd` moves them and the client goes along; `0075` is what lets it do so on 5 GHz. If they stop during the announcement, it follows alone.
+- **Radars:** the client looks for them on the channels that need it, leaves at once and without a word, and never declares a channel free. A network of our own on such a channel needs its own minute of silence, which a connected client does not give: it does not start.
+- **Loss of the access point:** 3 s without a beacon, a question; 5 s, the end; 2 s without a question on a radar channel. Only if the firmware has handed over its beacons before: that of the i29 gives probe answers and no beacon in a scan (W24). Without them, silence means nothing and the connection ends by a frame of the access point, or not at all.
+- **Three addresses or four.** With three, only the i29's own frames go out: behind it one routes, or uses `relayd`. With four (`wds`) the client may be in the bridge. The access point has to do the same, and sends each group frame back to who sent it: these are dropped. The port leaves the bridge out, because the firmware of the AX50 refused it.
+- **Protected management frames:** the firmware is not given the key of the group ones (numbers 4 and 5: an assert). A "goodbye" of the access point to everybody can then not be checked, and is ignored when these frames are protected; the one to the i29 alone is checked.
+- **After a restart of the firmware** the connection is made again, by `wpa_supplicant`.
+
+**In the image:** `wpa_supplicant` is there already, in the one program of `wpad-mbedtls`: no more flash. It runs only if a client network is in the settings (`../port/apply.sh`), and then takes 3.3 MB of memory (measured on the i29). One network of the settings is enough:
+
+```sh
+uci set wireless.wwan=wifi-iface; uci set wireless.wwan.device=radio1; uci set wireless.wwan.mode=sta; uci set wireless.wwan.network=wwan
+uci set wireless.wwan.ssid=THE_OTHER; uci set wireless.wwan.encryption=psk2; uci set wireless.wwan.key=ITS_PASSPHRASE      # or sae, sae-mixed, none
+```
+
+`network` is an interface of its own (`proto dhcp`), or `lan` with `wds 1`: without `wds`, OpenWrt refuses a client in a bridge (`BRIDGE_NOT_ALLOWED`), **and then our own networks of that band stay off too**: nobody may save that. **While the client is not connected, OpenWrt keeps our own networks of that band off**, and starts them on its channel once it is.
 
 ## OpenWrt and hostapd side
 

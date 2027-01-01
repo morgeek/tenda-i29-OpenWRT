@@ -25,7 +25,8 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PORT = ("https://raw.githubusercontent.com/mordesku/openwrt-tp-link-ax50/04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2/"
+MORDESKU, COPY = "/mordesku/openwrt-tp-link-ax50/", "/morgeek/openwrt-tp-link-ax50/"      # the same commit in both
+PORT = ("https://raw.githubusercontent.com" + MORDESKU + "04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2/"
         "target/linux/lantiq/files/drivers/net/wireless/intel/wave600/")
 VENDOR = ("https://raw.githubusercontent.com/maxlinear/iwlwav-dev/fca84700765154b42d440ae4aa0c2d860ba431ef/"
           "drivers/net/wireless/intel/iwlwav/wireless/")
@@ -65,7 +66,12 @@ def fetch(cache):
             with open(path, "rb") as fh:
                 data = fh.read()
         if hashlib.sha256(data).hexdigest() != sha:
-            data = download(url)
+            try:
+                data = download(url)
+            except OSError:
+                if MORDESKU not in url:
+                    raise
+                data = download(url.replace(MORDESKU, COPY))
             if hashlib.sha256(data).hexdigest() != sha:
                 raise SystemExit(f"SHA-256 mismatch: {url}")
             os.makedirs(os.path.dirname(path), exist_ok=True)

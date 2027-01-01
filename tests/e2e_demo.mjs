@@ -133,6 +133,8 @@ async function main() {
     await page.waitForSelector('#client-dialog[open]');
     await page.locator('#cd-hw-box', { hasText: '802.11ax' }).waitFor({ state: 'visible', timeout: 5000 });
     assert((await page.locator('#cd-spark').count()) === 1, 'Expected #cd-spark SVG inside #client-dialog');
+    await page.locator('#cd-story', { hasText: 'no answer any more' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#cd-story .story-day').count(), 7, 'the seven days of a device');
     await page.locator('#cd-spark-leg', { hasText: 'dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.locator('#cd-actions button:has-text("802.11v")').count() === 1, 'Expected 802.11v steer button');
     await page.keyboard.press('Escape');
@@ -208,18 +210,108 @@ async function main() {
     await page.click('#confirm-ok-btn');
     assert.equal(await page.inputValue('#ipv6-mode'), 'static');
     await page.selectOption('#dm-mode', 'router');
-    assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
-    const topoTxt = await page.textContent('#dm-topo-preview');
-    assert(topoTxt.includes('LAN0/PoE') && !topoTxt.includes('eth1'), `Expected LAN0/PoE topology preview, got: ${topoTxt}`);
+    assert(await page.isVisible('#dm-router-fields') && !(await page.isVisible('#dm-ap-fields')), 'Router mode fields missing');
+    assert.equal(await page.inputValue('#dm-wan-port'), 'lan0', 'the box stays on the socket where it is');
+    assert((await page.textContent('#dm-notes')).includes('The box or the modem goes on LAN0/PoE'), 'what to plug where is not said');
+    await page.selectOption('#dm-wan-port', 'lan1');
+    assert((await page.textContent('#dm-notes')).includes('Your box is on LAN0/PoE'), 'no warning when the box would be behind the i29');
+    await page.selectOption('#dm-wan-port', 'lan0');
     await page.selectOption('#dm-mode', 'ap');
+    assert.equal(await page.inputValue('#dm-ap-ip'), '192.168.1.7', 'the address of the access point is lost');
     const inlineStyledCount = await page.locator('#mode-card [style], #wizard-dialog [style]').count();
     assert.equal(inlineStyledCount, 0, `Expected 0 inline style attributes in mode/wizard UI, got ${inlineStyledCount}`);
 
     // 4c. Interactive Setup & Feature Tour Wizard (all 4 steps + jump to tab)
     await page.click('#wizard-open-btn');
     await page.waitForSelector('#wizard-dialog[open]');
+    assert(await page.isVisible('#wiz-mode-now') && !(await page.isVisible('#mode-cfg-form')), 'the wizard asks for a change nobody chose');
     await page.click('#wiz-card-router');
     assert(await page.locator('#wiz-card-router').evaluate((el) => el.classList.contains('is-selected')), 'Router wizard card not selected');
+    assert(await page.isVisible('#wizard-dialog #mode-cfg-form') && await page.isVisible('#dm-router-fields') && !(await page.isVisible('#dm-mode')), 'the wizard does not show what a router needs');
+    // The change itself, there and back: nothing typed again, nothing lost
+    const answerMode = async (ok) => {
+      await page.waitForSelector('#confirm-dialog[open]');
+      const txt = await page.textContent('#confirm-body');
+      await page.click(ok ? '#confirm-ok-btn' : '#confirm-dialog button[value="cancel"]');
+      return txt;
+    };
+    await page.fill('#dm-lan-ip', '192.168.1.1');
+    await page.click('#dm-save-btn'); await answerMode(true);
+    await page.locator('.toast', { hasText: '192.168.1.7/24' }).first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#dm-lan-ip', '192.168.20.1');
+    await page.selectOption('#dm-wan-port', 'lan1');
+    await page.click('#dm-save-btn');
+    assert((await answerMode(true)).includes('5 minutes'), 'the time to confirm is not said');
+    assert((await answerMode(false)).includes('LAN0/PoE'), 'the wrong socket is taken without a word');
+    assert.equal(await page.evaluate(() => window.lastMode.force), undefined);
+    await page.selectOption('#dm-wan-port', 'lan0');
+    await page.click('#dm-save-btn'); await answerMode(true);
+    assert((await answerMode(false)).includes('http://192.168.20.1/pro/'), 'the new address is not said');
+    assert(!(await page.locator('#wizard-dialog').evaluate((el) => el.open)), 'the wizard stays over the page');
+    assert(await page.isVisible('#mode-card #mode-cfg-form'), 'the form does not come back to the Network page');
+    await page.click('#net-refresh-btn');
+    await page.locator('#mode-badges', { hasText: 'Mode: router' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#wizard-open-btn');
+    await page.click('#wiz-card-ap');
+    assert.equal(await page.inputValue('#dm-ap-ip'), '192.168.1.7', 'the wizard lost the address of the access point');
+    await page.click('#dm-save-btn'); await answerMode(true); await answerMode(false);
+    assert.equal(await page.evaluate(() => window.lastMode.lan_gw), '192.168.1.1');
+    await page.click('#net-refresh-btn');
+    await page.locator('#mode-badges', { hasText: 'Mode: access point' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.selectOption('#dm-mode', 'router');
+    assert.equal(await page.inputValue('#dm-lan-ip'), '192.168.20.1', 'the address of the router is lost');
+
+    // A client: a router whose Internet comes by the Wi-Fi of the box. What a socket needs is not asked, and each way keeps what was typed for it
+    await page.selectOption('#dm-wan-proto', 'pppoe');
+    await page.selectOption('#dm-mode', 'client');
+    assert(await page.isVisible('#dm-cl-ssid') && !(await page.isVisible('#dm-wan-port')) && !(await page.isVisible('#dm-pppoe-user')) && !(await page.isVisible('#dm-ap-fields')), 'the fields of a client');
+    assert.equal(await page.inputValue('#dm-wan-proto'), 'dhcp', 'a client has no PPPoE');
+    assert.equal(await page.inputValue('#dm-lan-ip'), '192.168.10.1', 'the address of the router is taken for the client');
+    await page.selectOption('#dm-mode', 'router');
+    assert.equal(await page.inputValue('#dm-wan-proto'), 'pppoe', 'what was typed for the router is lost');
+    await page.selectOption('#dm-wan-proto', 'dhcp');
+    await page.selectOption('#dm-mode', 'ap');
+    await page.click('#wizard-open-btn');
+    await page.click('#wiz-card-client');
+    assert(await page.locator('#wizard-dialog').evaluate((el) => el.offsetWidth === Math.min(700, innerWidth - 24) || el.offsetWidth === Math.floor(innerWidth * 0.95)), 'the wizard is as narrow as a question');
+    assert(await page.locator('#wiz-card-client').evaluate((el) => el.classList.contains('is-selected')) && !(await page.locator('#wiz-card-router').evaluate((el) => el.classList.contains('is-selected'))), 'Client wizard card not selected');
+    await page.click('#dm-save-btn');
+    assert(!(await page.locator('#confirm-dialog').evaluate((el) => el.open)), 'a network without a name is accepted');
+    await page.fill('#dm-cl-ssid', ' Box of the neighbour');
+    await page.selectOption('#dm-cl-sockets', 'both');
+    assert((await page.textContent('#dm-notes')).includes('Your box is on LAN0/PoE: with this cable'), 'no warning when the cable of the box stays');
+    await page.selectOption('#dm-cl-sockets', 'lan1');
+    assert((await page.textContent('#dm-notes')).includes('takes the channel of  Box of the neighbour') && !(await page.textContent('#dm-notes')).includes('with this cable'), 'what happens to the channel is not said');
+    assert((await page.textContent('#dm-notes')).includes('on a radar channel (52 to 144)'), 'nothing is said of radar channels');
+    await page.selectOption('#dm-cl-band', '24g');
+    assert(!(await page.textContent('#dm-notes')).includes('radar'), 'radars on 2.4 GHz');
+    await page.selectOption('#dm-cl-band', '5g');
+    await page.click('#dm-save-btn'); await answerMode(true);
+    await page.locator('.toast', { hasText: 'Type the password of the Wi-Fi network' }).first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#dm-cl-key', 'Pass word 1');
+    await page.click('#dm-save-btn'); await answerMode(true);
+    assert((await answerMode(false)).includes('http://192.168.10.1/pro/'), 'the new address is not said');
+    assert.deepEqual(await page.evaluate(() => { const m = window.lastMode; return [m.mode, m.wifi_band, m.wifi_ssid, m.wifi_sec, m.wifi_key, m.sockets, m.wan_port, m.pppoe_user]; }), ['client', '5g', ' Box of the neighbour', 'psk2', 'Pass word 1', 'lan1', undefined, undefined]);
+    await page.click('#net-refresh-btn');
+    await page.locator('#mode-badges', { hasText: 'Box of the neighbour (-54 dBm)' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.textContent('#mode-badges')).includes('Internet: Wi-Fi 5 GHz (DHCP)'), 'the side of the Internet');
+    assert(!(await page.textContent('#mode-badges')).includes('Radar channel'), 'a warning for channel 36');
+    await page.evaluate(() => { window.clFreq = 5500; });
+    await page.click('#net-refresh-btn');
+    await page.locator('#mode-badges', { hasText: 'Radar channel: 5 GHz Wi-Fi of the i29 off' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.inputValue('#dm-cl-key'), '', 'the password stays on the screen');
+    assert.equal(await page.getAttribute('#dm-cl-key', 'placeholder'), 'kept: leave empty');
+    await page.fill('#dm-cl-ssid', 'Another box');
+    assert.equal(await page.getAttribute('#dm-cl-key', 'placeholder'), '', 'the password of one network is offered for another');
+    await page.selectOption('#dm-mode', 'ap');
+    assert.equal(await page.inputValue('#dm-ap-ip'), '192.168.1.7', 'a client lost the address of the access point');
+    await page.click('#dm-save-btn'); await answerMode(true); await answerMode(false);
+    await page.click('#net-refresh-btn');
+    await page.locator('#mode-badges', { hasText: 'Mode: access point' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.selectOption('#dm-mode', 'client');
+    assert.equal(await page.inputValue('#dm-cl-ssid'), ' Box of the neighbour', 'the network of the client is lost');
+    await page.selectOption('#dm-mode', 'ap');
+    await page.click('#wizard-open-btn');
     await page.click('#wiz-next-btn');
     await page.waitForSelector('#wiz-pane-2:not([hidden])');
     await page.click('#wiz-next-btn');
@@ -245,10 +337,6 @@ async function main() {
     await page.click('.txp-preset[data-pct="50"]');
     const txAfter50 = await page.textContent('#rcfg-txp-val');
     assert(txAfter50.includes('dBm') && !txAfter50.startsWith('100%'), `Expected 50% preset update, got: ${txAfter50}`);
-    await page.click('#rcfg-csa-btn');
-    await page.waitForSelector('#confirm-dialog[open]');
-    await page.click('#confirm-ok-btn');
-    await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
     // A network switched off and on again: a success looks like one
     const iot = page.locator('#ssid-tbody tr[data-section="radio0_1"]');
     assert.match(await iot.innerText(), /Guest \/ IoT 2\.4 GHz/, 'a network has a name, not only a section');
@@ -412,7 +500,10 @@ async function main() {
     await page.locator('#rf-diag-list .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#rf-24-btn');
     await page.locator('#rf-channels', { hasText: 'Ch 1' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#rf-csa-opt-btn', { hasText: 'Ch 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#rf-use-ch-btn', { hasText: 'Channel 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#rf-use-ch-btn');
+    await page.locator('#confirm-dialog[open]', { hasText: '2.4 GHz radio moves to channel 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.keyboard.press('Escape');
     await page.locator('#rf-evil-banner', { hasText: 'de:ad:be:ef:00:01' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#rf-evil-banner .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
 
@@ -441,6 +532,21 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#vlan-summary', { hasText: '1 10 20' }).waitFor({ state: 'visible', timeout: 5000 });
+    // Hours of its own for one network, beside those of the guests (F6)
+    for (const [scope, off, on] of [['guest', '23', '7'], ['radio0_1', '20', '0']]) {
+      await page.selectOption('#wsched-target', scope);
+      await page.check('#wsched-en'); await page.fill('#wsched-off', off); await page.fill('#wsched-on', on);
+      await page.click('#wsched-save-btn');
+      await page.locator('#wsched-rules .badge', { hasText: `${off} h → ${on} h` }).waitFor({ state: 'visible', timeout: 5000 });
+    }
+    assert.equal(await page.locator('#wsched-rules .badge').count(), 2, 'one rule has taken the place of the other');
+    await page.selectOption('#wsched-target', 'guest');
+    assert.deepEqual([await page.inputValue('#wsched-off'), await page.inputValue('#wsched-on')], ['23', '7'], 'the hours of the guests are not those shown');
+    await page.selectOption('#wsched-target', 'all');
+    assert.equal(await page.isChecked('#wsched-en'), false, 'the rule of the guests is shown as the one of every network');
+    await page.selectOption('#wsched-target', 'radio0_1');
+    await page.uncheck('#wsched-en'); await page.click('#wsched-save-btn');
+    await page.locator('#wsched-rules .badge', { hasText: '20 h' }).waitFor({ state: 'detached', timeout: 5000 });
 
     // Multi-AP Fleet sub-tab
     await page.click('#wsub-tab-fleet');
@@ -458,6 +564,23 @@ async function main() {
     await page.locator('#nr-tbody tr:has-text("aa:bb:cc:dd:ee:01") button').click();
     await page.locator('#nr-tbody tr:has-text("aa:bb:cc:dd:ee:01")').waitFor({ state: 'detached', timeout: 5000 });
     await page.locator('#fleet-tbody', { hasText: 'Studio AP' }).waitFor({ state: 'visible', timeout: 5000 });
+    // By the code that the other i29 shows, whole or cut; the code of this one is not left on the page
+    await page.click('#fleet-code-btn');
+    await page.waitForSelector('#fleet-code-box:not([hidden])');
+    const ownCode = await page.inputValue('#fleet-code-out');
+    assert(/^i29-1-/.test(ownCode), `The pairing code reads ${ownCode}`);
+    await page.click('#fleet-code-btn');
+    await page.waitForSelector('#fleet-code-box', { state: 'hidden' });
+    assert.equal(await page.inputValue('#fleet-code-out'), '', 'The pairing code stays in the hidden field');
+    await page.fill('#fleet-code', ownCode.slice(0, 12));
+    await page.click('#fleet-code-add');
+    await page.locator('#toast-region .toast-bad', { hasText: 'whole pairing code' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#fleet-code', `  ${ownCode} `);
+    await page.click('#fleet-code-add');
+    await page.locator('#fleet-tbody', { hasText: 'i29-cellar' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.lastFleetCode), ownCode);
+    assert.equal(await page.inputValue('#fleet-code'), '', 'The code of the other i29 stays on the page');
+    await page.click('#fleet-manual summary');
     await page.fill('#fleet-name', 'Garage AP');
     await page.fill('#fleet-host', '192.168.1.9');
     await page.fill('#fleet-tok', 'peer_demo_token_1234');
@@ -765,7 +888,7 @@ async function main() {
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
       for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
     };
-    await shown('network', ['#port-spd-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
+    await shown('network', ['#port-spd-form', '#lan-cfg-form', '#mode-card'], ['#dhcp-pool-form', '#wan-mac-form', '#pf-form']);
     await o.selectOption('#port-spd-if', 'lan1');
     await o.selectOption('#port-spd-mode', '100f');
     await o.click('#port-spd-form button[type=submit]');
@@ -806,7 +929,7 @@ async function main() {
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await o.click('.nav-btn[data-tab="wifi"]');
     await o.click('#wsub-tab-ssids');
-    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn', '#rcfg-mode']);
+    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-mode']);
     for (const [sec, mark] of [['radio0_1', 'none'], ['radio1_0', '"not tried on the i29 yet"']]) {
       await o.locator(`#ssid-tbody tr[data-section="${sec}"] [data-act="edit"]`).click();
       assert.equal(await untried('#net-title'), mark, `${sec}: tried on the i29 or not`);
@@ -837,8 +960,29 @@ async function main() {
     await answered({ ok: false, refused: 'radar', error: 'raw words' }, 'Choose channel 36, 40, 44 or 48');
     await answered({ ok: false, refused: 'busy', error: 'raw words' }, 'another change is being saved');
     await answered({ ok: false, not_saved: '/etc/config/wireless', error: 'raw words' }, 'could not write /etc/config/wireless');
+    // Another channel: the page says that the devices lose the Wi-Fi, or that they follow once the trial is open, and only if nothing else changes
+    const asks = async (ch, ht) => {
+      await o.selectOption('#rcfg-ch', ch);
+      if (ht) await o.selectOption('#rcfg-ht', ht);
+      await o.click('#radio-cfg-form button[type=submit]');
+      const words = await o.textContent('#confirm-body');
+      await o.keyboard.press('Escape');
+      await o.selectOption('#rcfg-band', '24g'); await o.selectOption('#rcfg-band', '5g');   // as saved
+      return /follow/.test(words);
+    };
+    assert(!(await asks('44')), 'the trial is closed: no promise that the devices follow');
+    await o.click('.nav-btn[data-tab="system"]');
+    const trial = (n) => o.locator(`#trials-list button[data-trial="${n}"]`);
+    assert.equal(await o.locator('#trials-list .trial-row').count(), 13, 'the trials that this image has');
+    await trial('csa').click();
+    await o.locator('#trials-list button[data-trial="csa"]', { hasText: 'Close' }).waitFor({ state: 'visible', timeout: 5000 });
+    await trial('uapsd').click();
+    await o.locator('#trials-list .trial-row', { hasText: 'Restart the i29' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.click('.nav-btn[data-tab="wifi"]');
+    await o.click('#wsub-tab-ssids');
+    assert(await asks('44'), 'the trial is open: the devices follow');
+    assert(!(await asks('36')) && !(await asks('44', 'VHT40')), 'the same channel, or another width too: nothing to follow');
     await o.selectOption('#rcfg-band', '24g');
-    assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')) && !(await o.isVisible('#wtune-uapsd')), '6.12: ignored tuning options offered');
@@ -913,9 +1057,27 @@ async function main() {
     const opened = await oCtx.newPage();
     opened.on('pageerror', (x) => pageErrs.push('owrt, trials: ' + x.message));
     await opened.goto(baseUrl + '?owrt=1&demo_trials=1', { waitUntil: 'networkidle' });
+    // The other i29s and Let's Encrypt (F7): both ask i29acme, each has its line
+    assert.deepEqual(await opened.evaluate(() => ['fleet-card', 'btn-nbr-sync-fleet', 'acme-card'].filter((i) => document.getElementById(i).classList.contains('cap-off'))), [], '6.12: a trial of F7 stays closed');
+    assert.deepEqual(await o.evaluate(() => ['fleet-card', 'btn-nbr-sync-fleet', 'acme-card'].filter((i) => !document.getElementById(i).classList.contains('cap-off'))), [], '6.12: F7 is open without its trial');
+    // SNMP (F7b): nothing is proposed as a community, and a short one does not leave the page
+    await opened.click('.nav-btn[data-tab="system"]');
+    await opened.locator('#snmp-form').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await opened.inputValue('#snmp-comm'), '', 'SNMP: a community is proposed');
+    const snmpSent = () => opened.evaluate(() => window.lastSnmp || null);
+    await opened.check('#snmp-en');
+    await opened.fill('#snmp-comm', 'public');
+    await opened.click('#snmp-form button[type=submit]');
+    assert.equal(await snmpSent(), null, 'SNMP: a short community was sent');
+    await opened.fill('#snmp-comm', 'house-word_1');
+    await opened.click('#snmp-form button[type=submit]');
+    await opened.waitForFunction(() => window.lastSnmp, null, { timeout: 5000 });
+    assert.deepEqual(await snmpSent(), { enabled: true, description: 'i29 Pro', sys_location: '', ro_community: 'house-word_1' }, 'SNMP: what the page sends');
     await opened.click('.nav-btn[data-tab="wifi"]');
     await opened.click('#wsub-tab-ssids');
     const widths = () => opened.locator('#rcfg-ht option:not([disabled])').evaluateAll((e) => e.map((x) => x.value));
+    assert.deepEqual([(await opened.locator('#rcfg-ch option').evaluateAll((e) => e.map((x) => x.value))).includes('52'), (await widths()).includes('VHT160'), await opened.evaluate(() => document.querySelector('#rcfg-country').readOnly)],
+      [true, true, false], 'the trial of the radar channels does not open them, 160 MHz and the country');
     assert.equal(await opened.inputValue('#rcfg-mode'), 'anacax', 'the mode in use is not the one shown');
     await opened.selectOption('#rcfg-mode', 'an');
     assert.deepEqual([await widths(), await opened.inputValue('#rcfg-ht')], [['VHT20', 'VHT40', 'auto'], 'VHT40'], 'Wi-Fi 4 with more than 40 MHz');

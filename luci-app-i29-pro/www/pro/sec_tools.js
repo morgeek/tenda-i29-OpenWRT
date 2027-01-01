@@ -19,6 +19,7 @@
     var loadFleet = ctx.loadFleet;
     var loadHardwareOverview = ctx.loadHardwareOverview;
     var loadNeighbors = ctx.loadNeighbors;
+    var loadNetworkAndRoutes = ctx.loadNetworkAndRoutes;
     var loadTotpUi = ctx.loadTotpUi;
     var makeQrSvg = ctx.makeQrSvg;
     var refreshAll = ctx.refreshAll;
@@ -251,7 +252,8 @@
       getSavedNames: getSavedNames, fmtClientHost: fmtClientHost, renderClients: renderClients,
       txDbmToPct: txDbmToPct, txPctToDbm: txPctToDbm,
       callApi: callApi, toast: toast, askConfirm: askConfirm,
-      refreshAll: refreshAll, closeDrawer: closeDrawer, syncDeviceModeFields: syncDeviceModeFields
+      refreshAll: refreshAll, closeDrawer: closeDrawer, syncDeviceModeFields: syncDeviceModeFields,
+      loadNetworkAndRoutes: loadNetworkAndRoutes
     }) : null;
     function openWizard(step) { if (cwMod) cwMod.openWizard(step); }
     function openCmdk() { if (cwMod) cwMod.openCmdk(); }
@@ -265,6 +267,23 @@
       });
     }
     if ($('fleet-poll-btn')) $('fleet-poll-btn').addEventListener('click', function () { loadFleet(true); });
+    if ($('fleet-code-btn')) $('fleet-code-btn').addEventListener('click', function () {
+      var box = $('fleet-code-box');
+      if (!box.hidden) { box.hidden = true; $('fleet-code-out').value = ''; return; }
+      callApi('manageFleetPeers', { action: 'code' }).then(function (r) {
+        if (!r.ok) { toast(r.error || t('failed'), true); return; }
+        $('fleet-code-out').value = r.code; box.hidden = false; $('fleet-code-out').select();
+      });
+    });
+    if ($('fleet-code-form')) {
+      $('fleet-code-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        callApi('manageFleetPeers', { action: 'add_code', code: $('fleet-code').value.trim() }).then(function (r) {
+          toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) { $('fleet-code').value = ''; loadFleet(true); loadAuditLog(); }
+        });
+      });
+    }
     if ($('fleet-form')) {
       $('fleet-form').addEventListener('submit', function (e) {
         e.preventDefault();

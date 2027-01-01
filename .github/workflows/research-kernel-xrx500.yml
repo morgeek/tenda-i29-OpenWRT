@@ -38,12 +38,12 @@ on:
         default: false
   push:
     branches: [main, dev]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'src/acme/i29acme.c', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
   pull_request:
     branches: [main, dev]
     # As for a push, but for luci-app-i29-pro/**: its files do not change what is compiled, ci.yml starts them on a real
     # OpenWrt 25.12, and the push to dev that follows the merge builds and starts the image with them (G11).
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'src/acme/i29acme.c', 'tools/i29-health-guard.sh', 'tools/minify_pro.py']
 
 permissions:
   contents: read
@@ -51,6 +51,7 @@ permissions:
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_COPY: https://github.com/morgeek/openwrt-tp-link-ax50.git   # when the first one does not answer (A15)
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
 
@@ -87,12 +88,7 @@ jobs:
         run: python3 i29/tools/uboot_dump.py
 
       - name: Fetch the port at the pinned commit
-        run: |
-          git init -q port && cd port
-          git remote add origin "$PORT_REPO"
-          git fetch -q --depth 1 origin "$PORT_SHA"
-          git checkout -q FETCH_HEAD
-          git log -1 --format='%H %cI %s'
+        run: sh i29/research/kernel-6.12/port/fetch.sh port
 
       - name: Apply the i29 patches to the wave600 driver (gen6b firmware, several SSIDs)
         working-directory: port
@@ -128,9 +124,9 @@ jobs:
           # nixio and jsonc for the /pro/ back end, at the commit of feeds.conf.default
           ./scripts/feeds update luci
           ./scripts/feeds install luci-lib-nixio luci-lib-jsonc
-          # libmosquitto-nossl (i29-mqttd) and iperf3 from the "packages" feed
+          # libmosquitto-nossl (i29-mqttd), iperf3 and mini_snmpd from the "packages" feed
           ./scripts/feeds update packages
-          ./scripts/feeds install libmosquitto-nossl iperf3
+          ./scripts/feeds install libmosquitto-nossl iperf3 mini_snmpd
           tail -36 target/linux/lantiq/image/xrx500.mk
           git status --short
 
@@ -167,6 +163,9 @@ jobs:
           CONFIG_PACKAGE_kmod-wave600-wifi=y
           CONFIG_PACKAGE_kmod-grx500-switch=y
           CONFIG_PACKAGE_kmod-nft-offload=y
+          # Beside the image, not in it: for who installs a VPN from OpenWrt's packages (docs/guides/OPENWRT_PACKAGES_AND_ROUTER.md)
+          CONFIG_PACKAGE_kmod-tun=m
+          CONFIG_PACKAGE_kmod-wireguard=m
           EOF
           if [ "${{ inputs.no_cache }}" != "true" ]; then
             echo "CONFIG_CCACHE=y" >> .config
@@ -178,7 +177,7 @@ jobs:
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
-          for p in i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+          for p in i29-pro i29-mqttd i29-acme iperf3 mini_snmpd tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus dnsmasq firewall4 odhcpd-ipv6only odhcp6c ppp-mod-pppoe; do
             grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/ or no Wi-Fi"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
@@ -374,7 +373,9 @@ jobs:
           { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
 
+      # The gates after this step do not wait for each other: one run says all that is wrong, not the first thing only (T268).
       - name: Build the rescue system (for the flash, and for a trial from RAM)
+        id: rescue
         run: |
           mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
           curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 || \
@@ -391,6 +392,7 @@ jobs:
           (cd "$RUNNER_TEMP/images/rescue" && sha256sum rescue.img rescue-ram.bin > SHA256SUMS)
 
       - name: Gate - the rescue system on a virtual machine (logins, repair, and no write at all in the trial from RAM)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client || \
             { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client; }
@@ -401,6 +403,7 @@ jobs:
           { echo; echo "## Rescue system on a virtual machine"; echo; echo '```'; cat "$RUNNER_TEMP/rescue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - a processor too hot or stuck restarts the i29 (two virtual machines, critical temperature and lockup options)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           timeout 3000 python3 -u i29/research/kernel-6.12/soc/test_protection_vm.py port "$RUNNER_TEMP/protection" > "$RUNNER_TEMP/protection.log" 2>&1 && ok=1 || ok=0
           tail -30 "$RUNNER_TEMP/protection.log"
@@ -408,12 +411,14 @@ jobs:
           [ "$ok" = 1 ] || { tail -n 25 "$RUNNER_TEMP/protection"/*.txt; echo "::error::protection of the processor"; exit 1; }
 
       - name: Gate - a settings file survives a full storage (uci, on a small tmpfs)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           sudo python3 -u i29/research/kernel-6.12/uci/test_full_storage.py \
             "$(ls -d port/build_dir/target-*/uci-2* | head -1)" "$(ls -d port/build_dir/target-*/libubox-* | tail -1)"
 
       # Debian 13: check.sh needs QEMU 10. The programs of the port's compiler run there too
       - name: Gate - the driver of the network loses, damages or overtakes no frame, and passwords cannot be tried without end (T196, B2)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           docker build -t bench - <<'EOF'
           FROM debian:trixie
@@ -431,6 +436,7 @@ jobs:
           sudo rm -rf "$RUNNER_TEMP/profile"
 
       - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
           [ -n "$IR" ] || { echo "::error::no initramfs image for the RAM test"; exit 1; }
@@ -439,6 +445,7 @@ jobs:
           { echo; echo "## RAM test image, serial console session (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/ram.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - the RAM test image runs from U-Boot's jump to calibrate_delay (emulated processor, K1)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
           MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
@@ -449,6 +456,7 @@ jobs:
           echo "::notice title=i29 kernel start (emulated)::$(grep '^RESULT' "$RUNNER_TEMP/start.txt")"
 
       - name: Gate - the debug RAM test image (K5, S4) is built, loaded by the real U-Boot and starts like the RAM test image
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           # Same programs as the RAM test image; kernel with names, hang detectors, serial SysRq and ramoops (debug/config-debug)
           sh i29/research/kernel-6.12/debug/build.sh port "$RUNNER_TEMP/dbg"
@@ -462,6 +470,7 @@ jobs:
           echo "::notice title=i29 debug RAM image::$(stat -c %s "$RUNNER_TEMP/dbg/i29-ram-debug.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/dbg-start.txt")"
 
       - name: Gate - the variant RAM test images (S1), one device tree change each, loaded by the real U-Boot and started
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           sh i29/research/kernel-6.12/variants/build.sh port "$RUNNER_TEMP/variants"
           MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
@@ -481,6 +490,7 @@ jobs:
           (cd "$RUNNER_TEMP/images/variants" && sha256sum i29-ram-*.bin > SHA256SUMS)
 
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
           [ -n "$GU" ] || { echo "::error::no main image for the guard layout (tenda_i29-guard)"; exit 1; }
@@ -495,6 +505,7 @@ jobs:
           echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
 
       - name: Gate - the main image starts with its own scripts on a virtual machine (network, /pro/, Wi-Fi scripts, settings)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           # The whole system but its kernel: malta cannot run the i29's. Found on 2026-12-17 that way: no Wi-Fi scripts in the image.
           K=i29/research/kernel-6.12/antibrick
@@ -517,6 +528,7 @@ jobs:
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
       - name: Gate - from the last green image of dev to this one, and back, with an owner's settings (virtual machine)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -537,10 +549,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/trial"
           export TMPDIR="$RUNNER_TEMP/round612"; mkdir -p "$TMPDIR"
           sh i29/tests/vm/gate.sh "From the image of dev ($(echo "$SHA" | cut -c 1-7)) to this one, and back, on a virtual machine" "$RUNNER_TEMP/round612.txt" \
-            timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" ||
+            env GUARD_PY="$RUNNER_TEMP/venv-guard/bin/python" timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" ||
             { mkdir -p "$RUNNER_TEMP/out/round612"; for c in "$TMPDIR"/*/console; do cp "$c" "$RUNNER_TEMP/out/round612/$(basename "$(dirname "$c")").txt"; done; exit 1; }
 
       - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           # T43, docs/history/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
           # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
@@ -592,10 +605,6 @@ jobs:
           [ -n "$db" ] || { echo "::warning::no package database in the main image"; exit 0; }
           # apk: P:name / I:size; opkg: Package: name / Installed-Size: size
           awk '/^P:/ {p = substr($0, 3)} /^Package: / {p = $2} /^I:/ {print substr($0, 3), p} /^Installed-Size: / {print $2, p}' "$RUNNER_TEMP/pkgdb" | sort -rn > "$RUNNER_TEMP/pkgsizes"
-          # Access point (T34): no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
-          for p in ppp ppp-mod-pppoe; do
-            ! awk '{print $2}' "$RUNNER_TEMP/pkgsizes" | grep -qx "$p" || { echo "::error::$p is in the main image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
-          done
           {
             echo
             echo "## Packages of the main image (guard layout): $(wc -l < "$RUNNER_TEMP/pkgsizes") packages, $(awk '{s += $1} END {printf "%d KiB", s / 1024}' "$RUNNER_TEMP/pkgsizes") installed (before SquashFS compression)"
@@ -611,6 +620,24 @@ jobs:
           sums=$(cat SHA256SUMS rescue/SHA256SUMS)
           [ "$(printf '%s\n' "$sums" | grep -c -E '^[0-9a-f]{64}  ')" -ge 4 ] || { echo "::error::the checksums of the images are missing"; exit 1; }
           echo "::notice title=SHA-256 of the images::$(printf '%s\n' "$sums" | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: The kernel modules of this build, those that are not in the image too (F10)
+        working-directory: port
+        run: |
+          mkdir -p "$RUNNER_TEMP/modules"
+          find bin/targets/lantiq/xrx500 -name 'kmod-*.apk' -exec cp {} "$RUNNER_TEMP/modules/" \;
+          (cd "$RUNNER_TEMP/modules" && ls | grep -c . && sha256sum -- * > SHA256SUMS) || true
+          for m in kmod-tun kmod-wireguard; do
+            ls "$RUNNER_TEMP/modules/$m"-[0-9]* >/dev/null 2>&1 || echo "::warning::$m is not among the packages of this build"
+          done
+
+      - name: Upload the kernel modules (they go with the image of this run only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xrx500-6.12-i29-modules
+          path: ${{ runner.temp }}/modules/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload what was seen, without the images (a gate has failed)
         if: failure()

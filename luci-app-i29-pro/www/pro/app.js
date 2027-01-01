@@ -176,11 +176,7 @@
     // Controls never tried on a real i29: take data-untried off the title in index.html once a trial has succeeded.
     document.documentElement.style.setProperty('--untried', JSON.stringify(t('untried')));
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
-    syncCsaBtn();
-  }
-  function csaPossible(band) { return cap(band === '5g' ? 'csa_5' : 'csa_24'); }
-  function syncCsaBtn() {
-    if ($('rcfg-csa-btn') && $('rcfg-band')) $('rcfg-csa-btn').hidden = !csaPossible($('rcfg-band').value);
+    if (systemMod) systemMod.renderTrials();
   }
 
   function syncLang(code) {
@@ -534,7 +530,7 @@
     openNet: openNet, lookupVendor: lookupVendor,
     refreshAll: refreshAll, renderClientSpark: renderClientSpark,
     saveClientName: saveClientName, staRate: staRate, staRetries: staRetries,
-    staTraffic: staTraffic, toast: toast
+    staTraffic: staTraffic, toast: toast, ubusRpc: ubusRpc
   }) : null;
   function calcRfHealth(s, nowMs) { return clientsMod ? clientsMod.calcRfHealth(s, nowMs) : { score: 0, retryRate: 0, cls: 'badge-bad' }; }
   function renderClients(d) { if (clientsMod) clientsMod.renderClients(d); }
@@ -578,7 +574,7 @@
     txDbmToPct: txDbmToPct, socketText: socketText, renderAbTable: renderAbTable,
     fmtClientHost: fmtClientHost, normalizePssidEnc: normalizePssidEnc,
     findSsidWpaMismatch: findSsidWpaMismatch, updateTxPowerReadout: updateTxPowerReadout,
-    syncCsaBtn: syncCsaBtn, askConfirm: askConfirm, editing: editing, saved: saved
+    askConfirm: askConfirm, editing: editing, saved: saved
   }) : null;
   function renderWifi(d) { if (wifiMod) wifiMod.renderWifi(d); }
   function renderPssidWpaWarn(d) { if (wifiMod) wifiMod.renderPssidWpaWarn(d); }
@@ -807,7 +803,7 @@
         var st = pmap[p.id] || {}, tr = ce('tr'), online = !!st.online;
         var tdAp = ce('td', '', p.name + ' (' + p.host + ':' + p.port + ')'); tdAp.dataset.label = t('fleet_ap');
         var tdSt = ce('td'); tdSt.dataset.label = t('th_state');
-        var stateLabel = !p.has_pin ? t('fleet_pin_required') : (st.error === 'fingerprint_mismatch' ? t('fleet_pin_mismatch') : (doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        var stateLabel = !p.has_pin ? t('fleet_pin_required') : (st.error === 'fingerprint_mismatch' ? t('fleet_pin_mismatch') : st.error === 'token_refused' ? t('fleet_token_refused') : (doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
         tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), stateLabel));
         var tdTm = ce('td', 'mono', st.temp_c != null ? (st.temp_c + '°C') : '-'); tdTm.dataset.label = t('kpi_temp');
         var tdCp = ce('td', 'mono', st.cpu_pct != null ? (st.cpu_pct + '%') : '-'); tdCp.dataset.label = t('kpi_cpu');
@@ -944,7 +940,7 @@
   // Lazy tabs: Processes & Logs
   var systemMod = window.I29_SYSTEM ? window.I29_SYSTEM.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
-    cap: cap, callApi: callApi, ubusRpc: ubusRpc, toast: toast,
+    cap: cap, callApi: callApi, ubusRpc: ubusRpc, toast: toast, refreshAll: refreshAll,
     fmtBytes: fmtBytes, fmtDur: fmtDur,
     loadHardwareOverview: loadHardwareOverview, renderOverview: renderOverview
   }) : null;
@@ -1481,7 +1477,7 @@
 
   var rfToolsMod = window.I29_RF_TOOLS ? window.I29_RF_TOOLS.init({
     $: $, ce: ce, clearEl: clearEl, t: t, state: state,
-    csaPossible: csaPossible, askConfirm: askConfirm,
+    askConfirm: askConfirm,
     callApi: callApi, toast: toast, refreshAll: refreshAll,
     loadRadioAdvanced: loadRadioAdvanced, fmtBytes: fmtBytes
   }) : null;
@@ -1546,6 +1542,7 @@
     readRates: readRates,
     saveAbSnap: saveAbSnap,
     saved: saved,
+    socketText: socketText,
     state: state,
     stopPolling: stopPolling,
     syncDeviceModeFields: syncDeviceModeFields,
@@ -1577,6 +1574,7 @@
     loadFleet: loadFleet,
     loadHardwareOverview: loadHardwareOverview,
     loadNeighbors: loadNeighbors,
+    loadNetworkAndRoutes: loadNetworkAndRoutes,
     loadTotpUi: loadTotpUi,
     makeQrSvg: makeQrSvg,
     refreshAll: refreshAll,

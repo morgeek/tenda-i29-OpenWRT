@@ -436,7 +436,7 @@ static int first_core_poll(struct napi_struct *napi, int budget)
 }
 
 static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif);
-static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
+static int wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
 #include "soak.h"
 #include "shortcut.h"
 
@@ -647,7 +647,7 @@ static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif)
 	return 0;
 }
 
-static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len)
+static int wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len)
 {
 	return ether_addr_equal(src, slow ? second : client);
 }

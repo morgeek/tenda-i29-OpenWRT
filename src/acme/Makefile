@@ -2,7 +2,7 @@ CC ?= gcc
 STRIP ?= strip
 CFLAGS ?= -Os
 override CFLAGS += -std=gnu99 -Wall -Wextra -Werror -ffunction-sections -fdata-sections
-override LDFLAGS += -Wl,--gc-sections -lcurl -lmbedx509 -lmbedcrypto
+override LDFLAGS += -Wl,--gc-sections -lmbedtls -lmbedx509 -lmbedcrypto
 
 # The i29 CPU (MIPS interAptiv) has no MIPS16e: enforce the ABI whenever the compiler
 # targets MIPS, even if the caller forgets it in CFLAGS (see AGENTS.md).

@@ -1,0 +1,47 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: read the address of a client before the rest of its entry
+
+Every frame that goes through the processors looks for its client, up to twice: what arrives on a cable for a device, and with the
+frames of a device for the network. wave600_vif_find_sta() read the state of each entry with smp_load_acquire(), which makes this
+processor wait for the memory (sync), before it compared the address: as many waits as there are places in use.
+
+With the parameter address_first=1 the address is compared first, without waiting, and there is one wait, for the client that is
+looked for. The address is then compared again, after the wait: the entry may have gone to another client between the two.
+/sys/module/wave600/parameters/address_first changes it while the Wi-Fi runs, so the i29 measures both on one image. Off at the
+start.
+
+Proof: fake firmware (mock/): 64 clients on each band that receive, leave, come back and go through a crash with it. What it saves
+is not measured: that is for the i29 (W22, E101). Takes the place of the draft 0063 (#232), which had no switch.
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 416cd30..189b8a5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -19,15 +19,27 @@ int wave600_vif_find_sid(struct wave600_vif *vif, const u8 *mac)
+ 	return sta ? (int)sta->sid : -ENOENT;
+ }
+ 
++/*
++ * Every frame that goes through the processors looks for its client, and smp_load_acquire() makes this processor wait for the
++ * memory, once for each place of the table in use. The address first: one wait, for the client that is looked for.
++ */
++static bool address_first;
++module_param(address_first, bool, 0644);
++MODULE_PARM_DESC(address_first, "Compare the address of a client before the rest of its entry, to find it sooner (default off, W22)");
++
+ /* A station of this SSID only: a frame must not leave through another network. */
+ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *mac)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+ 	int i, end = READ_ONCE(radio->sta_end);
++	bool skip = READ_ONCE(address_first);
+ 
+ 	for (i = 0; i < end; i++) {
+ 		struct wave600_station *sta = &radio->stations[i];
+ 
++		/* Compared again below: the entry may have gone to another client since */
++		if (skip && !ether_addr_equal(sta->mac, mac))
++			continue;
+ 		/* Pairs with wave600_fill_sta_entry(): the entry is complete */
+ 		if (smp_load_acquire(&sta->valid) && sta->vif == vif &&
+ 		    ether_addr_equal(sta->mac, mac))

@@ -8,15 +8,15 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | The image **`v6.2` (`3af49a5`, Linux `6.12.122`)** of 2026-12-29, with the pages of `v6.58` and the Lua modules of `v6.59` put in by hand, read there on 2026-12-31. **So it is not one image any more** (R15): `i29prod`, the kernel and the drivers are those of `v6.2`. Read that day: up 1 d 19 h, 27.5 MB of memory available (HWF §65) |
+| **On the i29** | **`026e9a6`** (Linux `6.12.122`), the image of `dev` of 2026-12-31, by `sysupgrade` over SSH, since 2027-01-01, 01:42 Paris time (HWF §66). One image again, without a page put in by hand. Before: `v6.2` (`3af49a5`) |
 | **On by default** | `right_auto`, `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive`, the switches of T199, the Eco hours (23:00 to 07:00), LEDs off. All are in the image |
 | **Read on `v6.2`** (2026-12-29, HWF §65) | Phone on 5 GHz `HE80`: 321.7 to 322.3 Mb/s down, 396.4 up, 20 ms. Mac: 293.1 and 372.3. On the 2.4 GHz guest network with `block_lan`: 93.3 and 132.8. No kernel error, no loss in the switch, `getHealth` without an alert |
-| **Its Wi-Fi files** | In the image itself. A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
+| **Its Wi-Fi files** | **With the settings only** since 2027-01-01: the image came from the CI as it is, and `sysupgrade` kept the nine files. So **no factory reset and no press of 5 s on the button**: the i29 would have no Wi-Fi. [A completed image](guides/I29_TRIALS.md#to-install-an-image) ends this |
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
 | **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
-| **On `main`** | `5001525` (2027-01-01, `#264`): the same files as `dev` at `026e9a6`, every check green there. Since the image of the i29: `/pro/` and `rpcd` in modules, readings moved to C (`v6.60`, ran on the i29 in part only); then the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). **Nothing of what comes after `v6.60` has run on the i29** |
-| **On `dev`** | More than `main`: what Tenda's system does and ours did not (T265: [the comparison](#compared-with-tendas-system), its lines that say *closed*, and the VLANs of the switch). **Nothing of it has run on the i29** |
-| **Next** | One image of `dev`, then its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
+| **On `main`** | `5001525` (2027-01-01, `#264`): the same files as `dev` at `026e9a6`, every check green there. Since `v6.2`: `/pro/` and `rpcd` in modules, readings moved to C (`v6.60`, ran on the i29 in part only); then the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). On the i29 since 2027-01-01, a few minutes read so far (HWF §66) |
+| **On `dev`** | `990747a` (2027-01-01, `#265`), more than `main`: what Tenda's system does and ours did not (T265: [the comparison](#compared-with-tendas-system), its lines that say *closed*, and the VLANs of the switch). **Nothing of it has run on the i29** |
+| **Next** | The image of T265 on the i29, **by SSH: `/pro/` of `026e9a6` cannot install it** (D19). Then its trials, its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
 
@@ -41,8 +41,8 @@ A release waits until every line is proven **on the i29**, or is written here as
 | R11 | 12 h of TCP and UDP | Not started | — | E62 |
 | R12 | No kernel fault, no DMA error, no memory that grows | Under way | None on images 12 to 15; `24 h 01` on image 15: `0` warnings/OOM/DMA errors, `MemAvailable 18.9 MB`, `SUnreclaim 16.0 MB` steady (§51) | A long run with the trend of the memory |
 | R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13; `69.2 °C` SoC / `60.0 °C` Wi-Fi after `24 h 01` on image 15 (§51) | D18 corrected on the i29, 24 h, then an hour with everything loaded (E64) |
-| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `026e9a6` (`dev`, 2026-12-31) | Both with the release candidate |
-| R15 | The i29 runs one CI image, unchanged | **Not now** | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Since `v6.2` the pages and the Lua modules are newer than the image | One image of `dev`, then the same comparison |
+| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `026e9a6` (`dev`, 2026-12-31), on `5001525` (`main`) at the second try, and on `fa05d43` (T265, 2027-01-01) | Both with the release candidate |
+| R15 | The i29 runs one CI image, unchanged | Under way | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Since 2027-01-01 one image again, `026e9a6` (§66) | The same comparison, on the image of the release |
 
 First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go) hold today. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
 
@@ -60,7 +60,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | `/pro/` | **On the i29** | Read and write without a failure (§52), checked on a phone (2026-12-27). What was not tried: [the list](guides/I29_TRIALS.md#what-has-never-run-there) |
 | Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41, §52) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). The LED and the copy of the settings passed (§52), the other commands not tried (E30) |
 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
-| Update from `/pro/` | **On the i29** (`d29ba5c`, reported without its details, HWF §65) | The present system saved first, the alert on a damaged rescue system (T260): not on the i29 yet |
+| Update from `/pro/` | **On the i29** (`d29ba5c`, reported without its details, HWF §65) | The present system saved first, the alert on a damaged rescue system (T260): not on the i29 yet. Refused images, power cuts at five moments, an image that does not start: on a virtual machine, up to a system that works (T268) |
 
 ## Compared with Tenda's system
 
@@ -69,7 +69,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Function of Tenda's system | Ours | Line |
 |---|---|---|
 | Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden: it has chosen on the simulated system, never on the i29 | F4, W24 |
-| Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). `/pro/` refuses both until channel 52 has passed | W7 |
+| Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). The radar channels and 160 MHz are in `/pro/`, closed until channel 52 has passed | W7 |
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
 | 127 clients per band (64 for each network at the start) | 64 at the start, 127 by a choice in `/pro/` (`0072`): on simulated radios only | W8 |
 | 439 to 550 Mb/s from the Internet to 5 GHz | 516 at best (HWF §64), 322 on `v6.2` (HWF §65). Accepted by the maintainer | Done |
@@ -79,28 +79,29 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Network mode (b, g, n, ax), devices of 802.11b, time between two keys | In the driver (`0071`) and in `/pro/`. The mode is closed until its trial, the time between two keys is open | F9 |
 | 7 networks on 2.4 GHz, 4 on 5 GHz | In `/pro/`, closed until the trial: 2 on each until then. All eleven at once on the simulated system | W31 |
 | Limits of speed for each device and each network, both ways | In `/pro/`, none at the start. Measured in a container; the former limit, for a whole band, was only set on the i29 (E34) | W32 |
-| Devices spread between several access points (off there at the start) | Between the bands of one i29 only | F1 |
+| Devices spread between several access points (off there at the start) | Between the bands of one i29. Between two: 802.11r is in `/pro/`, off; on a virtual machine a phone walks from one to the other | F1 |
 | MU-MIMO, OFDMA, air time | Nothing to catch up: Tenda's page shows them, [its own files never switch them on](reference/TENDA_WIFI_COMMANDS.md#in-short) | — |
 | Fragmentation, DTIM, receiver mode, APSD, basic rates, SNMP, search of channels | Nothing to catch up: taken out of the page of the i29. Fragmentation has no effect in the vendor's driver either (read, T265) | — |
-| Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). Wanted after the release: W12, F12 | — |
+| Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). In ours, one of three modes that each keep their settings; the client mode is closed until its trial: F12, W12 | — |
 | WMM, U-APSD, WPA2 with a RADIUS server | WMM is closed in `/pro/` until the trial of the network mode. **U-APSD was a box without an effect:** the driver never said that the chip has it. It does since `0074`, closed until its trial. RADIUS is in `/pro/`, open: joined on simulated radios with the server of the image, never on the i29 | F9, W11 |
 | A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
 | RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
-| Change of channel without a cut | Refused: the driver does not offer it. The short cut is accepted for `v6.0.0` | W28 |
+| Change of channel without a cut | The devices are told first and follow (`0075`, `0076`), closed until its trial. On simulated radios, both ways, without a disconnection | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 
-**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), SNMP (F7b), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
+**From OpenWrt, wanted as well:** fast roaming 802.11r (simulated, no device of the house has used it: F1), client mode (in the driver, simulated only: W12), SNMP (in the image, closed until its trial: F7b), the load of the channels (there), router mode (there, tried between containers, never on the i29: F12), the Wi-Fi of each device over seven days (F3), several i29 on one page (F7), packages with `apk` (tried on a virtual machine with the image; on the i29 the list is read, nothing installed yet: F10).
 **Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
 **Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 
 ## Open defects
 
-Two are followed:
+Three are followed:
 
 | ID | What happens | What is known | Next |
 |---|---|---|---|
-| **D18** | **`i29prod` starts one helper program in its life, then no other.** The first is the copy of the settings, five minutes after the start. After it, the radios are no longer turned down nor off when they are too hot (`i29-thermal --once`), and a changed setting is copied outside `/overlay` at the next start only | Since T245 (`78a70c4`, images 18.1 to `v6.2`, so on the i29). Found by a test, and read in `libubox`: it reaps the ended program first, and `i29prod` waited for it for ever. **Not touched:** the processor is still slowed down when it is hot, and the alert at 95 °C still comes. The radios have never been seen over 83 °C (§22); they are turned down at 110 and off at 120 | Corrected by T262, proven in a container of OpenWrt 25.12. Closed when an image with it is on the i29 and `i29-cfgbackup status` shows a new copy ten minutes after a change |
+| **D18** | **`i29prod` starts one helper program in its life, then no other.** The first is the copy of the settings, five minutes after the start. After it, the radios are no longer turned down nor off when they are too hot (`i29-thermal --once`), and a changed setting is copied outside `/overlay` at the next start only | Since T245 (`78a70c4`, images 18.1 to `v6.2`). Found by a test, and read in `libubox`: it reaps the ended program first, and `i29prod` waited for it for ever. **Not touched:** the processor is still slowed down when it is hot, and the alert at 95 °C still comes. The radios have never been seen over 83 °C (§22); they are turned down at 110 and off at 120 | Corrected by T262, on the i29 since 2027-01-01: a new copy seven minutes after the start, where the last one was three days old (HWF §66). That was the first copy of `i29prod`. Closed when a **second** one follows a change ten minutes later (E89) |
+| **D19** | **An update from `/pro/` does not install the image:** the i29 restarts on the system that it had, with its settings. Nothing is damaged | Since T262 (`5ee4cf9`): `026e9a6`, on the i29, and the image of T265 (`fa05d43`). When all goes well `sysupgrade` ends with an error, as `procd` never answers it; the page took it for a failure and erased the image, which is read a few seconds later. Found on the virtual machine: no test installed from the page. `sysupgrade` over SSH is not concerned | Corrected by T267. Both gates now install from the page. Until an image with it is on the i29: [by SSH](guides/I29_TRIALS.md#to-install-an-image) |
 | **T257** | Rare switch buffers left unreturned (`-71`) after a Wi-Fi chip recovery with `tx_frames=2048` (reclaimed on reboot) | Recovery itself is freeze-free (`4.1 s`, `0` freeze, HWF §63, §65). The count is in `/pro/`, and the health guard says each new one once | A cause that explains both losses, and its correction, off by default: simulator only (`datapath/0030`). Left: E88 on the i29 |
 
 ### If D7 comes back

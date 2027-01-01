@@ -22,6 +22,7 @@ on:
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_COPY: https://github.com/morgeek/openwrt-tp-link-ax50.git   # when the first one does not answer (A15)
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # same as research-kernel-xrx500.yml
 
 jobs:
@@ -35,9 +36,14 @@ jobs:
       - name: Calibration parsers of both drivers on synthetic files (ASan, UBSan)
         run: python3 tests/test_wav600_cal_check.py
 
+  # Each part on a computer of its own: one after the other they took 50 minutes on 2026-12-31, before the client mode (W12)
   mock:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90      # 50 minutes on 2026-12-31
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1:1", "1:0", "0:1 0:0", "1:1:client 1:0:client", "path"]      # firmware of the i29 (1) or of the AX50, with the switch or without
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,10 +52,8 @@ jobs:
 
       - name: Fetch the port at the pinned commit and apply the driver patches
         run: |
-          git init -q port && cd port
-          git remote add origin "$PORT_REPO"
-          git fetch -q --depth 1 origin "$PORT_SHA"
-          git checkout -q FETCH_HEAD
+          sh i29/research/kernel-6.12/port/fetch.sh port
+          cd port
           git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
 
       # Some of them change the Wi-Fi driver too (0012, 0020): every test below runs on the code of the image
@@ -62,21 +66,26 @@ jobs:
       - name: Build the test kernel, hostapd and the userland
         run: docker build -t wave600-mock i29/research/kernel-6.12/wave600-gen6b/mock
 
-      - name: Scenario (i29 and AX50 firmware interfaces, with and without the switch)
+      - name: The driver on the fake firmware, ${{ matrix.part }}
+        if: matrix.part != 'path'
+        env:
+          PART: ${{ matrix.part }}
         run: |
           set -o pipefail
           F=/port/target/linux/lantiq/files
           docker run --rm -v "$PWD/port:/port:ro" -v "$PWD/i29:/i29:ro" wave600-mock \
             sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh "$F/drivers/net/wireless/intel/wave600" \
-            "$F/drivers/net/ethernet/grx500-datapath.c" "$F/include/linux/grx500-dcdp.h" | tee mock.log
+            "$F/drivers/net/ethernet/grx500-datapath.c" "$F/include/linux/grx500-dcdp.h" $PART | tee mock.log
           grep -a -E "^SCENARIO" mock.log | while read -r l; do echo "::notice title=wave600 mock::$l"; done
 
       - name: Hardware bridge (offload/) in QEMU
+        if: matrix.part == 'path'
         run: |
           docker run --rm $([ ! -w /dev/kvm ] || echo --device /dev/kvm) -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" wave600-mock \
             sh /r/research/kernel-6.12/offload/test/run.sh /port
 
       - name: Packet path (datapath/) in QEMU
+        if: matrix.part == 'path'
         run: |
           docker run --rm $([ ! -w /dev/kvm ] || echo --device /dev/kvm) -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" wave600-mock \
             sh /r/research/kernel-6.12/datapath/test/run.sh /port
@@ -93,10 +102,8 @@ jobs:
 
       - name: Fetch the port at the pinned commit and apply the driver patches
         run: |
-          git init -q port && cd port
-          git remote add origin "$PORT_REPO"
-          git fetch -q --depth 1 origin "$PORT_SHA"
-          git checkout -q FETCH_HEAD
+          sh i29/research/kernel-6.12/port/fetch.sh port
+          cd port
           git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
 
       # Some of them change the Wi-Fi driver too (0012, 0020): every test below runs on the code of the image
@@ -135,11 +142,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the port at the pinned commit and apply all patches
         run: |
-          (git init -q port && cd port &&
-            git remote add origin "$PORT_REPO" &&
-            git fetch -q --depth 1 origin "$PORT_SHA" &&
-            git checkout -q FETCH_HEAD &&
-            git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch)
+          sh i29/research/kernel-6.12/port/fetch.sh port
+          (cd port && git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch)
           for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
             patch -d port -p1 -F0 -N -s < "$p"
           done

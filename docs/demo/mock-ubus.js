@@ -113,7 +113,7 @@
   var auditRows = [{ ts: nowSec - 120, action: 'setRadioConfig', detail: 'band=24g ch=11 ht=VHT20 tx=14' }];
   var knownMacs = ['a4:83:e7:11:22:33'];
   var steering = { enable: true, en_btm: true, dot11r: false, dot11k: false, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
-  var wifiSched = { enabled: false, target: 'guest', off_hour: 0, on_hour: 7 };
+  var wifiSched = { enabled: false, target: 'guest', off_hour: 0, on_hour: 7, networks: {} };
   var radioCfg = {
     '5g': { channel: '36', htmode: 'VHT80', mode: 'anacax', txpower: 16, min_txpower: 8, max_txpower: 16, country: 'FR', disabled: false },
     '24g': { channel: '1', htmode: 'VHT20', mode: 'gnax', txpower: 14, min_txpower: 8, max_txpower: 14, country: 'FR', disabled: false }
@@ -152,11 +152,19 @@
     san: 'DNS:i29-ap.lan', not_before: '2026-12-01 00:00:00', not_after: '2028-12-01 00:00:00',
     days_left: 719, self_signed: true, spki_sha256: 'sha256//Hl4x7sEwBmAzCoj/O5o4pQXAnwjlqKpHVghJfGu+dL4='
   };
-  var devMode = {
-    mode: 'ap', wan_ifname: 'eth1', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '',
-    wan_vlan: 0, lan_vlan: 0, lan_proto: 'static', lan_ip: '192.168.1.7', lan_mask: '255.255.255.0', lan_gw: '192.168.1.1', lan_dns: '192.168.1.1',
-    dhcp_enabled: false, dhcp_start: 100, dhcp_limit: 150, wizard_done: true, pppoe_supported: false
-  };
+  // The two ways of use, as mode_methods.lua keeps them: the one that is left waits with its settings
+  var apMode = { saved: true, lan_proto: 'static', lan_ip: '192.168.1.7', lan_mask: '255.255.255.0', lan_gw: '192.168.1.1', lan_dns: '192.168.1.1' };
+  var rtMode = { saved: false, wan_port: 'lan0', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '', wan_vlan: 0, lan_vlan: 0, pppoe_user: '', pppoe_pass_set: false, lan_ip: '192.168.10.1', lan_mask: '255.255.255.0', ipv6: true, wan_admin: false, dhcp_start: 100, dhcp_limit: 150 };
+  var clMode = { saved: false, wifi_band: '5g', wifi_ssid: '', wifi_sec: 'psk2', wifi_key_set: false, sockets: 'lan1', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '', lan_ip: '192.168.10.1', lan_mask: '255.255.255.0', ipv6: true, wan_admin: false, dhcp_start: 100, dhcp_limit: 150 };
+  var modeNow = 'ap', wizardDone = true;
+  function devMode() {
+    var rt = modeNow !== 'ap', cl = modeNow === 'client', own = cl ? clMode : rt ? rtMode : apMode;
+    return {
+      mode: modeNow, wan_ifname: cl ? 'wifi-' + clMode.wifi_band : rt ? rtMode.wan_port : 'lan1', wan_proto: (cl ? clMode : rtMode).wan_proto, lan_proto: rt ? 'static' : apMode.lan_proto, lan_ip: own.lan_ip, lan_mask: own.lan_mask,
+      dhcp_enabled: rt, dhcp_start: rtMode.dhcp_start, dhcp_limit: rtMode.dhcp_limit, wizard_done: wizardDone, pppoe_supported: true,
+      vlans_on: false, gateway_port: rt ? undefined : 'lan0', profiles: { ap: Object.assign({}, apMode), router: Object.assign({}, rtMode), client: Object.assign({}, clMode) }
+    };
+  }
 
   var mqttCfg = {
     enabled: true, host: '192.168.1.20', port: 1883, username: 'i29', has_password: true, name: 'Tenda i29',
@@ -172,6 +180,15 @@
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
     if (obj === 'i29prod' && method === 'getStats') return { version: '2.6.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, fast_forks: 0, caps: { eip97: true, nl80211: true } };
+    if (obj === 'i29prod' && method === 'getStory') {
+      var midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+      return { mac: args.mac, known: true, events: [['join', '', -61, 1900], ['gone', 'silent', -84, 9000], ['move', '', -66, 21000], ['drop', 'silent', -79, 30000], ['join', '', -58, 70000], ['gone', 'left', -60, 99000]].map(function (e) {
+        return { ts: Math.floor(Date.now() / 1000) - e[3], what: e[0], why: e[1], band: '5 GHz', signal: e[2] };
+      }), days: [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+        var d = new Date(midnight.getTime() - i * 86400000 + 43200000);
+        return { day: d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), sec: i ? 61200 - i * 2900 : 24000, sec_5g: i ? 50000 - i * 5000 : 24000, joins: 2, drops: i === 2 ? 3 : 0, signal_avg: -60 - i, signal_min: -79 - i };
+      }) };
+    }
     if (obj === 'i29prod' && method === 'resetNdr') return { ok: true };
     if (obj === 'i29prod' && method === 'getHealth') return { ok: true, platform: 'owrt', alerts: [], checks: { thermal_guard: true, temp_ok: true, watchdog: true, steerd: true, mem_ok: true, overlay_ok: true } };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
@@ -194,13 +211,13 @@
       st.primary_ssids = primarySsids;
       st.mac_filter = macFilter;
       st.multi_psk = multiPsk;
-      st.device_mode = devMode;
+      st.device_mode = devMode();
       return st;
     }
     if (obj === 'i29pro' && method === 'getRoamingEvents') return { events: [{ time: '22:41:10', band: '5 GHz', event: 'btm', hostname: 'phone-wifi6.lan', mac: '34:23:ba:44:55:66', ifname: 'wlan2.1', detail: 'BSS Transition accepted (-59 dBm)' }, { time: '22:18:04', band: '5 GHz', event: 'connected', hostname: 'studio-laptop.lan', mac: '3c:97:0e:aa:bb:cc', ifname: 'wlan2.1', detail: '802.11ax 80 MHz' }] };
     if (obj === 'i29pro' && method === 'getProcesses') return { total: 4, list: [{ pid: 2810, state: 'S', vm_rss_kb: 964, vm_size_kb: 1700, cmd: '/usr/sbin/i29prod' }, { pid: 2767, state: 'S', vm_rss_kb: 1392, vm_size_kb: 2352, cmd: '/usr/sbin/uhttpd -f -h /www' }, { pid: 1678, state: 'S', vm_rss_kb: 1364, vm_size_kb: 2324, cmd: '/sbin/rpcd -s /var/run/ubus/ubus.sock' }, { pid: 4191, state: 'S', vm_rss_kb: 2072, vm_size_kb: 3068, cmd: '/sbin/usteerd' }] };
     if (obj === 'i29pro' && (method === 'getLogs' || method === 'getDmesg')) return { lines: ['[demo] i29prod: started, nl80211, 0 forks in the fast loop', '[demo] hostapd: wlan2.1: AP-STA-CONNECTED a4:83:e7:11:22:33', '[demo] netifd: Network device \'lan0\' link is up'] };
-    if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], routes6: [{ iface: 'br-lan', dest: 'fe80::/64', gateway: '-', metric: 256 }, { iface: 'br-lan', dest: 'fd00::/64', gateway: '-', metric: 256 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], neigh6: [{ ip: 'fe80::1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan', state: 'REACHABLE', router: true }, { ip: 'fd00::10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan', state: 'STALE', router: false }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: lanCfg.ipaddr, netmask: lanCfg.netmask, proto: lanCfg.proto, gateway: lanCfg.gateway, dns: lanCfg.dns, ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', ipv6_addrs: ['fd00::7/64', 'fe80::5ad9:d5ff:fe00:1/64'], rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], device_mode: devMode, ipv6_config: ipv6Cfg, dns_services: { dnsmasq_running: devMode.dhcp_enabled, dnsmasq_enabled: devMode.dhcp_enabled, doh_running: false, doh_enabled: false, upstream_dns: lanCfg.dns }, static_hosts: [{ ip: lanCfg.ipaddr, names: 'i29-ap' }] };
+    if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], routes6: [{ iface: 'br-lan', dest: 'fe80::/64', gateway: '-', metric: 256 }, { iface: 'br-lan', dest: 'fd00::/64', gateway: '-', metric: 256 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], neigh6: [{ ip: 'fe80::1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan', state: 'REACHABLE', router: true }, { ip: 'fd00::10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan', state: 'STALE', router: false }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: lanCfg.ipaddr, netmask: lanCfg.netmask, proto: lanCfg.proto, gateway: lanCfg.gateway, dns: lanCfg.dns, ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', ipv6_addrs: ['fd00::7/64', 'fe80::5ad9:d5ff:fe00:1/64'], rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], device_mode: devMode(), ipv6_config: ipv6Cfg, dns_services: { dnsmasq_running: devMode.dhcp_enabled, dnsmasq_enabled: devMode.dhcp_enabled, doh_running: false, doh_enabled: false, upstream_dns: lanCfg.dns }, static_hosts: [{ ip: lanCfg.ipaddr, names: 'i29-ap' }] };
     if (obj === 'i29pro' && method === 'getHardwareOverview') {
       return {
         gswip_storm: storm,
@@ -217,7 +234,7 @@
     if (obj === 'i29pro' && method === 'getAutoChannel') return { ok: true, enabled: false };
     if (obj === 'i29pro' && method === 'setAutoChannel') return { ok: true, enabled: !!args.enabled };
     if (obj === 'i29pro' && method === 'getTrafficSummary') return { ok: true, flows: 24, total_bytes: 5842000, categories: [{ name: 'HTTPS/QUIC', flows: 14, bytes: 4120000 }, { name: 'MQTT/IoT', flows: 2, bytes: 1480000 }, { name: 'DNS', flows: 6, bytes: 182000 }, { name: 'NTP', flows: 2, bytes: 60000 }], clients: [{ ip: '192.168.1.10', flows: 12, bytes: 3900000 }] };
-    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: devMode.mode || 'ap', sta_supported: false, wpa_supplicant: false };
+    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: modeNow, sta_supported: true, wpa_supplicant: true, link: modeNow === 'client' ? { connected: true, ssid: clMode.wifi_ssid, freq: clMode.wifi_band === '5g' ? (window.clFreq || 5180) : 2437, signal: -54, ip: '192.168.1.57' } : undefined };
     if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };
     if (obj === 'i29pro' && method === 'manageDhcpLease') return { ok: true, action: args.action || 'add' };
     if (obj === 'i29pro' && method === 'scanRf') {
@@ -248,7 +265,10 @@
       return { ok: true };
     }
     if (obj === 'i29pro' && method === 'setWifiSchedule') {
-      wifiSched = { enabled: !!args.enabled, target: args.target === 'all' ? 'all' : 'guest', off_hour: Number(args.off_hour) || 0, on_hour: Number(args.on_hour) || 7 };
+      if (/^radio[01]_\d$/.test(args.target)) {
+        if (args.enabled) wifiSched.networks[args.target] = { off_hour: Number(args.off_hour), on_hour: Number(args.on_hour) };
+        else delete wifiSched.networks[args.target];
+      } else wifiSched = { enabled: !!args.enabled, target: args.target === 'all' ? 'all' : 'guest', off_hour: Number(args.off_hour), on_hour: Number(args.on_hour), networks: wifiSched.networks };
       return { ok: true, wifi_schedule: wifiSched };
     }
     if (obj === 'i29pro' && method === 'setSsidEnabled') {
@@ -357,16 +377,18 @@
       return { ok: true, started: true };
     }
     if (obj === 'i29pro' && method === 'setDeviceMode') {
-      devMode = Object.assign({}, devMode, {
-        mode: args.mode === 'router' ? 'router' : 'ap',
-        wan_proto: args.wan_proto || 'dhcp',
-        wan_vlan: Number(args.wan_vlan) || 0,
-        lan_vlan: Number(args.lan_vlan) || 0,
-        lan_proto: args.lan_proto || 'static',
-        lan_ip: args.lan_ip || '192.168.10.1',
-        dhcp_enabled: args.mode === 'router'
-      });
-      return { ok: true, mode: devMode.mode, guard_armed: true };
+      window.lastMode = args;
+      var to = args.mode === 'router' ? rtMode : args.mode === 'client' ? clMode : apMode;
+      if (to === clMode && modeNow === 'ap' && args.sockets !== 'lan1' && !args.force) return { ok: false, reason: 'gateway_side', port: 'lan0', error: 'The box is on the socket LAN0' };
+      if (to === clMode && args.wifi_sec !== 'none' && !args.wifi_key && !(clMode.wifi_key_set && clMode.wifi_ssid === args.wifi_ssid)) return { ok: false, reason: 'wifi_key', error: 'Type the password of the Wi-Fi network to join' };
+      if (to === rtMode && modeNow === 'ap' && args.wan_port !== 'lan0' && !args.force) return { ok: false, reason: 'gateway_side', port: 'lan0', error: 'The box is on the socket LAN0' };
+      if (to !== apMode && /^192\.168\.1\./.test(args.lan_ip)) return { ok: false, reason: 'same_subnet', network: '192.168.1.7/24', error: 'The same network on both sides' };
+      Object.keys(to).forEach(function (k) { if (args[k] !== undefined) to[k] = args[k]; });
+      if (args.pppoe_pass) rtMode.pppoe_pass_set = true;
+      if (to === clMode) clMode.wifi_key_set = args.wifi_sec !== 'none';
+      to.saved = true;
+      modeNow = args.mode;
+      return { ok: true, mode: modeNow, guard_armed: true, remaining_sec: 300, target_ip: to === apMode && to.lan_proto === 'dhcp' ? undefined : to.lan_ip };
     }
     if (obj === 'i29pro' && method === 'getStaDetails') {
       var st = stas.find(function (x) { return x.mac === (args.mac || '').toLowerCase(); }) || stas[0];
@@ -448,6 +470,12 @@
       return { ok: true, entries: auditRows.slice() };
     }
     if (obj === 'i29pro' && method === 'manageFleetPeers') {
+      if (args.action === 'code') return { ok: true, host: '192.168.1.6', code: 'i29-1-MTkyLjE2OC4xLjYKNDQzCmRlbW8' };
+      if (args.action === 'add_code') {
+        window.lastFleetCode = args.code;
+        if (!/^i29-1-[\w-]{20,}$/.test(args.code || '')) return { ok: false, error: 'This is not a whole pairing code: copy it again' };
+        args = { action: 'add', host: '192.168.1.10', port: 443, name: 'i29-cellar', pin: 'sha256//tqxuj+UoLqpUQAUYoGlXVuJNHVTCxGDcWtkFfHAexTM=' };
+      }
       if ((args.action === 'add' || args.action === 'set_pin') && !/^sha256\/\/[A-Za-z0-9+\/]{43}=$/.test(args.pin || '')) return { ok: false, error: 'Invalid SPKI pin' };
       if (args.action === 'set_pin') {
         fleetPeers.forEach(function (x) { if (x.id === args.id) x.has_pin = true; });
@@ -463,15 +491,9 @@
     if (obj === 'i29pro' && method === 'pollFleetPeers') {
       return { ok: true, peers: fleetPeers.map(function (p) { if (!p.has_pin) return { id: p.id, name: p.name, host: p.host, port: p.port, online: false, error: 'pin_required' }; return { id: p.id, name: p.name, host: p.host, port: p.port, online: true, temp_c: 72, cpu_pct: 8, clients: 4, ch5: '44', ch24: '6' }; }) };
     }
-    if (obj === 'i29pro' && method === 'csaSwitchChannel') {
-      var cb = args.band === '24g' ? '24g' : '5g';
-      var chNum = Number(args.channel) || (cb === '5g' ? 36 : 11);
-      radioCfg[cb].channel = String(chNum);
-      return { ok: true, output: 'OK', freq: cb === '5g' ? (5000 + chNum * 5) : (2407 + chNum * 5), bw_mhz: cb === '5g' ? 80 : 20, center_freq1: 5210, persisted: !!args.persist };
-    }
     if (obj === 'i29pro' && method === 'setWizardDone') {
-      devMode.wizard_done = (args.done !== false);
-      return { ok: true, wizard_done: devMode.wizard_done };
+      wizardDone = (args.done !== false);
+      return { ok: true, wizard_done: wizardDone };
     }
     if (obj === 'i29pro' && method === 'manageNdr') {
       if (args.action === 'trust_dhcp' && args.ip && dhcpAllow.indexOf(args.ip) === -1) dhcpAllow.push(args.ip);
@@ -553,9 +575,10 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
-      snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
-      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true
+      router_mode: true, router_on: false, ap_on: true, wan_mac: false, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
+      snmp: false, acme: false, fleet: false, night_channel: false, client_mode: false, radius: false, csa: false, radar: false, country: false,
+      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true,
+      trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off', beamforming: 'off', address_first: 'off', snmp: 'off', fleet: 'off', acme: 'off', client: 'off' }
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60, action: 'alert', fails_before_action: 3, wifi_off: false },
@@ -564,13 +587,18 @@
     utc: '+0000', tz: 'GMT0',
     lb: { enabled: false, max_clients: 64, kick_below_rssi: -82 },
     rates: {},
-    cpu: 'default'
+    cpu: 'default',
+    snmp: { installed: true, enabled: false, running: false, description: 'i29 Pro', sys_location: '', ro_community: '' }
   };
   // &demo_trials=1: what a trial opens (a line in /etc/i29pro_trials.conf, a parameter of the driver)
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks'].forEach(function (c) { OW.caps[c] = true; });
-  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country', 'snmp', 'fleet', 'acme', 'client_mode'].forEach(function (c) { OW.caps[c] = true; });
+  var ROUTER = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1 };   // what a router has
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
-    if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
+    if (m === 'setSnmpConfig' && OW.caps.snmp) { window.lastSnmp = a; OW.snmp = { installed: true, enabled: !!a.enabled, running: !!a.enabled, description: a.description, sys_location: a.sys_location, ro_community: a.ro_community }; return a.enabled && !a.ro_community ? { ok: false, error: 'Choose a community: 8 to 32 letters, digits, - or _' } : { ok: true }; }
+    if (m === 'getStatus') { OW.caps.router_on = modeNow !== 'ap'; OW.caps.ap_on = !OW.caps.router_on; OW.caps.wan_mac = modeNow === 'router'; }
+    if (m === 'setWanMacClone' && modeNow === 'client') return { ok: false, error: 'Not available while the i29 is a client' };
+    if (REFUSED[m] && !(modeNow !== 'ap' && ROUTER[m])) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
     if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), action: a.action || 'alert', fails_before_action: a.fails_before_action || 3, wifi_off: false, state: a.enabled ? 'up' : undefined };
       if (a.enabled && a.ip1 === '192.0.2.1') { OW.uplink.state = 'down'; OW.uplink.wifi_off = a.action === 'wifi_off'; } // an address of the documentation: nobody answers
@@ -579,10 +607,17 @@
     if (m === 'setLoadBalance') { OW.lb = { enabled: !!a.enabled, max_clients: a.max_clients, kick_below_rssi: a.kick_below_rssi }; return { ok: true }; }
     if (m === 'getQosConfig') return { ok: true, nets: OW.rates };
     if (m === 'setQosConfig') { OW.rates[a.section] = { down_kbps: a.down_kbps, up_kbps: a.up_kbps, dev_down_kbps: a.dev_down_kbps, dev_up_kbps: a.dev_up_kbps, on_air: a.section !== 'radio0_1', live: a.section !== 'radio0_1' }; window.lastRates = a; return { ok: true, section: a.section }; }
-    if (m === 'getExtendedStatus') return { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
+    if (m === 'getExtendedStatus') return { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb, snmp: OW.snmp };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (m === 'setWifiTuning') window.lastTuning = a;
+    if (m === 'setTrial') {
+      var opens = { csa: ['csa'], rts: ['rts'], modes: ['modes', 'wmm_switch'], networks: ['more_networks'], night_channel: ['night_channel'], uapsd: [], beamforming: [], address_first: [], snmp: ['snmp'], fleet: ['fleet'], acme: ['acme'] }[a.name];
+      if (!opens) return { ok: false, error: 'This system has no trial of this name' };
+      opens.forEach(function (c) { OW.caps[c] = !!a.on; });
+      OW.caps.trials[a.name] = a.name === 'uapsd' || a.name === 'beamforming' ? 'restart' : a.on ? 'on' : 'off';
+      return { ok: true, name: a.name, state: OW.caps.trials[a.name] };
+    }
     if (m === 'setMaxClients') { OW.caps.max_clients = a.max_clients; return { ok: true, max_clients: a.max_clients }; }
     if (m === 'setBandSteering') { OW.steer = !!a.enable; window.lastSteer = a; }
     if (m === 'restoreBackup') return { ok: true, entries: 12, guard_armed: true, replaced: [{ radio: 'radio1', option: 'channel', from: '100', to: '36' }] };
@@ -599,7 +634,7 @@
     });
     if (body.thermal) { body.thermal.low_c = 110; body.thermal.high_c = 115; delete body.thermal.rf24_temp_c; delete body.thermal.rf5_temp_c; }
     if (body.live_events) body.live_events.forEach(function (e) { e.detail = e.detail.replace('eth1', 'lan0'); });
-    if (m === 'getStats') { body.version = '2.8.0'; body.caps = { eip97: false, nl80211: true }; }
+    if (m === 'getStats') { body.version = '2.9.0'; body.caps = { eip97: false, nl80211: true }; }
     if (m === 'getRadioAdvanced') Object.keys(body.radios).forEach(function (b) {
       var r = body.radios[b]; body.radios[b] = { ifname: r.ifname, channel: r.channel, freq: r.freq, bw_mhz: r.bw_mhz, tx_ant: r.tx_ant, rx_ant: r.rx_ant, dfs_chan: false, dfs_radar_events: [] };
     });
@@ -633,7 +668,7 @@
         Object.assign(primarySsids[a.band], { encryption: 'wpa2', auth_server: a.auth_server, auth_port: a.auth_port });
         extra = { ok: true, band: a.band, demo: true };
       }
-      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
+      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setLoadBalance' || m === 'setSnmpConfig' ) extra = { ok: true, demo: true };
       else if (m === 'getFirmwareUpgrade') extra = { ok: true, running: false, failed: false };
       else if (m === 'setSettingsCopy') {
         health.alerts = health.alerts.filter(function (x) { return x.indexOf('not put back') === -1; });

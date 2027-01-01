@@ -12,9 +12,25 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, by its name on a line of `/etc/i29pro_trials.conf`: `echo rts >> /etc/i29pro_trials.conf`, then load `/pro/` again. An upgrade keeps the file; without it, all is closed again. The names: `rts` (E86), `modes` (E91), `networks` (E93).
+6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `fleet` (E121), `acme` (E122), `client` (E130), `night_channel` (E96), `radar` (E66); three are parameters of the driver, in `/etc/modules.d/60-wave600-wifi`: `uapsd=1` (E97) and `beamforming=1` (E102), which need a restart, and `address_first=1` (E101).
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
+
+## In which order
+
+After the installation (E50). The agent is the one beside the i29, on its network, with the maintainer's word for the trials of that day; the rest is done in `/pro/` and with a phone. Each step can wait for another day, and each trial can be left out: what it opens then stays closed.
+
+| Step | Who | Which trials, in this order | What the house notices |
+|---|---|---|---|
+| **1. The day of the installation** | The agent | E1, E50, E89, E82 | The four minutes of the installation; the Wi-Fi, 5 s twice |
+| **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E85, E120, E123 | Nothing |
+| **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
+| **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
+| **5. Nights and days that go by** | Nobody | E96, E79, E49, E26, E105, E19, E15 | Nothing |
+| **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E100, E130 | Cuts of some minutes |
+| **7. With something more** | The maintainer | A second i29: E103, E121. A domain at Cloudflare: E122. Home Assistant: E30. The NAS: E31. An i29 that still has Tenda's system, with the console: E110 | Nothing |
+| **8. The long runs**, on the image that will be released | Nobody | [E60 to E65](#the-long-runs) | The last three |
+| **9. Last** | The maintainer, `J1` connected | [E48, E70 to E72](#last) | The whole i29, half an hour |
 
 **To hold a device on 2.4 GHz:** both bands have the same name, and `usteer` invites to 5 GHz a device heard at -60 dBm or better. Stop `usteer`, and refuse this one device on 5 GHz for 33 minutes: `ubus call hostapd.phy1-ap0 del_client`, with `ban_time` 2000000
 (milliseconds; **2400000 is ignored without an error**, check with `list_bans`). Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
@@ -34,6 +50,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Scan of the radio during a call | A scan with 15 devices connected, nobody lost (HWF §65) | E73 |
 | Scan that finds the neighbours | One network only, before the longer wait of `0058` (W24) | E85 |
 | RTS threshold | Nothing. `/pro/` hides it | E86 |
+| A change of channel that the devices follow (CSA) | Nothing. Without it they lose the Wi-Fi for some seconds | E99 |
 | Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
 | More than two networks on a band | Two on 2.4 GHz (HWF §65). `/pro/` offers no third one | E93 |
 | Speed limits of a network and of each device | The former one, for a whole band, was set and read back (HWF, E34); no speed measured under it | E94 |
@@ -60,10 +77,16 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | *Connection Watch* that acts | Off. It has warned on the i29 (HWF, E34), it has never had to act | E95 |
 | Automatic channel at night (hidden) | Off. Nothing: until T265 it could not work | E96 |
 | U-APSD (`uapsd` of the driver) | Off. It has never been announced on the i29 | E97 |
-| 802.11r | It is there, off. Nothing | None yet (F1) |
+| 802.11r, between two i29 | It is there, off. Nothing. On simulated radios a phone walks from one to the other without a pause that is heard | E103 |
+| Beam forming on 5 GHz (`beamforming` of the driver) | Nothing: the driver told the chip not to | E102 |
+| A network for the smart devices, which reach two addresses of the home only | The filter on the guest network (HWF §65) | E104 |
+| The Wi-Fi of a device over seven days | Nothing: an image of T268 | E105 |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
-| Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
+| SNMP (hidden) | Nothing | E120 |
+| Several i29 on one page (hidden) | Nothing | E121: an i29 reads itself, then a second one |
+| A certificate of Let's Encrypt (hidden) | Nothing | E122 |
+| A package of OpenWrt | The list, its signature (HWF §55) | E123 |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
 
@@ -74,7 +97,7 @@ In this order, on the maintainer's word for that commit. The result is one secti
 | # | What | Must be seen | Line |
 |---|---|---|---|
 | **E1** | Before the installation, ten minutes after it, and after the last line of this table, below | `== 0 failure(s)`. The commit is the one of the CI | R12, R15 |
-| **E50** | The installation, from `/pro/` (*System & Startup*, *Firmware Upgrade & Factory Reset*). By SSH: [below](#to-install-an-image) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
+| **E50** | The installation, from `/pro/` (*System & Startup*, *Firmware Upgrade & Factory Reset*). By SSH: [below](#to-install-an-image), **the only way from `026e9a6` and from `fa05d43`** ([D19](../STATUS.md#open-defects)) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
 | **E89** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
 | **E45** | Two phones, one on the guest network of each band, *Block Home LAN* on. Then the Wi-Fi restarted (*Apply* on the same form), and the same again | Both have the Internet. Neither reaches the other, nor a device of the house. `right_auto` says `on` all along: only a VLAN ID makes it wait | W5, W6 |
 | **E87** | `/pro/`, *Wi-Fi*, *Edit* on *Main 5 GHz*, *Band*: *Both bands*, *Max Clients* 60, *Apply*, then *Confirm* once. The way back: do not confirm, or 64 in the same card | The Wi-Fi goes away once, not twice. *Edit* shows 60 on each band, and the names and passphrases are as before | U1 |
@@ -126,6 +149,10 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 | **E78** | A large file through `copy_prepare`, below | S15 |
 | **E79** | The signal of a phone that walks away while it downloads, and the failed frames of a device that does nothing, below | T163, W23 |
 | **E85** | A scan with the byte of Intel's driver, below | W24 |
+| **E120** | SNMP, below. An image with `mini_snmpd` | F7b |
+| **E121** | The other i29s, below. An image with `i29-acme`. One i29 is enough to begin | F7 |
+| **E122** | A certificate of Let's Encrypt, below. The same image, and a name of your own whose DNS is at Cloudflare | F7 |
+| **E123** | A package of OpenWrt and a kernel module of our build, below | F10 |
 
 **E2.** One line every five minutes, kept by the computer. The computer must not go to sleep (`caffeinate -i` in front, on a Mac):
 
@@ -240,6 +267,58 @@ cat $P; dmesg | grep -cE 'APP_FATAL|RECOVERY'                                   
 
 Three networks or more with 1, one or none with 0: it is the answer, 1 becomes the default and F4 can start. The same with both: 0 stays, W24 looks elsewhere. If the number of `APP_FATAL` moves, stop there. The names of the neighbours are not written down.
 
+**E120.** From a Linux machine of the house with `snmpget` (`apt install snmp` on Debian, `apk add net-snmp-tools` on Alpine, in a container of the NAS too). `house-word_1` stands for a community of your choice, which is not a password of anything else: it travels in clear.
+
+```sh
+ssh root@ROUTER 'echo snmp >> /etc/i29pro_trials.conf'           # then load /pro/ again
+ssh root@ROUTER 'pidof mini-snmpd'                               # nothing: it is off
+```
+
+In `/pro/`, *System & Startup*, *SNMP*: the community, *Enable SNMP*, *Apply*. Then from the other machine:
+
+```sh
+snmpget -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.1.5.0 .1.3.6.1.2.1.1.3.0     # the name and the uptime
+snmpwalk -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.2.2.1.2       # the interfaces: br-lan, lan0, lan1, the networks
+snmpwalk -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.2.2.1.10      # the bytes received by each: twice, they go up
+snmpget -v 2c -c another-word ROUTER .1.3.6.1.2.1.1.5.0          # an error, no value
+ssh root@ROUTER 'grep VmRSS /proc/$(pidof mini-snmpd)/status'    # about 1,300 kB
+```
+
+The first command from a phone or a computer of a guest network gets no answer. After a restart of the i29 the readings are there again. The way back: the box off, *Apply*; `pidof mini-snmpd` prints nothing.
+
+**E121.** With one i29 first. Open the trial, load `/pro/` again, and go to *Wi-Fi*, *802.11k Neighbors*, *My other i29s*:
+
+```sh
+ssh root@ROUTER 'echo fleet >> /etc/i29pro_trials.conf'
+```
+
+1. *Code of this i29*, copy it, paste it in *Code of the other i29*, *Add*. The i29 is in its own list, `ONLINE`, with the temperature, the load and the channels that *Overview* shows. Cut the last letter of the code: it is refused.
+2. In *Admin & Security*, *Monitoring & Audit*, *Prometheus Token*, set another token: the line says `CODE REFUSED`, and a new code puts it right. A program that reads `/cgi-bin/metrics` needs the new token too.
+3. With a second i29 on the same network and the same image: its code goes in this one. Cut its power: the line is no longer `ONLINE` after *Read Again*, and comes back with it.
+
+The way back: *Remove* on each line. The code opens the readings of an i29 and no setting; it is not published.
+
+**E122.** For who has a name (`i29.example.org`) whose DNS is at Cloudflare, with an API token that may edit this zone only. The name points to the address of the i29 in the house; no port is opened. Open the trial with `echo acme >> /etc/i29pro_trials.conf`, then *Admin & Security*, *HTTPS & Certificates*:
+
+1. With *Use Let's Encrypt Staging* ticked: the name, the zone, the token, save, *Issue / Renew Now*. Within three minutes the card says that the certificate is there. The browser still warns: this one is for trials.
+2. Without the box, once more: `https://i29.example.org/pro/` opens without a warning. The pairing code of this i29 (E121) has changed with its key, and does at each renewal.
+
+If the page no longer opens, or to go back to a certificate made by the i29 itself:
+
+```sh
+ssh root@ROUTER 'rm /etc/uhttpd.crt /etc/uhttpd.key; /etc/init.d/uhttpd restart'
+```
+
+**E123.** What installs, and what does not: [the page](OPENWRT_PACKAGES_AND_ROUTER.md#1-openwrt-2512-packages-apk). Never `apk upgrade`.
+
+```sh
+ssh root@ROUTER 'df -k /overlay | tail -1; apk update 2>&1 | tail -1; apk add htop 2>&1 | tail -1'      # OK: ... packages
+ssh -t root@ROUTER htop                                          # the four processors; q to leave
+ssh root@ROUTER 'apk del htop 2>&1 | tail -1; df -k /overlay | tail -1'                                 # about the same room as before
+```
+
+Then, with an image of a build that kept its modules, `kmod-tun` of the same run, as the page says: `ssh root@ROUTER 'modprobe tun; ls -l /dev/net/tun'` shows the device. The way back: `apk del kmod-tun`, and a restart.
+
 ## On any image, not during a watch
 
 | # | What | Cuts | Line |
@@ -261,6 +340,12 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E96** | The automatic channel at night, below | 2.4 GHz, some seconds when its channel changes | F4 |
 | **E97** | U-APSD and the tuning of the radio, below. An image with `0074` | One restart; the Wi-Fi, some seconds at each change | W11 |
 | **E98** | A network with a RADIUS server, below. A phone | 5 GHz for its usual devices, a quarter of an hour | W11 |
+| **E99** | Another channel during a call, below. An image of T268 | The band, some seconds, if a device does not follow | W28 |
+| **E101** | The client of a frame found by its address, below. An image of T268 | Nothing expected | W22 |
+| **E102** | Beam forming on 5 GHz, below. An image with `0077` | One restart; 5 GHz, if the chip does not like it | S9 |
+| **E103** | A phone that walks from one i29 to another, below. **Two i29**, the same image | Nothing expected | F1 |
+| **E100** | The router mode and back, below. An image of T268, a computer on a cable | The whole network of the i29, a minute at each change | F12 |
+| **E130** | The i29 joins the hotspot of a phone, below. An image with `0078`; a computer on a cable | The networks of that band, until it is connected; then they are on its channel | W12 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -308,7 +393,7 @@ ip -4 addr show br-lan.1 | grep -c 'inet '                 # 1: the i29 answers 
 Nobody gives addresses in VLAN 20: give `10.20.0.2/24` to a computer on `LAN1` and `10.20.0.3/24` to one on the guest network. They must reach each other, and neither must reach a device of the house. Then `LAN1` as *trunk* and the computer with a VLAN interface `20`: the same.
 The way back: the VLANs off, *Confirm*. The computer gets an address of the house again, `right_auto` says `on`, and `iperf3` between the cables is back at about 930 Mb/s.
 
-**E66.** The country and a scan cut short passed (HWF §52). What is left is a radar channel. The new channel is not saved: a restart brings the usual one back.
+**E66.** The country and a scan cut short passed (HWF §52). What is left is a radar channel. From `/pro/`: open *Radar channels* in *Functions on Trial*, then channel 52 in the settings of 5 GHz, and *Confirm* once the band is back. By SSH, as here, the new channel is not saved: a restart brings the usual one back.
 
 ```sh
 dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # note the number
@@ -484,6 +569,84 @@ ubus call i29pro setRadiusSsid '{"band":"5g","auth_server":"127.0.0.1","auth_por
 
 `Confirm` in */pro/*. On the phone: the network of 5 GHz, *PEAP*, *MSCHAPV2*, `anne`, a wrong password first, which is refused, then `secret-of-anne`. It has the Internet, and */pro/* shows the network as *WPA-Enterprise* and the phone as *WPA2-Enterprise*. **Way back:** the card of the network, *WPA2-PSK* and the passphrase of before, `Apply`, `Confirm`; then `uci set radius.@radius[0].disabled=1; uci commit radius; /etc/init.d/radius stop; rm /etc/radius/*.pem; cp /rom/etc/radius/users /etc/radius/users`.
 
+**E100.** A time when nobody needs the network. `LAN0/PoE` stays on the box; the computer is on `LAN1`, its Wi-Fi off.
+
+1. In `/pro/`, *Network*, *Operating mode*: **Router**, socket of the box `LAN0/PoE`, *Automatic*, the address proposed, `Apply`. The page says what changes and gives the new address.
+2. Within a minute the computer has an address of the new network (`ipconfig` or `ip addr`), the new address of the page answers, and so does the Internet. `Confirm`.
+3. A phone on the Wi-Fi: the Internet, a page, a call. `ssh` to the new address, then `sh f12_router_bench.sh` ([the tool](../../tools/f12_router_bench.sh)) while a speed test runs: note the speed, *MemAvailable* and the connections. Under 12 MB available: stop there.
+4. *Access point* again, *Automatic*: the computer has an address of the box, the Wi-Fi its devices, the VLANs and the address of the i29 are the ones of before. `Confirm`.
+5. Router once more, without `Confirm`: after five minutes the access point is back by itself.
+
+**Way back:** do nothing for five minutes; or cut the power, the change is undone at the start as long as nobody has confirmed it. PPPoE needs the modem of the provider, or a box that accepts a second session: for who has one.
+
+**E99.** `/pro/`, *System & Startup*, *Functions on Trial*: open *Another channel without a cut*. A phone in a video call, or a computer that pings the gateway, on each band. By SSH, to see it from the side of the i29:
+
+```sh
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                                                   # note the number
+iw dev phy0-ap0 station dump | grep -E '^Station|connected time'                        # who is there, and since when
+```
+
+Then *Wi-Fi*, *Edit* of the radio: another channel and nothing else (11 in place of 6; 44 in place of 36). The page says that the devices move with it.
+
+```sh
+logread | grep -E 'the clients are told|AP-CSA-FINISHED' | tail -n 4                      # Channel 6 -> 11 on phy phy0: the clients are told, then AP-CSA-FINISHED freq=2462
+iw dev phy0-ap0 info | grep channel                                                     # the new channel
+iw dev phy0-ap0 station dump | grep -E '^Station|connected time'                        # the same devices, and their time goes on: they have not joined again
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                                                   # the same number
+```
+
+Passed: the call goes on, at most one second of silence. A device that does not know the announcement joins again by itself in some seconds: write its kind down. Once on each band, then back. A change of width or of mode still restarts the band.
+
+**E101.** The speed through the processors, off, on and off again, from a Wi-Fi 6 device to a server on the cable and back (`iperf3 -c SERVER -t 30`, then `-R`), with as many devices on the band as the house has:
+
+```sh
+P=/sys/module/wave600_wifi/parameters/address_first
+for v in 0 1 0; do echo $v > $P; cat $P; cat /proc/stat | head -n 1; sleep 75; cat /proc/stat | head -n 1; done   # one iperf3 each way in each 75 s
+```
+
+Compared: the speed, and the share of `softirq` (the seventh figure of the line `cpu`) between two lines. Nothing to see with few devices is a result: the switch then stays off.
+
+**E102.** `/pro/`, *System & Startup*, *Functions on Trial*: open *Beam forming on 5 GHz*, then restart the i29. By SSH:
+
+```sh
+iw phy phy1 info | grep -c 'SU Beamformer'      # 2: Wi-Fi 5 and Wi-Fi 6
+dmesg | grep BF_MODE | tail -n 2                # Radio 1: mode=0. Radio 0: mode=4
+```
+
+A speed test from a phone at 2 m, then two rooms away, three times each; the same after the trial is closed and the i29 restarted. Gained: more than 10 % far away, and nothing lost at 2 m. Less than that, and it stays closed. A crash of the firmware turns it off by itself (`dmesg | grep BF_MODE` says 4 again): the trial has failed, close it.
+
+**E103.** The same image and the same network on both i29: name, password, WPA2, *Fast roaming (802.11r)* ticked with the same domain, another channel on each. A call over the Wi-Fi on a phone, and a slow walk from one to the other, three times each way. On the i29 where it arrives:
+
+```sh
+logread -e AP-STA-CONNECTED | tail -n 3         # auth_alg=ft: the fast way. auth_alg=open: the phone does not know it, or did not want it
+```
+
+The call goes on without a word lost. Then an older device of the house: it joins both, as before. If one of them no longer joins, 802.11r goes back off.
+
+**E130.** The i29 joins the hotspot of a phone for ten minutes. From a computer on a cable, with `ssh`; on the phone, the hotspot on, WPA2, if it asks on 5 GHz (for one on 2.4 GHz: `radio0` in place of `radio1`). `NAME` and `PASSPHRASE` are those of the hotspot. Nothing is saved: a restart of the i29 undoes it all.
+
+```sh
+uci set network.wwan=interface; uci set network.wwan.proto=dhcp; uci set network.wwan.metric=50; uci set network.wwan.peerdns=0
+uci set wireless.wwan=wifi-iface; uci set wireless.wwan.device=radio1; uci set wireless.wwan.mode=sta; uci set wireless.wwan.network=wwan
+uci set wireless.wwan.ssid='NAME'; uci set wireless.wwan.encryption=psk2; uci set wireless.wwan.key='PASSPHRASE'
+i29-wifi-reload network; sleep 30
+C=$(ls /sys/class/net | grep -- -sta); iw dev $C link          # Connected, its name, its channel, a signal
+ifstatus wwan | grep -A2 ipv4-address                          # an address given by the phone
+iw dev | grep -E 'Interface|ssid|channel'                      # our own networks of that band are there again, on its channel
+ping -c 20 -I $C $(ifstatus wwan | jsonfilter -e '@.route[0].nexthop')
+logread | grep -E 'recovery|RECOVERY|ASSERT'; dmesg | grep -E 'client network|joins|is connected|is gone|goes to|RECOVERY' | tail -n 20
+```
+
+Good: connected, no answer of `ping` lost or one or two, no restart of the firmware, and the devices of the house back on their network of 5 GHz. Then, each time with `iw dev $C link` and the last line: the hotspot off for a minute, and on again (it must say that it is gone after about 5 s, or **say nothing**: then this firmware hands over no beacon, which has to be known); `iw dev $C scan | grep -c ^BSS`; the same `ping` with `-c 300 -s 1400`, five minutes. A firmware that refuses a message says so at once: write the line down (`ADD_VAP`, `SET_BSS`, `STA_ADD`, or an assert with its three numbers), and take the way back. **Way back:**
+
+```sh
+uci revert wireless; uci revert network; i29-wifi-reload network
+```
+
+The networks are on their channel of before within half a minute. Passed? Then the same from the page, for who wants to keep it: `client` in *Functions on Trial*, and the third card of the setup wizard; the computer on the cable gets its address from the i29 and the Internet through the phone. Then the access point again.
+
+With four addresses (`uci set wireless.wwan.wds=1`, `network=lan`) the other side has to be an access point that knows them, one with OpenWrt and `wds 1`: for who has one, and **never on a network that a cable joins to the same box**: that would be a loop.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -513,12 +676,14 @@ What the maintainer does in `/pro/`, without a command. The form *Confirm within
 | **E36** | The address renewed: *Renew lease* on an iPhone; on Android, forget the network and join it again | An address in less than 5 s, and the Internet | W9 |
 | **E22** | Two phones on the same guest network, with an application that pings | Neither reaches the other. Both have the Internet | W5 |
 | **E24** | *Wi-Fi*, *Edit* on the guest network, *Wi-Fi MAC Access Filter*: *Deny listed MACs*, the address of the phone. Then *Disabled* | The phone cannot join, then it can | U1 |
-| **E26** | The Wi-Fi schedule on the guest network only: off at the next full hour, on an hour later | It goes in the minute after the hour, and comes back. The networks of the house stay | U1 |
+| **E26** | The Wi-Fi schedule on the guest network only: off at the next full hour, on an hour later. Then the same with *Scope* on one network, beside other hours for the guests | It goes in the minute after the hour, and comes back. The networks of the house stay | U1 |
 | **E23** | A key for one device (*Multi-PSK*) on 2.4 GHz. The phone forgets the network and joins it with that key. Then *Revoke* | It joins, and no longer after that. The others stay | U1 |
 | **E37** | The 5 GHz network with another name, the password left empty. The phone joins it. Then the old name again | The phone joins with the usual password. Every device comes back | U1 |
 | **E35** | A new password for `/pro/`, sign out, sign in. Then the old one again | The old one does not work as long as the new one is there, by SSH neither | U1 |
 | **E30** | In Home Assistant: *Disconnect* on the phone, then the guest network on and off | Each one acts in some seconds and is in the audit journal of `/pro/` | U5 |
 | **E31** | The four steps of [`NAS_BACKUP.md`](NAS_BACKUP.md#set-up) | `check` says `OK`, a copy arrives on the NAS, `decrypt` opens it on the computer | U7 |
+| **E104** | A network for the smart devices: *Add a network* on 2.4 GHz, WPA2, *Block Home LAN*, and in *Allowed LAN IPs* the addresses of Home Assistant and of the broker. One device of the house joins it | It answers in Home Assistant. From a phone on that network: the Internet, Home Assistant, nothing else of the home, and not the page of the i29. Between the cables the speed stays (`right_auto` says `on`) | F2 |
+| **E105** | After a day: *Clients*, a device, *Details* | Its days and its comings and goings are those of the house. A phone that was taken out says *no answer any more*, one whose Wi-Fi was switched off says that it said goodbye | F3 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known; while no server gives it, on after 11 minutes (T197). The sign-in page says that the time is not known | B4, B5 |
 
@@ -542,7 +707,7 @@ It must say `firmware: 9 files, ... all as expected` and give the SHA-256 of the
 ssh root@ROUTER 'cat > /tmp/next.bin' < next-i29.bin
 ```
 
-And on the i29. The settings, the names of the Wi-Fi passwords per device included, are kept:
+And on the i29. The settings, the names of the Wi-Fi passwords per device included, are kept. The last command closes the SSH session with an error: that is normal:
 
 ```sh
 sha256sum /tmp/next.bin                                                  # as on the computer
@@ -584,19 +749,30 @@ Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it
 | **E70** | Factory reset: 5 s on the button | The i29 comes back with default settings **and its Wi-Fi files**. `/pro/` asks for a password before anything else. Restart once more: the old settings are then out of the flash | A12, C1, U1 |
 | **E71** | The backup restored from `/pro/`, confirmed within 60 s, then a restart | The same networks, passwords and links as before. The administrator's password is the new one | U7 |
 | **E72** | From the rescue system of E48, the main system written again: `i29-flash IMAGE SHA256`, **without** `nosettings` | The settings come back by themselves, from the copy outside `/overlay`. On 2026-12-20 it was done with `nosettings`. `i29-cfgbackup status` still shows the request in the first five minutes if the power was cut; if `/pro/` says "Settings not put back", choose there | U7 |
+| **E110** | The first installation by the page of Tenda's system, with `i29-page.bin`. **Only on an i29 that still has Tenda's system**, after steps 1 to 5 of [the guide](FIRST_FLASH_6.12.md) | [Below](#e110-the-page-of-tendas-system) | A58 |
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
 Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
 **Never on Tenda's system, nor on an i29 without the guard:** there, the same press is always a factory reset.
 
+### E110, the page of Tenda's system
+
+The file holds Tenda's Wi-Fi firmware: never publish it. The command of [step 2 of the guide](FIRST_FLASH_6.12.md#2-prepare-the-files), with `--page` after `/out/i29`, makes it beside the others.
+
+1. The guide first, up to its step 5: the backup says `READY`, so the boot loader is the known one, and the way back was done once. The console records.
+2. In Tenda's page, where the firmware is updated, give `i29-page.bin`. **Do not touch the power.**
+3. **Must be seen:** the page says that the system restarts. On the console, `guard:`, then Linux 6.12, within 5 minutes. Then [the first start](FIRST_FLASH_6.12.md#7-first-start) as after `i29-install`.
+4. The page says `Insufficient memory`, or anything else: nothing is written. Restart the router and try once more before its Wi-Fi has clients.
+
+**Way back:** [back to Tenda](FIRST_FLASH_6.12.md#9-back-to-tenda), from the console.
+
 ## Not yet
 
 | What | Why | Waits for |
 |---|---|---|
-| Channels 52 to 140, by any other way than E66 | `/pro/` refuses them | W7, E66 |
+| Channels 52 to 140, 160 MHz, another country, but in E66 | `/pro/` refuses them while their trial is closed | W7, E66 |
 | 160 MHz | Tried once on the i29, for some minutes on channel 36 (HWF §64). It needs the radar channels, and gives 20 dBm in place of 23. `/pro/` refuses it | W7, after E66 |
-| Change of channel without a cut | The driver does not offer it to `hostapd` | W7, after E66 |
 | `short_path` 3, `shortcut` 2 | The network stopped with the first (D14), the second gives received buffers to an output in the same way. Both off for good | — |
 | `flow_offloading_hw` | Never in this configuration: it takes routed traffic only | F12 |
 | `tx_frames` above 2048 | No gain (HWF §63), more buffers at risk | E88 |
@@ -612,9 +788,14 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **On the i29 already:** `first_checks.sh`, `recoveries.sh`, `path_load.sh`, `frame_losses.sh`, the commands of the installation, of E1, E51, E73 and of the first line of E67 (HWF §52 to §64).
 - **On a virtual machine** with OpenWrt 25.12, `/pro/` and simulated radios, a false Wi-Fi chip for the recoveries: `run_log.sh`, `cold_boots.sh`, the commands of E6, E16, E18, E49, E66 (with a radar made up after 40 s on channel 52). For E18, the simulated client was sent away and came back.
 - **On the same machine, with a client on a third simulated radio:** the commands of E98 and the tuning of E97 (`tests/vm/wifi612_vm.py --settings`).
-- **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`).
+- **On the same machine, with a third radio as the access point of a neighbour:** the commands of E130 (`tests/vm/client612_vm.py`, which reads them here).
+- **On the same machine, with a second access point as the other i29:** the walk of E103 during a stream of pings, and its line of the log (`tests/vm/wifi612_vm.py --roaming`).
+- **On the same machine, with a client:** the change of channel of E99 (`tests/vm/wifi612_vm.py --channel`).
+- **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`), and for E100 a power cut before the *Confirm* and after it (`--mode`).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
 - **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96, and those of E97 for U-APSD, its line written before the start. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
+- **Between containers with OpenWrt 25.12 started by its own init:** the commands of E120 (`tests/integration/snmp612_it.sh`), steps 1 to 3 of E121 and the way back of E122 (`fleet612_it.sh`). For E122, the whole issue by a test server of Let's Encrypt with a DNS provider made up (`i29acme_tls_it.sh`, on Alpine); never with Cloudflare.
+- **On a virtual machine with the image of the CI** (`fa05d43`): the commands of E123 but the module; the programs of E120 and E121 compiled for the processor of the i29, with an i29 that reads itself.
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

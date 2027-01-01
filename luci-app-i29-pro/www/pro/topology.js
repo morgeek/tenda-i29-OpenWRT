@@ -66,7 +66,7 @@
     var st5 = stas.filter(function (s) { return s.band === '5 GHz'; }).sort(function (a, b) { return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0)); });
     var st2 = stas.filter(function (s) { return s.band !== '5 GHz'; }).sort(function (a, b) { return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0)); });
     var linkTxt = ethNow + ' Mbps';
-    var modeTxt = (state.modeStatus && state.modeStatus.mode === 'router') ? 'ROUTER' : 'AP';
+    var modeTxt = (d.device_mode && d.device_mode.mode !== 'ap') ? 'ROUTER' : 'AP';
 
     // Animated Trunk edge: Gateway -> i29 Pro
     var trunkOk = p0.up !== false;

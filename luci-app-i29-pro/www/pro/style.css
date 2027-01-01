@@ -789,6 +789,11 @@ button.badge:hover { border-color: var(--border-strong); background: var(--surfa
 .health-banner { flex-direction: column; align-items: stretch; gap: 8px; }
 .health-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .alert-list { display: flex; flex-direction: column; gap: 8px; }
+.trial-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.trial-text { min-width: 0; }
+.trial-text .badge { margin-left: 8px; }
+.trial-text .muted { margin-top: 3px; }
+.trial-row .btn { flex: none; }
 .alert-item {
   display: flex;
   align-items: flex-start;
@@ -952,6 +957,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .sort-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: inherit; font: inherit; }
 .sort-btn[aria-sort="ascending"]::after { content: "▲"; font-size: 9px; color: var(--primary); }
 .sort-btn[aria-sort="descending"]::after { content: "▼"; font-size: 9px; color: var(--primary); }
+.story-day { display: grid; grid-template-columns: 6.5em 1fr; gap: 2px 8px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .name-btn { all: unset; cursor: pointer; font-weight: 600; border-bottom: 1px dashed var(--border-strong); transition: color 0.14s var(--ease), border-color 0.14s var(--ease); }
 .name-btn:hover { color: var(--primary); border-color: var(--primary); }
 
@@ -1160,7 +1166,9 @@ dialog:modal { overscroll-behavior: contain; }
 .cmdk-in { width: 100%; max-width: none; margin-bottom: 10px; }
 .cmdk-scroll { max-height: 280px; overflow: auto; scrollbar-width: thin; }
 .dm-sub { margin: 4px 0 0; }
-.topo-line { margin: 2px 0 0; grid-column: 1 / -1; }
+.dm-notes { margin: 2px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.dm-notes li + li { margin-top: 4px; }
+#confirm-body { white-space: pre-line; }
 
 /* ==================== TX POWER SLIDER & PRESETS ==================== */
 #rcfg-txp { width: 100%; accent-color: var(--primary); cursor: pointer; margin: 4px 0 2px; }
@@ -1170,12 +1178,11 @@ dialog:modal { overscroll-behavior: contain; }
 /* ==================== SETUP WIZARD ==================== */
 .side-btn { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--primary); cursor: pointer; font-weight: 600; }
 .side-btn:hover { text-decoration: underline; }
-.mode-warn { border-radius: var(--radius); margin-bottom: 12px; border: 1px solid var(--border); }
-.wiz-dialog { width: min(700px, 95vw); }
+.wiz-dialog { max-width: min(700px, 95vw); }
 .wiz-dialog h1 { margin: 0; font-size: 18px; }
 .wiz-steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 14px; }
 .wiz-step-btn.is-active { background: var(--primary-solid); color: var(--primary-fg); border-color: var(--primary-solid); }
-.wiz-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.wiz-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .wiz-card {
   display: flex;
   flex-direction: column;

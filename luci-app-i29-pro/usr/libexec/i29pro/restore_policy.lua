@@ -21,7 +21,7 @@ M.RESTORE_SECRET_REL = {
 -- defaulting to 0755 for hook scripts and 0644 for everything else.
 function M.restore_file_mode(rel, cur_modedec)
 	if M.RESTORE_SECRET_REL[rel] or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/"
-		or rel:sub(1, 13) == "etc/dropbear/" then
+		or rel:sub(1, 13) == "etc/dropbear/" or rel:sub(1, 17) == "etc/i29pro_modes/" then -- the last one: the password of a provider
 		return 600
 	end
 	local cur = tonumber(cur_modedec)

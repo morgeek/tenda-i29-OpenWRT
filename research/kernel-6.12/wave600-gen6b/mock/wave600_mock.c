@@ -39,6 +39,7 @@
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   lose_poll  the firmware keeps the next n questions about a silent client, without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
+ *   refuse_csa      1: a change of channel that is announced is refused
  *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
  *   crash_at  the firmware crashes at the n-th request from now on that is not the recovery's (1: the next one)
  *   mute_beacon  so many times the firmware does not say that it has taken a new beacon
@@ -121,12 +122,13 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, lose_poll, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, refuse_csa, lose_chan, lose_power, lose_poll, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool fw_runs = true;	/* it reads and writes the memory of the driver by itself, until it is held in reset */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
+static u32 fw_resets;		/* how often it was held in reset */
 
 /*
  * State of a VAP in the i29's firmware 6.1.1.72 (upper processor, read on 2026-12-22). A request in the wrong state is
@@ -135,7 +137,7 @@ static bool rings_old;		/* from a reset until the driver gives its rings again: 
 enum fw_vap_state { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9, VAP_STOPPED = 12 };
 
 static struct {
-	bool on, preactivated, tuned;
+	bool on, preactivated, tuned, beam;
 	u8 chan;
 	/* The channel process, see fw_channel() */
 	bool open;		/* the last message was a scan: no VAP may come or go */
@@ -156,12 +158,16 @@ static struct {
 		u8 modes;	/* Wi-Fi 4 (1), 5 (2) and 6 (4), in the beacon */
 		bool cck;	/* its rates have one of 802.11b */
 		bool apsd;	/* it says that a sleeping client may fetch its frames (U-APSD) */
+		bool client;	/* operation mode VSTA: it joins another access point, its only station */
+		u16 interval;	/* what SET_BEACON_INTERVAL says of that one */
 		/* The beacon that it sends, read again for each one, and the one that takes its place: see fw_beacon_time() */
 		struct mock_beacon { const u8 *at; u32 len, sum; } bcn, bcn_new;
 	} vap[16];
 	struct {
 		bool used, added;
 		bool active;	/* has sent something since the last question about it (POLL_CLIENT), if only an empty frame */
+		bool open;	/* its 802.1X port: see fw_client_frame() */
+		bool wds;	/* data with four addresses */
 		u8 vap;
 		u8 mac[ETH_ALEN];
 	} sta[MOCK_SIDS];
@@ -179,6 +185,7 @@ static struct {
 	u32 sum;
 } held[WAVE600_DMA_MGMT_RING_SIZE];
 static u32 hold, held_n, mtx_out;
+static u32 eapol_out[2];	/* for each radio, a bit for each VAP: a login frame has not left yet */
 
 /*
  * Every group key given since the module was loaded, with the first frame counter that is still free. A crash does not empty it:
@@ -208,12 +215,12 @@ static __printf(1, 2) void ml(const char *fmt, ...)
 	spin_unlock_irqrestore(&mlog_lock, flags);
 }
 
-/* One transmitted frame, up to 200 bytes of it */
+/* One transmitted frame, up to 512 bytes of it */
 static void ml_frame(const char *how, int radio, u32 vap, const char *to, u32 sid, const u8 *d, u32 len)
 {
-	char hex[401];
+	char hex[1025];
 
-	*bin2hex(hex, d, min(len, 200U)) = '\0';
+	*bin2hex(hex, d, min(len, 512U)) = '\0';
 	ml("%s %d.%u %s%u len=%u %s\n", how, radio, vap, to, sid, len, hex);
 }
 
@@ -228,6 +235,17 @@ static void ml_frame(const char *how, int radio, u32 vap, const char *to, u32 si
 /* ------------------------------------------------------------------ */
 
 static bool fw_beaconing(int r)
+{
+	int v;
+
+	for (v = 0; v < 16; v++)
+		if (fw[r].vap[v].bss && !fw[r].vap[v].client)
+			return true;
+	return false;
+}
+
+/* A client network has a channel to keep too, that of its access point, and no beacon */
+static bool fw_on_air(int r)
 {
 	int v;
 
@@ -332,6 +350,7 @@ static bool fw_is_stats(u16 id) { return gen6b && id == WAVE600_UM_MAN_GET_STATI
  * The rest is the order of the vendor driver (core_config.c, core_cfg_set_chan(); scan_support.c).
  */
 static atomic_t chan_pending[2], ant_pending[2];	/* requests that the firmware holds */
+static u32 chan_ms[2];	/* the countdown of an announced change of channel: its answer comes once the radio has moved */
 
 static bool fw_moves_vap(u16 id) { return id == WAVE600_UM_MAN_ADD_VAP_REQ || id == WAVE600_UM_MAN_REMOVE_VAP_REQ; }
 
@@ -392,13 +411,13 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 	bool valid = fw_channel_valid(p), radar_chan = false;
 	int i;
 
-	ml("SET_CHAN %d low=%u width=%u type=%u ch=%u ms=%u radar=%u bg=%u code=%02x\n", r, low, width, type, primary,
-	   get_unaligned_le16(p + 4), p[11], p[9], p[34]);
+	ml("SET_CHAN %d low=%u width=%u type=%u ch=%u ms=%u radar=%u bg=%u silent=%u code=%02x\n", r, low, width, type, primary,
+	   get_unaligned_le16(p + 4), p[11], p[9], p[7], p[34]);
 	if (!valid)
 		violation("SET_CHAN for radio %d with a field that the firmware refuses: %36ph", r, p);
 	if (late_radar && !--late_radar)
 		fw_radar(r);
-	if (!valid || (refuse_chan && !--refuse_chan)) {
+	if (!valid || (refuse_chan && !--refuse_chan) || (refuse_csa && type == W600_SWITCH_TYPE_CSA)) {
 		ml("SET_CHAN %d refused\n", r);
 		cfm[10] = 1;
 		if (gen6b)
@@ -412,6 +431,10 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 		violation("SET_CHAN on radio %d without a VAP: firmware assert 620/0/10", r);
 	if (type > W600_SWITCH_TYPE_CSA)
 		violation("SET_CHAN of type %u: firmware assert 710/0/10", type);
+	if (type == W600_SWITCH_TYPE_CSA && !fw_beaconing(r))
+		violation("radio %d announces a change of channel, and no network is on the air", r);
+	if (p[8] || (p[7] && type != W600_SWITCH_TYPE_CSA))
+		violation("SET_CHAN of type %u stops the traffic: before %u, after %u", type, p[7], p[8]);
 	if (type == W600_SWITCH_TYPE_NORMAL && fw_beaconing(r) && primary != fw[r].on_air)
 		violation("radio %d tuned to channel %u under APs whose beacons say %u", r, primary, fw[r].on_air);
 	for (i = 0; i < 1 << width; i++)
@@ -423,9 +446,9 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 	if ((gen6b || type != W600_SWITCH_TYPE_CSA) && (!fw[r].limits || !fw_points_ok(r, low, width, primary)))
 		violation("SET_CHAN %u on radio %d without the power limits (%d) and the calibration (%u) of this channel", primary, r,
 			  fw[r].limits, fw[r].points[r][0]);
-	if (gen6b && type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r) && !p[9])
+	if (gen6b && type == W600_SWITCH_TYPE_SCAN && fw_on_air(r) && !p[9])
 		violation("radio %d leaves its APs for a scan without saying so (bg_scan)", r);
-	if (type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r)) {
+	if (type == W600_SWITCH_TYPE_SCAN && fw_on_air(r)) {
 		if (fw[r].open)
 			violation("radio %d goes from channel %u to channel %u without a stay with its APs", r, fw[r].primary, primary);
 		ml("AWAY %d after %u ms\n", r, jiffies_to_msecs(jiffies - fw[r].since));
@@ -452,7 +475,7 @@ static void fw_stats_asked(int pending)
 	ml("STATS\n");
 	if (pending > 1)
 		violation("%d requests for the statistics at once: firmware assert 1203/5/22", pending);
-	if (!fw_beaconing(0) && !fw_beaconing(1))
+	if (!fw_on_air(0) && !fw_on_air(1))
 		violation("statistics asked without a network on the air");
 	mutex_unlock(&mock_lock);
 }
@@ -468,7 +491,7 @@ static void fw_statistics(const u8 *p, size_t len)
 		violation("statistics: request of %zu bytes, buffer of %u: firmware assert 1202/5/22", len, get_unaligned_le32(p + 4));
 		return;
 	}
-	if (!fw_beaconing(0) && !fw_beaconing(1))
+	if (!fw_on_air(0) && !fw_on_air(1))
 		violation("the last network left the air before the answer with the statistics");
 	stats_seq++;
 	memset(db, 0xa5, MOCK_STATS_SIZE);
@@ -569,10 +592,13 @@ static void fw_bss_modes(int r, u32 vap, const u8 *p)
 	int len = min_t(int, p[39], 32);
 
 	ml("MODES %d.%u flags=%x rates=%*phN mcs=%*phN %*phN %*phN\n", r, vap, p[67], len, p + 7, 2, p + 40, 8, p + 50, 8, p + 58);
+	if (fw[r].vap[vap].client)	/* the beacon is that of another, which the firmware has not seen */
+		goto agree;
 	if ((p[67] & 7) != fw[r].vap[vap].modes)
 		violation("SET_BSS %d.%u with the modes %x, its beacon has %x", r, vap, p[67] & 7, fw[r].vap[vap].modes);
 	if (fw_cck_in(p + 7, len) != fw[r].vap[vap].cck)
 		violation("SET_BSS %d.%u: 802.11b %d, in its beacon %d", r, vap, fw_cck_in(p + 7, len), fw[r].vap[vap].cck);
+agree:
 	if (!(p[67] & 1) != !(p[40] | p[41]) || !(p[67] & 4) != (p[58] == 0xff))
 		violation("SET_BSS %d.%u: flags %x and modulations do not agree", r, vap, p[67]);
 }
@@ -592,7 +618,7 @@ static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *
 	if (apsd != fw[r].vap[vap].apsd)
 		ml("APSD %d.%u %d\n", r, vap, apsd);
 	fw[r].vap[vap].apsd = apsd;
-	fw[r].vap[vap].modes = !!ht | !!vht << 1 | !!he << 2;
+	fw[r].vap[vap].modes = (ht ? 1 : 0) | (vht ? 2 : 0) | (he ? 4 : 0);
 	fw[r].vap[vap].cck = fw_cck(cfg80211_find_ie(WLAN_EID_SUPP_RATES, bcn + 36, len - 36)) ||
 			     fw_cck(cfg80211_find_ie(WLAN_EID_EXT_SUPP_RATES, bcn + 36, len - 36));
 	fw[r].vap[vap].tids = he ? 1 + FIELD_GET(IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_MASK, he[4]) : 0;
@@ -680,6 +706,23 @@ static void fw_beacon_set(int r, u32 vap, const struct wave600_umi_beacon_set *b
 		fw_beacon_take(r, vap);
 }
 
+/*
+ * The channel in a beacon (DS parameters, HT operation) is the one of the radio. The firmware announces a change by itself and writes
+ * the new channel in the beacons that it has: the next ones from hostapd must agree, and must not carry an announcement of their own.
+ */
+static void fw_beacon_channel(int r, u8 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
+{
+	u16 len = le16_to_cpu(b->part1_len) + le16_to_cpu(b->part2_len) + le16_to_cpu(b->part3_len) + le16_to_cpu(b->part4_len) +
+		  le16_to_cpu(b->part5_len);
+	const u8 *ds = cfg80211_find_ie(WLAN_EID_DS_PARAMS, bcn + 36, len - 36), *ht = cfg80211_find_ie(WLAN_EID_HT_OPERATION, bcn + 36, len - 36);
+	u8 says = ht && ht[1] ? ht[2] : ds && ds[1] ? ds[2] : 0;
+
+	if (cfg80211_find_ie(WLAN_EID_CHANNEL_SWITCH, bcn + 36, len - 36) || cfg80211_find_ie(WLAN_EID_EXT_CHANSWITCH_ANN, bcn + 36, len - 36))
+		violation("beacon of VAP %d.%u announces a change of channel: the firmware does that", r, vap);
+	if (fw[r].vap[vap].bss && says && says != fw[r].primary && !fw[r].open)
+		violation("beacon of VAP %d.%u says channel %u, the radio is on %u", r, vap, says, fw[r].primary);
+}
+
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
 {
 	int i;
@@ -693,6 +736,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 	switch (id) {
 	case WAVE600_UM_BSS_SET_BSS_REQ:
 	case WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ:
+	case WAVE600_UM_MAN_SET_BEACON_INTERVAL_REQ:
 	case WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ:
 	case WAVE600_UM_MAN_TS_VAP_CONFIGURE_REQ:
 	case WAVE600_UM_MAN_SET_KEY_REQ:
@@ -718,7 +762,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 	case WAVE600_UM_MAN_ADD_VAP_REQ: {
 		u8 v = p[6];
 
-		ml("ADD_VAP %d.%u %pM\n", r, v, p);
+		ml("ADD_VAP %d.%u %pM%s\n", r, v, p, p[7] ? " vsta" : "");
+		if (p[7] && (p[7] != W600_OPERATION_MODE_VSTA || !gen6b))
+			violation("ADD_VAP %d.%u with the operation mode %u", r, v, p[7]);
 		if (v != vap)
 			violation("ADD_VAP %d.%u sent for VAP %u", r, v, vap);
 		if (v >= 16 || fw[r].vap[v].added) {
@@ -733,6 +779,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		memset(&fw[r].vap[v], 0, sizeof(fw[r].vap[v]));
 		fw[r].vap[v].added = true;
 		fw[r].vap[v].state = VAP_ADDED;
+		fw[r].vap[v].client = p[7];
 		ether_addr_copy(fw[r].vap[v].bssid, p);
 		break;
 	}
@@ -751,6 +798,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		/* 1/8 dBm: 802.11b, then OFDM at 20, 40, 80 and 160 MHz */
 		ml("POWER %d %u %u %u %u %u\n", r, get_unaligned_le16(p + 24), get_unaligned_le16(p), get_unaligned_le16(p + 2),
 		   get_unaligned_le16(p + 4), get_unaligned_le16(p + 6));
+		if (memcmp(p, p + 16, 8))	/* the limits for a beam, when they are others */
+			ml("POWER_BF %d %u %u %u %u\n", r, get_unaligned_le16(p + 16), get_unaligned_le16(p + 18),
+			   get_unaligned_le16(p + 20), get_unaligned_le16(p + 22));
 		/* The i29's firmware only keeps the values for the next SET_CHAN, in any state */
 		if (!gen6b && fw_beaconing(r))
 			violation("SET_TPC_CONFIG on beaconing radio %d (said to crash the LM core of the AX50)", r);
@@ -793,24 +843,42 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		const struct wave600_umi_beacon_set *b = (const void *)p;
 		const u8 *bcn = phys_to_virt(le32_to_cpu(b->host_address));
 
+		if (fw[r].vap[vap].client)
+			violation("a beacon for VAP %d.%u, which joins another access point", r, vap);
 		ml("BEACON %d.%u ssid=%.*s\n", r, vap, bcn[37], bcn + 38);
 		if (b->vap_index != vap)
 			violation("beacon of VAP %u sent for VAP %u", b->vap_index, vap);
 		if (!ether_addr_equal(bcn + 16, fw[r].vap[vap].bssid))
 			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
 		fw_beacon_caps(r, vap, b, bcn);
+		fw_beacon_channel(r, vap, b, bcn);
 		fw[r].vap[vap].beacon = true;
 		fw_beacon_set(r, vap, b, bcn);
+		break;
+	}
+	case WAVE600_UM_MAN_SET_BEACON_INTERVAL_REQ: {	/* UMI_BEACON_INTERVAL: interval, VAP, status */
+		u32 tu = get_unaligned_le32(p);
+
+		ml("BEACON_INTERVAL %d.%u %u\n", r, vap, tu);
+		if (len != 12 || get_unaligned_le32(p + 4) != vap || !tu || tu > 1000 || !fw[r].vap[vap].bss)
+			violation("SET_BEACON_INTERVAL %u for VAP %u through VAP %d.%u, %zu bytes", tu, get_unaligned_le32(p + 4), r, vap, len);
+		fw[r].vap[vap].interval = tu;
 		break;
 	}
 	case WAVE600_MC_MAN_SET_ANTENNAS_REQ:
 		ml("SET_ANTENNAS %d tx=%x rx=%x\n", r, p[0], p[1]);
 		if (!fw[r].on)
 			violation("SET_ANTENNAS on radio %d, which is off", r);
+		if (fw[r].beam && hweight8(p[0]) < 2)
+			violation("one antenna left on radio %d, which forms beams", r);
+		break;
+	case WAVE600_UM_MAN_BF_MODE_CONFIG_REQ:
+		ml("BF %d %u\n", r, p[0]);
+		fw[r].beam = p[0] == WAVE600_BF_MODE_EXPLICIT;
 		break;
 	case WAVE600_UM_BSS_SET_BSS_REQ:
 		ml("SET_BSS %d.%u\n", r, p[4]);
-		if (p[4] != vap || !fw[r].vap[vap].beacon || !fw[r].on || !fw[r].tuned)
+		if (p[4] != vap || (!fw[r].vap[vap].beacon && !fw[r].vap[vap].client) || !fw[r].on || !fw[r].tuned)
 			violation("SET_BSS %d.%u for VAP %u: beacon %d, radio %d, tuned %d", r, p[4], vap,
 				  fw[r].vap[vap].beacon, fw[r].on, fw[r].tuned);
 		if (fw[r].open)
@@ -828,11 +896,17 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		const struct wave600_umi_set_key *k = (const void *)p;
 		u16 sid = le16_to_cpu(k->sid);
 
-		if (le16_to_cpu(k->key_type) == WAVE600_UMI_RSN_GROUP_KEY)
+		if (fw[r].vap[vap].client && le16_to_cpu(k->key_type) == WAVE600_UMI_RSN_GROUP_KEY)
+			/* To hear the groups of another: nothing is sent with it, and it may come back as it was */
+			ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN of the access point\n", r, vap, sid, le16_to_cpu(k->key_index), k->tk);
+		else if (le16_to_cpu(k->key_type) == WAVE600_UMI_RSN_GROUP_KEY)
 			ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN pn=%llx\n", r, vap, sid,
 			   le16_to_cpu(k->key_index), k->tk, fw_group_key(r, vap, k));
 		else
 			ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN\n", r, vap, sid, le16_to_cpu(k->key_index), k->tk);
+		/* The fourth message of the handshake is in clear. Intel's driver waits until it is acknowledged */
+		if (fw[r].vap[vap].client && sid < MOCK_SIDS && eapol_out[r] & BIT(vap))
+			violation("the key of VAP %d.%u is there before its last login frame has left: it would be ciphered", r, vap);
 		if (sid < MOCK_SIDS && (!fw[r].sta[sid].added || fw[r].sta[sid].vap != vap))
 			violation("key for station %d.%u through VAP %u", r, sid, vap);
 		if (sid >= MOCK_SIDS && gen6b && sid != WAVE600_GEN6_ALL_STA_SID)
@@ -854,6 +928,8 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			break;
 		}
 		fw[r].sta[s].used = true;
+		fw[r].sta[s].vap = vap;
+		fw[r].sta[s].open = false;
 		sids_out[r]++;
 		fw[r].sta[s].added = false;
 		fw[r].sta[s].active = false;
@@ -867,6 +943,15 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		u16 sid = le16_to_cpu(a->sid);
 
 		ml("STA_ADD %d.%u sid=%u %pM flags=%02x apsd=%x/%u rssi=%d\n", r, a->vap_id, sid, a->addr, a->flags, a->uapsd_queues, a->max_sp, a->rssi);
+		if (fw[r].vap[vap].client) {
+			ml("JOINED %d.%u wds=%u ht=%04x vht=%08x he=%*phN mode=%02x aid=%u\n", r, vap, a->wds_client_type, le16_to_cpu(a->ht_cap_info),
+			   le32_to_cpu(a->vht_cap_info), (int)sizeof(a->he_mac_phy_cap_info), a->he_mac_phy_cap_info, a->vht_op_mode_notif, le16_to_cpu(a->aid));
+			for (i = 0; i < MOCK_SIDS; i++)
+				if (fw[r].sta[i].added && fw[r].sta[i].vap == vap)
+					violation("a second access point for VAP %d.%u", r, vap);
+		} else if (a->flags & W600_STA_FLAG_WDS) {
+			violation("client sid %u of VAP %d.%u with four addresses", sid, r, vap);
+		}
 		if ((a->uapsd_queues || a->max_sp) && !fw[r].vap[vap].apsd)
 			violation("STA_ADD sid %u with U-APSD, which the beacon does not announce", sid);
 		/* The firmware takes the first rate from it: 0 is stronger than any real client (patch 0022) */
@@ -880,6 +965,8 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		} else {
 			fw[r].sta[sid].added = true;
 			fw[r].sta[sid].vap = vap;
+			fw[r].sta[sid].open = a->flags & W600_STA_FLAG_8021X_OPEN;
+			fw[r].sta[sid].wds = a->flags & W600_STA_FLAG_WDS;
 		}
 		break;
 	}
@@ -929,6 +1016,8 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("PORT_OPEN %d.%u sid=%u\n", r, vap, sid);
 		if (sid >= MOCK_SIDS || !fw[r].sta[sid].added || fw[r].sta[sid].vap != vap)
 			violation("802.1X port of station %d.%u opened through VAP %u", r, sid, vap);
+		else
+			fw[r].sta[sid].open = true;
 		break;
 	}
 	case WAVE600_UM_MAN_STA_REMOVE_REQ:
@@ -1036,8 +1125,10 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 	init_completion(&cmd->done);
 	if (fw_is_stats(id))
 		pending = atomic_inc_return(&stats_pending);
-	else if (id == WAVE600_UM_SET_CHAN_REQ)
+	else if (id == WAVE600_UM_SET_CHAN_REQ) {
 		pending = atomic_inc_return(&chan_pending[r]);
+		slow = max(slow, chan_ms[r]);
+	}
 	else if (id == WAVE600_MC_MAN_SET_ANTENNAS_REQ)
 		pending = atomic_inc_return(&ant_pending[r]);
 	else if (fw_moves_vap(id))
@@ -1108,6 +1199,11 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 		if (!wave600_msg_xlate(wdev, &fw_id))
 			return -EOPNOTSUPP;
 	}
+	if (req_id == WAVE600_UM_SET_CHAN_REQ) {
+		const u8 *p = req;
+
+		chan_ms[radio_idx & 1] = p[6] == W600_SWITCH_TYPE_CSA ? get_unaligned_le16(p + 4) : 0;
+	}
 	ret = fw_wait_answer(wdev, radio_idx, req_id, timeout_ms);
 	if (ret)
 		return ret;
@@ -1147,6 +1243,8 @@ int wave600_ipc_cmd_raw(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 
 		return ret;
 	mutex_lock(&mock_lock);
 	ml("BEACON_INFO %u.%u group=%u\n", radio_idx, p[4], p[5]);
+	if (fw[radio_idx & 1].vap[vap & 15].client)
+		violation("the beacons of VAP %u.%u, which joins another access point and has none", radio_idx, vap);
 	if (p[4] != vap || !fw[radio_idx & 1].vap[vap & 15].bss)
 		violation("beacon info of VAP %u for VAP %u", p[4], vap);
 	mutex_unlock(&mock_lock);
@@ -1201,6 +1299,8 @@ static void mock_cal(struct wave600_cal *cal)
 	cal->parsed = true;
 }
 
+static void fw_rings_empty(void);
+
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 {
 	WRITE_ONCE(fw_runs, false);
@@ -1216,8 +1316,11 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	memset(fw_rec, 0, sizeof(fw_rec));
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
 	held_n = mtx_out = 0;
+	memset(eapol_out, 0, sizeof(eapol_out));
 	memset(sids_out, 0, sizeof(sids_out));
 	rings_old = true;
+	fw_resets++;
+	fw_rings_empty();
 	mutex_unlock(&mock_lock);
 	pd_reset();
 }
@@ -1257,6 +1360,17 @@ static void ring_done(struct wave600_dma_ring *r, u32 n)
 	spin_unlock_irqrestore(&ring_lock, flags);
 }
 
+/* A firmware that starts has handed over nothing: a frame of before waited for the driver in rings that it had emptied */
+static void fw_rings_empty(void)
+{
+	struct wave600_dma_ring *r[] = { &mdev->dma.tx, &mdev->dma.rx, &mdev->dma.mgmt_tx, &mdev->dma.mgmt_rx };
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(r); i++)
+		if (r[i]->out_status)
+			ring_done(r[i], 0);
+}
+
 /*
  * What the driver writes to the registers of its rings (mock_map.h). The chip takes those that it acknowledges from those that
  * wait, at once: with a number that stayed until ring_done(), a second NAPI run took a descriptor that had not come.
@@ -1285,6 +1399,24 @@ static bool fw_listens(void)
 	return READ_ONCE(fw_runs) && !READ_ONCE(fw_dead) && !READ_ONCE(rings_old) && READ_ONCE(mdev->dma.napi_added);
 }
 
+/*
+ * A frame of a client network. It goes to the access point, whoever it is for, and not to a group. With three addresses the air
+ * has no room for that of somebody behind us: the frame would say that it is ours. Before the login nothing but that goes out.
+ */
+static void fw_client_frame(int r, u32 vap, u32 sid, bool mcf, const u8 *d)
+{
+	bool eapol = d[12] == 0x88 && d[13] == 0x8e;
+
+	if (!fw[r].vap[vap & 15].client)
+		return;
+	if (mcf)
+		violation("client network %d.%u sends to a group by itself", r, vap);
+	else if (sid < MOCK_SIDS && !eapol && !fw[r].sta[sid].open)
+		violation("client network %d.%u sends before the login", r, vap);
+	if (sid < MOCK_SIDS && !fw[r].sta[sid].wds && !ether_addr_equal_unaligned(d + 6, fw[r].vap[vap & 15].bssid))
+		violation("client network %d.%u sends a frame of %pM with three addresses", r, vap, d + 6);
+}
+
 static u32 frame_sum(const struct wave600_host_dsc *hd)
 {
 	u32 info3 = le32_to_cpu(hd->info3);
@@ -1293,8 +1425,15 @@ static u32 frame_sum(const struct wave600_host_dsc *hd)
 		     FIELD_GET(W600_TX_LENGTH, info3), 0);
 }
 
+static bool fw_login_frame(const struct wave600_host_dsc *hd)
+{
+	return FIELD_GET(W600_TX_FRAMETYPE, le32_to_cpu(hd->info0)) == W600_FRAME_TYPE_EAPOL;
+}
+
 static void fw_mgmt_hold(struct wave600_dma_ring *r, const struct wave600_host_dsc *hd)
 {
+	if (fw_login_frame(hd))
+		eapol_out[(FIELD_GET(W600_TX_EP, le32_to_cpu(hd->info1)) ^ 1) & 1] |= BIT(FIELD_GET(W600_TX_VAPID, le32_to_cpu(hd->info0)));
 	if (hold == 3)
 		return;
 	if (held_n == r->size - 1) {
@@ -1349,6 +1488,8 @@ static void fw_collect_ring(struct wave600_dma_ring *r, u32 *ptr, u32 *done, con
 			violation("frame for VAP %d.%u, which does not exist", radio, vap);
 		if (known && (sid >= MOCK_SIDS || !fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
 			violation("frame for station %u through VAP %d.%u", sid, radio, vap);
+		if (r == &mdev->dma.tx || fw_login_frame(hd))
+			fw_client_frame(radio, vap, known ? sid : MOCK_SIDS, info0 & W600_TX_MCF, d);
 		*ptr = (*ptr + 1) % r->size;
 		if (r == &mdev->dma.mgmt_tx) {
 			fw_mgmt_hold(r, hd);
@@ -1406,19 +1547,44 @@ static void fw_heard(int r, u32 sid)
 	WRITE_ONCE(fw_rec[sid].frames, fw_rec[sid].frames + 1);
 }
 
-static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
+/* What the driver has given goes out, and comes back to it */
+static void fw_frames_leave(void)
+{
+	static DEFINE_MUTEX(one);
+	int i;
+
+	mutex_lock(&one);
+	mutex_lock(&mock_lock);
+	fw_collect();
+	ring_done(&mdev->dma.tx, tx_done);
+	ring_done(&mdev->dma.mgmt_tx, mtx_done);
+	tx_done = mtx_done = 0;
+	eapol_out[0] = eapol_out[1] = 0;
+	for (i = 0; i < held_n; i++)
+		if (fw_login_frame(&held[i].hd))
+			eapol_out[(FIELD_GET(W600_TX_EP, le32_to_cpu(held[i].hd.info1)) ^ 1) & 1] |=
+				BIT(FIELD_GET(W600_TX_VAPID, le32_to_cpu(held[i].hd.info0)));
+	mutex_unlock(&mock_lock);
+	fw_poll();
+	ring_done(&mdev->dma.tx, 0);
+	ring_done(&mdev->dma.mgmt_tx, 0);
+	mutex_unlock(&one);
+}
+
+static int fw_receive_one(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
 {
 	struct wave600_dma *d = &mdev->dma;
 	struct wave600_dma_ring *r = mgmt ? &d->mgmt_rx : &d->rx;
 	u32 *ptr = mgmt ? &mrx_ptr : &rx_ptr, *bd = mgmt ? &mrx_bd : &rx_bd;
 	struct wave600_dma_buf *buf;
 	struct wave600_host_dsc *hd;
-	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid);
+	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid), resets;
 
 	if (len > 1500)
 		return -EINVAL;
 	mutex_lock(&mock_lock);		/* against the reset, which puts the pointers back at the start */
-	if (!fw_listens()) {
+	resets = fw_resets;
+	if (!fw_listens() || !fw[radio & 1].on) {
 		mutex_unlock(&mock_lock);
 		return 0;
 	}
@@ -1444,10 +1610,23 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 	ring_done(r, 1);
 	mutex_unlock(&mock_lock);
 	fw_poll();
-	if (__raw_readl(r->out_cntr) != 1 && fw_listens())
+	/* A whole restart fits in that time when this thread has to wait for a processor: the frame is gone with the rings of before */
+	if (__raw_readl(r->out_cntr) != 1 && fw_listens() && READ_ONCE(fw_resets) == resets)
 		violation("receive ring: %u descriptors acknowledged", __raw_readl(r->out_cntr));
 	ring_done(r, 0);
 	return 0;
+}
+
+/* client.py has two threads that send: one frame at a time */
+static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
+{
+	static DEFINE_MUTEX(one);
+	int ret;
+
+	mutex_lock(&one);
+	ret = fw_receive_one(mgmt, eapol, radio, vap, sid, frame, len);
+	mutex_unlock(&one);
+	return ret;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1853,13 +2032,14 @@ static void dc_to_firmware(struct grx500_dcdp_port *port, u16 subif, const struc
 	u32 vap = (subif >> 8) & 0x1f, sid = subif & 0xff;
 
 	ml_frame("DCTX", radio, vap, mcf ? "mc" : "sid", mcf ? (subif & 0x3f) : sid, skb->data, skb->len);
-	if (is_multicast_ether_addr(skb->data) && !mcf)
+	if (is_multicast_ether_addr(skb->data) && !mcf && !fw[radio].vap[vap & 15].client)
 		violation("group frame %pM sent without the group flag (DW0 %#06x): unicast to station %u for the firmware",
 			  skb->data, subif, sid);
 	else if (!is_multicast_ether_addr(skb->data) && mcf)
 		violation("unicast frame %pM sent with the group flag (DW0 %#06x)", skb->data, subif);
 	else if (!mcf && (!fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
 		violation("frame for station %u through VAP %d.%u", sid, radio, vap);
+	fw_client_frame(radio, vap, sid, mcf, skb->data);
 }
 
 /*
@@ -1915,7 +2095,9 @@ static void dc_receive(u32 port, u16 subif, const u8 *frame, u32 len)
 	memcpy(data + GRX500_PMAC_SIZE, frame, len);
 	local_bh_disable();
 	ndev = grx500_dcdp_rx_netdev(g_grx500_dp, data, len + GRX500_PMAC_SIZE);
-	ml("DCRX %s\n", ndev ? ndev->name : "dropped");
+	ml("DCRX %s\n", IS_ERR(ndev) ? "kept from everybody" : ndev ? ndev->name : "dropped");
+	if (IS_ERR(ndev))
+		ndev = NULL;
 	if (ndev)
 		fw_heard(wave600_ndev_to_vif(ndev)->radio->radio_idx, subif & 0xff);
 	skb = ndev ? dev_alloc_skb(len + 2) : NULL;
@@ -2010,8 +2192,16 @@ static void fw_crash(void)
 static void fw_look(struct work_struct *work);
 static DECLARE_DELAYED_WORK(fw_idle, fw_look);
 
+static bool fw_any_client(void)
+{
+	return READ_ONCE(mdev->radios[0].client) || READ_ONCE(mdev->radios[1].client);
+}
+
 static void fw_look(struct work_struct *work)
 {
+	/* Elsewhere they wait until the test reads the log: a client waits for its own (wave600_dma_mgmt_left()) */
+	if (fw_any_client())
+		fw_frames_leave();
 	if (!READ_ONCE(fw_dead) && wave600_read32(mdev, WAVE600_SHARED_RAM_BASE + CONTROL + 8) & BIT(0)) {
 		if (dc) {
 			unsigned long flags;
@@ -2324,15 +2514,7 @@ static const struct file_operations cmd_fops = { .owner = THIS_MODULE, .write = 
 
 static int log_show(struct seq_file *m, void *v)
 {
-	mutex_lock(&mock_lock);
-	fw_collect();
-	ring_done(&mdev->dma.tx, tx_done);
-	ring_done(&mdev->dma.mgmt_tx, mtx_done);
-	tx_done = mtx_done = 0;
-	mutex_unlock(&mock_lock);
-	fw_poll();
-	ring_done(&mdev->dma.tx, 0);
-	ring_done(&mdev->dma.mgmt_tx, 0);
+	fw_frames_leave();
 	spin_lock_irq(&mlog_lock);
 	seq_write(m, mlog, mlog_len);
 	mlog_shown = mlog_len;
@@ -2531,13 +2713,6 @@ static int __init mock_init(void)
 		mock_free();
 		return ret;
 	}
-	/*
-	 * The driver implements channel_switch but does not announce it, so hostapd
-	 * never asks for one on real hardware. Announce it here to test the code, on
-	 * 2.4 GHz only: a radar on 5 GHz then goes the way it goes on real hardware.
-	 */
-	mdev->radios[0].wiphy->flags |= WIPHY_FLAG_HAS_CHANNEL_SWITCH;
-	mdev->radios[0].wiphy->max_num_csa_counters = 10;
 	mdir = debugfs_create_dir("wave600_mock", NULL);
 	debugfs_create_file("log", 0400, mdir, NULL, &log_fops);
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
@@ -2550,6 +2725,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("fail_boot", 0600, mdir, &fail_boot);
 	debugfs_create_u32("lose_stats", 0600, mdir, &lose_stats);
 	debugfs_create_u32("refuse_chan", 0600, mdir, &refuse_chan);
+	debugfs_create_u32("refuse_csa", 0600, mdir, &refuse_csa);
 	debugfs_create_u32("lose_chan", 0600, mdir, &lose_chan);
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
 	debugfs_create_u32("lose_poll", 0600, mdir, &lose_poll);

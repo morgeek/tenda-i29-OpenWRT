@@ -72,6 +72,10 @@ struct mq_client {
 	int h_rssi, h_recon;		/* last health message: rssi, reconnections, problem, time */
 	unsigned char h_problem;
 	time_t h_at;
+	/* The last lost link that i29prod told of (F3): when, and why ("silent", "left"...; "" = not known) */
+	time_t drop_at;
+	char drop_why[12];
+	bool drop_new;
 };
 
 struct mq_port {

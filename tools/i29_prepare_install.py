@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Everything for the first installation of Linux 6.12 on the i29, in one folder, checked. Runs on your computer, writes nothing to a router.
 
-    python3 tools/i29_prepare_install.py ARTIFACT FACTORY.bin UNLOCKED.bin OUTPUT
+    python3 tools/i29_prepare_install.py ARTIFACT FACTORY.bin UNLOCKED.bin OUTPUT [--page]
 
 ARTIFACT   the folder of a release, or the unzipped artifact xrx500-6.12-i29-trim-research of a green "Research - xrx500 Linux 6.12" run
 FACTORY    your Tenda firmware file, US_i29V1.0in_V1.0.0.8(1975): it gives the Wi-Fi firmware
@@ -13,6 +13,7 @@ It checks the checksums of the artifact, puts the i29's Wi-Fi firmware in the ma
 the commands of docs/guides/FIRST_FLASH_6.12.md with the right SHA-256. OUTPUT then holds:
     i29-full.img, i29-install     for the router, on the day of the installation
     tenda-unlocked.bin            for Tenda's web page, before
+    i29-page.bin                  with --page only: the installation by that same page. Never done on an i29 (docs/guides/I29_TRIALS.md, E110)
     tftp/                         for U-Boot: i29-ram.bin, i29-wifi.cpio, i29-rescue.bin (starts from RAM), uImage and rootfs (way back)
 Needs squashfs-tools 4.6 or later, as tools/i29_wifi_fw.py. Without it: the Docker command of that page.
 """
@@ -79,6 +80,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for a in ("artifact", "factory", "unlocked", "output"):
         ap.add_argument(a)
+    ap.add_argument("--page", action="store_true")
     args = ap.parse_args()
     out = os.path.abspath(args.output)
     if in_git(out):
@@ -118,9 +120,15 @@ def main():
     make_image.check_rescue(parts[1])
     if b"i29 boot guard" not in parts[0][:64]:
         die("guard.img is not the boot guard")
-    full = os.path.join(out, "i29-full.img")
+    full, image = os.path.join(out, "i29-full.img"), make_image.build(*parts)
     with open(full, "wb") as fh:
-        fh.write(make_image.build(*parts))
+        fh.write(image)
+    if args.page:
+        if 64 + len(image) > len(factory):
+            shutil.rmtree(out)
+            die("%d bytes: more than Tenda's own file, its page may not have the memory" % (64 + len(image)))
+        with open(os.path.join(out, "i29-page.bin"), "wb") as fh:
+            fh.write(make_image.for_tenda(image))
     shutil.copy(files["installer"], os.path.join(out, "i29-install"))
     # The way back, ready before it is needed: in the folder that U-Boot reads, like the starts from RAM
     for name, data in (("tftp/uImage", unlocked[0x40:0x200040]), ("tftp/rootfs", unlocked[0x200040:]), ("tenda-unlocked.bin", unlocked)):

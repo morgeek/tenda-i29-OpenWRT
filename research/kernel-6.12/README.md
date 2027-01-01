@@ -209,7 +209,7 @@ Our base is `04bbf10` (2026-12-13), between its alpha 5 and its alpha 6. Read up
 | `26851e8` | Bytes, retries and failures of each device, counted by the firmware | To compare with ours (`0022`, `0029`, `0030`, `0057`): what is missing goes with W9 |
 | `f0c88c3` | The chip stops before its memory is given back | Taken: `0073`. Its change of the switch driver is not needed here |
 | `25029e5` | VLANs of the switch | Taken: `datapath/0031`, without its change for those who have no VLAN |
-| `ff1f0b9`, `e2669d7` | Client mode; the bridge behind a client is off there, its firmware refuses it | W12 |
+| `ff1f0b9`, `e2669d7` | Client mode; the bridge behind a client is off there, its firmware refuses it | Ours: `0078`, for the firmware of the i29, after Intel's driver of its generation (W12) |
 | `89fc2d5`, `abb4fdc` | Hardware table for routed traffic, PPPoE | F12: the i29 routes nothing |
 | OpenWrt 25.12.7 | Security updates | Taken by `openwrt-update.sh`, above |
 
@@ -309,7 +309,7 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 | `etc/init.d/i29-net-tune`, `etc/modules.conf`, `etc/uci-defaults/97-i29-net-defaults` | What the image switches on in the packet path and in the Wi-Fi driver, with the measure of each one. To change a value: `/etc/i29pro_net_tune.conf` |
 | `etc/init.d/i29-cpufreq`, `usr/sbin/i29-cpu-schedule`, `etc/uci-defaults/97-i29-schedules` | The profile of the processor, and the Eco hours (23:00 to 07:00). The same script puts `i29-auto-channel` in cron |
 | `usr/sbin/i29-auto-channel` | The automatic channel at night. Off, and `/pro/` hides its box until it has been tried (F4) |
-| `usr/sbin/i29-mode` | Says whether the i29 is an access point or a client; the client mode waits for the driver (W12) |
+| `usr/sbin/i29-mode` | Says whether the i29 is an access point, a router or a client (the client mode waits for the driver, W12). `services`: `dnsmasq`, `odhcpd`, the firewall and the size of the connection table follow the mode, and the devices ask for an address of the new network |
 | `etc/rc.button/reset`, `usr/sbin/i29-factory-reset` | The button, and the factory reset that also erases what the old settings left in the flash |
 | `etc/init.d/i29-cert`, `etc/init.d/i29-https`, `etc/uci-defaults/93-i29-https` | HTTPS for `/pro/`: a pair of certificate and key that is never cut in two, and a certificate that cannot shut the door |
 | `usr/sbin/i29-net-watch` | Says where the frames are stuck when the network stops (D14). Only reads |

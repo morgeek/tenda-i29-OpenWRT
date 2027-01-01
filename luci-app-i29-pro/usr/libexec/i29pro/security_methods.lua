@@ -147,7 +147,9 @@ function M.restoreBackup(args, ctx)
 		return { ok = false, error = err_w }
 	end
 	fs.remove("/tmp/i29_slow.json")
-	os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload; "
+	-- The backup may be the one of another mode: its Wi-Fi, its DHCP server or none, the services that it needs
+	os.execute("(sleep 1; export PATH=/usr/sbin:/usr/bin:/sbin:/bin; " .. O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd reload; "
+		.. "/etc/init.d/dnsmasq enabled && /etc/init.d/dnsmasq restart; " .. O.MODE_CMD
 		.. "[ -x /etc/init.d/i29-mqttd ] && { /etc/init.d/i29-mqttd enable; /etc/init.d/i29-mqttd restart; }) >/dev/null 2>&1 </dev/null &")
 	return { ok = true, entries = copied, guard_armed = true, replaced = fit }
 end

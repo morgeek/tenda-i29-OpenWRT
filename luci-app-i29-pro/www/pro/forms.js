@@ -34,6 +34,7 @@
     var saveAbSnap = ctx.saveAbSnap;
     var eachNet = ctx.eachNet, netNames = ctx.netNames, netSecs = ctx.netSecs, secBand = ctx.secBand, readRates = ctx.readRates;
     var saved = ctx.saved;
+    var socketText = ctx.socketText;
     var state = ctx.state;
     var stopPolling = ctx.stopPolling;
     var syncDeviceModeFields = ctx.syncDeviceModeFields;
@@ -502,6 +503,12 @@
         var width = ht === 'auto' ? Math.min(80, radioTopWidth(Number(ch))) : Number(ht.replace(/\D/g, ''));
         var radar = (!cap('acs') && band === '5g') ? radarCheckSec(Number(ch), width) : 0;
         if (radar) body += ' ' + t('dlg_rcfg_radar', { min: radar / 60 });
+        // Only the channel is another one: the system tells the devices, which follow (hostapd-follow-channel.patch has the same conditions)
+        var was = (state.lastData && state.lastData.radio_config || {})[band] || {};
+        if (cap('csa') && !radar && Number(ch) > 0 && ch !== String(was.channel) && ht === String(was.htmode).replace(/^HT/, 'VHT') && !(band === '24g' && width === 40) &&
+            cty === String(was.country || 'FR').toUpperCase() && (!cap('modes') || $('rcfg-mode').value === was.mode)) {
+          body = t('dlg_rcfg_follow', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ch: ch });
+        }
         askConfirm(t('dlg_rcfg_t'), body, t('dlg_apply_wifi')).then(function (yes) {
           if (!yes) return;
           var rq = { band: band, channel: ch, htmode: ht, country: cty };
@@ -515,20 +522,6 @@
       });
     }
     if ($('wav-adv-refresh')) $('wav-adv-refresh').addEventListener('click', loadRadioAdvanced);
-    if ($('rcfg-csa-btn')) {
-      $('rcfg-csa-btn').addEventListener('click', function () {
-        var band = $('rcfg-band').value, rawCh = $('rcfg-ch').value, ch = Number(rawCh);
-        if (!rawCh || rawCh === 'auto' || !(ch > 0)) { toast(t('toast_csa_need_ch'), true); return; }
-        var bLbl = band === '5g' ? '5 GHz' : '2.4 GHz';
-        askConfirm(t('dlg_csa_t'), t('dlg_csa_b', { band: bLbl, ch: ch }), t('csa_btn')).then(function (yes) {
-          if (!yes) return;
-          callApi('csaSwitchChannel', { band: band, channel: ch, persist: true }).then(function (r) {
-            toast(r.ok ? t('toast_csa_ok', { freq: r.freq || '', bw: r.bw_mhz || '' }) : (r.error || r.output || t('failed')), !r.ok);
-            if (r.ok) { saved('radio-cfg-form'); loadRadioAdvanced(); refreshAll(true); }
-          });
-        });
-      });
-    }
     if ($('macf-form')) {
       $('macf-form').addEventListener('submit', function (e) {
         e.preventDefault();
@@ -590,53 +583,57 @@
         });
       });
     }
-    if ($('dm-mode')) $('dm-mode').addEventListener('change', syncDeviceModeFields);
-    if ($('dm-ap-proto')) $('dm-ap-proto').addEventListener('change', syncDeviceModeFields);
-    if ($('dm-wan-proto')) $('dm-wan-proto').addEventListener('change', syncDeviceModeFields);
-    if ($('dm-wan-vlan')) $('dm-wan-vlan').addEventListener('input', syncDeviceModeFields);
-    if ($('dm-lan-vlan')) $('dm-lan-vlan').addEventListener('input', syncDeviceModeFields);
     if ($('mode-cfg-form')) {
       ['input', 'change'].forEach(function (ev) {
-        $('mode-cfg-form').addEventListener(ev, function () { state.dmDirty = true; });
+        $('mode-cfg-form').addEventListener(ev, function () { state.dmDirty = true; syncDeviceModeFields(); });
       });
+      var val = function (id) { return $(id).value.trim(); };
+      var modePayload = function (mode) {
+        if (mode === 'ap') return {
+          mode: 'ap', lan_proto: $('dm-ap-proto').value,
+          lan_ip: val('dm-ap-ip'), lan_mask: val('dm-ap-mask') || '255.255.255.0', lan_gw: val('dm-ap-gw'), lan_dns: val('dm-ap-dns')
+        };
+        var routed = {
+          mode: mode, wan_proto: $('dm-wan-proto').value,
+          wan_ip: val('dm-wan-ip'), wan_mask: val('dm-wan-mask'), wan_gw: val('dm-wan-gw'), wan_dns: val('dm-wan-dns'),
+          lan_ip: val('dm-lan-ip') || '192.168.10.1', lan_mask: val('dm-lan-mask') || '255.255.255.0',
+          dhcp_start: Number($('dm-dhcp-start').value) || 100, dhcp_limit: Number($('dm-dhcp-limit').value) || 150,
+          ipv6: $('dm-ipv6').checked, wan_admin: $('dm-wan-admin').checked
+        };
+        // The name of a Wi-Fi network and its password go as they are typed, spaces included
+        return Object.assign(routed, mode === 'client' ? {
+          wifi_band: $('dm-cl-band').value, wifi_ssid: $('dm-cl-ssid').value, wifi_sec: $('dm-cl-sec').value, wifi_key: $('dm-cl-key').value, sockets: $('dm-cl-sockets').value
+        } : {
+          wan_port: $('dm-wan-port').value, wan_vlan: Number($('dm-wan-vlan').value) || 0, lan_vlan: Number($('dm-lan-vlan').value) || 0,
+          pppoe_user: val('dm-pppoe-user'), pppoe_pass: $('dm-pppoe-pass').value
+        });
+      };
+      var MODE_NO = { no_client: 'dm_cl_no', radio_off: 'dm_cl_radio', wifi_key: 'dm_cl_nokey' };
+      var sendMode = function (payload) {
+        $('dm-save-btn').disabled = true;
+        callApi('setDeviceMode', payload).then(function (r) {
+          if (r.reason === 'gateway_side') {
+            askConfirm(t('dlg_dm_t'), t(payload.mode === 'client' ? 'dm_n_cl_side' : 'dm_n_wrong_side', { port: socketText(r.port) }), t('dm_anyway')).then(function (yes) {
+              if (yes) sendMode(Object.assign({}, payload, { force: true }));
+            });
+            return;
+          }
+          if (!r.ok) { toast(r.reason === 'same_subnet' ? t('dm_same_subnet', { net: r.network }) : MODE_NO[r.reason] ? t(MODE_NO[r.reason]) : (r.error || t('failed')), true); return; }
+          state.dmDirty = false;
+          $('dm-pppoe-pass').value = ''; $('dm-cl-key').value = '';
+          // The page may not reach the i29 any more where it is: what to do next stays on the screen
+          var url = r.target_ip ? location.protocol + '//' + r.target_ip + '/pro/' : '';
+          refreshAll(true); loadNetworkAndRoutes();
+          if (!url || r.target_ip === location.hostname) { toast(t('dm_done_here')); return; }
+          if ($('wizard-dialog') && $('wizard-dialog').open) $('wizard-dialog').close();
+          askConfirm(t('dm_done_t'), t('dm_done_b', { url: url }), t('dm_done_open')).then(function (yes) { if (yes) location.href = url; });
+        }).then(function () { $('dm-save-btn').disabled = false; }, function () { $('dm-save-btn').disabled = false; });
+      };
       $('mode-cfg-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        var mode = $('dm-mode').value;
-        var payload = (mode === 'router')
-          ? {
-            mode: 'router',
-            wan_proto: $('dm-wan-proto').value,
-            wan_vlan: Number($('dm-wan-vlan').value) || 0,
-            lan_vlan: Number($('dm-lan-vlan').value) || 0,
-            wan_ip: $('dm-wan-ip').value.trim(),
-            wan_mask: $('dm-wan-mask').value.trim(),
-            wan_gw: $('dm-wan-gw').value.trim(),
-            wan_dns: $('dm-wan-dns').value.trim(),
-            pppoe_user: $('dm-pppoe-user') ? $('dm-pppoe-user').value.trim() : '',
-            pppoe_pass: $('dm-pppoe-pass') ? $('dm-pppoe-pass').value : '',
-            lan_ip: $('dm-lan-ip').value.trim() || '192.168.10.1',
-            lan_mask: $('dm-lan-mask').value.trim() || '255.255.255.0',
-            dhcp_start: Number($('dm-dhcp-start').value) || 100,
-            dhcp_limit: Number($('dm-dhcp-limit').value) || 150
-          }
-          : {
-            mode: 'ap',
-            lan_proto: $('dm-ap-proto').value,
-            lan_ip: $('dm-ap-ip').value.trim(),
-            lan_mask: $('dm-ap-mask').value.trim() || '255.255.255.0',
-            lan_gw: $('dm-ap-gw').value.trim(),
-            lan_dns: $('dm-ap-dns').value.trim()
-          };
-        var msg = (mode === 'router')
-          ? t('dlg_dm_rt_b', { ip: payload.lan_ip })
-          : t('dlg_dm_ap_b', { ip: payload.lan_proto === 'dhcp' ? 'DHCP' : payload.lan_ip });
-        askConfirm(t('dlg_dm_t'), msg, t('apply_guard')).then(function (yes) {
-          if (!yes) return;
-          callApi('setDeviceMode', payload).then(function (r) {
-            toast(r.ok ? t('toast_dm_ok') : (r.error || t('failed')), !r.ok);
-            if (r.ok) { state.dmDirty = false; refreshAll(true); loadNetworkAndRoutes(); }
-          });
-        });
+        var payload = modePayload($('dm-mode').value);
+        var notes = Array.prototype.map.call($('dm-notes').children, function (li) { return '• ' + li.textContent; }).join('\n');
+        askConfirm(t('dlg_dm_t'), notes, t('apply_guard')).then(function (yes) { if (yes) sendMode(payload); });
       });
     }
     if ($('lan-proto')) {

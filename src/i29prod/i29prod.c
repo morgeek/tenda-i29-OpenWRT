@@ -46,7 +46,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.8.0"
+#define I29PROD_VERSION       "2.9.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -1820,6 +1820,8 @@ static uint64_t read_self_rss_bytes(void)
 
 #include "i29prod_prom.inc"
 
+#include "i29prod_story.inc"
+
 static void collect_fast(void)
 {
 	double t0 = now_ms();
@@ -1832,6 +1834,7 @@ static void collect_fast(void)
 	owrt_collect_netdev();
 	refresh_ports();
 	collect_stations();
+	story_tick(wall_now, mono_sec());
 	eval_health();
 	push_ring_history(wall_now, mono_sec());
 

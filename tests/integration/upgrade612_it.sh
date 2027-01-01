@@ -141,6 +141,13 @@ stops() {
 }
 stops "the first time"
 stops "tried again"
+# When all goes well sysupgrade ends with an error too: procd never answers it, it becomes "upgraded" (T267)
+mkdir -p /tmp/proc/1; echo upgraded > /tmp/proc/1/comm; export I29_PROC=/tmp/proc
+cp marked.bin /tmp/i29_fw_upload.bin; page applyFirmwareUpgrade "{\"confirm\":\"FLASH_FIRMWARE\",\"sha256\":\"$SHA\",\"keep_config\":true}"; sleep 6
+cmp -s marked.bin /tmp/i29_fw_apply.bin && ok "an upgrade that goes on keeps the image it is about to write" || ko "the image is gone before it is written"
+page getFirmwareUpgrade '{}'
+case $R in *'"running":true'*) ok "and it is not told as stopped" ;; *) ko "an upgrade that goes on: $R" ;; esac
+rm -rf /tmp/proc /tmp/i29_fw_apply.bin /tmp/i29_fw_upgrading /tmp/i29_upgrade.log; unset I29_PROC
 mv "$real.real" "$real"
 
 echo "=== the system that runs, downloaded as a file from /pro/: the way back from the next update (T260)"

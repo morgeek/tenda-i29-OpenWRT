@@ -49,7 +49,6 @@ CASES=(
 	"scanRf|{\"band\":\"5g\"}"
 	"kickStation|{\"ifname\":\"wlan2.1\",\"mac\":\"$STA5\"}"
 	"steerStation|{\"ifname\":\"wlan2.1\",\"mac\":\"$STA5\",\"target_ifname\":\"wlan0.1\"}"
-	"csaSwitchChannel|{\"band\":\"5g\",\"channel\":44}"
 	"setTxPowerLimit|{\"tx24\":14,\"tx5\":20}"
 	"setStormControl|{\"broadcast\":true,\"multicast\":false}"
 	"managePausedMacs|{\"action\":\"pause\",\"mac\":\"$STA2\"}"
@@ -236,8 +235,6 @@ check("kickStation", k.ok == true and has(log("kickStation"), 'ubus call hostapd
 local sr = load("steerStation")
 check("steerStation", sr.ok == true and sr.target_bssid == "58:d9:d5:00:00:21" and sr.target_channel == 11
 	and has(log("steerStation"), "bss_transition_request") and has(log("steerStation"), "58d9d500002100000000510b0e"), "BTM request with the 2.4 GHz neighbour")
-local cs = load("csaSwitchChannel")
-check("csaSwitchChannel", cs.ok == false and cs.csa_supported == false and not has(log("csaSwitchChannel"), "switch_chan"), "refused: the driver does not announce CSA")
 local tx = load("setTxPowerLimit")
 local txl = log("setTxPowerLimit")
 check("setTxPowerLimit", tx.ok == true and has(txl, "iw phy phy0 set txpower limit 1400") and has(txl, "iw phy phy1 set txpower limit 2000")
@@ -266,6 +263,7 @@ t() { # $1 = method, $2 = arguments; keeps /etc
 	: > "$I29_FAKE_LOG"; R=$(echo "$2" | lua5.1 "$PLUGIN" call "$1" 2>&1); L=$(cat "$I29_FAKE_LOG")
 }
 want() { case $R in *"$2"*) echo "  ok   $1" ;; *) echo "  FAIL $1: $(echo "$R" | cut -c1-300)"; fail=1 ;; esac; }
+wantno() { case $R in *"$2"*) echo "  FAIL $1: $(echo "$R" | cut -c1-300)"; fail=1 ;; *) echo "  ok   $1" ;; esac; }
 ran() { case $L in *"$2"*) echo "  ok   $1" ;; *) echo "  FAIL $1: not run: $2"; echo "$L" | tail -5; fail=1 ;; esac; }
 notran() { case $L in *"$2"*) echo "  FAIL $1: run: $(echo "$L" | grep -F -- "$2" | head -2)"; fail=1 ;; *) echo "  ok   $1" ;; esac; }
 late() { sleep 1; L=$(cat "$I29_FAKE_LOG"); }	# what a program left behind has run in the meantime
@@ -370,7 +368,6 @@ cp /tmp/uci.keep "$OW/uci_show_wireless"; rm -f "$KNOB" /etc/i29pro_max_clients 
 for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
 	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
 done
-t setStaBridge '{"enabled":true,"band":"5g","ssid":"x"}'; want "client bridge refused" '"ok":false'
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise refused without EAP in hostapd" '"ok":false'
 printf '#!/bin/sh\n[ "$1" = -veap ]\n' > /usr/sbin/hostapd; chmod 755 /usr/sbin/hostapd
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise with it" '"ok":true'
@@ -403,6 +400,30 @@ t setWifiTuning "{$W,\"rts_threshold\":500}"; ran "RTS threshold: 2.4 GHz" "uci 
 t setWifiTuning "{$W,\"rts_threshold\":2347}"; ran "RTS threshold: 2347 takes it away" "uci -q delete wireless.radio1.rts"; notran "RTS threshold: 2347 is not written" "rts=2347"
 t setWifiTuning "{$W}"; notran "RTS threshold: a request without it leaves it alone" "radio1.rts "; notran "the same, 2.4 GHz" "radio0.rts "
 rm -f /etc/i29pro_trials.conf
+# The card of the trials: the same file, without a command line
+T=/etc/i29pro_trials.conf
+t getStatus '{}'; want "trials: what the image has" '"rts":"off"'; wantno "trials: no change of channel without the driver's word" '"csa":"off"'; wantno "trials: no U-APSD with a driver that does not have it" '"uapsd":"off"'
+t setTrial '{"name":"csa","on":true}'; want "trials: what the driver does not have is refused" '"ok":false'; [ ! -e $T ] && echo "  ok   trials: and nothing is written" || { echo "  FAIL trials: $(cat $T)"; fail=1; }
+printf 'Supported commands:\n\t * channel_switch\n' | answer 'iw phy phy0 info'; rm -f /tmp/i29_slow.json
+t getStatus '{}'; want "trials: the driver can announce a channel, the trial is closed" '"csa":false'; want "trials: and offered" '"csa":"off"'
+printf 'other\n' > $T
+t setTrial '{"name":"csa","on":true}'; want "trials: opened" '"state":"on"'; t getStatus '{}'; want "trials: the devices follow now" '"csa":true'
+t setTrial '{"name":"rts","on":true}'; t setTrial '{"name":"rts","on":true}'; [ "$(tr '\n' ' ' < $T)" = "other csa rts " ] && echo "  ok   trials: one line for each, those of before stay" || { echo "  FAIL trials: $(cat $T)"; fail=1; }
+t setTrial '{"name":"csa","on":false}'; want "trials: closed" '"state":"off"'; t getStatus '{}'; want "trials: as before" '"csa":false'
+t setTrial '{"name":"rts;reboot","on":true}'; want "trials: a name of somebody's own is refused" '"ok":false'
+t setTrial '{"name":"night_channel","on":true}'; t getStatus '{}'; want "trials: the box of the automatic channel" '"night_channel":true'
+t setAutoChannel '{"enabled":true}'; t setTrial '{"name":"night_channel","on":false}'; grep -qx enable=0 /etc/i29pro_autochannel.conf && echo "  ok   trials: closed, the channel is not changed at night any more" || { echo "  FAIL trials: $(cat /etc/i29pro_autochannel.conf)"; fail=1; }
+t getStatus '{}'; want "trials: and its box is gone" '"night_channel":false'
+mkdir -p /etc/modules.d; printf 'cfg80211\nwave600_wifi max_sta=64\n' > /etc/modules.d/60-wave600-wifi; echo N > "$APSD"
+t setTrial '{"name":"uapsd","on":true}'; want "trials: U-APSD waits for a restart" '"state":"restart"'; [ "$(tail -n1 /etc/modules.d/60-wave600-wifi)" = "wave600_wifi max_sta=64 uapsd=1" ] && echo "  ok   trials: its parameter is beside the others" || { echo "  FAIL trials: $(cat /etc/modules.d/60-wave600-wifi)"; fail=1; }
+echo Y > "$APSD"; t getStatus '{}'; want "trials: on after it" '"uapsd":"on"'
+t setTrial '{"name":"uapsd","on":false}'; want "trials: off after another one" '"state":"restart"'; [ "$(cat /etc/modules.d/60-wave600-wifi)" = "$(printf 'cfg80211\nwave600_wifi max_sta=64')" ] && echo "  ok   trials: the file is the one of before" || { echo "  FAIL trials: $(cat /etc/modules.d/60-wave600-wifi)"; fail=1; }
+K=${APSD%/*}; echo N > "$K/beamforming"; echo N > "$K/address_first"
+t setTrial '{"name":"beamforming","on":true}'; want "trials: beam forming waits for a restart" '"state":"restart"'; [ "$(cat "$K/beamforming")" = N ] && echo "  ok   trials: and the driver is left alone until then" || { echo "  FAIL trials: beam forming was written in the driver"; fail=1; }
+t setTrial '{"name":"address_first","on":true}'; want "trials: this one is on at once" '"state":"on"'; [ "$(tail -n1 /etc/modules.d/60-wave600-wifi)" = "wave600_wifi max_sta=64 beamforming=1 address_first=1" ] && echo "  ok   trials: both stay after a restart" || { echo "  FAIL trials: $(cat /etc/modules.d/60-wave600-wifi)"; fail=1; }
+t setTrial '{"name":"address_first","on":false}'; want "trials: and off at once" '"state":"off"'; t setTrial '{"name":"beamforming","on":false}'; want "trials: beam forming, taken back before the restart" '"state":"off"'
+rm -f "$K/beamforming" "$K/address_first"
+rm -f "$APSD" /etc/modules.d/60-wave600-wifi $T /etc/i29pro_autochannel.conf "$OW/$(key 'iw phy phy0 info')" /tmp/i29_slow.json
 # The network mode and WMM off: closed until their trial too (E91)
 printf "%s\n" "wireless.radio0.htmode='HE20'" "wireless.radio1.htmode='HE80'" "wireless.radio0_0=wifi-iface" "wireless.radio0_0.device='radio0'" "wireless.radio0_1.device='radio0'" "wireless.radio1_0.device='radio1'" | answer 'uci show wireless'
 M='"country":"FR"'
@@ -443,6 +464,11 @@ for a in '"channel":"52","htmode":"VHT80","country":"FR"' '"channel":"36","htmod
 done
 answer "uci -q get wireless.radio1.country" <<< FR
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"US"}'; want "radio: another country refused until W7" '"refused":"country"'; notran "country: nothing written then" "uci set"
+echo radar > /etc/i29pro_trials.conf; rm -f /tmp/i29_slow.json; t getStatus '{}'; want "radio: the trial opens the radar channels" '"radar":true'
+t setRadioConfig '{"band":"5g","channel":"52","htmode":"VHT80","country":"FR"}'; want "radio: channel 52, with a minute of silence" '"radar_check_sec":60'; ran "radio: channel 52 written" "wireless.radio1.channel=52"
+t setRadioConfig '{"band":"5g","channel":"120","htmode":"VHT80","country":"FR"}'; want "radio: ten minutes of silence on channel 120" '"radar_check_sec":600'
+t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"DE"}'; ran "radio: another country written" "wireless.radio1.country=DE"
+rm -f /etc/i29pro_trials.conf /tmp/i29_slow.json
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"g","key":"secret-key-1","rekey":600}'; ran "key renewal of the guests" "uci set wireless.radio0_1.wpa_group_rekey=600"
@@ -499,18 +525,22 @@ answer 'ubus call network.interface dump' <<'EOF'
 {"interface":[{"interface":"lan","up":true,"l3_device":"br-lan","proto":"dhcp","ipv4-address":[{"address":"192.168.1.7","mask":24}],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"192.168.1.1"}],"dns-server":["192.168.1.1"]}]}
 EOF
 t getNetworkOverview '{}'; want "network: address given by DHCP" '"ipaddr":"192.168.1.7"'; want "network: mask" '"netmask":"255.255.255.0"'; want "network: gateway" '"gateway":"192.168.1.1"'; want "network: device" '"device":"br-lan"'
-t getStatus '{}'; want "what the image can do is told to /pro/" '"router_mode":false'; want "and the channel switch it cannot" '"csa_5":false'
+t getStatus '{}'; want "what the image can do is told to /pro/" '"router_mode":false'; want "and the channel switch it cannot" '"csa":false'
 rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='127'" >> "$OW/uci_show_wireless"
-answer 'uci show network' <<'EOF'
-network.lan=interface
-network.lan.proto='static'
-network.lan.ipaddr='192.168.1.7/24'
-network.lan.dns='192.168.1.1' '9.9.9.9'
+answer 'uci -q export network' <<'EOF'
+package network
+
+config interface 'lan'
+	option proto 'static'
+	option ipaddr '192.168.1.7/24'
+	list dns '192.168.1.1'
+	list dns '9.9.9.9'
+
 EOF
 t getStatus '{}'; want "a DNS list is shown without its quotes" '"lan_dns":"192.168.1.1 9.9.9.9"'
 echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d.stations[1]
 	os.exit(d.primary_ssids["24g"].maxassoc==64 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
-		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
+		and d.caps.air_stats==false and d.caps.client_mode==false and d.caps.wan_mac==false and 0 or 1)' \
 	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
 night() { rm -f /tmp/i29_*.json; t getStatus '{}'; echo "$R" | lua5.1 -e 'print(require("cjson").decode(io.read("*a")).caps.night_channel)'; }
 rm -f /etc/i29pro_autochannel.conf; a=$(night); t setAutoChannel '{"enabled":true}'; b=$(night); t setAutoChannel '{"enabled":false}'; c=$(night)

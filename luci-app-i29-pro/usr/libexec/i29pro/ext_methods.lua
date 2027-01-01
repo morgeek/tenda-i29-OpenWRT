@@ -102,18 +102,14 @@ function M.getExtendedStatus(ctx)
 		max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or O.MAX_STA,
 		kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
 	}
-	local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
+	local snmp_raw = exec_out("uci show mini_snmpd 2>/dev/null")
 	local snmp = {
-		installed    = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= ""),
-		enabled      = (unquote(snmp_raw:match("snmpd%.@agent%[0%]%.enabled=([^\n]+)")) == "1"),
-		sys_name     = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysName=([^\n]+)")),
-		sys_location = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysLocation=([^\n]+)")),
-		ro_community = O.may_call(ctx.sid, "setSnmpConfig") and unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)")) or nil
-	}
-	local sta_bridge = {
-		wpa_supplicant = (exec_out("pidof wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
-		ssid           = unquote(exec_out("uci -q get wireless.i29sta.ssid 2>/dev/null"):gsub("%s+$", "")),
-		enabled        = (unquote(exec_out("uci -q get wireless.i29sta.disabled 2>/dev/null"):gsub("%s+$", "")) == "0")
+		installed    = O.has_cmd("mini-snmpd"),
+		enabled      = unquote(snmp_raw:match("mini_snmpd%.default%.enabled=([^\n]+)")) == "1",
+		running      = exec_out("pidof mini-snmpd 2>/dev/null"):match("%d") ~= nil,
+		description  = unquote(snmp_raw:match("mini_snmpd%.default%.description=([^\n]+)")),
+		sys_location = unquote(snmp_raw:match("mini_snmpd%.default%.location=([^\n]+)")),
+		ro_community = O.may_call(ctx.sid, "setSnmpConfig") and unquote(snmp_raw:match("mini_snmpd%.default%.community=([^\n]+)")) or nil
 	}
 	return {
 		conntrack_count = ct_cnt,
@@ -128,7 +124,6 @@ function M.getExtendedStatus(ctx)
 		web_timeout_s   = web_to,
 		load_balance    = load_balance,
 		snmp            = snmp,
-		sta_bridge      = sta_bridge,
 		lan_ports       = O.lan_ports(),
 		tx_frames       = (function()
 			local d = readfile("/sys/bus/pci/devices/0000:01:00.0/dc_diag") or ""
@@ -143,7 +138,7 @@ function M.setDhcpPool(args, ctx)
 	local O = ctx.O
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
-	if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.router_on() then return { ok = false, error = O.NOT_ON_AP } end
 	local en = (args.enabled ~= false) and "0" or "1"
 	local st = math.floor(tonumber(args.start) or 100)
 	local lm = math.floor(tonumber(args.limit) or 150)
@@ -164,7 +159,7 @@ function M.managePortForward(args, ctx)
 	local O = ctx.O
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
-	if not O.router_enabled() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.router_on() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
 	local act = tostring(args.action or "")
 	if act == "add" then
 		local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
@@ -214,7 +209,8 @@ function M.setWanMacClone(args, ctx)
 	local backup_once = ctx.backup_once
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
-	if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.router_on() then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.wan_socket() then return { ok = false, error = "Not available while the i29 is a client: the other Wi-Fi network knows it by the address of its antenna" } end
 	local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 	if mac ~= "" and not O.V.valid_mac(mac) then
 		return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
@@ -523,16 +519,19 @@ function M.applyFirmwareUpgrade(args, ctx)
 		local err, reason = fw_refusal(msg)
 		return { ok = false, error = err, reason = reason, sysupgrade_msg = msg }
 	end
-	-- Snapshot settings outside /overlay before flashing (best effort, never blocks upgrade if partition missing).
+	-- Snapshot settings outside /overlay before flashing (best effort, never blocks upgrade if partition missing). "upgrade": the new
+	-- system takes them from there if the power goes before they are written after it (T268)
 	if fs.access("/usr/sbin/i29-cfgbackup") then
-		os.execute("/usr/sbin/i29-cfgbackup save >/dev/null 2>&1")
+		os.execute("/usr/sbin/i29-cfgbackup " .. (args.keep_config == false and "save" or "upgrade") .. " >/dev/null 2>&1")
 	end
 	os.execute(string.format("logger -t i29-upgrade 'starting sysupgrade sha256=%s keep_config=%s'; sync", want, tostring(args.keep_config ~= false)))
 	-- If it stops, the i29 goes on as before: the memory of the image is free again, and getFirmwareUpgrade says why. The lock
-	-- goes last: without it the rest is there. Nothing of it holds the output of this call: rpcd answers the page when that closes
-	os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >%s 2>&1 || { rc=$?; " ..
+	-- goes last: without it the rest is there. Nothing of it holds the output of this call: rpcd answers the page when that closes.
+	-- sysupgrade ends with an error when all goes well too: procd, which it has asked, becomes "upgraded" instead of answering.
+	-- The image must then stay: it is read later, once the programs are stopped (T267)
+	os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >%s 2>&1 || { rc=$?; sleep 1; grep -qx upgraded %s/1/comm && exit; " ..
 		"logger -t i29-upgrade \"sysupgrade stopped with code $rc\"; echo \"i29rc=$rc\" >>%s; rm -f %s; rm -f %s; }) </dev/null >/dev/null 2>&1 &' ",
-		flag, FW_APPLY, FW_LOG, FW_LOG, FW_APPLY, O.FW_LOCK))
+		flag, FW_APPLY, FW_LOG, os.getenv("I29_PROC") or "/proc", FW_LOG, FW_APPLY, O.FW_LOCK))
 	return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
 end
 
@@ -663,66 +662,25 @@ function M.setLoadBalance(args, ctx)
 	return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi }
 end
 
+-- SNMP, read only, from the network "lan" only (/etc/init.d/mini_snmpd). The community goes in clear on the network, and anyone who has
+-- it reads the traffic of the i29: none is proposed, and the two that every program tries first are refused.
 function M.setSnmpConfig(args, ctx)
-	local exec_out = ctx.exec_out
+	local O, exec_out = ctx.O, ctx.exec_out
 	local en = (args.enabled == true)
-	local name = tostring(args.sys_name or "i29"):gsub("[^%w%-%._ ]", ""):sub(1, 48)
-	local loc  = tostring(args.sys_location or ""):gsub("[^%w%-%._ ]", ""):sub(1, 64)
-	local comm = tostring(args.ro_community or "public"):gsub("[^%w%-%_]", ""):sub(1, 32)
-	if comm == "" then comm = "public" end
-	local installed = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= "")
-	if en and not installed then
-		return { ok = false, installed = false, error = "snmpd binary not installed (free flash or rebuild firmware first)" }
+	local function text(v) return (tostring(v or ""):gsub("[^%w%-%._ ]", ""):sub(1, 64)) end
+	local comm = tostring(args.ro_community or "")
+	if en and not O.caps().snmp then return { ok = false, installed = O.has_cmd("mini-snmpd"), error = "SNMP is not available on this image" } end
+	if (en or comm ~= "") and (#comm < 8 or #comm > 32 or comm:find("[^%w_%-]")) then
+		return { ok = false, error = "Choose a community: 8 to 32 letters, digits, - or _" }
 	end
-	if installed then
-		exec_out(string.format(
-			"uci set snmpd.@agent[0].enabled='%s' && uci set snmpd.@system[0].sysName='%s' && " ..
-			"uci set snmpd.@system[0].sysLocation='%s' && uci set snmpd.public.community='%s' && uci commit snmpd",
-			en and "1" or "0", name, loc, comm
-		))
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/snmpd restart >/dev/null 2>&1 </dev/null &")
+	local cmds = { "{ uci -q get mini_snmpd.default >/dev/null || { touch /etc/config/mini_snmpd && uci set mini_snmpd.default=mini_snmpd; }; }" }
+	for _, o in ipairs({ { "enabled", en and "1" or "0" }, { "description", text(args.description) }, { "location", text(args.sys_location) }, { "community", comm } }) do
+		cmds[#cmds + 1] = "uci set mini_snmpd.default." .. o[1] .. "=" .. ctx.shq(o[2])
 	end
-	return { ok = true, installed = installed, enabled = en, sys_name = name, sys_location = loc, ro_community = comm }
-end
-
-function M.setStaBridge(args, ctx)
-	local O = ctx.O
-	local exec_out = ctx.exec_out
-	local backup_once = ctx.backup_once
-	local do_config_guard = ctx.do_config_guard
-	local en = (args.enabled == true)
-	local band = tostring(args.band or "5g")
-	local dev = (band == "5g") and "radio1" or ((band == "24g") and "radio0" or nil)
-	if not dev then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
-	local ssid = tostring(args.ssid or ""):gsub("['\r\n%z`$\\]", ""):sub(1, 32)
-	local key = tostring(args.key or "")
-	if key ~= "" and (#key < 8 or #key > 63 or key:match("['\r\n%z`$\\]")) then
-		return { ok = false, error = "Invalid passphrase (8-63 chars)" }
-	end
-	local has_wpa = (exec_out("which wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= "")
-	if en and not has_wpa then
-		return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
-	end
-	if en and not O.caps().sta_bridge then
-		return { ok = false, error = "Client mode is not offered: it was never proven with this Wi-Fi driver" }
-	end
-	if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
-	backup_once("wireless")
-	do_config_guard("arm")
-	if en then
-		exec_out(string.format(
-			"uci set wireless.i29sta=wifi-iface && uci set wireless.i29sta.device='%s' && uci set wireless.i29sta.mode='sta' && " ..
-			"uci set wireless.i29sta.network='lan' && uci set wireless.i29sta.ssid='%s' && uci set wireless.i29sta.disabled='0' && " ..
-			"%suci commit wireless",
-			dev, ssid, key ~= "" and string.format("uci set wireless.i29sta.encryption='psk2' && uci set wireless.i29sta.key='%s' && ", key) or ""
-		))
-	else
-		exec_out("uci -q set wireless.i29sta.disabled='1' || true; uci commit wireless")
-	end
-	if has_wpa then
-		O.wifi_reload()
-	end
-	return { ok = true, wpa_supplicant = has_wpa, enabled = en, band = band, ssid = ssid, guard_armed = true }
+	exec_out("sh -c " .. ctx.shq(table.concat(cmds, " && ") .. " && uci commit mini_snmpd"))
+	ctx.fs.remove("/tmp/i29_slow.json")
+	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/mini_snmpd reload >/dev/null 2>&1 </dev/null &")
+	return { ok = true, installed = true, enabled = en, description = text(args.description), sys_location = text(args.sys_location), ro_community = comm }
 end
 
 return M

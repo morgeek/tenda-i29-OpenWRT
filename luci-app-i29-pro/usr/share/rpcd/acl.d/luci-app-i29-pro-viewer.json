@@ -34,7 +34,8 @@
 					"getFast",
 					"getHistory",
 					"getStats",
-					"getHealth"
+					"getHealth",
+					"getStory"
 				],
 				"session": [
 					"destroy"

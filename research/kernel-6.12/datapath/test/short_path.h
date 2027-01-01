@@ -26,6 +26,8 @@ static void conn_leaves(const u8 *f, u32 len);
 #define TYPE 0x88b5	/* of our frames */
 #define OURS 0x20261222	/* skb->mark. The kernel's own frames are dropped (some have another value there) */
 
+static bool echo;	/* our next frames are those that an access point sends back to its client */
+
 static u8 content(u32 no, u32 i)
 {
 	return no * 7 + i * 13 + (i >> 8);
@@ -36,7 +38,7 @@ static u32 fill(u8 *f, u32 len, const u8 *dst, u32 no)
 	u32 i;
 
 	memcpy(f, dst, ETH_ALEN);
-	memcpy(f + ETH_ALEN, "\x02\0\0\0\0\x33", ETH_ALEN);
+	memcpy(f + ETH_ALEN, echo ? "\x02\0\0\0\0\x55" : "\x02\0\0\0\0\x33", ETH_ALEN);
 	put_unaligned_be16(TYPE, f + 12);
 	put_unaligned_be32(no, f + 14);
 	put_unaligned_be16(len, f + 18);
@@ -133,11 +135,14 @@ static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif)
 }
 
 static u32 wlan_bytes;	/* what the Wi-Fi driver counts for its clients */
-static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len)
+static int wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len)
 {
-	if (d == wlan)
-		wlan_bytes += len;
-	return d == wlan;
+	if (d != wlan)
+		return 0;
+	if (src[5] == 0x55)
+		return -ECANCELED;
+	wlan_bytes += len;
+	return 1;
 }
 
 /* br_dev_queue_push_xmit() */
@@ -315,6 +320,26 @@ static void test_forward(void)
 		CHECK(atomic_read(&dp->loans_made) - made == (level >= 2 ? big : 0));
 		CHECK(dp->loans_sent - resent == (level == 3 ? big : 0));
 	}
+}
+
+/* A frame that its interface wants nobody to have: gone, its buffer is back, and it is not that of an unknown sender (0032) */
+static void test_for_nobody(void)
+{
+	u32 level, bad = 0, unknown = atomic_read(&dp->rx_unknown_sender);
+	char text[2] = {};
+
+	what(FORWARD, lan0);
+	for (level = 0; level <= 3; level++) {
+		text[0] = '0' + level;
+		CHECK(!path_set(text));
+		sent_good = sent_cut = sent_bad = wlan_bytes = 0;
+		echo = true;
+		bad += !burst(50, 60, 8, other_mac) || !burst(50, 1400, 8, other_mac) || !all_back() || wlan_bytes;
+		echo = false;
+		bad += !burst(5, 1400, 8, other_mac) || !all_back() || !all_sent(5) || sent_good != 5;
+	}
+	pr_info("TEST frames for nobody: %u levels wrong\n", bad);
+	CHECK(!bad && atomic_read(&dp->rx_unknown_sender) == unknown);
 }
 
 static void test_others(void)
@@ -636,6 +661,7 @@ static void test_short_path(char *page)
 	CHECK(!dp->own_ports && !path_set("2") && dp->own_ports && !path_set("0"));
 
 	test_forward();
+	test_for_nobody();
 	test_others();
 	/* A Wi-Fi interface that comes later, and one whose driver cannot take pieces */
 	CHECK(!path_set("0") && !path_set("2"));

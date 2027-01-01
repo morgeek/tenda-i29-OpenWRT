@@ -72,6 +72,11 @@ one is written leaves the other.
 - **When it cannot be unpacked** (T189): three tries, counted in the flash. Then `/pro/` and `i29-cfgbackup status` say
   "Settings not put back after the installation", the health flag of Home Assistant changes, and nothing is written over that copy until somebody answers, in `/pro/` or over SSH:
   `i29-cfgbackup retry` (once more, then a restart) or `i29-cfgbackup keep` (today's settings are the good ones).
+- **An update from `/pro/` that keeps the settings** (T268) saves them here first and asks for them (`i29-cfgbackup upgrade`). They also go with the
+  update. The new system only takes the copy if they have not arrived whole, when the power went between the image and the end of the settings.
+  The Wi-Fi files are not in the copy: with an image that does not hold them, a cut at that moment loses them, and they come back by cable.
+  Seen on the virtual machine: without this request, a cut before the settings gives a system with the default ones. A cut inside the first
+  kilobytes of the settings is only tried by `test_cfgbackup.py`.
 - **Limit on an i29 installed before 2026-12-25:** its rescue system does not know `keep`. If a first image has failed before its first save,
   `nosettings` with the second one does not withdraw the request, and the settings come back.
 - **Erased:** by a factory reset, with the button, in `/pro/` or with `i29-factory-reset yes` over SSH. First both slots
@@ -116,6 +121,36 @@ python3 install/make_image.py guard.img rescue.img main-sysupgrade.bin i29-full.
 
 **On another i29, not before the conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) hold** (backup off the router, way back done once, rescue system started from RAM on that board). Until then only `check` may run on the router. On the maintainer's i29 the installation ran on 2026-12-20, with 9 of the 13 conditions met ([record](../history/FIRST_INSTALLATION_2026-12-20.md)).
 
+### By the page of Tenda's own system (A58)
+
+**Not a way to install yet: the console stays required** ([decision](../PLAN.md#decisions-in-force)). Everything below was seen on a virtual machine, never on an i29.
+
+`--tenda` writes the same image in a file with the header of Tenda's own files ([format](../../VERIFIED_FACTS.md)): for the router as it leaves the factory, without the unlocked firmware nor `i29-install`.
+
+```sh
+python3 research/kernel-6.12/antibrick/install/make_image.py guard.img rescue.img main-i29.bin i29-full.img --tenda i29-page.bin
+```
+
+Tried on 2027-01-01 with the step `page612` of [`i29_upgrade_paths.py`](../../tests/vm/i29_upgrade_paths.py): Tenda's V1.0.0.8 system, its own web server, a login and the file sent as a browser does. Its page refuses a damaged file, a cut one, and one without the header. It takes the right one, writes it from `0x100000` up, and restarts. U-Boot, its environment and the calibration are the same bytes. The real U-Boot, in the emulator, then starts the guard, and the guard the main system, which passes the step `main612`.
+
+What a power cut leaves, by the real U-Boot and the real guard:
+
+| The power goes | What starts | The way back |
+|---|---|---|
+| While the first 64 KiB are erased and written | **Nothing** | The console, or the [network recovery of U-Boot](UBOOT_RECOVERY_G2.md) on LAN1 |
+| Later, before the end of the rescue system: **the first 3 MiB** | The guard, which waits for a computer on LAN1 | The same two |
+| Up to the end of the main kernel | The rescue system | `i29-flash`. No password is known yet: [who can log in](#who-can-log-in-to-the-rescue-system) |
+| In the root file system | Three starts that fail, then the rescue system | The same |
+| At the last block | The main system | |
+
+What `i29-install` does and this page does not: it looks at the boot loader before it writes, and puts a copy of the rescue system at the end of the flash first, so that its dangerous moment is one block instead of 3 MiB.
+
+What no virtual machine shows, for the [trial](I29_TRIALS.md#last) E110:
+
+- On the i29, Tenda's system runs from the flash that is being written, as in any update by this page. The virtual machine runs it from a copy in memory.
+- The memory: the page wants 3 MB free once it has the file. `i29-page.bin` must not be larger than Tenda's own file (10,962,746 bytes), which passes there.
+- The network recovery has written a flash in the emulator only. On the i29 it answered and received a whole file.
+
 ## Who can log in to the rescue system
 
 | Situation | Login |
@@ -147,6 +182,8 @@ Until then the rescue system would have started **deaf**, and the earlier tests 
 | [`test_install_vm.py`](../../research/kernel-6.12/antibrick/test_install_vm.py): the real `i29-install` program on a virtual MIPS machine with the factory partitions, while programs write to `/overlay`; then killed ten times, twice in each phase | Complete: byte-identical, main starts. Killed: the factory or the rescue system starts, U-Boot and calibration never touched. Run by hand |
 | [`test_main_image.py`](../../research/kernel-6.12/antibrick/test_main_image.py) `--rescue`: the real `rescue.img` behind the guard, started by the real U-Boot, emulated | Starts byte-identical when the button is held and when the main system is damaged |
 | [`test_install_tenda_vm.py`](../../research/kernel-6.12/antibrick/test_install_tenda_vm.py), [`i29_upgrade_paths.py`](../../tests/vm/i29_upgrade_paths.py): the real installer among the services of Tenda's own system and of v4.2.0, then the installed 6.12 system started | Installed from both. The system starts, `/pro/` answers, settings and their copy survive a restart ([report](../history/SIMULATION_FINDINGS.md)). The last part runs in the CI, and the step `restore612` (T189) with it: settings that come back after a power cut and after a second installation, a copy that cannot be unpacked, `/overlay` full, SSH off |
+| The same program, step `round612`: an update from `/pro/` on the image of `dev`, with what can go wrong (T268). What the guard does then comes from the real guard under the real U-Boot | Refused, and nothing written: an image with one byte changed, one without its end, one for another router, one without the Wi-Fi files. The power cut in the kernel: the rescue system at once. In the root file system: three starts that fail, then the rescue system. In the settings: the new system. One byte of the rescue system damaged: `/pro/` says it, and no longer once it is repaired. In the CI |
+| Its step `faults612`, by hand: each of these power cuts, and an image that `/pro/` accepts and that does not start, up to a system that works | Each one ends in the main system with the owner's settings and password: by itself when the power goes after the image, else by the rescue system, the owner's SSH key and `i29-flash`. An image without the Wi-Fi files is then without them: give `i29-flash` the complete one |
 | [`test_way_back.py`](../../research/kernel-6.12/antibrick/test_way_back.py): Tenda's kernel and root file system put back by the real U-Boot, through the serial console and through the Tenda listener | From 8 states, the cut inside the guard block included, and with the power cut during the way back itself: Tenda's kernel starts every time |
 | [`test_way_back_vm.py`](../../research/kernel-6.12/antibrick/test_way_back_vm.py): Tenda's `mount_root` and `firstboot` on what is left in the last 1 MiB | All the files and the password of the 6.12 system come back. `firstboot -y` removes them, from the normal system and from failsafe. By hand: it needs the factory file |
 
@@ -158,7 +195,7 @@ driver under the guard, and the button.
 - **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. The conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) apply to each new board.
 - **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **On the chip, seen when user space stops feeding it** (reset after 35 s: 30 s of patience, then the hardware, 2026-12-20); a kernel frozen by itself, too: twice on 2026-12-26, restarted after about 10 s ([hardware log §54, §59](../reference/HW_FINDINGS_2026-12-20.md)). A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s. Since image 14 (T155), the SoC watchdog is not fed any more once a panic has begun: a panic that hangs is reset too.
 - **One processor of the four that is stuck** does not stop the others, so the watchdog is still fed. Since image 14 (T155), the kernel looks for it: 10 s without interrupts, or 20 s in the kernel without letting another task run, is a panic, hence a restart. Linux on MIPS then waited for the stuck processor for ever: [`soc/989`](../../research/kernel-6.12/soc/989-mips-smp-stop-never-waits.patch) repairs that. Virtual machine with four processors ([`soc/test_protection_vm.py`](../../research/kernel-6.12/soc/test_protection_vm.py)), not on the i29.
-- **Nothing reads the rescue system before the day it is needed.** From T260 on, the main system does, once a day (`i29-health-guard.sh`), with the two checksums that the guard looks at. Damaged twice in a row: an alert in `/pro/`, in Home Assistant and on the webhook, and the question before an update begins with it. `cat /tmp/i29_rescue.state` says `good` or `bad`. It only reads: repairing it needs a system that may write there. Tested with the BusyBox of OpenWrt 25.12.7 on made-up images, not on the i29.
+- **Nothing reads the rescue system before the day it is needed.** From T260 on, the main system does, once a day (`i29-health-guard.sh`), with the two checksums that the guard looks at. Damaged twice in a row: an alert in `/pro/`, in Home Assistant and on the webhook, and the question before an update begins with it. `cat /tmp/i29_rescue.state` says `good` or `bad`. It only reads: repairing it needs a system that may write there. Tested with the BusyBox of OpenWrt 25.12.7 on made-up images, and on the virtual machine with the real ones (T268), not on the i29.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
 - **Button:** hold it from power-on until the LED turns **blue** (`red_led`), about 12 s (U-Boot waits 10 s before it starts the guard). Not tried on the i29 yet. **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** [procedure](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten). It also removes the guard. Neither U-Boot nor the Tenda
@@ -219,9 +256,8 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
   An image completed before 2026-12-23 has no mark. Without Wi-Fi on purpose:
   `sysupgrade -F`, over SSH only. `i29-flash` of the rescue system writes such an image all the same, and says so (T159, new installations only).
 - **i29-confirm:** two minutes after a start, tells the guard that this system works ([on what condition](#when-a-start-counts-as-good)).
-- **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`
-  and its add-ons. `dnsmasq` and `odhcpd` stay (maintainer, 2026-12-17): small, and needed for a router mode; their DHCP is off in
-  access point mode. The research CI lists the packages of the main image by size in its summary, and fails if `ppp` comes back.
+- **The router mode:** `dnsmasq`, `odhcpd` and, since T268, PPPoE (`ppp`) are there; an access point has them off. The research CI lists
+  the packages of the main image by size in its summary.
 
 `test_main_image.py`, run by the research CI on the image it has just built:
 

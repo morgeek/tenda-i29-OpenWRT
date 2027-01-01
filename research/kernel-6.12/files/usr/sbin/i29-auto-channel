@@ -102,6 +102,7 @@ marks() {
 changed=""
 eval_radio() { # $1 = radio, $2 = its first network, $3 = its channels
 	cur=$(channel_of "$2")
+	[ "$(uci -q get wireless.wwan.device)" != "$1" ] || { say "$1: on the channel of the network that the i29 joins"; return 0; }
 	[ -n "$cur" ] || { say "$1: not on the air"; return 0; }
 	others=""
 	wide=0; case "$(uci -q get "wireless.$1.htmode")" in *80|*160) wide=1 ;; esac

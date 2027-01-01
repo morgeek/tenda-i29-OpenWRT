@@ -207,6 +207,32 @@
       });
     }
 
+    // Seven days of a device, when it came and why it left (i29prod, since its last start)
+    function renderStory(mac) {
+      var box = $('cd-story');
+      if (!box) return;
+      box.dataset.mac = mac; box.hidden = true; clearEl(box);
+      ctx.ubusRpc(state.sid, 'i29prod', 'getStory', { mac: mac }).then(function (a) {
+        var r = a.data;
+        if (box.dataset.mac !== mac || !r.known) return;
+        clearEl(box);
+        box.hidden = false;
+        box.appendChild(ce('div', 'detail-lbl', t('story_t')));
+        (r.days || []).forEach(function (d) {
+          var day = String(d.day), row = ce('div', 'story-day');
+          row.appendChild(ce('b', '', new Date(Number(day.slice(0, 4)), Number(day.slice(4, 6)) - 1, Number(day.slice(6))).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })));
+          row.appendChild(ce('span', '', t('story_line', { dur: fmtDur(d.sec), g: d.sec ? Math.round(d.sec_5g * 100 / d.sec) : 0 }) +
+            (d.signal_avg != null ? ', ' + t('story_line_sig', { avg: d.signal_avg, min: d.signal_min }) : '') + (d.drops ? ', ' + t('story_line_drops', { n: d.drops }) : '')));
+          box.appendChild(row);
+        });
+        box.appendChild(ce('div', 'detail-lbl mt-8', t('story_ev_t')));
+        (r.events || []).slice(0, 8).forEach(function (e) {
+          box.appendChild(ce('div', 'muted', new Date(e.ts * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + ' • ' + t('story_' + e.what) +
+            (e.why ? ': ' + t('story_why_' + e.why) : '') + ' • ' + e.band + (e.signal ? ' • ' + e.signal + ' dBm' : '')));
+        });
+      }).catch(function () { /* an i29prod that does not know it yet */ });
+    }
+
     function openClientDetail(s, isUnknown) {
       var dlg = $('client-dialog'); if (!dlg || !s) return;
       dlg.dataset.mac = s.mac;
@@ -348,6 +374,7 @@
       acts.appendChild(bPause);
       acts.appendChild(bBlk); acts.appendChild(bKick);
       renderClientSpark(s.mac);
+      renderStory(s.mac);
       dlg.showModal();
     }
 

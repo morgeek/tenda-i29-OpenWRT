@@ -2180,3 +2180,20 @@ A Mac on `v6.2`: 293.1 down, 372.3 up. The best of a single day stays the one of
 **The second network of 2.4 GHz** (D16, `0062`): on `d29ba5c` a phone had an address and the Internet there, with the LAN blocked (`block_lan`), and `rx_unknown_sender` stayed at 0. On `v6.2`, 93.3 Mb/s down and 132.8 up, and `right_auto` stayed on. One phone, one band; *two* devices that must not see each other were not tried (E22, E45).
 
 **Also on `d29ba5c`, 2026-12-28:** a scan of the radio with 12 devices on 2.4 GHz and 3 on 5 GHz, all still connected afterwards (E73, first part; not during a call); a copy of the settings of 11.1 KB; an update from `/pro/`, reported as passed without its details (E50).
+
+## 66. 2027-01-01: `026e9a6`, the image of `dev`, on the i29
+
+Installed by another agent with the maintainer's word, by `sysupgrade` with the settings kept, through the boot guard. Written from its [report](https://github.com/morgeek/tenda-i29-OpenWRT/pull/263), which ends 7 minutes after the start.
+
+| | |
+|---|---|
+| Image | The main image of the CI as it is (run `53033988354`), without the Wi-Fi files: SHA-256 `9305c0b4f1391bbe961087a19ef16f0752d28025800fd0adc96cc7ac710dca2f`, the same on the computer and on the i29. `sysupgrade` kept the nine files with the settings |
+| Boot guard | `next boot: main system, 0 attempt(s) not confirmed` |
+| Memory, load | 31,956 kB available; 0.45, 0.80, 0.50 |
+| Copy of the settings (D18) | Before: number 46, of 2026-12-29, 08:00. After: number 47, of 2027-01-01, 00:49 UTC, 11,358 bytes. The first copy of `i29prod` after its start, not yet a second |
+| Rescue system, checked (T260) | `good`, no alert |
+| Buffers of the Wi-Fi chip (T257) | `tx_frames` 2048 told, 19 held, 9188 free, 0 lost; no restart of the chip |
+| Wi-Fi | 11 devices on 2.4 GHz, 3 on 5 GHz, the second network of 2.4 GHz on the air |
+| Kernel log | No fault of the kernel, no error of the Wi-Fi driver |
+
+Not reported: `first_checks.sh` (E1), a speed, the temperatures, a phone on the guest network.

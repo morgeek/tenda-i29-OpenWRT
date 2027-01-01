@@ -44,6 +44,7 @@ UCI = """#!/bin/sh
 D=${0%/bin/uci}
 case "$*" in
 	"-q get wireless.radio1.htmode") cat "$D/ht5" ;;
+	"-q get wireless.wwan.device") cat "$D/joined" 2>/dev/null ;;
 	"-q get "*) echo HE20 ;;
 	*) echo "$*" >> "$D/uci" ;;
 esac
@@ -100,6 +101,12 @@ class TestAutoChannel(unittest.TestCase):
 
     def untouched(self):
         self.assertEqual((self.text("uci"), self.text("reloads")), ("", ""))
+
+    def test_a_band_that_joins_another_network(self):
+        self.put("joined", "radio0\n")
+        self.assertIn("radio0: on the channel of the network that the i29 joins", self.run_it())
+        self.assertEqual(self.text("scans.phy0-ap0"), "", "no scan either")
+        self.untouched()
 
     def test_off_wrong_hour_no_time(self):
         for change in (lambda: self.put("conf", "enable=0\n"), lambda: os.remove(self.d + "/conf")):

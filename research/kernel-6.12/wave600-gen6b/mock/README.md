@@ -74,7 +74,7 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 
 **Answers that come late (`0067`):** Elsewhere the simulated chip answers in place of the message queue of the driver; `real_ipc.c` puts the real one, `wave600_ipc.c` as it is, beside it. The command `late` lets one request go past its time limit, then answers it while the next one waits: the second caller must get its own answer, and nothing may be written where the first one kept its own. Two slots, free or taken: the driver before fails both.
 
-**The counters of the rings:** the chip takes what the driver acknowledges (`out_cntr`) from what waits (`out_status`) at once. So does the mock, through `mock_map.h`. Until 2027-01-01 the number stayed for 20 ms: a second NAPI run meanwhile, as at the end of a restart, counted the same frame twice, and every later frame came almost a whole ring late. A frame of a client that comes while the firmware is held in reset, or before the driver reads its rings, is lost, as in the air.
+**The counters of the rings:** the chip takes what the driver acknowledges (`out_cntr`) from what waits (`out_status`) at once. So does the mock, through `mock_map.h`. Until 2027-01-01 the number stayed for 20 ms: a second NAPI run meanwhile, as at the end of a restart, counted the same frame twice, and every later frame came almost a whole ring late. A frame of a client that comes while the firmware is held in reset, or before the driver reads its rings, is lost, as in the air. So is one that waits in a ring when the firmware stops: the restart empties the rings, and a frame whose firmware has been restarted meanwhile is no longer asked for.
 
 **Receive buffers that cannot be mapped (`0065`):** `mock_map.h` stands between the driver and `dma_map_single()`. `fail_map` refuses the n-th mapping while the ring is filled: each buffer must be given back once, and the clean-up must not go through a table that is gone. The driver before stops on both, with KASAN.
 
@@ -83,6 +83,15 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 **The modes of a network (`0071`):** the fake firmware keeps the flags and the rates of each `SET_BSS`. The scenario starts the two bands with six pairs of modes, from 802.11b alone to Wi-Fi 6, reads what the beacons announce on the air, and compares. It does it again after a crash, and lets a client without WMM come. The driver before fails 104 checks.
 
 **U-APSD (`0074`):** the module is loaded three times, without the parameter, with it and a setting that refuses, with both. The fake firmware logs what the beacon announces and what it is told of each client; a client named without the announcement is a violation.
+
+**A change of channel that the clients follow (`0075`):** three networks on 2.4 GHz and one on 5 GHz, each with its client. hostapd announces the switch; the fake firmware puts ten beacons of warning on the air of each network, moves, and answers. Each client must still receive and send on the new channel, with its keys, without a new association. Then a firmware that refuses (`refuse_csa`), a request refused once, a crash during the countdown, and a radar, where nothing but the warning may go out.
+
+**The address of a client first (`0076`):** the section of the 64 clients runs with `address_first=1`, the one of the 127 without.
+
+**Beam forming (`0077`):** the chip writes the mode of each band, and the limits for a beam when they are not the ordinary ones. It refuses that one antenna be left on a band that forms beams.
+
+**A network that joins another access point (`0078`):** `client.py`, with the mode `1:1:client` or `1:0:client`. The client is the real `wpa_supplicant`. The access point of the neighbour is a class of the test, written from the standards and not from the driver: beacons, authentication (open and SAE), association, the login of WPA2 and WPA3, protected
+management frames, a change of channel. The fake firmware takes one station in such a network, the access point, and refuses what makes no sense there: a beacon, a frame to a group (the access point sends it to the others), a frame before the login, the frame of another host with three addresses, a pairwise key while the last login frame has not left. Joined, each request cut by a crash one after the other, lost, sent away, moved to another channel, beside networks of ours, with four addresses, with a wrong password, a radar. What it cannot say: whether the real firmware hands over the beacons outside a scan, and under which number group frames come.
 
 **The end of the driver (`0070`):** the module of the test is removed by the lines of `wave600_pci_remove()` themselves, which `run.sh` takes from the driver; until 2026-12-31 the test had its own copy of their order. `mock_map.h` also stands before `dma_free_coherent()`: the memory of a ring that goes back while there is still a radio is a violation. The driver before fails each time, where KASAN needed a scan at the wrong moment. Since `0073` it is one too while the firmware runs: it must be held in reset first, also when a start fails.
 
@@ -98,6 +107,7 @@ kernel (`CONFIG_DMA_API_DEBUG`) checks that each buffer is given to the chip onc
   expects, not for a fixed time: a busy computer makes it slower, not wrong. A command that never ends is reported, with
   the place where each task waits.
 - `restarts.py`: many crashes in a row (above), with the helpers of `scenario.py`.
+- `client.py`: a network that joins another access point (above), the same way.
 - `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak, the check of the DMA mappings and the kernel's own warnings (`CONFIG_BUG`).
 
 ```sh

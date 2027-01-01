@@ -262,6 +262,9 @@ config health 'health'
 - **Reconnection**: the device leaves the station list and comes back within 10 minutes with a new connection, or its
   `connected_sec` restarts between two readings (one every 5 s). A reading missed while `connected_sec` went on is not
   counted; a return after more than 10 minutes is a return home, not a reconnection. The last 16 are kept per device.
+- **The last lost link** (F3): `last_drop` (UTC) and `last_drop_why` in the same JSON, once `i29prod` has seen one: `silent` (no
+  answer any more: too far, or asleep), `left` (the device said goodbye), `sent_away` (by the i29), `wifi_off`, or empty when the
+  i29 does not know. No entity of its own: a template sensor or an automation reads it.
 - **Traffic**: the health message is retained and sent at the state period only when something moved (2 dB of signal,
   a reconnection, the problem) or every `interval_slow`, so a stable house sends about one message per device every
   5 minutes.

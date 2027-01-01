@@ -3,11 +3,13 @@
 
 The machine is QEMU's big-endian malta with a Linux 6.12 made for it (research/kernel-6.12/antibrick/rescue/build-malta.sh with
 config-malta-systems): the i29's own kernels cannot run there. Everything above the kernel is the real thing: Tenda's root file
-system, or the one of the 6.12 image. The flash is a disk seen through block2mtd. The root file system runs from a copy in RAM,
-because SquashFS hangs on block2mtd; /overlay is on the flash.
+system, or the one of the 6.12 image. The flash is a disk seen through block2mtd. Nothing may read or write it as /dev/mtdblockN:
+what is not in the page cache yet is then waited for, for ever, by the very program that would ask the disk for it (seen on 2027-01-01).
+So the root file system runs from a copy in RAM; /overlay is on the flash, JFFS2 does not go that way.
 """
 import io
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -37,8 +39,21 @@ fi
 dd if=/dev/mtd$(part rootfs) of=/dev/mtd$ram bs=64k 2>/dev/null
 mount -t squashfs /dev/mtdblock$ram /mnt || { echo CANNOT MOUNT ROOT; poweroff -f; }
 [ -z "$NIC" ] || ip link set eth0 name "$NIC"
+# For ask_console(): what comes on the serial port is done in the system that runs, with its own programs. The i29 opens its shell on
+# another port, which is not in this machine
+mkdir /k; mount -t proc proc /k; r=/k/1/root
+while read -r line; do $r/lib/libc.so --library-path $r/lib $r/bin/busybox chroot $r /bin/sh -c "$line"; done </dev/console &
 umount /sys; umount /proc; mount -o move /dev /mnt/dev
 exec switch_root -c /dev/console /mnt /INIT
+"""
+
+# The rescue system on the same flash: its own first program, once the partitions are there
+RESCUE = r"""#!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t proc proc /proc
+while ! grep -q '"cfgbackup"' /proc/mtd; do sleep 1; done
+umount /proc
+exec /init
 """
 
 
@@ -84,11 +99,11 @@ class I29:
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
         self.pub = open(self.key + ".pub").read()
 
-    def start(self, add=None, cpu="24KEc", extra=None):
+    def start(self, add=None, cpu="24KEc", extra=None, rescue=False):
         rd = os.path.join(self.work, "initrd")
         with open(self.root, "rb") as fh, open(rd, "wb") as out:
             data = fh.read()
-            files = {"s": START.replace("/INIT", "/" + self.init).replace('"$NIC"', '"%s"' % self.nic).encode()}
+            files = {"s": RESCUE.encode()} if rescue else {"s": START.replace("/INIT", "/" + self.init).replace('"$NIC"', '"%s"' % self.nic).encode()}
             if add:
                 files["add.tar"] = tar(add)
             out.write(data.ljust((len(data) + 511) & ~511, b"\0") + cpio(files))
@@ -96,7 +111,7 @@ class I29:
         if len(line) > 216:                                      # QEMU adds about 38 for the initrd, and cuts everything at 255
             raise SystemExit("command line of %d characters, too long for QEMU's malta" % len(line))
         forward = "".join(",hostfwd=tcp:127.0.0.1:%d-%s.1:%d" % (x[0], self.net, x[1]) for x in ((SSH, 22), (TELNET, 23), (HTTP, 80), (HTTPS, 443)))
-        cmd = ["qemu-system-mips", "-M", "malta", "-cpu", cpu, "-m", "128", "-nographic", "-vga", "none", "-no-reboot", "-kernel", self.kernel, "-initrd", rd,
+        cmd = ["qemu-system-mips", "-M", "malta", "-cpu", cpu, "-m", "128", "-nographic", "-vga", "none", "-no-reboot", "-serial", "stdio", "-monitor", "unix:%s/qemu,server=on,wait=off" % self.work, "-kernel", self.kernel, "-initrd", rd,
                "-drive", "if=ide,index=0,media=disk,format=raw,cache=writethrough,file=" + self.disk, "-append", line,
                "-netdev", "user,id=n,net=%s.0/24,host=%s.2,dhcpstart=%s.1%s" % (self.net, self.net, self.net, forward), "-device", "pcnet,netdev=n,romfile="]
         if extra:
@@ -105,7 +120,7 @@ class I29:
                 fh.write(extra.ljust((len(extra) + 0xfffff) & ~0xfffff, b"\0"))
             cmd += ["-drive", "if=ide,index=1,media=disk,format=raw,file=" + path]
         self.out = open(self.log, "wb")
-        self.p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=self.out, stderr=subprocess.STDOUT)
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=self.out, stderr=subprocess.STDOUT)
 
     def text(self):
         with open(self.log, "rb") as fh:
@@ -137,9 +152,14 @@ class I29:
     def ssh(self, command, data=None, seconds=300):
         """One shared connection: the Pro stack accepts 6 new ones a minute."""
         sock = os.path.join(self.work, "mux")
-        r = subprocess.run(["ssh", "-p", str(SSH), "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=20",
-                            "-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPath=" + sock, "-o", "ControlPersist=600", "root@127.0.0.1", command],
-                           input=data or b"", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds)
+        try:
+            r = subprocess.run(["ssh", "-p", str(SSH), "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=20",
+                                "-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPath=" + sock, "-o", "ControlPersist=600", "root@127.0.0.1", command],
+                               input=data or b"", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds)
+        except subprocess.TimeoutExpired:
+            if seconds > 30:                                     # wait_ssh asks by itself
+                self.ask_console()
+            raise
         return r.returncode, r.stdout.decode("latin1").strip()
 
     def wait_ssh(self, seconds=240):
@@ -156,7 +176,48 @@ class I29:
             self.drop()                                          # opened while the network was being set up, it can be dead: all the next tries would go through it
             time.sleep(12)
         print("        last answer of SSH in %d s: %s" % (seconds, self.last_ssh or "none, the machine has stopped"), flush=True)
+        if self.p.poll() is None:
+            self.ask_console()
         return False
+
+    def ask_console(self):
+        """SSH does not answer (G10): what the system says on its serial port. At the end of text()."""
+        try:
+            with socket.create_connection(("127.0.0.1", SSH), 5) as s:
+                s.settimeout(20)
+                got = s.recv(40)
+        except OSError as e:
+            got = e
+        print("        port of SSH: %r" % (got,), flush=True)
+        begin = len(self.text())
+        for line in ("uptime; ip -o addr show | cut -c1-90; ip neigh; netstat -lnt | grep -E ':(22|443) '; ps w | grep -E ' D |dropbea[r]|rc.d/[S]|udhcp[c]'",
+                     "logread | grep -E 'dropbear|lan|i29-' | tail -n 12 | cut -c1-150; ls -l /etc/dropbear | cat; nft list chain inet fw4 i29_ratelimit | grep _rl; echo END-OF-CONSOLE"):
+            try:
+                self.p.stdin.write(line.encode() + b"\n")
+                self.p.stdin.flush()
+            except OSError:
+                break
+            time.sleep(5)
+        if "\nEND-OF-CONSOLE" in self.text()[begin:]:
+            return
+        at = [re.search(r"pc=(\S+)", self.qemu("info registers")) for _ in range(3)]       # the system is stuck, and not only its network: where?
+        print("        nor does it answer on its serial port. Its processor is at: %s" % ", ".join(x[1] if x else "?" for x in at), flush=True)
+
+    def qemu(self, command):
+        """What QEMU answers at its own prompt"""
+        out = b""
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(2)
+                s.connect(self.work + "/qemu")
+                s.sendall(command.encode() + b"\n")
+                more = b"?"
+                while more:                                      # until it has nothing more to say: 2 s
+                    more = s.recv(65536)
+                    out += more
+        except OSError:
+            pass
+        return out.decode("latin1")
 
 
 class Telnet:

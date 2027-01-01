@@ -68,7 +68,8 @@ jobs:
           python3 ../soc/test_grx500_wdt.py
           python3 ../soc/test_grx500_cpufreq.py
           shellcheck -S warning -e SC2154,SC3043 i29-state i29-cfgbackup build.sh rescue/init rescue/udhcpc.sh rescue/net.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh rescue/build.sh rescue/build-malta.sh install/build.sh
-          shellcheck -S warning -e SC2154,SC3043 ../port/apply.sh ../pro/stage.sh
+          shellcheck -S warning -e SC2154,SC3043 ../port/apply.sh ../port/fetch.sh ../port/test_fetch.sh ../pro/stage.sh
+          sh ../port/test_fetch.sh
           shellcheck -s sh -S warning -e SC2034 main/platform.sh main/i29-confirm.init main/i29-cfgbackup.init main/10-i29-cfgbackup.uci-defaults   # sourced by sysupgrade and rc.common
           sh build.sh "$RUNNER_TEMP/out"
           "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"

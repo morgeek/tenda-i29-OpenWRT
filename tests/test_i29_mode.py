@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Unit tests for research/kernel-6.12/files/usr/sbin/i29-mode (W12 / T250)."""
+"""i29-mode (research/kernel-6.12/files/usr/sbin) says how the i29 is used and whether its driver can join a network (F12, W12)."""
 import os
-import stat
 import subprocess
 import tempfile
 import unittest
@@ -9,93 +8,44 @@ import unittest
 SCRIPT = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "research", "kernel-6.12", "files", "usr", "sbin", "i29-mode")
 )
-
-PHY_AP_ONLY = """\
-Wiphy phy0
-\tSupported interface modes:
-\t\t * AP
-\tBand 1:
-"""
-
-PHY_WITH_STA = """\
-Wiphy phy0
-\tSupported interface modes:
-\t\t * AP
-\t\t * managed
-\tBand 1:
-"""
-
-
-def _write_exec(path, body):
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(body)
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+PHY = "Wiphy phy0\n\tSupported interface modes:\n\t\t * AP\n%s\tBand 1:\n\tvalid interface combinations:\n\t\t * %s\n"
+NOW, BEFORE = "#{ AP } <= 7, #{ managed } <= 1,", "#{ managed, AP } <= 8,"    # the driver with 0078, and without
 
 
 class TestI29Mode(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.bin = os.path.join(self.tmp.name, "bin")
-        os.makedirs(self.bin)
-        self.uci_log = os.path.join(self.tmp.name, "uci.log")
-        self.reload_log = os.path.join(self.tmp.name, "reload.log")
-        _write_exec(os.path.join(self.bin, "i29-wifi-reload"), f"#!/bin/sh\necho reload >> '{self.reload_log}'\n")
-        _write_exec(os.path.join(self.bin, "pidof"), "#!/bin/sh\nexit 1\n")
+    def status(self, uci, managed=False, supplicant=False, combos=NOW):
+        """What it says for these settings, "name=value" on a line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "settings"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(uci)
+            for name, body in (
+                ("iw", "cat <<'E'\n%sE\n" % (PHY % ("\t\t * managed\n" if managed else "", combos))),
+                ("pidof", "exit %d\n" % (0 if supplicant else 1)),
+                ("uci", "[ \"$1 $2\" = '-q get' ] && sed -n \"s/^$3=//p\" '%s/settings' | grep .\n" % tmp),
+            ):
+                path = os.path.join(tmp, name)
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write("#!/bin/sh\n" + body)
+                os.chmod(path, 0o755)
+            env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"])
+            r = subprocess.run(["sh", SCRIPT, "status"], env=env, text=True, capture_output=True, check=False)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            return r.stdout.strip()
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def test_access_point(self):
+        self.assertEqual(self.status(""), "mode=ap sta_supported=no wpa_supplicant=off")
 
-    def _run(self, args, phy=PHY_AP_ONLY, wireless="wireless.radio0_0.mode='ap'\n"):
-        phy_file = os.path.join(self.tmp.name, "phy")
-        with open(phy_file, "w", encoding="utf-8") as f:
-            f.write(phy)
-        _write_exec(os.path.join(self.bin, "iw"), f"#!/bin/sh\ncat '{phy_file}'\n")
-        _write_exec(os.path.join(self.bin, "uci"), f"""#!/bin/sh
-if [ "$1" = "-q" ] && [ "$2" = "show" ]; then
-  printf "%s" "{wireless}"
-elif [ "$1" = "-q" ] && [ "$2" = "get" ]; then
-  exit 1
-else
-  echo "$*" >> "{self.uci_log}"
-fi
-""")
-        env = dict(os.environ)
-        env["PATH"] = self.bin + ":" + env["PATH"]
-        return subprocess.run(["sh", SCRIPT, *args], env=env, text=True, capture_output=True)
+    def test_driver_that_only_names_the_type(self):
+        self.assertEqual(self.status("", managed=True, combos=BEFORE), "mode=ap sta_supported=no wpa_supplicant=off")
 
-    def _log(self, p):
-        if not os.path.exists(p):
-            return ""
-        with open(p, encoding="utf-8") as f:
-            return f.read()
+    def test_router(self):
+        self.assertEqual(self.status("network.wan=interface\n", managed=True), "mode=router sta_supported=yes wpa_supplicant=off")
 
-    def test_status_pure_ap(self):
-        r = self._run(["status"])
-        self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.strip(), "mode=ap sta_supported=no wpa_supplicant=off")
-
-    def test_client_refused_without_sta_cap(self):
-        r = self._run(["client", "radio1", "HomeNet", "secret1234"])
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("does not advertise managed", r.stderr)
-        self.assertEqual(self._log(self.uci_log), "")
-
-    def test_client_allowed_with_sta_cap_and_dry_run(self):
-        r = self._run(["client", "radio1", "HomeNet", "secret1234", "--dry-run"], phy=PHY_WITH_STA)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._log(self.uci_log), "")
-        r = self._run(["client", "radio1", "HomeNet", "secret1234"], phy=PHY_WITH_STA)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        log = self._log(self.uci_log)
-        self.assertIn("set wireless.wwan.mode=sta", log)
-        self.assertIn("commit wireless", log)
-        self.assertEqual(self._log(self.reload_log).strip(), "reload")
-
-    def test_ap_revert(self):
-        r = self._run(["ap"], wireless="wireless.wwan.mode='sta'\n")
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("delete wireless.wwan", self._log(self.uci_log))
-        self.assertEqual(self._log(self.reload_log).strip(), "reload")
+    def test_client(self):
+        joined = "wireless.wwan=wifi-iface\nwireless.wwan.mode=sta\nwireless.wwan.network=wan\n"
+        self.assertEqual(self.status("network.wan=interface\n" + joined, True, True), "mode=client sta_supported=yes wpa_supplicant=on")
+        # A network joined by hand beside the one of the box (E130): the i29 stays an access point
+        self.assertEqual(self.status(joined.replace("network=wan", "network=wwan"), True, True), "mode=ap sta_supported=yes wpa_supplicant=on")
 
 
 if __name__ == "__main__":

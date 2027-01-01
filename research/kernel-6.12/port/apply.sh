@@ -53,6 +53,9 @@ grep -qxF "	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))" "$mac80211_uc" || f
 sed -i "s#^	if (fs.access('/usr/sbin/wpa_supplicant', 'x'))\$#	if (fs.access('/usr/sbin/wpa_supplicant', 'x') \&\& (length(supplicant_data) > 0 || global.ubus.list('wpa_supplicant')))#" "$mac80211_uc"
 [ "$(grep -c "global.ubus.list('wpa_supplicant')" "$mac80211_uc")" = 1 ] || fail "mac80211.sh: AP-only supplicant.setup guard failed"
 
+# A change of channel that the clients follow, where a restart of the radio lost them (W28). Off until its trial has passed
+patch -d "$port" -p1 -F0 --no-backup-if-mismatch < "$k/wifi-scripts/hostapd-follow-channel.patch" || fail "hostapd.uc has changed: hostapd-follow-channel.patch"
+
 # A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
 mkdir -p "$port/package/system/uci/patches"
 cp "$k/uci/100-commit-keep-the-file-when-the-write-fails.patch" "$port/package/system/uci/patches/"
@@ -117,6 +120,10 @@ mkdir -p "$port/package/i29-mqttd/files" "$port/package/i29-mqttd/src"
 cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqttd/core.h" "$port/package/i29-mqttd/src/"
 cp "$k/mqttd/Makefile" "$port/package/i29-mqttd/"
 cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/package/i29-mqttd/files/"
+# i29acme: reads the other i29s of the owner (pinned HTTPS), and asks Let's Encrypt for a certificate. Run by /pro/ only
+mkdir -p "$port/package/i29-acme/src"
+cp "$repo/src/acme/i29acme.c" "$port/package/i29-acme/src/"
+cp "$k/acme/Makefile" "$port/package/i29-acme/"
 
 # usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
 mkdir -p "$port/package/usteer"

@@ -1,8 +1,8 @@
 /*
- * i29acme — Tiny RFC 8555 ACME v2 DNS-01 Client for Tenda i29 Pro (MIPS32 BE)
+ * i29acme — Tiny RFC 8555 ACME v2 DNS-01 Client for Tenda i29 Pro (MIPS32 BE), and the reader of the other i29s (peer-get)
  *
- * Dynamically links ONLY against stock /rom libraries:
- *   libc.so, libcurl.so.4, libmbedx509.so.0, libmbedcrypto.so.3
+ * Links only against what the image has for its web server: libc and the three libraries of mbedTLS 3.6. Its HTTP is its own
+ * (http_answer, https_call below): libcurl would take 250 KB of the flash for the few requests made here.
  *
  * Security properties:
  *   - Fail-closed TLS verification via /etc/ssl/certs/ca-certificates.crt
@@ -28,21 +28,26 @@
 #include <unistd.h>
 
 #ifndef I29ACME_UNIT_TEST
+#include <netdb.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/file.h>
-#include <curl/curl.h>
+#include <sys/socket.h>
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS	/* the numbers of a P-256 key, for the JWS */
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/ecdsa.h>
 #include <mbedtls/ecp.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
+#include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
 #include <mbedtls/x509_csr.h>
+#include <psa/crypto.h>
 #endif
 
 #ifndef I29ACME_VERSION
-#define I29ACME_VERSION      "1.1.2"
+#define I29ACME_VERSION      "1.2.0"
 #endif
 #define ACME_CA_BUNDLE       "/etc/ssl/certs/ca-certificates.crt"
 #define ACME_CFG_DIR         "/etc/i29acme"
@@ -777,6 +782,210 @@ static int acme_parse_header(const char *headers, const char *name, char *out, s
 	return 0;
 }
 
+/* ---- HTTP/1.1 over TLS: the part without a network, which the unit test and the fuzzer read ---- */
+
+/*
+ * https://HOST[:PORT][/PATH][?QUERY]. Anything else is refused: another scheme, a name and password, an IPv6 address, a space or a
+ * control character (it would put a line of its own in the request). `path` points into `url`, up to `path_len` ("" for none).
+ */
+static int http_split_url(const char *url, char *host, size_t host_sz, char port[6], const char **path, size_t *path_len)
+{
+	const char *p, *h;
+	size_t n;
+	unsigned long v = 0;
+
+	if (!url || strncmp(url, "https://", 8) != 0 || strlen(url) > 2048)
+		return 0;
+	for (p = url; *p; p++) {
+		if ((unsigned char)*p <= 0x20 || (unsigned char)*p >= 0x7f)
+			return 0;
+	}
+	h = url + 8;
+	n = strspn(h, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-");
+	if (n == 0 || n >= host_sz || h[0] == '.' || h[0] == '-')
+		return 0;
+	memcpy(host, h, n);
+	host[n] = '\0';
+	p = h + n;
+	strcpy(port, "443");
+	if (*p == ':') {
+		size_t digits = strspn(++p, "0123456789");
+
+		if (digits == 0 || digits > 5)
+			return 0;
+		memcpy(port, p, digits);
+		port[digits] = '\0';
+		v = strtoul(port, NULL, 10);
+		if (v == 0 || v > 65535)
+			return 0;
+		p += digits;
+	}
+	if (*p && *p != '/' && *p != '?' && *p != '#')
+		return 0;
+	*path = p;
+	*path_len = strcspn(p, "#");
+	return 1;
+}
+
+typedef struct {
+	int code;		/* 200 */
+	size_t head;		/* where its header starts in the buffer, and the length of its lines, without the empty one */
+	size_t head_len;
+	size_t body;		/* where the body starts in the buffer, and its length */
+	size_t body_len;
+	int too_large;
+} http_answer_t;
+
+/* One header field that may come once. 0 = not there, 1 = in `out`, -1 = twice, or too long */
+static int http_field(const char *head, size_t len, const char *name, char *out, size_t out_sz)
+{
+	size_t nlen = strlen(name);
+	int found = 0;
+
+	while (len > 0) {
+		const char *nl = memchr(head, '\n', len);
+		size_t ll = nl ? (size_t)(nl - head) + 1 : len, n = ll;
+
+		while (n > 0 && (head[n - 1] == '\n' || head[n - 1] == '\r' || head[n - 1] == ' ' || head[n - 1] == '\t'))
+			n--;
+		if (n > nlen && head[nlen] == ':' && ci_strncasecmp(head, name, nlen) == 0) {
+			size_t i = nlen + 1;
+
+			while (i < n && (head[i] == ' ' || head[i] == '\t'))
+				i++;
+			if (found || n - i >= out_sz)
+				return -1;
+			memcpy(out, head + i, n - i);
+			out[n - i] = '\0';
+			found = 1;
+		}
+		head += ll;
+		len -= ll;
+	}
+	return found;
+}
+
+/* The chunks of a body, from `p`. 1 = whole: they are joined at the place of the first one, `out_len` bytes. 0 = more is to come */
+static int http_chunks(char *p, size_t len, size_t max, size_t *out_len, int *too_large)
+{
+	int pass;
+
+	for (pass = 0; pass < 2; pass++) {	/* first look, then move: a part of an answer is left as it is */
+		size_t i = 0, total = 0;
+
+		for (;;) {
+			size_t size = 0, digits = 0;
+
+			for (; i < len && isxdigit((unsigned char)p[i]); i++, digits++) {
+				int c = tolower((unsigned char)p[i]);
+
+				if (digits >= 7)
+					return -1;
+				size = size * 16 + (size_t)(c <= '9' ? c - '0' : c - 'a' + 10);
+			}
+			if (i >= len)
+				return 0;
+			if (digits == 0)
+				return -1;
+			while (i < len && p[i] != '\n') {	/* an extension of the chunk: nobody reads it */
+				if (++i > len || digits++ > 200)
+					return -1;
+			}
+			if (i >= len)
+				return 0;
+			i++;
+			if (size == 0)
+				break;
+			if (size > max - total) {
+				*too_large = 1;
+				return -1;
+			}
+			if (len - i < size + 2)
+				return 0;
+			if (p[i + size] != '\r' || p[i + size + 1] != '\n')
+				return -1;
+			if (pass == 1)
+				memmove(p + total, p + i, size);
+			total += size;
+			i += size + 2;
+		}
+		*out_len = total;	/* what may follow the last chunk is left out: the connection closes */
+	}
+	return 1;
+}
+
+/*
+ * What has come so far of an answer, `len` bytes in `buf` (and one more, free). 1 = it is whole, 0 = more is to come, -1 = it is no
+ * answer that we take. `closed`: the other end has said, under TLS, that nothing follows; it is the only end of a body without length.
+ */
+static int http_answer(char *buf, size_t len, int closed, int no_body, size_t max, http_answer_t *a)
+{
+	size_t start = 0;
+	char v[32];
+	int r;
+
+	memset(a, 0, sizeof(*a));
+	for (;;) {	/* the answers 1xx come before the real one */
+		const char *end = NULL;
+		size_t i;
+
+		for (i = start; i + 3 < len; i++) {
+			if (buf[i] == '\r' && memcmp(buf + i, "\r\n\r\n", 4) == 0) {
+				end = buf + i;
+				break;
+			}
+		}
+		if (!end)
+			return closed || len - start > 32768 ? -1 : 0;
+		if (end - (buf + start) < 12 || memcmp(buf + start, "HTTP/1.", 7) != 0 || buf[start + 8] != ' ' ||
+		    !isdigit((unsigned char)buf[start + 9]) || !isdigit((unsigned char)buf[start + 10]) ||
+		    !isdigit((unsigned char)buf[start + 11]))
+			return -1;
+		a->code = (buf[start + 9] - '0') * 100 + (buf[start + 10] - '0') * 10 + (buf[start + 11] - '0');
+		a->head = start;
+		a->head_len = (size_t)(end - buf) + 2 - start;
+		a->body = (size_t)(end - buf) + 4;
+		if (a->code >= 200)
+			break;
+		if (a->code < 100 || a->code == 101)
+			return -1;
+		start = a->body;
+	}
+	if (memchr(buf + start, '\0', a->head_len))
+		return -1;
+	if (no_body || a->code == 204 || a->code == 304)
+		return 1;
+	r = http_field(buf + start, a->head_len, "Transfer-Encoding", v, sizeof(v));
+	if (r != 0) {
+		if (r < 0 || strcasecmp(v, "chunked") != 0)
+			return -1;
+		r = http_chunks(buf + a->body, len - a->body, max, &a->body_len, &a->too_large);
+		return r == 0 && closed ? -1 : r;
+	}
+	r = http_field(buf + start, a->head_len, "Content-Length", v, sizeof(v));
+	if (r != 0) {
+		size_t digits = strspn(v, "0123456789"), want;
+
+		if (r < 0 || digits == 0 || digits > 9 || v[digits])
+			return -1;
+		want = strtoul(v, NULL, 10);
+		if (want > max) {
+			a->too_large = 1;
+			return -1;
+		}
+		if (len - a->body < want)
+			return closed ? -1 : 0;
+		a->body_len = want;
+		return 1;
+	}
+	a->body_len = len - a->body;
+	if (a->body_len > max) {
+		a->too_large = 1;
+		return -1;
+	}
+	return closed ? 1 : 0;
+}
+
 /* Howard Hinnant civil-from-days / days-from-civil (1970-01-01 == 0), timegm-free */
 static int64_t days_from_civil(int y, int m, int d)
 {
@@ -1287,43 +1496,9 @@ static void on_sig(int sig)
 	g_got_signal = sig;
 }
 
-typedef struct {
-	char *data;
-	size_t len;
-	size_t cap;
-} mem_buf_t;
-
-static size_t write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
-{
-	mem_buf_t *b = (mem_buf_t *)userdata;
-	size_t add = size * nmemb;
-	if (add == 0)
-		return 0;
-	if (b->len + add + 1 > 524288)
-		return 0;
-	if (b->len + add + 1 > b->cap) {
-		size_t ncap = b->cap ? b->cap * 2 : 4096;
-		while (ncap < b->len + add + 1)
-			ncap *= 2;
-		char *nd = (char *)realloc(b->data, ncap);
-		if (!nd)
-			return 0;
-		b->data = nd;
-		b->cap = ncap;
-	}
-	memcpy(b->data + b->len, ptr, add);
-	b->len += add;
-	b->data[b->len] = '\0';
-	return add;
-}
-
 #define FLEET_MAX_BODY (256U * 1024U)
-
-typedef struct {
-	char *data;
-	size_t len;
-	int too_large;
-} fleet_body_t;
+#define ACME_MAX_BODY  (512U * 1024U)
+#define FLEET_TIMEOUT_MS 4000
 
 static void acme_secure_clear(void *ptr, size_t len)
 {
@@ -1362,51 +1537,299 @@ invalid:
 	return -1;
 }
 
-static size_t fleet_write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
-{
-	fleet_body_t *body = (fleet_body_t *)userdata;
-	size_t add;
+typedef struct {
+	long http_code;
+	char *body;
+	char *headers;
+	size_t body_len;
+} http_resp_t;
 
-	if (size != 0 && nmemb > SIZE_MAX / size)
-		return 0;
-	add = size * nmemb;
-	if (add == 0)
-		return 0;
-	if (add > FLEET_MAX_BODY - body->len) {
-		body->too_large = 1;
-		return 0;
-	}
-	memcpy(body->data + body->len, ptr, add);
-	body->len += add;
-	body->data[body->len] = '\0';
-	return add;
+static void http_resp_free(http_resp_t *r)
+{
+	if (r->body)
+		acme_secure_clear(r->body, r->body_len);
+	free(r->body);
+	free(r->headers);
+	memset(r, 0, sizeof(*r));
 }
 
-static void fleet_free_headers(struct curl_slist *headers)
+typedef struct {
+	int fd;
+	int64_t until;	/* milliseconds of the monotonic clock: the whole request ends there, whatever the other end does */
+} tls_line_t;
+
+static int64_t now_ms(void)
 {
-	struct curl_slist *cur;
-	for (cur = headers; cur; cur = cur->next) {
-		if (cur->data)
-			acme_secure_clear(cur->data, strlen(cur->data));
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int tls_send(void *ctx, const unsigned char *buf, size_t len)
+{
+	ssize_t n = send(((tls_line_t *)ctx)->fd, buf, len, MSG_NOSIGNAL);
+
+	if (n >= 0)
+		return (int)n;
+	return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_WRITE : -1;
+}
+
+static int tls_recv(void *ctx, unsigned char *buf, size_t len)
+{
+	ssize_t n = recv(((tls_line_t *)ctx)->fd, buf, len, 0);
+
+	if (n >= 0)
+		return (int)n;
+	return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_READ : -1;
+}
+
+/* Waits until the line can go on. 0 = it can, -1 = too late, or asked to stop */
+static int tls_wait(const tls_line_t *l, int what)
+{
+	struct pollfd p = { l->fd, what == MBEDTLS_ERR_SSL_WANT_WRITE ? POLLOUT : POLLIN, 0 };
+	int64_t left = l->until - now_ms();
+
+	if (left <= 0 || g_got_signal)
+		return -1;
+	return poll(&p, 1, (int)left) > 0 ? 0 : -1;
+}
+
+static int tls_connect(tls_line_t *l, const char *host, const char *port, int numeric, int connect_ms)
+{
+	struct addrinfo hints, *list = NULL, *a;
+	int64_t until = now_ms() + connect_ms;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_family = numeric ? AF_INET : AF_UNSPEC;
+	hints.ai_flags = numeric ? AI_NUMERICHOST : 0;
+	if (getaddrinfo(host, port, &hints, &list) != 0)
+		return -1;
+	l->fd = -1;
+	for (a = list; a && l->fd < 0 && now_ms() < until; a = a->ai_next) {
+		int err = 0, fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, a->ai_protocol);
+		socklen_t n = sizeof(err);
+		struct pollfd p = { fd, POLLOUT, 0 };
+		int64_t left = until - now_ms();
+
+		if (fd < 0)
+			continue;
+		if (a->ai_next && left > 5000)
+			left = 5000;	/* a silent IPv6 address leaves time for the others */
+		if (connect(fd, a->ai_addr, a->ai_addrlen) == 0 ||
+		    (errno == EINPROGRESS && poll(&p, 1, (int)left) > 0 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &n) == 0 && err == 0))
+			l->fd = fd;
+		else
+			close(fd);
 	}
-	curl_slist_free_all(headers);
+	freeaddrinfo(list);
+	return l->fd < 0 ? -1 : 0;
+}
+
+/* The key that the other end has just proven to hold, against the one that the owner has typed */
+static int tls_pin_matches(const mbedtls_ssl_context *ssl, const char *pin)
+{
+	const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(ssl);
+	const uint8_t *spki;
+	size_t spki_len;
+	uint8_t hash[32];
+	char b64[45];
+
+	return crt && crt->tbs.p && acme_extract_spki_der(crt->tbs.p, crt->tbs.len, &spki, &spki_len) == 0 &&
+	       mbedtls_sha256(spki, spki_len, hash, 0) == 0 && acme_base64_encode(hash, sizeof(hash), b64, sizeof(b64)) == 44 &&
+	       strncmp(pin, "sha256//", 8) == 0 && strcmp(pin + 8, b64) == 0;
+}
+
+/*
+ * One request on a connection of its own. `pin` NULL: the certificate must be good for the name, by the authorities of the image.
+ * With a pin: the other end must hold that very key, whoever signed it, and it receives nothing of the request before that is known.
+ * 0 = `out` holds the answer, whatever its code. Otherwise -1 and `why`.
+ */
+static int https_call(const char *method, const char *url, const char *const *hdr, const char *post_body, const char *pin,
+                      int connect_ms, int total_ms, size_t max, http_resp_t *out, const char **why)
+{
+	mbedtls_ssl_context ssl;
+	mbedtls_ssl_config conf;
+	mbedtls_x509_crt ca;
+	mbedtls_entropy_context entropy;
+	mbedtls_ctr_drbg_context rng;
+	tls_line_t line = { -1, 0 };
+	http_answer_t ans;
+	char host[254], port[6], *req = NULL, *buf = NULL;
+	const char *path, *reason = "connection_failed";
+	size_t path_len, req_len = 0, req_cap, off = 0, len = 0, cap = 0, i;
+	size_t body_len = post_body ? strlen(post_body) : 0;
+	int has_body = strcmp(method, "POST") == 0 || strcmp(method, "PUT") == 0 || (strcmp(method, "DELETE") == 0 && body_len);
+	int rc = -1, r, closed = 0;
+
+	memset(out, 0, sizeof(*out));
+	line.until = now_ms() + total_ms;
+	mbedtls_ssl_init(&ssl);
+	mbedtls_ssl_config_init(&conf);
+	mbedtls_x509_crt_init(&ca);
+	mbedtls_entropy_init(&entropy);
+	mbedtls_ctr_drbg_init(&rng);
+
+	if (!http_split_url(url, host, sizeof(host), port, &path, &path_len)) {
+		reason = "invalid_request";
+		goto done;
+	}
+	req_cap = strlen(method) + path_len + strlen(host) + body_len + 256;
+	for (i = 0; hdr && i < 3; i++)
+		req_cap += hdr[i] ? strlen(hdr[i]) + 2 : 0;
+	req = (char *)malloc(req_cap);
+	if (!req)
+		goto done;
+	req_len = (size_t)snprintf(req, req_cap, "%s %s%.*s HTTP/1.1\r\nHost: %s%s%s\r\nUser-Agent: i29acme/1.2 (Tenda-i29-Pro)\r\n"
+	                           "Accept: */*\r\nConnection: close\r\n", method, *path == '/' ? "" : "/", (int)path_len, path,
+	                           host, strcmp(port, "443") ? ":" : "", strcmp(port, "443") ? port : "");
+	for (i = 0; hdr && i < 3; i++) {
+		if (!hdr[i] || !*hdr[i])
+			continue;
+		if (strpbrk(hdr[i], "\r\n")) {	/* a line of its own in the request */
+			reason = "invalid_request";
+			goto done;
+		}
+		req_len += (size_t)snprintf(req + req_len, req_cap - req_len, "%s\r\n", hdr[i]);
+	}
+	if (has_body)
+		req_len += (size_t)snprintf(req + req_len, req_cap - req_len, "Content-Length: %zu\r\n", body_len);
+	req_len += (size_t)snprintf(req + req_len, req_cap - req_len, "\r\n");
+	if (has_body) {
+		memcpy(req + req_len, post_body ? post_body : "", body_len);
+		req_len += body_len;
+	}
+
+	if (psa_crypto_init() != PSA_SUCCESS ||	/* for TLS 1.3 */
+	    mbedtls_ctr_drbg_seed(&rng, mbedtls_entropy_func, &entropy, (const uint8_t *)"i29acme-tls", 11) != 0 ||
+	    mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) != 0)
+		goto done;
+	mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &rng);
+	if (pin) {
+		mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_NONE);	/* tls_pin_matches, below */
+	} else {
+		/* A positive number: that many of its certificates are of a kind that this library does not know */
+		if (mbedtls_x509_crt_parse_file(&ca, ACME_CA_BUNDLE) < 0 || !ca.raw.p) {
+			reason = "no_authorities";
+			goto done;
+		}
+		mbedtls_ssl_conf_ca_chain(&conf, &ca, NULL);
+		mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_REQUIRED);
+	}
+	if (mbedtls_ssl_setup(&ssl, &conf) != 0 || mbedtls_ssl_set_hostname(&ssl, pin ? NULL : host) != 0)
+		goto done;
+	if (tls_connect(&line, host, port, pin != NULL, connect_ms) != 0)
+		goto done;
+	mbedtls_ssl_set_bio(&ssl, &line, tls_send, tls_recv, NULL);
+	while ((r = mbedtls_ssl_handshake(&ssl)) != 0) {
+		if (r == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED)
+			reason = "certificate_refused";
+		if ((r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) || tls_wait(&line, r) != 0)
+			goto done;
+	}
+	if (pin && !tls_pin_matches(&ssl, pin)) {
+		reason = "fingerprint_mismatch";
+		goto done;
+	}
+
+	while (off < req_len) {
+		r = mbedtls_ssl_write(&ssl, (const unsigned char *)req + off, req_len - off);
+		if (r > 0)
+			off += (size_t)r;
+		else if ((r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) || tls_wait(&line, r) != 0)
+			goto done;
+	}
+	for (;;) {
+		if (cap - len < 4097) {
+			size_t ncap = cap ? cap * 2 : 16384;
+			char *nb;
+
+			if (ncap > 2 * max + 65536) {	/* chunks of one byte, a header without end */
+				reason = "response_too_large";
+				goto done;
+			}
+			nb = (char *)malloc(ncap);
+			if (!nb)
+				goto done;
+			if (buf) {
+				memcpy(nb, buf, len);
+				acme_secure_clear(buf, len);
+				free(buf);
+			}
+			buf = nb;
+			cap = ncap;
+		}
+		r = mbedtls_ssl_read(&ssl, (unsigned char *)buf + len, cap - len - 1);
+		if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || (r == 0 && !pin)) {
+			/* 0: the line was cut without a word under TLS. Small servers end their answers so, such as a webhook of a few
+			 * lines; one that says its length must have given it all in any case. Another i29 says goodbye. */
+			closed = 1;
+		} else if (r > 0) {
+			len += (size_t)r;
+		} else if (r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {
+			continue;	/* TLS 1.3: a ticket for another time, between two parts of the answer */
+		} else if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
+			if (tls_wait(&line, r) != 0)
+				goto done;
+			continue;
+		} else {
+			goto done;
+		}
+		r = http_answer(buf, len, closed, strcmp(method, "HEAD") == 0, max, &ans);
+		if (r < 0) {
+			if (ans.too_large)
+				reason = "response_too_large";
+			goto done;
+		}
+		if (r > 0)
+			break;
+	}
+	out->http_code = ans.code;
+	out->body_len = ans.body_len;
+	out->headers = (char *)malloc(ans.head_len + 1);
+	out->body = (char *)malloc(ans.body_len + 1);
+	if (!out->headers || !out->body) {
+		http_resp_free(out);
+		goto done;
+	}
+	memcpy(out->headers, buf + ans.head, ans.head_len);
+	out->headers[ans.head_len] = '\0';
+	memcpy(out->body, buf + ans.body, ans.body_len);
+	out->body[ans.body_len] = '\0';
+	mbedtls_ssl_close_notify(&ssl);
+	rc = 0;
+done:
+	if (why)
+		*why = reason;
+	if (line.fd >= 0)
+		close(line.fd);
+	mbedtls_ssl_free(&ssl);
+	mbedtls_ssl_config_free(&conf);
+	mbedtls_x509_crt_free(&ca);
+	mbedtls_ctr_drbg_free(&rng);
+	mbedtls_entropy_free(&entropy);
+	if (req) {
+		acme_secure_clear(req, req_cap);
+		free(req);
+	}
+	if (buf) {
+		acme_secure_clear(buf, len);
+		free(buf);
+	}
+	return rc;
 }
 
 static int cmd_peer_get(const char *url, const char *pin)
 {
 	char token[129], auth[160];
-	char *body_data = NULL;
-	fleet_body_t body;
-	struct curl_slist *headers = NULL;
-	CURL *curl = NULL;
-	CURLcode curl_rc;
-	long http_code = 0;
+	const char *const hdr[3] = { auth, NULL, NULL };
 	const char *error = "connection_failed";
+	http_resp_t resp;
 	int result = 1;
 
 	memset(token, 0, sizeof(token));
 	memset(auth, 0, sizeof(auth));
-	memset(&body, 0, sizeof(body));
 	if (!acme_valid_peer_url(url) || !acme_valid_spki_pin(pin)) {
 		printf("{\"_i29acme_error\":\"invalid_request\"}\n");
 		return 2;
@@ -1415,171 +1838,33 @@ static int cmd_peer_get(const char *url, const char *pin)
 		printf("{\"_i29acme_error\":\"invalid_token\"}\n");
 		return 2;
 	}
-	if (snprintf(auth, sizeof(auth), "Authorization: Bearer %s", token) >= (int)sizeof(auth))
-		goto transfer_error;
-	headers = curl_slist_append(NULL, auth);
-	if (!headers)
-		goto transfer_error;
-	acme_secure_clear(auth, sizeof(auth));
-	body_data = (char *)calloc(FLEET_MAX_BODY + 1U, 1);
-	if (!body_data)
-		goto transfer_error;
-	body.data = body_data;
-	curl = curl_easy_init();
-	if (!curl)
-		goto transfer_error;
-
-#define FLEET_SETOPT(option, value) \
-	do { if (curl_easy_setopt(curl, option, value) != CURLE_OK) goto transfer_error; } while (0)
-	FLEET_SETOPT(CURLOPT_URL, url);
-	FLEET_SETOPT(CURLOPT_USERAGENT, "i29acme/1.1 (Tenda-i29-Pro)");
-	FLEET_SETOPT(CURLOPT_CONNECTTIMEOUT, 4L);
-	FLEET_SETOPT(CURLOPT_TIMEOUT, 4L);
-	FLEET_SETOPT(CURLOPT_NOSIGNAL, 1L);
-#if LIBCURL_VERSION_NUM >= 0x075500
-	FLEET_SETOPT(CURLOPT_PROTOCOLS_STR, "https");
-#else
-	FLEET_SETOPT(CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
-#endif
-	FLEET_SETOPT(CURLOPT_SSL_VERIFYPEER, 0L);
-	FLEET_SETOPT(CURLOPT_SSL_VERIFYHOST, 0L);
-	FLEET_SETOPT(CURLOPT_PINNEDPUBLICKEY, pin);
-	FLEET_SETOPT(CURLOPT_PROXY, "");
-	FLEET_SETOPT(CURLOPT_FOLLOWLOCATION, 0L);
-	FLEET_SETOPT(CURLOPT_FAILONERROR, 1L);
-	FLEET_SETOPT(CURLOPT_HTTPGET, 1L);
-	FLEET_SETOPT(CURLOPT_HTTPHEADER, headers);
-	FLEET_SETOPT(CURLOPT_WRITEFUNCTION, fleet_write_cb);
-	FLEET_SETOPT(CURLOPT_WRITEDATA, &body);
-	curl_rc = curl_easy_perform(curl);
-	if (body.too_large) {
-		error = "response_too_large";
-		goto transfer_error;
+	snprintf(auth, sizeof(auth), "Authorization: Bearer %s", token);
+	if (https_call("GET", url, hdr, NULL, pin, FLEET_TIMEOUT_MS, FLEET_TIMEOUT_MS, FLEET_MAX_BODY, &resp, &error) == 0) {
+		if (resp.http_code == 401 || resp.http_code == 403) {
+			error = "token_refused";
+		} else if (resp.http_code == 200 && resp.body_len > 0 && fwrite(resp.body, 1, resp.body_len, stdout) == resp.body_len) {
+			if (resp.body[resp.body_len - 1] != '\n')
+				putchar('\n');
+			result = 0;
+		} else {
+			error = "invalid_response";
+		}
+		http_resp_free(&resp);
 	}
-	if (curl_rc == CURLE_SSL_PINNEDPUBKEYNOTMATCH) {
-		error = "fingerprint_mismatch";
-		goto transfer_error;
-	}
-	if (curl_rc != CURLE_OK || curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code) != CURLE_OK ||
-	    http_code != 200)
-		goto transfer_error;
-	if (body.len == 0)
-		goto transfer_error;
-	if (fwrite(body.data, 1, body.len, stdout) != body.len)
-		goto transfer_error;
-	if (body.data[body.len - 1] != '\n')
-		putchar('\n');
-	result = 0;
-	goto cleanup;
-
-transfer_error:
-	printf("{\"_i29acme_error\":\"%s\"}\n", error);
-#undef FLEET_SETOPT
-cleanup:
-	if (curl)
-		curl_easy_cleanup(curl);
-	if (headers)
-		fleet_free_headers(headers);
-	if (body_data) {
-		acme_secure_clear(body_data, body.len);
-		free(body_data);
-	}
+	if (result)
+		printf("{\"_i29acme_error\":\"%s\"}\n", error);
 	acme_secure_clear(token, sizeof(token));
 	acme_secure_clear(auth, sizeof(auth));
 	return result;
-}
-
-typedef struct {
-	long http_code;
-	char *body;
-	char *headers;
-} http_resp_t;
-
-static void http_resp_free(http_resp_t *r)
-{
-	free(r->body);
-	free(r->headers);
-	memset(r, 0, sizeof(*r));
 }
 
 static int http_req(const char *method, const char *url,
                     const char *hdr1, const char *hdr2, const char *hdr3,
                     const char *post_body, http_resp_t *out)
 {
-	CURL *curl;
-	CURLcode rc;
-	mem_buf_t body = { NULL, 0, 0 };
-	mem_buf_t hdrs = { NULL, 0, 0 };
-	struct curl_slist *slist = NULL;
+	const char *const hdr[3] = { hdr1, hdr2, hdr3 };
 
-	memset(out, 0, sizeof(*out));
-	curl = curl_easy_init();
-	if (!curl)
-		return -1;
-
-	body.data = (char *)calloc(1, 256);
-	body.cap = 256;
-	hdrs.data = (char *)calloc(1, 256);
-	hdrs.cap = 256;
-
-	curl_easy_setopt(curl, CURLOPT_URL, url);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, "i29acme/1.0 (Tenda-i29-Pro)");
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
-	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 45L);
-#if LIBCURL_VERSION_NUM >= 0x075500
-	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
-#else
-	curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
-#endif
-	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
-	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-	curl_easy_setopt(curl, CURLOPT_CAINFO, ACME_CA_BUNDLE);
-	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
-	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-	curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, write_cb);
-	curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hdrs);
-
-	if (strcmp(method, "HEAD") == 0) {
-		curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
-	} else if (strcmp(method, "POST") == 0) {
-		curl_easy_setopt(curl, CURLOPT_POST, 1L);
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_body ? post_body : "");
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(post_body ? post_body : ""));
-	} else if (strcmp(method, "PUT") == 0) {
-		curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT");
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_body ? post_body : "");
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(post_body ? post_body : ""));
-	} else if (strcmp(method, "DELETE") == 0) {
-		curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
-		if (post_body && *post_body) {
-			curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_body);
-			curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(post_body));
-		}
-	}
-
-	if (hdr1 && *hdr1)
-		slist = curl_slist_append(slist, hdr1);
-	if (hdr2 && *hdr2)
-		slist = curl_slist_append(slist, hdr2);
-	if (hdr3 && *hdr3)
-		slist = curl_slist_append(slist, hdr3);
-	if (slist)
-		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, slist);
-
-	rc = curl_easy_perform(curl);
-	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &out->http_code);
-	if (slist)
-		curl_slist_free_all(slist);
-	curl_easy_cleanup(curl);
-
-	if (rc != CURLE_OK) {
-		free(body.data);
-		free(hdrs.data);
-		return -1;
-	}
-	out->body = body.data;
-	out->headers = hdrs.data;
-	return 0;
+	return https_call(method, url, hdr, post_body, NULL, 15000, 45000, ACME_MAX_BODY, out, NULL);
 }
 
 static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
@@ -1602,9 +1887,6 @@ static int atomic_write_file(const char *path, const char *content, size_t len, 
  * public point `pub` (uncompressed, as exported at key generation), -1 when the chain
  * does not parse, -2 on mismatch. Installing a mismatched pair would leave uhttpd
  * unable to serve HTTPS.
- *
- * Deliberately uses only mbedtls symbols i29acme already links against (the router's
- * /rom libmbedcrypto is not ours to extend): no pk_parse_key / pk_check_pair.
  */
 static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
                                     const uint8_t *pub, size_t pub_len)
@@ -1618,7 +1900,7 @@ static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
 	if (mbedtls_x509_crt_parse(&crt, (const unsigned char *)crt_pem, crt_len + 1) != 0) {
 		rc = -1;
 	} else if (pub && pub_len > 0 &&
-	           crt.pk.pk_info == mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) {
+	           mbedtls_pk_get_type(&crt.pk) == MBEDTLS_PK_ECKEY) {
 		mbedtls_ecp_keypair *ec = mbedtls_pk_ec(crt.pk);
 
 		if (ec->grp.id == MBEDTLS_ECP_DP_SECP256R1 &&
@@ -1633,10 +1915,8 @@ static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
 
 /*
  * Collect dNSName ([2] IMPLICIT IA5String) entries from the parsed certificate. The
- * text from mbedtls_x509_crt_info() is not usable for this: 2.16 prints bare
- * comma-separated names and 2.28+/3.x print "dNSName : x" lines, never "DNS:x".
- * 2.16 keeps only dNSName entries in subject_alt_names while 2.28+/3.x keep every
- * GeneralName with its context tag, so filter on the tag for both.
+ * text from mbedtls_x509_crt_info() is not usable for this: it prints "dNSName : x"
+ * lines, never "DNS:x". subject_alt_names keeps every GeneralName with its context tag.
  */
 static void acme_collect_crt_sans(const mbedtls_x509_crt *crt, acme_cert_info_t *ci)
 {
@@ -1649,7 +1929,7 @@ static void acme_collect_crt_sans(const mbedtls_x509_crt *crt, acme_cert_info_t 
 			continue;
 		acme_cert_add_san(ci, cur->buf.p, cur->buf.len);
 	}
-	/* 2.28+/3.x print SANs on continuation lines, leaving san_line empty: rebuild it. */
+	/* mbedTLS prints SANs on continuation lines, leaving san_line empty: rebuild it. */
 	if (!ci->san_line[0] && ci->san_count > 0) {
 		size_t off = 0;
 		int i;
@@ -1693,7 +1973,7 @@ static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 	}
 	acme_collect_crt_sans(&crt, ci);
 	if (!crt.tbs.p || acme_extract_spki_der(crt.tbs.p, crt.tbs.len, &spki, &spki_len) != 0 ||
-	    mbedtls_sha256_ret(spki, spki_len, hash, 0) != 0 ||
+	    mbedtls_sha256(spki, spki_len, hash, 0) != 0 ||
 	    acme_base64_encode(hash, sizeof(hash), b64, sizeof(b64)) != 44) {
 		mbedtls_x509_crt_free(&crt);
 		ci->ok = 0;
@@ -1807,7 +2087,7 @@ static int ec_key_jwk(mbedtls_pk_context *pk, char *jwk_out, size_t jwk_sz,
 		return -1;
 	if (acme_build_jwk(xb, yb, jwk_out, jwk_sz) < 0)
 		return -1;
-	if (mbedtls_sha256_ret((const uint8_t *)jwk_out, strlen(jwk_out), digest, 0) != 0)
+	if (mbedtls_sha256((const uint8_t *)jwk_out, strlen(jwk_out), digest, 0) != 0)
 		return -1;
 	if (b64url_encode(digest, 32, thumb_b64_out, thumb_sz) < 0)
 		return -1;
@@ -1862,7 +2142,7 @@ static int jws_sign_es256(mbedtls_pk_context *pk, mbedtls_ctr_drbg_context *ctr_
 		goto done;
 	snprintf(sign_input, slen + 1, "%s.%s", prot_b64, pay_b64);
 
-	if (mbedtls_sha256_ret((const uint8_t *)sign_input, slen, hash, 0) != 0)
+	if (mbedtls_sha256((const uint8_t *)sign_input, slen, hash, 0) != 0)
 		goto done;
 
 	mbedtls_mpi_init(&r);
@@ -2006,7 +2286,7 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 	if (subject[0] &&
 	    mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
 		goto done;
-	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, san_der, san_len) != 0)
+	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, 0, san_der, san_len) != 0)
 		goto done;
 
 	der_len = mbedtls_x509write_csr_der(&req, csr_der, sizeof(csr_der),
@@ -2133,7 +2413,7 @@ static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_
 static int dns_desec(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
 {
 	http_resp_t resp;
-	char auth_hdr[600], zone[256], subname[300], url[512], body[512], e_txt[160];
+	char auth_hdr[600], zone[256], subname[300], url[640], body[640], e_txt[160];
 
 	snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Token %s", cfg->api_token);
 	if (http_req("GET", "https://desec.io/api/v1/domains/", auth_hdr, NULL, NULL, NULL, &resp) != 0 ||
@@ -2384,7 +2664,7 @@ static int cmd_issue_or_renew(int force)
 	}
 
 	/* Load or generate P-256 account key */
-	if (mbedtls_pk_parse_keyfile(&ctx.acct_pk, ACME_ACCT_KEY_PATH, NULL) != 0) {
+	if (mbedtls_pk_parse_keyfile(&ctx.acct_pk, ACME_ACCT_KEY_PATH, NULL, mbedtls_ctr_drbg_random, &ctx.ctr_drbg) != 0) {
 		unsigned char acct_pem[2048];
 		/* Only create a key when none exists: overwriting an existing-but-unreadable key
 		 * (transient I/O error, partial write) orphans the ACME account and burns the
@@ -2485,7 +2765,7 @@ static int cmd_issue_or_renew(int force)
 		char key_auth[384], txt_b64[64];
 		uint8_t digest[32];
 		snprintf(key_auth, sizeof(key_auth), "%s.%s", ch_tok, ctx.thumb_b64);
-		mbedtls_sha256_ret((const uint8_t *)key_auth, strlen(key_auth), digest, 0);
+		mbedtls_sha256((const uint8_t *)key_auth, strlen(key_auth), digest, 0);
 		b64url_encode(digest, 32, txt_b64, sizeof(txt_b64));
 
 		write_status_json(ACME_TMP_STAT_PATH, "dns_present", "running", 1,
@@ -2677,8 +2957,6 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
-	curl_global_init(CURL_GLOBAL_DEFAULT);
-
 	if (strcmp(cmd, "peer-get") == 0) {
 		rc = cmd_peer_get(argv[2], argv[3]);
 	} else if (strcmp(cmd, "self-test") == 0) {
@@ -2695,7 +2973,6 @@ int main(int argc, char **argv)
 		rc = 2;
 	}
 
-	curl_global_cleanup();
 	return rc;
 }
 

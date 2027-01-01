@@ -7,7 +7,7 @@
     var txDbmToPct = ctx.txDbmToPct, socketText = ctx.socketText, renderAbTable = ctx.renderAbTable;
     var fmtClientHost = ctx.fmtClientHost, normalizePssidEnc = ctx.normalizePssidEnc;
     var findSsidWpaMismatch = ctx.findSsidWpaMismatch, updateTxPowerReadout = ctx.updateTxPowerReadout;
-    var syncCsaBtn = ctx.syncCsaBtn, askConfirm = ctx.askConfirm;
+    var askConfirm = ctx.askConfirm;
     var editing = ctx.editing, saved = ctx.saved;
 
     // The same name for a network everywhere on the page; the name of its section is for the logs
@@ -341,13 +341,7 @@
         if ($('steer-l2') && !editing('steer-form')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
         if ($('steer-delta') && !editing('steer-form')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
       }
-      if (d.wifi_schedule && $('wsched-en') && !editing('wsched-form')) {
-        var ws = d.wifi_schedule;
-        $('wsched-en').checked = !!ws.enabled;
-        $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
-        $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
-        $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
-      }
+      renderSchedule(d);
       hydratePrimarySsidForm(d, false);
       hydrateGuestForm(d, false);
       hydrateRadioCfgForm(d, false);
@@ -356,6 +350,41 @@
       renderNetCard(d);
       renderAbTable();
     }
+
+    // The night schedule: a rule for the guests or for all, and one for each network that has hours of its own (F6)
+    function schedRule(ws, scope) {
+      var none = { enabled: false, off_hour: ws.off_hour, on_hour: ws.on_hour };
+      if (/^radio/.test(scope)) return ws.networks && ws.networks[scope] ? Object.assign({ enabled: true }, ws.networks[scope]) : none;
+      return (ws.target === 'all') === (scope === 'all') ? ws : none;
+    }
+    function showSchedRule() {
+      var ws = state.lastData && state.lastData.wifi_schedule;
+      if (!ws) return;
+      var r = schedRule(ws, $('wsched-target').value);
+      $('wsched-en').checked = !!r.enabled;
+      $('wsched-off').value = String(r.off_hour != null ? r.off_hour : 0);
+      $('wsched-on').value = String(r.on_hour != null ? r.on_hour : 7);
+    }
+    function renderSchedule(d) {
+      var ws = d.wifi_schedule, sel = $('wsched-target'), list = $('wsched-rules');
+      if (!ws || !sel) return;
+      function label(sec) { return netName(sec) + (ssidOf(d, sec) ? ': ' + ssidOf(d, sec).ssid : ''); }
+      clearEl(list);
+      (ws.enabled ? [[t(ws.target === 'all' ? 'wsched_all' : 'wsched_guest'), ws]] : []).concat(Object.keys(ws.networks || {}).sort().map(function (sec) { return [label(sec), ws.networks[sec]]; })).forEach(function (r) {
+        list.appendChild(ce('span', 'badge badge-neutral', r[0] + ' • ' + r[1].off_hour + ' h → ' + r[1].on_hour + ' h'));
+      });
+      list.hidden = !list.children.length;
+      if (editing('wsched-form')) return;
+      var was = sel.value;
+      while (sel.options.length > 2) sel.remove(2);
+      if (ws.networks) (d.ssids || []).forEach(function (s) {
+        if (!/^radio[01]_\d$/.test(s.section)) return;
+        var o = ce('option', '', label(s.section)); o.value = s.section; sel.appendChild(o);
+      });
+      sel.value = /^radio/.test(was) && ssidOf(d, was) ? was : (ws.target === 'all' ? 'all' : 'guest');
+      showSchedRule();
+    }
+    if ($('wsched-target')) $('wsched-target').addEventListener('change', showSchedRule);
 
     function renderMultiPsk(d) {
       var stWrap = $('mpsk-status'), tb = $('mpsk-tbody'), addBtn = $('mpsk-add-btn');
@@ -557,7 +586,6 @@
       txEl.min = '10'; txEl.max = '100';
       txEl.value = String(txDbmToPct(txDbm, mn, mx));
       updateTxPowerReadout();
-      syncCsaBtn();
       $('rcfg-country').value = String(cfg.country || 'FR').toUpperCase();
       $('rcfg-country').readOnly = !cap('country');
     }

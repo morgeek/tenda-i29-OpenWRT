@@ -36,12 +36,23 @@ C=$(docker run -d --network none -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.
 rc=0; docker exec "$C" sh /src/tests/integration/https612_it.sh || rc=$?
 docker rm -f "$C" >/dev/null
 [ "$rc" = 0 ] || exit 1
+echo "=== Linux 6.12 image: SNMP read from another machine, and by nobody else (OpenWrt 25.12 started by its own init, needs network for apk)"
+C=$(docker run -d --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c ". /src/tests/integration/snmp612_it.sh; prepare; exec /sbin/init")
+rc=0; docker exec "$C" sh /src/tests/integration/snmp612_it.sh run || rc=$?
+docker rm -f "$C" >/dev/null
+[ "$rc" = 0 ] || exit 1
+echo "=== i29acme against real TLS servers and Pebble, with the mbedTLS 3.6 of Alpine (needs network for apk and two archives)"
+docker run --rm -v "$ROOT:/src:ro" alpine:3.22 sh /src/tests/integration/i29acme_tls_it.sh
+echo "=== Linux 6.12 image: two i29s, one reads the state of the other by its pairing code (two OpenWrt 25.12, needs network for apk)"
+bash "$ROOT/tests/integration/fleet612_it.sh" host
 echo "=== Linux 6.12 image: i29prod on a real OpenWrt 25.12, next to the plugin (needs network for apk and two archives)"
 docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/i29prod612_it.sh
 echo "=== Linux 6.12 image: webhook alerts with OpenWrt 25.12's own uclient-fetch, server away, back, silent, refusing"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/webhook612_it.sh
 echo "=== Linux 6.12 image: settings of /pro/ judged by OpenWrt 25.12's own programs (wifi-scripts, hostapd, netifd)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/settings612_it.sh"
+echo "=== 6.12: router mode between a box and a computer (netifd, dnsmasq, odhcpd, fw4), there and back"
+docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/router612_it.sh"
 echo "=== Linux 6.12 image: one change of the settings at a time, and a setting that cannot be written (needs network for apk)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/onechange612_it.sh"
 echo "=== Linux 6.12 image: the methods of /pro/ that no other test runs (needs network for apk)"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """/pro/ and band steering on OpenWrt 25.12 / Linux 6.12 with simulated Wi-Fi radios (mac80211_hwsim), in a virtual machine.
 
-    python3 tests/vm/wifi612_vm.py [--cache DIR] [--settings]    # needs qemu-system-x86_64, ssh, and internet for the packages
+    python3 tests/vm/wifi612_vm.py [--cache DIR] [--settings | --channel | --roaming]    # needs qemu-system-x86_64, ssh, and internet for the packages
 
 Official 25.12.0 x86-64 image, the packages and files of the i29 image, two radios (2.4 and 5 GHz) and a client on a third
 one. Everything is real but the air: cfg80211 and mac80211, hostapd, netifd, usteer, wpa_supplicant. /pro/ sets the Wi-Fi up
@@ -9,6 +9,10 @@ through the plugin, then the test watches the client move from 2.4 to 5 GHz beca
 
 --settings, in place of the steering (W11): what the tuning of /pro/ changes in the air, as the client receives it, and a network
 whose clients are known to a RADIUS server, the one that the image holds, with the commands of trial E98.
+
+--roaming (F1): two i29 with the same settings, and a phone that walks from one to the other during a stream of pings.
+--channel (W28): another channel in /pro/, and the client that stays; with the trial closed, and for what cannot be announced, the
+restart of before.
 
 Does not prove: the wave600 driver. It is FullMAC: whether it hands probe requests and 802.11v frames to hostapd is to be
 seen on the board.
@@ -43,21 +47,24 @@ def check(ok, what):
 
 
 class VM:
-    def __init__(self, work, image):
+    def __init__(self, work, image, *more):
         self.key = os.path.join(work, "key")
-        self.log = os.path.join(work, "console.log")
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
+        if not os.path.exists(self.key):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
+        self.image, self.more = image, more
+        self.start()
+
+    def start(self):
         accel = ["-enable-kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else []
         self.p = subprocess.Popen(
             ["qemu-system-x86_64", "-M", "q35", "-m", "512", "-smp", "2", *accel, "-nographic", "-monitor", "none",
-             "-drive", "file=%s,format=raw,if=virtio" % image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
+             "-drive", "file=%s,format=raw,if=virtio" % self.image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
              "-netdev", "user,id=n,net=192.168.1.0/24,host=192.168.1.2,dns=192.168.1.3,hostfwd=tcp:127.0.0.1:2261-192.168.1.1:22",
-             "-device", "virtio-net-pci,netdev=n"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+             "-device", "virtio-net-pci,netdev=n", *self.more], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         self.listen()
 
     def listen(self):
-        """The console is read all the time, for the last words of a machine that does not come back. Two of them hung at their restart
-        while nobody read it (2026-12-31), none since: why is not known."""
+        """The console is read all the time, for the last words of a machine that does not come back."""
         time.sleep(1)
         self.s = socket.create_connection(("127.0.0.1", 4601))
         self.text = ""
@@ -96,6 +103,38 @@ class VM:
                 return
             time.sleep(2)
         raise SystemExit("no SSH: " + self.text[-2000:])
+
+    def off(self):
+        """What is left of a machine that has ended: its console here, and the SSH connection that all commands share."""
+        self.s.close()
+        subprocess.run(["ssh", "-o", "ControlPath=" + self.key + ".sock", "-O", "exit", "x"], capture_output=True, check=False)
+        subprocess.run(["rm", "-f", self.key + ".sock"], check=False)
+
+    def restart(self):
+        """The machine ends and a new one starts from its disk. Without a processor for virtual machines, QEMU stopped three times in some
+        thirty restarts at "Booting", before the first word of Linux (T268): started again then, and said."""
+        self.ssh("sync; poweroff")
+        try:
+            self.p.wait(120)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait()
+        self.off()
+        for _ in range(3):
+            self.start()
+            if self.console(r"Please press Enter to activate this console", 240):
+                break
+            if "Booting `OpenWrt" not in self.text or re.search(r"Booting `OpenWrt'.*\n.*\[ +\d+\.\d+\]", self.text, re.S):
+                raise SystemExit("it starts and does not come to its console:\n" + self.text[-3000:])
+            print("      QEMU stops before Linux: started again", flush=True)
+            self.p.kill()
+            self.p.wait()
+            self.off()
+        for _ in range(30):
+            if self.sh("true", quiet=True) is not None:
+                return
+            time.sleep(5)
+        raise SystemExit("no SSH after the restart. Its console:\n" + self.text[-3000:])
 
     def ssh(self, *cmd, **kw):
         # One shared connection: the firewall rules of the image allow 6 new ones a minute
@@ -170,7 +209,7 @@ def prepare(vm, work):
         mk = fh.read()
     with open(os.path.join(REPO, "research/kernel-6.12/pro/Makefile"), encoding="utf-8") as fh:
         deps = re.search(r"DEPENDS:=(.*)", fh.read())[1].replace("+", "").split()
-    pkgs = [p for p in re.search(r"DEVICE_PACKAGES := (.*)", mk)[1].split() if not p.startswith("kmod-") and p not in ("i29-pro", "i29-mqttd")]  # ours, not in OpenWrt
+    pkgs = [p for p in re.search(r"DEVICE_PACKAGES := (.*)", mk)[1].split() if not p.startswith("kmod-") and p not in ("i29-pro", "i29-mqttd", "i29-acme")]  # ours, not in OpenWrt
     pkgs += [d for d in deps if not d.startswith("libub")] + ["kmod-mac80211-hwsim", "wpa-cli"]
     for _ in range(4):    # the server of the packages does not always answer the first time
         out = vm.sh("apk update >/dev/null 2>&1; apk add %s 2>&1 | tail -2" % " ".join(pkgs), timeout=900)
@@ -187,17 +226,9 @@ def prepare(vm, work):
     with open(os.path.join(work, "w"), "rb") as fh:
         vm.ssh("cat > /etc/config/wireless", input=fh.read())
     # The uci-defaults of the image run at the next boot, as on a first start
-    vm.sh("grep -l hwsim /etc/modules.d/* | while read f; do echo 'mac80211_hwsim radios=3' > $f; done; rm -f /etc/hotplug.d/ieee80211/10-wifi-detect; sync")
-    vm.ssh("reboot")
-    time.sleep(10)
-    subprocess.run(["ssh", "-o", "ControlPath=" + vm.key + ".sock", "-O", "exit", "x"], capture_output=True, check=False)
-    for _ in range(90):
-        if vm.sh("true", quiet=True) is not None:
-            break
-        time.sleep(12)
-    else:
-        raise SystemExit("no SSH after the restart. Its console:\n" + vm.text[-3000:])
-    vm.sh("uci delete wireless.radio2; uci delete wireless.default_radio2; uci commit wireless; wifi reload")    # the client's radio
+    vm.sh("grep -l hwsim /etc/modules.d/* | while read f; do echo 'mac80211_hwsim radios=4' > $f; done; rm -f /etc/hotplug.d/ieee80211/10-wifi-detect; sync")
+    vm.restart()
+    vm.sh("for n in 2 3; do uci delete wireless.radio$n; uci delete wireless.default_radio$n; done; uci commit wireless; wifi reload")    # the client's, and the one of a second i29
     print("      radios: " + vm.sh("ls /sys/class/ieee80211").replace("\n", " "))
     check("enabled='0'" in vm.sh("uci show usteer") and "radio1_0=wifi-iface" in vm.sh("uci show wireless"), "first start: steering off, SSIDs under their stock names")
 
@@ -218,6 +249,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "i29-vm-cache"))
     ap.add_argument("--settings", action="store_true", help="the tuning and RADIUS, not the steering")
+    ap.add_argument("--channel", action="store_true", help="a change of channel that the client follows, not the steering")
+    ap.add_argument("--roaming", action="store_true", help="a client that walks from one i29 to another (F1), not the steering")
     ap.add_argument("--usteerd", help="x86-64 build of research/kernel-6.12/usteer (OpenWrt SDK). Without it, the usteer of "
                     "OpenWrt 25.12 is used, and automatic steering is expected NOT to work: see the patch there")
     args = ap.parse_args()
@@ -247,6 +280,10 @@ def main():
                 vm.ssh("cat > /sbin/usteerd; chmod 755 /sbin/usteerd", input=fh.read())
         if args.settings:
             settings(vm)
+        elif args.channel:
+            channel(vm)
+        elif args.roaming:
+            roaming(vm)
         else:
             run(vm, bool(args.usteerd))
         if failures and os.environ.get("KEEP"):      # debugging: ssh -i KEY -p 2261 root@127.0.0.1
@@ -255,7 +292,7 @@ def main():
     finally:
         vm.p.kill()
         vm.p.wait()
-    print("\nWi-Fi and %s on virtual radios " % ("its settings" if args.settings else "steering") + ("PASSED" if not failures else "FAILED (%d)" % len(failures)))
+    print("\nWi-Fi and %s on virtual radios " % ("its settings" if args.settings else "its channel" if args.channel else "roaming" if args.roaming else "steering") + ("PASSED" if not failures else "FAILED (%d)" % len(failures)))
     sys.exit(1 if failures else 0)
 
 
@@ -384,6 +421,198 @@ def settings(vm):
     vm.sh("(wpa_supplicant -i sta0 -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
     check(r.get("ok") is True and vm.until("iw dev sta0 link", r"(?s)SSID: Maison.*freq: 5180", 90) is not None and not vm.sh("uci show wireless | grep -E 'auth_|ieee8021x'"),
           "back to a passphrase: connected, and nothing left of the server")
+
+
+def no_dhcp_server(vm):
+    """What the first start of the image does, on a board that it knows: 91-i29-access-point."""
+    with open(os.path.join(REPO, "research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"), "rb") as fh:
+        vm.ssh("uci -q delete dhcp.lan.ignore; n=$(cat /tmp/sysinfo/board_name); echo tenda,i29-guard > /tmp/sysinfo/board_name; sh -s; echo \"$n\" > /tmp/sysinfo/board_name", input=fh.read())
+    return check(vm.sh("uci -q get dhcp.lan.ignore; uci -q get dhcp.lan.ra").split() == ["1", "disabled"], "no DHCP server and no IPv6 announcement from an access point")
+
+
+def access_point_only(vm):
+    """As in the image: no wpa_supplicant for an access point. With one, i29-wifi-reload restarts hostapd at each change."""
+    with open(os.path.join(REPO, "research/kernel-6.12/port/apply.sh"), encoding="utf-8") as fh:
+        edits = [line for line in fh if re.match(r'sed -i .*(usr/sbin/wpa_supplicant).* "\$(wpad_init|mac80211_uc)"$', line)]
+    vm.ssh("sh -s", input=("wpad_init=/etc/init.d/wpad mac80211_uc=/lib/netifd/wireless/mac80211.sh\n%s/etc/init.d/wpad restart\n" % "".join(edits)).encode())
+    time.sleep(3)
+    return check(len(edits) == 2 and vm.sh("pidof wpa_supplicant; true").strip() == "", "no wpa_supplicant for the access points, as in the image (%d changes)" % len(edits))
+
+
+def channel(vm):
+    """A change of channel (W28): research/kernel-6.12/wifi-scripts/hostapd-follow-channel.patch and /pro/."""
+    uc = "/usr/share/hostap/hostapd.uc"
+    with open(os.path.join(REPO, "research/kernel-6.12/wifi-scripts/hostapd-follow-channel.patch"), "rb") as fh:
+        diff = fh.read()
+    tree = tempfile.mkdtemp()
+    there = os.path.join(tree, "hostapd.uc")
+    with open(there, "wb") as fh:
+        fh.write(vm.ssh("cat " + uc).stdout)
+    if not check(subprocess.run(["patch", "-F0", there], input=diff, check=False).returncode == 0, "the patch applies to the hostapd.uc of OpenWrt 25.12"):
+        return
+    with open(there, "rb") as fh:
+        vm.ssh("cat > " + uc, input=fh.read())
+    if not access_point_only(vm):
+        return
+    print("=== /pro/ switches the Wi-Fi on", flush=True)
+    for band, enc in (("24g", "psk2-aes"), ("5g", "psk2-aes")):
+        vm.rpc("setPrimarySsid", {"band": band, "ssid": "Maison", "encryption": enc, "key": "secret-key-1", "disabled": False})
+        vm.rpc("configGuard", {"action": "confirm"})
+    if not check(vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 90) is not None, "both access points on the air"):
+        return
+    vm.sh("iw phy phy2 interface add sta0 type managed; ip link set sta0 up; mkdir -p /var/run/wpas-client")
+
+    def join(freq):
+        vm.sh(STOP)
+        vm.ssh("cat > /tmp/client.conf", input=CLIENT.replace("scan_ssid=1", "scan_ssid=1\n\tfreq_list=%d" % freq).encode())
+        # Under the name of "wpad": i29-wifi-reload takes a wpa_supplicant for the one of the i29
+        vm.sh("(wpad wpa_supplicant -i sta0 -t -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
+        return check(vm.until(ASK, r"wpa_state=COMPLETED", 60) is not None, "the client is connected on %d MHz" % freq)
+
+    def losses():
+        return vm.sh("grep -c CTRL-EVENT-DISCONNECTED /tmp/client.log; true").strip()
+
+    def setting(limit):
+        """A setting that is no channel: whether the client is lost, as it is with any OpenWrt."""
+        before = losses()
+        vm.sh("uci set wireless.radio1_0.maxassoc=%d; uci commit wireless; i29-wifi-reload" % limit)
+        time.sleep(10)
+        return losses() != before
+
+    def move(what, band, want, freq, follows):
+        """Another channel in /pro/: where the client is ten seconds later, and whether it had to come back."""
+        dev = "phy0-ap0" if band == "24g" else "phy1-ap0"
+        before = losses()
+        since = time.time()
+        r = vm.rpc("setRadioConfig", dict({"band": band, "country": "FR"}, **want))
+        vm.rpc("configGuard", {"action": "confirm"})
+        there = vm.until("iw dev %s info | grep channel" % dev, r"channel %s \(%d MHz\)" % (want["channel"], freq), 60)
+        took = time.time() - since
+        time.sleep(12)
+        link = vm.sh("iw dev sta0 link; iw dev %s station dump | grep -c Station" % dev)
+        lost = losses() != before
+        ok = r.get("ok") is True and there is not None and lost != follows and (not follows or "freq: %d" % freq in link)
+        if not check(ok, "%s: on %d MHz after %d s, the client %s" % (what, freq, took, "had to come back" if lost else "has followed")):
+            print("      %s\n      %s\n%s" % (r, link, vm.sh("logread | grep -i hostapd | tail -15; tail -8 /tmp/client.log")))
+
+    five = {"htmode": "VHT80", "channel": "36"}
+    join(5180)
+    usual = setting(33)
+    join(5180)
+    move("the trial is closed", "5g", dict(five, channel="44"), 5220, False)
+    vm.sh("echo csa >> /etc/i29pro_trials.conf")
+    vm.until(ASK, r"wpa_state=COMPLETED", 60)
+    join(5220)
+    move("80 MHz, another place in the block", "5g", five, 5180, True)
+    said = vm.sh("logread | grep -E 'the clients are told|AP-CSA-FINISHED' | tail -n 4")
+    check("Channel 44 -> 36 on phy phy1: the clients are told" in said and "AP-CSA-FINISHED freq=5180" in said, "the log says it, as in E99: %s" % [x[x.find("hostapd"):] for x in said.splitlines()])
+    own = vm.sh("ubus call hostapd.phy1-ap0 rrm_nr_get_own")
+    # Neighbour report: BSSID (6), BSSID information (4), operating class, channel
+    nr = re.search(r'"([0-9a-f]{24,})"', own)
+    check(nr is not None and int(nr[1][22:24], 16) == 36, "and usteer is given the new channel: %s" % (nr and int(nr[1][22:24], 16)))
+    after = setting(34)
+    check(after == usual and "channel 36 (5180 MHz)" in vm.sh("iw dev phy1-ap0 info"),
+          "another setting after it: as before any change of channel, the client %s" % ("has to come back" if after else "is still there"))
+    join(5180)
+    move("another width at the same time", "5g", {"htmode": "VHT40", "channel": "44"}, 5220, False)
+    join(5220)
+    move("40 MHz", "5g", {"htmode": "VHT40", "channel": "40"}, 5200, True)
+    join(2412)
+    move("2.4 GHz at 20 MHz", "24g", {"htmode": "HT20", "channel": "11"}, 2462, True)
+    move("2.4 GHz at 40 MHz, which looks at its neighbours first", "24g", {"htmode": "HT40", "channel": "11"}, 2462, False)
+    check(vm.sh("iw dev | grep -c 'type AP'").strip() == "2", "both access points on the air at the end")
+
+
+# A second i29 with the same settings: the configuration that OpenWrt wrote for the first one, with the addresses of another device
+SECOND = r"""
+n=0; until apk add ip-full kmod-veth iputils-ping >/dev/null 2>&1 || [ $n = 5 ]; do n=$((n + 1)); sleep 5; apk update >/dev/null 2>&1; done	# the mirror does not always answer
+ip netns add phone; iw phy phy2 set netns name phone
+ip netns add second; iw phy phy3 set netns name second
+ip link add cable0 type veth peer name cable1; ip link set cable1 netns second; ip link set cable0 master br-lan up
+ip netns exec second sh -c 'ip link add br-b type bridge; ip link set br-b up; ip link set cable1 master br-b up; iw phy phy3 interface add ap-b type __ap; ip link set ap-b address 02:00:00:00:0b:01'
+sed -e 's/^interface=.*/interface=ap-b/; s/=br-lan$/=br-b/; s/^bssid=.*/bssid=02:00:00:00:0b:01/; s/^channel=.*/channel=44/; s/^nas_identifier=.*/nas_identifier=i29ft-020000000b01/' \
+    -e '/^#/d; /^ctrl_interface/d; /^bss_load_update/d' /var/run/hostapd-phy1.conf > /tmp/second.conf
+(ip netns exec second hostapd /tmp/second.conf > /tmp/second.log 2>&1 </dev/null &)
+ip netns exec phone sh -c 'iw phy phy2 interface add sta0 type managed; ip link set lo up; ip link set sta0 up; ip addr add 192.168.1.77/24 dev sta0'
+mkdir -p /var/run/wpas-client
+"""
+PHONE = """ctrl_interface=/var/run/wpas-client
+country=FR
+network={
+	ssid="Maison"
+	psk="secret-key-1"
+	key_mgmt=%s
+	scan_ssid=1
+	freq_list=5180 5220
+}
+"""
+
+
+def roaming(vm):
+    """Two i29 with the same settings (F1): a phone walks from one to the other during a call."""
+    if not access_point_only(vm):
+        return
+    print("=== two i29, the same network, fast roaming set by /pro/", flush=True)
+    r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False, "ft": True, "mobility_domain": "29a0"})
+    vm.rpc("configGuard", {"action": "confirm"})
+    if not check(r.get("ok") is True and vm.until("iw dev phy1-ap0 info", r"ssid Maison", 90) is not None, "the first one is on the air%s" % ("" if r.get("ok") else ": %s" % r)):
+        print(vm.sh("iw dev; uci show wireless | grep -v key; logread | grep -i 'hostapd\\|netifd\\|wpad' | tail -25"))
+        return
+    p5 = vm.rpc("getStatus").get("primary_ssids", {}).get("5g", {})
+    check(p5.get("ieee80211r") is True and p5.get("mobility_domain") == "29a0", "/pro/ shows fast roaming and its domain")
+    vm.sh(SECOND.strip())
+    if not check(vm.until("cat /tmp/second.log", r"ap-b: AP-ENABLED", 40) is not None, "and the second one, on channel 44"):
+        print(vm.sh("tail -20 /tmp/second.log"))
+        return
+    first = vm.sh("cat /sys/class/net/phy1-ap0/address")
+    both = {"the first": first, "the second": "02:00:00:00:0b:01"}
+    cli = "ip netns exec phone wpa_cli -p /var/run/wpas-client -i sta0 "
+
+    def phone(key_mgmt):
+        vm.sh(STOP)
+        vm.ssh("cat > /tmp/client.conf", input=(PHONE % key_mgmt).encode())
+        vm.sh("(ip netns exec phone wpad wpa_supplicant -i sta0 -t -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
+        return vm.until(cli + "status; true", r"wpa_state=COMPLETED", 60)
+
+    def walk(to, fast, again=True):
+        """Roam during a stream of pings, 50 a second: how long nothing came back, and with which handshake. On an emulated processor
+        the fast one takes 0.1 to 0.3 s too: its name is the proof, the time only says that nothing waits for a time limit."""
+        vm.sh("%s scan >/dev/null; sleep 4; true > /tmp/ping; (ip netns exec phone ping -i 0.02 -c 300 -W 1 192.168.1.1 >/tmp/ping 2>&1 </dev/null &) ; sleep 2; logger walk; %s roam %s; sleep 7" % (cli, cli, both[to]))
+        status = vm.sh(cli + "status; true")
+        got = {int(n) for n in re.findall(r"seq=(\d+)", vm.sh("cat /tmp/ping"))}
+        gap = longest = 0
+        for n in range(max(got or {0}) + 1):
+            gap = 0 if n in got else gap + 1
+            longest = max(longest, gap)
+        logs = vm.sh("logread | sed -n '/: walk$/,$p'") if to == "the first" else vm.sh("tail -12 /tmp/second.log")
+        alg = re.findall(r"AP-STA-CONNECTED \S+ auth_alg=(\w+)", logs)
+        ok = "bssid=" + both[to] in status and "COMPLETED" in status and len(got) > 200 and alg[-1:] == (["ft"] if fast else ["open"]) and longest < (50 if fast else 150)
+        # An access point of this machine that answers after 0.2 s is asked twice, and takes the second time for another beginning:
+        # the phone goes back. Three fast walks in eight with five other machines on the same computer, none in four without them
+        if not ok and again and "(try 2/" in vm.sh("logread | sed 's/.*root: walk$/WALK/' | awk '/^WALK$/ { s = \"\" } { s = s $0 \"\\n\" } END { printf \"%s\", s }'"):
+            print("  (asked twice, the machine is slow: once more)", flush=True)
+            return walk(to, fast, False)
+        if not check(ok, "it walks to %s: %s handshake, %d ms without an answer" % (to, "the fast" if alg[-1:] == ["ft"] else "the whole", longest * 20)):
+            print("      %s\n%s\n%s\n%d pings of 300\n%s" % (alg, status, logs, len(got), vm.sh("tail -12 /tmp/client.log")))
+
+    at = phone("FT-PSK WPA-PSK")
+    if not check(at is not None and "key_mgmt=FT-PSK" in at, "a phone that knows 802.11r is connected"):
+        print("%s\n%s" % (at, vm.sh("tail -20 /tmp/client.log")))
+        return
+    if first in at:
+        walk("the second", True)
+    for to in ("the first", "the second", "the first"):
+        walk(to, True)
+    port = vm.sh("brctl showmacs br-lan | grep -i $(ip netns exec phone cat /sys/class/net/sta0/address)").split()
+    check(port and int(port[0]) == int(vm.sh("cat /sys/class/net/phy1-ap0/brport/port_no"), 16), "the bridge of the first one sends its frames to the air again, not to the cable: %s" % port)
+    at = phone("WPA-PSK")
+    check(at is not None and "key_mgmt=WPA2-PSK" in at, "an older phone, without 802.11r, joins the same network")
+    if at and first in at:
+        walk("the second", False)
+    walk("the first", False)
+    r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False, "ft": False})
+    vm.rpc("configGuard", {"action": "confirm"})
+    check(r.get("ok") is True and vm.until("grep -c FT-PSK /var/run/hostapd-phy1.conf; true", r"^0$", 60) is not None, "switched off: nothing of it is left in the configuration")
 
 
 def run(vm, patched):

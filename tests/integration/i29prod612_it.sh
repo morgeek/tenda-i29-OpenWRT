@@ -73,6 +73,13 @@ is "counters under the stock keys" /tmp/d.json '@.netdev["eth1"].hw_rmon' ""
 [ -n "$(j /tmp/d.json '@.netdev["eth1"].rx_bytes')" ] && [ -n "$(j /tmp/d.json '@.netdev["wlan2.1"].tx_bytes')" ] && ok "eth1 and wlan2.1 counted" || ko "netdev: $(j /tmp/d.json '@.netdev')"
 is "no radio temperature made up" /tmp/d.json '@.thermal.rf5_temp_c' ""
 
+echo "=== the story of a device (F3)"
+ubus call i29prod getStory '{"mac":"02:00:00:00:00:11"}' > /tmp/h.json
+is "its device is known" /tmp/h.json '@.known' true; is "there since the start: no arrival" /tmp/h.json '@.events[*].what' ""
+[ "$(j /tmp/h.json '@.days[0].day')" = "$(date +%Y%m%d)" ] && [ "$(j /tmp/h.json '@.days[0].sec')" -gt 0 ] && [ "$(j /tmp/h.json '@.days[0].signal_min')" -lt 0 ] && ok "its day: $(j /tmp/h.json '@.days[0]')" || ko "its day: $(cat /tmp/h.json)"
+ubus call i29prod getStory '{"mac":"02:00:00:00:00:77"}' > /tmp/h.json; is "a stranger" /tmp/h.json '@.known' false
+is "no link lost" /tmp/d.json '@.drops[*].mac' ""
+
 echo "=== same answer as the plugin"
 for q in '@.ports[*].name' '@.ports[*].up' '@.ports[*].role' '@.ppa.backend' '@.health.alerts[*]' '@.health.checks.settings_kept' '@.health.checks.steerd' '@.health.checks.thermal_guard'; do
 	[ "$(j /tmp/d.json "$q")" = "$(j /tmp/p.json "$q")" ] && ok "$q: $(j /tmp/d.json "$q")" || ko "$q: i29prod '$(j /tmp/d.json "$q")', plugin '$(j /tmp/p.json "$q")'"

@@ -511,7 +511,7 @@ static void client_health(const struct mq_cfg *c, struct mq_client *cl, time_t n
 	struct tm tm;
 
 	/* Quiet unless something moved: 2 dB of signal, a reconnection, a problem, or the slow period */
-	if (!force && cl->h_at && rc == cl->h_recon && prob == cl->h_problem &&
+	if (!force && !cl->drop_new && cl->h_at && rc == cl->h_recon && prob == cl->h_problem &&
 	    (rssi ? cl->h_rssi && abs(rssi - cl->h_rssi) < 2 : !cl->h_rssi) &&
 	    now - cl->h_at < c->interval_slow)
 		return;
@@ -519,6 +519,7 @@ static void client_health(const struct mq_cfg *c, struct mq_client *cl, time_t n
 	cl->h_recon = rc;
 	cl->h_problem = prob;
 	cl->h_at = now;
+	cl->drop_new = false;
 
 	o = json_object_new_object();
 	if (rssi)
@@ -532,6 +533,12 @@ static void client_health(const struct mq_cfg *c, struct mq_client *cl, time_t n
 	add_s(o, "last_seen", ts);
 	add_s(o, "problem", prob == 3 ? "weak_signal,reconnects" : prob == 2 ? "reconnects" : prob == 1 ? "weak_signal" : "");
 	json_object_object_add(o, "weak_rssi", json_object_new_int(c->weak_rssi));
+	if (cl->drop_at) {
+		gmtime_r(&cl->drop_at, &tm);
+		strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S+00:00", &tm);
+		add_s(o, "last_drop", ts);
+		add_s(o, "last_drop_why", cl->drop_why);
+	}
 	client_topic(buf, sizeof(buf), c, cl->mac, "health");
 	emit(pub, ctx, buf, o, true, 0);
 }
@@ -736,6 +743,29 @@ static bool blocked_in(json_object *ha, const char *mac)
 	return false;
 }
 
+/* The links lost that i29prod tells of (F3). An older i29prod has no "drops". */
+static void health_drops(struct mq_state *s, json_object *fast)
+{
+	json_object *arr = jget(fast, "drops");
+	char mac[MQ_MAC_LEN];
+
+	if (!arr || !json_object_is_type(arr, json_type_array))
+		return;
+	for (size_t i = 0; i < json_object_array_length(arr); i++) {
+		json_object *e = json_object_array_get_idx(arr, i);
+		const char *why = jstr(e, "why", "");
+		time_t at = (time_t)jnum(e, "ts", 0);
+		struct mq_client *cl;
+
+		if (at <= 0 || !mq_mac_norm(jstr(e, "mac", ""), mac) || !(cl = client_find(s, mac)) ||
+		    (at == cl->drop_at && !strcmp(why, cl->drop_why)))
+			continue;
+		cl->drop_at = at;
+		cpy(cl->drop_why, sizeof(cl->drop_why), why);
+		cl->drop_new = true;
+	}
+}
+
 static void do_clients(const struct mq_cfg *c, struct mq_state *s, json_object *fast, json_object *ha, time_t now,
 		       bool with_state, mq_pub_fn pub, void *ctx)
 {
@@ -776,6 +806,8 @@ static void do_clients(const struct mq_cfg *c, struct mq_state *s, json_object *
 			health_seen(c, cl, was_present, prev_seen, (unsigned)jnum(e, "connected_sec", 0),
 				    jhas_num(e, "signal"), now);
 	}
+	if (c->health)
+		health_drops(s, fast);
 
 	for (int i = 0; i < s->n_clients; i++) {
 		struct mq_client *cl = &s->clients[i];
