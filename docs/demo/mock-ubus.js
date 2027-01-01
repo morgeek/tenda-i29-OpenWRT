@@ -574,7 +574,7 @@
       router_mode: true, router_on: false, ap_on: true, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
       snmp: false, acme: false, fleet: false, night_channel: false, sta_bridge: false, radius: false, csa: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true,
-      trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off', beamforming: 'off', address_first: 'off' }
+      trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off', beamforming: 'off', address_first: 'off', snmp: 'off', fleet: 'off', acme: 'off' }
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60, action: 'alert', fails_before_action: 3, wifi_off: false },
@@ -607,7 +607,7 @@
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (m === 'setWifiTuning') window.lastTuning = a;
     if (m === 'setTrial') {
-      var opens = { csa: ['csa'], rts: ['rts'], modes: ['modes', 'wmm_switch'], networks: ['more_networks'], night_channel: ['night_channel'], uapsd: [], beamforming: [], address_first: [] }[a.name];
+      var opens = { csa: ['csa'], rts: ['rts'], modes: ['modes', 'wmm_switch'], networks: ['more_networks'], night_channel: ['night_channel'], uapsd: [], beamforming: [], address_first: [], snmp: ['snmp'], fleet: ['fleet'], acme: ['acme'] }[a.name];
       if (!opens) return { ok: false, error: 'This system has no trial of this name' };
       opens.forEach(function (c) { OW.caps[c] = !!a.on; });
       OW.caps.trials[a.name] = a.name === 'uapsd' || a.name === 'beamforming' ? 'restart' : a.on ? 'on' : 'off';

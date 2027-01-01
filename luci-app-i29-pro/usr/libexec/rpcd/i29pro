@@ -779,7 +779,8 @@ O.DRIVER_KNOBS, O.DRIVER_LOAD = "/sys/module/wave600_wifi/parameters/", "/etc/mo
 O.DRIVER_TRIALS = { uapsd = true, beamforming = true, address_first = true }
 -- For the card of /pro/: "on", "off" or "restart" (on once the i29 has started again). What this image does not have is not in the list
 function O.trials(csa)
-	local t = { csa = csa or nil, rts = true, modes = true, networks = true, night_channel = true, radar = true }
+	local t = { csa = csa or nil, rts = true, modes = true, networks = true, night_channel = true, radar = true,
+		snmp = O.has_cmd("mini-snmpd") or nil, fleet = O.has_cmd("i29acme") or nil, acme = O.has_cmd("i29acme") or nil }
 	for name in pairs(t) do t[name] = O.on_trial(name) and "on" or "off" end
 	local load = readfile(O.DRIVER_LOAD) or ""
 	for name in pairs(O.DRIVER_TRIALS) do

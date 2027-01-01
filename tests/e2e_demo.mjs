@@ -921,7 +921,7 @@ async function main() {
     assert(!(await asks('44')), 'the trial is closed: no promise that the devices follow');
     await o.click('.nav-btn[data-tab="system"]');
     const trial = (n) => o.locator(`#trials-list button[data-trial="${n}"]`);
-    assert.equal(await o.locator('#trials-list .trial-row').count(), 9, 'the trials that this image has');
+    assert.equal(await o.locator('#trials-list .trial-row').count(), 12, 'the trials that this image has');
     await trial('csa').click();
     await o.locator('#trials-list button[data-trial="csa"]', { hasText: 'Close' }).waitFor({ state: 'visible', timeout: 5000 });
     await trial('uapsd').click();
