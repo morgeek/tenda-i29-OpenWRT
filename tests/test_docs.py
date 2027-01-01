@@ -108,6 +108,14 @@ def plan(names, pages):
             ids = re.findall(r"\b[A-Z]\d+[a-z]?\b", m.group(2))
             if not any(i in lines or i[0] in "RD" for i in ids):
                 yield "%s:%d: %s serves no line of the plan (%s)" % (TRIALS, n, m.group(1), m.group(2))
+    # each trial has its place in the order of the trials, and the order names no other one (eight had none, 2027-01-01)
+    order = re.search(r"^## In which order\n((?:(?!## ).*\n?)*)", pages[TRIALS], re.M)
+    placed = set()
+    for a, b in re.findall(r"\bE(\d+)(?: to E(\d+))?", order.group(1) if order else ""):
+        placed.update(range(int(a), int(b or a) + 1))
+    there = {int(e) for e in re.findall(r"^\| \*\*E(\d+)\*\* \|", pages[TRIALS], re.M)}
+    for e in sorted(there ^ placed):
+        yield "%s: E%d %s" % (TRIALS, e, "has no place in the order" if e in there else "is in the order, and has no line")
     # each line named by an objective or by the order exists
     head = pages[PLAN].split("## What is left")[0]
     for i in re.findall(r"\b[A-Z]\d+[a-z]?\b", " ".join(re.findall(r"\| ([^|]*) \|$", head, re.M))):
@@ -167,6 +175,8 @@ def broken(names, pages):
         ("a second line for one piece of work", plus(PLAN, "| %s | P1 | again | E14 |" % line), line + " has two lines"),
         ("a trial that nobody wrote", plus(PLAN, "| Z9 | P1 | new | E999 |"), "E999 is not in"),
         ("a trial that serves nothing", plus(TRIALS, "| **E998** | something | Z8 |"), "E998 serves no line"),
+        ("a trial without its place in the order", plus(TRIALS, "| **E997** | something | %s |" % line), "E997 has no place"),
+        ("a trial of the order that has left the page", but(TRIALS, "| E1, E50,", "| E1, E996, E50,"), "E996 is in the order"),
         ("an objective without a line", but(PLAN, goal, goal + ", Z7"), "names Z7"),
         ("the image of the day in a guide", plus("docs/guides/HOME_ASSISTANT.md", "The i29 runs image 14."), "in %s only" % STATUS),
         ("an order of work in a reference page", plus("docs/reference/STEERING_6.12.md", "## Next steps\n\n1. Do this."), "is an order of work"),
