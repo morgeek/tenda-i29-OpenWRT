@@ -1673,6 +1673,7 @@ for name, two, five, *wanted in MODES:
         cmd("crash")
         lines = until(lambda new: count(after_restart(new), r"^MODES [01]\.0 ") == 2)
         check(modes(after_restart(lines)) == dict(enumerate(wanted)), "and once more after a restart of the firmware", lines[-30:])
+        wait_said("RECOVERY COMPLETED", 60)  # the client comes once the restart is over
         check(wmm_of(PHONE) == [2] and wmm_of(LAMP, b"") == [0], "a client without WMM is not taken for one that has it", log())
     if "g alone" in name:
         check(wmm_of(PHONE) == [0], "nor one that has it, when WMM is switched off", log())
