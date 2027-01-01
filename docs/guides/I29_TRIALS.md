@@ -482,7 +482,7 @@ netstat -lnu | grep :1812                                  # it listens
 ubus call i29pro setRadiusSsid '{"band":"5g","auth_server":"127.0.0.1","auth_port":1812,"auth_secret":"radius"}'
 ```
 
-`Confirm` in */pro/*. On the phone: the network of 5 GHz, *PEAP*, *MSCHAPV2*, `anne`, a wrong password first, which is refused, then `secret-of-anne`. It has the Internet, and */pro/* shows the network as *WPA-Enterprise*. **Way back:** the card of the network, *WPA2-PSK* and the passphrase of before, `Apply`, `Confirm`; then `uci set radius.@radius[0].disabled=1; uci commit radius; /etc/init.d/radius stop; rm /etc/radius/*.pem; cp /rom/etc/radius/users /etc/radius/users`.
+`Confirm` in */pro/*. On the phone: the network of 5 GHz, *PEAP*, *MSCHAPV2*, `anne`, a wrong password first, which is refused, then `secret-of-anne`. It has the Internet, and */pro/* shows the network as *WPA-Enterprise* and the phone as *WPA2-Enterprise*. **Way back:** the card of the network, *WPA2-PSK* and the passphrase of before, `Apply`, `Confirm`; then `uci set radius.@radius[0].disabled=1; uci commit radius; /etc/init.d/radius stop; rm /etc/radius/*.pem; cp /rom/etc/radius/users /etc/radius/users`.
 
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 

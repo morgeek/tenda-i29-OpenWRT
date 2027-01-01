@@ -1259,7 +1259,11 @@ local function probe_sta_he_owrt(ifn, mac)
 	if enc:match("^sae%-mixed") then
 		auth_lbl = (c.mfp == true) and "WPA3-SAE" or "WPA2-PSK"
 	elseif enc:match("^sae") then auth_lbl = "WPA3-SAE"
-	elseif enc:match("^psk") then auth_lbl = "WPA2-PSK" end
+	elseif enc:match("^psk") then auth_lbl = "WPA2-PSK"
+	elseif enc:match("^wpa") then	-- a RADIUS server
+		local three = enc:match("^wpa3") and (c.mfp == true or not enc:match("mixed"))
+		auth_lbl = three and "WPA3-Enterprise" or "WPA2-Enterprise"
+	end
 	local function mbps(r)
 		local v = tonumber(r:match("^([%d%.]+)%s*MBit/s") or "")
 		return v and (math.floor(v * 10 + 0.5) / 10) or 0

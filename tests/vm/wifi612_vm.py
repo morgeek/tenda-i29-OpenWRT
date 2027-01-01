@@ -282,14 +282,20 @@ uci set radius.@radius[0].disabled=0; uci commit radius; /etc/init.d/radius rest
 """
 
 
+FULL = "/tmp/full/usr/sbin/iw"    # the iw of the image writes neither the DTIM nor WMM
+STOP = "for p in $(pgrep -f '[w]pa_supplicant -i sta0'); do kill $p; done; sleep 2; rm -rf /var/run/wpas-client/sta0 /tmp/client.log"
+
+ASK = "wpa_cli -p /var/run/wpas-client -i sta0 status 2>/dev/null; true"    # it ends with 255 while the client starts, as a lost SSH does
+
+
 def seen(vm, dev):
     """The beacon of an access point, as the client receives it and iw writes it."""
     for _ in range(8):
-        out = vm.sh("iw dev sta0 scan flush freq 2412 5180 passive 2>&1")
+        out = vm.sh(FULL + " dev sta0 scan flush freq 2412 5180 passive >/dev/null 2>&1; " + FULL + " dev sta0 scan dump -b 2>&1")
         mac = vm.sh("cat /sys/class/net/%s/address" % dev)
         for part in re.split(r"(?m)^BSS ", out):
-            if part.startswith(mac):
-                return part
+            if part.startswith(mac) and "from Beacon frame" in part:
+                return part.split("from Beacon frame")[1] + part.split("Information elements")[0]
         time.sleep(3)
     return ""
 
@@ -310,7 +316,11 @@ def settings(vm):
     if not check(len(devs) == 2, "/pro/ gives both bands: %s" % devs):
         return
     two, five = devs["2.4 GHz"], devs["5 GHz"]
-    vm.sh("iw phy phy2 interface add sta0 type managed; ip link set sta0 up; mkdir -p /var/run/wpas-client")
+    vm.sh("iw phy phy2 interface add sta0 type managed; ip link set sta0 up; mkdir -p /var/run/wpas-client /tmp/full")
+    # The list of packages went with the restart
+    full = "cd /tmp && { apk update && apk fetch iw-full && apk extract --allow-untrusted --destination /tmp/full iw-full*.apk; } >/dev/null 2>&1; %s --version" % FULL
+    if not check(vm.until(full, "iw version", 300) is not None, "the full iw, for the client"):
+        return
 
     print("=== the tuning, as the client receives it", flush=True)
     air = {}
@@ -319,7 +329,7 @@ def settings(vm):
         r = vm.rpc("setWifiTuning", want)
         vm.rpc("configGuard", {"action": "confirm"})
         text = "beacon_int=%d" % want["beacon_int"]
-        check(r.get("ok") is True and vm.until("grep -h '^beacon_int=' /var/run/hostapd-phy*.conf | sort | uniq -c", r"2 %s$" % text, 60) is not None, "asked for: %s" % want)
+        check(r.get("ok") is True and vm.until("grep -h '^beacon_int=' /var/run/hostapd-phy[01].conf | sort | uniq -c", r"2 %s$" % text, 60) is not None, "asked for: %s" % want)
         vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 60)
         time.sleep(5)
         for dev in (two, five):
@@ -346,30 +356,30 @@ def settings(vm):
     vm.until("iw dev | grep ssid", r"(?s)(Maison.*){2}", 60)
 
     def client(password, ssid="Maison"):
-        vm.sh("[ -s /tmp/client.pid ] && kill $(cat /tmp/client.pid); sleep 2; rm -f /tmp/client.log")
+        vm.sh(STOP)
         vm.ssh("cat > /tmp/client.conf", input=(ENTERPRISE % (ssid, password)).encode())
-        vm.sh("(wpa_supplicant -i sta0 -c /tmp/client.conf -P /tmp/client.pid >/tmp/client.log 2>&1 </dev/null &)")
+        vm.sh("(wpa_supplicant -i sta0 -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
 
     client("not-hers")
     check(vm.until("cat /tmp/client.log", r"CTRL-EVENT-EAP-FAILURE", 60) is not None and "Connected" not in vm.sh("iw dev sta0 link; wpa_cli -p /var/run/wpas-client -i sta0 status | grep -c COMPLETED | sed 's/1/Connected/'"),
           "a wrong password: refused")
     client("secret-of-anne")
-    good = vm.until("wpa_cli -p /var/run/wpas-client -i sta0 status", r"wpa_state=COMPLETED", 60)
+    good = vm.until(ASK, r"wpa_state=COMPLETED", 60)
     check(good is not None and "EAP state=SUCCESS" in (good or "") and "freq=5180" in (good or ""), "her name and password: connected on 5 GHz")
     if not good:
         print(vm.sh("tail -25 /tmp/client.log; logread | grep -iE 'radius|hostapd' | tail -25"))
     mac = vm.sh("cat /sys/class/net/sta0/address")
     det = vm.rpc("getStaDetails", {"ifname": "wlan2.1", "mac": mac})
-    check(det.get("ok") is True and "PSK" not in str(det.get("key_mgmt")), "/pro/ shows it: %s" % det.get("key_mgmt"))
+    check(det.get("ok") is True and det.get("key_mgmt") == "WPA2-Enterprise", "/pro/ shows it: %s" % det.get("key_mgmt"))
     p5 = vm.rpc("getStatus").get("primary_ssids", {}).get("5g", {})
     check((p5.get("encryption"), p5.get("auth_server"), p5.get("auth_port")) == ("wpa2", "127.0.0.1", 1812) and "auth_secret" not in p5, "and the server of the network, without its secret")
     r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Bureau", "encryption": "wpa2", "key": "", "disabled": False})
     vm.rpc("configGuard", {"action": "confirm"})
     client("secret-of-anne", "Bureau")
-    check(r.get("ok") is True and vm.until("wpa_cli -p /var/run/wpas-client -i sta0 status", r"(?s)ssid=Bureau.*COMPLETED", 90) is not None, "renamed by the form of the network: it still asks for her name")
+    check(r.get("ok") is True and vm.until(ASK, r"(?s)ssid=Bureau.*COMPLETED", 90) is not None, "renamed by the form of the network: it still asks for her name")
     r = vm.rpc("setPrimarySsid", {"band": "5g", "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
     vm.rpc("configGuard", {"action": "confirm"})
-    vm.sh("kill $(cat /tmp/client.pid); sleep 2")
+    vm.sh(STOP)
     vm.ssh("cat > /tmp/client.conf", input=CLIENT.replace("scan_ssid=1", "scan_ssid=1\n\tfreq_list=5180").encode())
     vm.sh("(wpa_supplicant -i sta0 -c /tmp/client.conf >/tmp/client.log 2>&1 </dev/null &)")
     check(r.get("ok") is True and vm.until("iw dev sta0 link", r"(?s)SSID: Maison.*freq: 5180", 90) is not None and not vm.sh("uci show wireless | grep -E 'auth_|ieee8021x'"),

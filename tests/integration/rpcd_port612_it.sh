@@ -374,6 +374,12 @@ t setStaBridge '{"enabled":true,"band":"5g","ssid":"x"}'; want "client bridge re
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise refused without EAP in hostapd" '"ok":false'
 printf '#!/bin/sh\n[ "$1" = -veap ]\n' > /usr/sbin/hostapd; chmod 755 /usr/sbin/hostapd
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise with it" '"ok":true'
+E="uci -q get wireless.radio1_0.encryption"; C="$OW/$(key 'ubus call hostapd.phy1-ap0 get_clients {}')"; cp "$OW/$(key "$E")" /tmp/enc.keep; cp "$C" /tmp/clients.keep
+for e in 'wpa2 true WPA2-Enterprise' 'wpa3 true WPA3-Enterprise' 'wpa3-mixed true WPA3-Enterprise' 'wpa3-mixed false WPA2-Enterprise' 'sae-mixed false WPA2-PSK' 'none false Open'; do
+	set -- $e; answer "$E" <<< "$1"; sed "s/\"mfp\":[a-z]*/\"mfp\":$2/g" /tmp/clients.keep > "$C"
+	t getStaDetails "{\"ifname\":\"wlan2.1\",\"mac\":\"$STA5\"}"; want "a device of a network \"$1\", protected frames: $2" "\"key_mgmt\":\"$3"
+done
+cp /tmp/enc.keep "$OW/$(key "$E")"; cp /tmp/clients.keep "$C"
 
 t setWifiTuning '{"dtim_period":3,"bss_transition":true,"beacon_int":100,"fragm_threshold":1000,"rts_threshold":2347,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'
 ran "tuning: the preamble goes to the SSID" "uci set wireless.radio1_0.short_preamble=1"; notran "tuning: no option OpenWrt ignores" "fragm_threshold=1000"; notran "tuning: WMM cannot be turned off" "wmm=0"

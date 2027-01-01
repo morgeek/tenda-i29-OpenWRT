@@ -183,7 +183,7 @@ function M.auditClientsHe(ctx)
 					elseif det.phy_mode_id == 3 then w5 = w5 + 1
 					else w4 = w4 + 1 end
 					if det.he_160_capable then h160 = h160 + 1 end
-					if det.key_mgmt == "WPA3-SAE" then wpa3 = wpa3 + 1 end
+					if det.key_mgmt:match("^WPA3") then wpa3 = wpa3 + 1 end
 					if (det.nss or 1) >= 2 then m2 = m2 + 1 end
 					if band == "5 GHz" then t5 = t5 + 1; if det.he_160_capable then h5 = h5 + 1 end end
 					local ip = arp_ip[mac] or "-"
