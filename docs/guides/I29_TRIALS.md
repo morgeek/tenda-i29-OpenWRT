@@ -112,7 +112,14 @@ ssh root@ROUTER 'sh -s' < tools/hwtest/first_checks.sh
 ssh root@ROUTER 'cat /usr/share/i29-pro/commit'                  # the commit of the image, as /pro/ shows it (T262)
 ```
 
-The last line of the first command must be `== 0 failure(s)`. It also says `TAKE CARE` as long as the Wi-Fi files are in `/overlay` only (C1).
+In PowerShell, which refuses `<`, the first command becomes two, from the folder of the repository:
+
+```sh
+scp -O tools/hwtest/first_checks.sh root@ROUTER:/tmp/
+ssh root@ROUTER "cat /usr/share/i29-pro/commit; echo; sh /tmp/first_checks.sh"
+```
+
+The last line of `first_checks.sh` must be `== 0 failure(s)`. It also says `TAKE CARE` as long as the Wi-Fi files are in `/overlay` only (C1).
 
 **E89.** Note the date of the newest copy, change something without effect in `/pro/` (the brightness of the LED), wait ten minutes, and read again. Do it twice: the first copy of `i29prod` was made even with D18, not the second.
 
@@ -706,8 +713,10 @@ docker run --rm -v "$PWD:/r:ro" -v "$HOME/i29-private:/w" debian:trixie-slim sh 
 It must say `firmware: 9 files, ... all as expected` and give the SHA-256 of the result. Then, on the maintainer's word for that commit (`J1` connected is better, and no longer required behind the guard):
 
 ```sh
-ssh root@ROUTER 'cat > /tmp/next.bin' < next-i29.bin
+scp -O next-i29.bin root@ROUTER:/tmp/next.bin
 ```
+
+The same line works on a Mac, on Linux and in the PowerShell of Windows, which refuses `<`. `-O` is needed, the i29 has no `sftp`; an older `scp` that does not know it does the same without it.
 
 And on the i29. The settings, the names of the Wi-Fi passwords per device included, are kept. The last command closes the SSH session with an error: that is normal:
 
