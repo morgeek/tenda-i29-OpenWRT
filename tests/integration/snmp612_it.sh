@@ -79,6 +79,11 @@ snmp pc set house-word_1 192.168.1.1 $NAME s hacked >/dev/null; r=$(snmp pc get 
 for a in 192.168.9.1 192.168.1.1; do
 	r=$(snmp guest get house-word_1 $a $NAME); case $r in *"$(uname -n)"*) ko "a guest reads it at $a" ;; *) ok "a guest gets nothing at $a" ;; esac
 done
+# It listens on TCP too, which snmpget of OpenWrt cannot ask: the request for the name, byte by byte
+tcp() { { printf '\x30\x2c\x02\x01\x01\x04\x0chouse-word_1\xa0\x19\x02\x01\x01\x02\x01\x00\x02\x01\x00\x30\x0e\x30\x0c\x06\x08\x2b\x06\x01\x02\x01\x01\x05\x00\x05\x00'; sleep 2; } | ip netns exec "$1" nc "$2" 161 2>/dev/null | grep -q "$(uname -n)"; }
+tcp pc 192.168.1.1 && ok "the same over TCP" || ko "no answer over TCP"
+for a in 192.168.9.1 192.168.1.1; do tcp guest $a && ko "a guest reads it at $a, over TCP" || ok "a guest gets nothing at $a over TCP"; done
+r=$(sed -n 's/^Uid:[^0-9]*\([0-9]*\)[^0-9]*\([0-9]*\).*/\1 \2/p' "/proc/$(pidof mini-snmpd)/status"); [ "$r" = "1 1" ] && ok "it runs as daemon, without the rights of root" || ko "it runs as $r"
 tr '\0' ' ' < "/proc/$(pidof mini-snmpd)/cmdline" | grep -q house-word && ko "the community is on the command line" || ok "the community is not in the list of processes"
 [ "$(ls -l /var/etc/mini_snmpd.conf | cut -c1-10)" = -rw------- ] && ok "its file is for root alone" || ko "$(ls -l /var/etc/mini_snmpd.conf)"
 echo "  memory: $(sed -n 's/^VmRSS:[^0-9]*//p' "/proc/$(pidof mini-snmpd)/status")"

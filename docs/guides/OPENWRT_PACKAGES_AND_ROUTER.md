@@ -37,7 +37,7 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 
   For another module, one line `CONFIG_PACKAGE_kmod-NAME=m` beside these two in [the workflow](../../.github/workflows/research-kernel-xrx500.yml), then the image of that build with it. Nobody has installed one yet: the first build with these lines gives them.
 - **A program that needs `bpf()`** installs and does not work: `CONFIG_BPF_SYSCALL` is off in [`config-i29-trim`](../../research/kernel-6.12/config-i29-trim). It stays off: **208,106 bytes more, compressed**, measured with the configuration of `fa05d43` on a MIPS kernel of the same version. The kernel has 1,925,279 bytes: 2,133,385 with it, 36,233 over the limit of 2 MiB. The two modules above cost the kernel 483 bytes.
-- **SNMP (F7b):** `mini_snmpd` is in the image, off, with our own settings and start script: read only, from the LAN only, v2c. Nothing to install ([E120](I29_TRIALS.md)). `snmpd`, which has v3, would take 322 KB of the flash in place of 29.
+- **SNMP (F7b):** `mini_snmpd` is in the image, off, with our own settings and start script: read only, from the LAN only, v2c, without the rights of root. Nothing to install ([E120](I29_TRIALS.md)). `snmpd`, which has v3, would take 322 KB of the flash in place of 29.
 
 ## 2. A read-only account
 
