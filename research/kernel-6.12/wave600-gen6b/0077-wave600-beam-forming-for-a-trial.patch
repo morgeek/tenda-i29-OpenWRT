@@ -1,0 +1,151 @@
+From: i29 Pro contributors
+Subject: [PATCH] wave600: beam forming for one client at a time, for a trial
+
+The firmware can ask a client of Wi-Fi 5 or 6 how it hears each of the two antennas, and send so that both arrive in step: a few dB
+more, far away. The driver told it not to, and announced nothing.
+
+With the parameter beamforming=1, on 5 GHz only: the networks announce it (SU beamformer, two sounding dimensions), and the firmware
+is put in its explicit mode instead of "none". Nothing for several clients at once. Before one of the antennas is switched off it is
+told not to, as Intel's driver does; and after a crash of the firmware it stays off until the driver is loaded again.
+
+The limit of power is on what comes out of both antennas together: the firmware has a limit of its own for beams, which was the
+same as the ordinary one. With the parameter it is 3 dB lower.
+
+Off at the start: nobody has seen it work on the i29.
+
+Proof: fake firmware (mock/): what is announced and told, the order with the antennas, the limits, a crash. Whether a client hears
+better is for the i29 (S9, E102).
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index f4f1c0e..f423e19 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -316,6 +316,7 @@ struct wave600_dev {
+ 	u8 recovery_sta_vap[2][WAVE600_MAX_STATIONS];
+ 	int recovery_sta_cnt[2];
+ 	atomic_t in_recovery;
++	bool has_crashed;	/* since the driver was loaded: beam forming stays off */
+ 	struct task_struct *recovery_task;	/* the only one the firmware may hear during a recovery */
+ 
+ 	u32 chip_id;
+@@ -479,6 +480,7 @@ static inline u16 wave600_vif_subif(const struct wave600_vif *vif, u16 sid)
+ struct wave600_vif *wave600_ndev_to_vif(struct net_device *ndev);
+ bool wave600_radio_ap_running(const struct wave600_radio *radio);
+ bool wave600_radio_has_vap(const struct wave600_radio *radio);
++bool wave600_beamforming(const struct wave600_radio *radio);
+ struct wave600_vif *wave600_radio_rx_vif(struct wave600_radio *radio, u8 vap_id);
+ bool wave600_vif_rx_match(struct net_device *ndev, const u8 *src, u16 subif, u32 len);
+ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index ed69090..c45a435 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -97,6 +97,26 @@ static void wave600_vif_start_rts(struct wave600_vif *vif)
+ 			 vif->radio->radio_idx, vif->vap_id, ret);
+ }
+ 
++/*
++ * Beam forming: the chip asks a client of Wi-Fi 5 or 6 how it hears each antenna, then sends so that both arrive in step. For one
++ * client at a time, on 5 GHz, with both antennas in use. After a crash of the firmware it stays off until the driver is loaded
++ * again. What leaves the antennas in step is stronger than what each sends: wave600_power_limits() keeps it within the same limit.
++ */
++static bool beamforming;
++module_param(beamforming, bool, 0444);
++MODULE_PARM_DESC(beamforming, "Explicit beam forming for one client at a time, on 5 GHz (default off, S9)");
++
++bool wave600_beamforming(const struct wave600_radio *radio)
++{
++	return beamforming && radio->radio_idx == 1 && !radio->wdev->has_crashed;
++}
++
++static u8 wave600_bf_mode(const struct wave600_radio *radio, u8 tx_ant)
++{
++	return wave600_beamforming(radio) && hweight8(tx_ant ? tx_ant : radio->antenna_mask) > 1 ?
++	       WAVE600_BF_MODE_EXPLICIT : WAVE600_BF_MODE_NON_BF;
++}
++
+ /*
+  * Radio-wide part of the AP bring-up, for the first AP only: switch the radio on
+  * and tune it to the channel in radio->ap.
+@@ -120,7 +140,7 @@ static int wave600_radio_setup(struct wave600_radio *radio)
+ 	 * before SET_CHAN.
+ 	 */
+ 	wave600_send_he_mu_operation(radio, 1);
+-	wave600_send_bf_mode(radio, WAVE600_BF_MODE_NON_BF);
++	wave600_send_bf_mode(radio, wave600_bf_mode(radio, radio->ant_tx));
+ 	wave600_send_txop_mode(radio, WAVE600_GEN6_ALL_STA_SID,
+ 			       WAVE600_TXOP_MODE_INVALID);
+ 	wave600_send_fast_drop(radio);
+@@ -1343,6 +1363,12 @@ static int wave600_cfg80211_set_antenna(struct wiphy *wiphy, u32 tx_ant, u32 rx_
+ 	if (!wave600_radio_ap_running(radio))
+ 		return 0;
+ 
++	/* One antenna alone forms no beam: off before, as Intel's driver does, and on again once both are back */
++	if (wave600_beamforming(radio) && wave600_bf_mode(radio, tx_ant) == WAVE600_BF_MODE_NON_BF) {
++		ret = wave600_send_bf_mode(radio, WAVE600_BF_MODE_NON_BF);
++		if (ret)
++			return ret;
++	}
+ 	memset(&req, 0, sizeof(req));
+ 	memset(&cfm, 0, sizeof(cfm));
+ 	req.tx_ants_mask = tx_ant;
+@@ -1359,6 +1385,8 @@ static int wave600_cfg80211_set_antenna(struct wiphy *wiphy, u32 tx_ant, u32 rx_
+ 	}
+ 	dev_info(wdev->dev, "Radio %u SET_ANTENNAS: tx 0x%x rx 0x%x (status %u)\n",
+ 		 radio->radio_idx, tx_ant, rx_ant, cfm.status);
++	if (wave600_bf_mode(radio, tx_ant) != WAVE600_BF_MODE_NON_BF)
++		wave600_send_bf_mode(radio, WAVE600_BF_MODE_EXPLICIT);
+ 	return 0;
+ }
+ 
+@@ -1539,7 +1567,7 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_2g[] = {
+ 	},
+ };
+ 
+-static const struct ieee80211_sband_iftype_data wave600_iftype_data_5g[] = {
++static struct ieee80211_sband_iftype_data wave600_iftype_data_5g[] = {
+ 	{
+ 		.types_mask = BIT(NL80211_IFTYPE_AP) | BIT(NL80211_IFTYPE_STATION),
+ 		.he_cap = {
+@@ -1909,6 +1937,15 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 		band->vht_cap.vht_mcs.rx_mcs_map = cpu_to_le16(0xfffa);
+ 		band->vht_cap.vht_mcs.tx_mcs_map = cpu_to_le16(0xfffa);
+ 
++		if (beamforming) {	/* two antennas: two sounding dimensions */
++			u8 *phy = wave600_iftype_data_5g[0].he_cap.he_cap_elem.phy_cap_info;
++
++			band->vht_cap.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE |
++					     1 << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
++			phy[3] |= IEEE80211_HE_PHY_CAP3_SU_BEAMFORMER;
++			phy[5] |= IEEE80211_HE_PHY_CAP5_BEAMFORMEE_NUM_SND_DIM_UNDER_80MHZ_2 |
++				  IEEE80211_HE_PHY_CAP5_BEAMFORMEE_NUM_SND_DIM_ABOVE_80MHZ_2;
++		}
+ 		ieee80211_set_sband_iftype_data(band, wave600_iftype_data_5g);
+ 	}
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index e497dab..b3388a4 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -90,6 +90,7 @@ void wave600_recovery_trigger(struct wave600_dev *wdev, const char *reason)
+ 	dev_warn(wdev->dev, "triggering hardware fault recovery (reason: %s)\n",
+ 		 reason ? reason : "unspecified");
+ 	wdev->state = W600_STATE_FAULT;
++	wdev->has_crashed = true;
+ 	mod_delayed_work(system_wq, &wdev->recovery_work, 0);	/* at once, even if the next try is only due later */
+ }
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 52ebd2a..60483d1 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1515,6 +1515,9 @@ static void wave600_power_limits(struct wave600_radio *radio, const struct wave6
+ 	for (i = is_5g ? 1 : 0; i < WAVE600_POWER_LIMITS; i++)
+ 		if (!pw[i] || pw[i] > target_pw)
+ 			pw[i] = target_pw;
++	/* Two antennas in step make 3 dB more than both of them out of step: the limit is on what comes out */
++	for (i = 9; wave600_beamforming(radio) && i < WAVE600_POWER_LIMITS; i++)
++		pw[i] = min_t(int, pw[i], max(pw[i - 8] - 3 * 8, 1));
+ }
+ 
+ static int wave600_send_tpc_config(struct wave600_radio *radio, u8 regd_code, const u16 pw[WAVE600_POWER_LIMITS])

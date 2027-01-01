@@ -136,7 +136,7 @@ static bool rings_old;		/* from a reset until the driver gives its rings again: 
 enum fw_vap_state { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9, VAP_STOPPED = 12 };
 
 static struct {
-	bool on, preactivated, tuned;
+	bool on, preactivated, tuned, beam;
 	u8 chan;
 	/* The channel process, see fw_channel() */
 	bool open;		/* the last message was a scan: no VAP may come or go */
@@ -774,6 +774,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		/* 1/8 dBm: 802.11b, then OFDM at 20, 40, 80 and 160 MHz */
 		ml("POWER %d %u %u %u %u %u\n", r, get_unaligned_le16(p + 24), get_unaligned_le16(p), get_unaligned_le16(p + 2),
 		   get_unaligned_le16(p + 4), get_unaligned_le16(p + 6));
+		if (memcmp(p, p + 16, 8))	/* the limits for a beam, when they are others */
+			ml("POWER_BF %d %u %u %u %u\n", r, get_unaligned_le16(p + 16), get_unaligned_le16(p + 18),
+			   get_unaligned_le16(p + 20), get_unaligned_le16(p + 22));
 		/* The i29's firmware only keeps the values for the next SET_CHAN, in any state */
 		if (!gen6b && fw_beaconing(r))
 			violation("SET_TPC_CONFIG on beaconing radio %d (said to crash the LM core of the AX50)", r);
@@ -831,6 +834,12 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("SET_ANTENNAS %d tx=%x rx=%x\n", r, p[0], p[1]);
 		if (!fw[r].on)
 			violation("SET_ANTENNAS on radio %d, which is off", r);
+		if (fw[r].beam && hweight8(p[0]) < 2)
+			violation("one antenna left on radio %d, which forms beams", r);
+		break;
+	case WAVE600_UM_MAN_BF_MODE_CONFIG_REQ:
+		ml("BF %d %u\n", r, p[0]);
+		fw[r].beam = p[0] == WAVE600_BF_MODE_EXPLICIT;
 		break;
 	case WAVE600_UM_BSS_SET_BSS_REQ:
 		ml("SET_BSS %d.%u\n", r, p[4]);

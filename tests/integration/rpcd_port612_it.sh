@@ -419,6 +419,11 @@ mkdir -p /etc/modules.d; printf 'cfg80211\nwave600_wifi max_sta=64\n' > /etc/mod
 t setTrial '{"name":"uapsd","on":true}'; want "trials: U-APSD waits for a restart" '"state":"restart"'; [ "$(tail -n1 /etc/modules.d/60-wave600-wifi)" = "wave600_wifi max_sta=64 uapsd=1" ] && echo "  ok   trials: its parameter is beside the others" || { echo "  FAIL trials: $(cat /etc/modules.d/60-wave600-wifi)"; fail=1; }
 echo Y > "$APSD"; t getStatus '{}'; want "trials: on after it" '"uapsd":"on"'
 t setTrial '{"name":"uapsd","on":false}'; want "trials: off after another one" '"state":"restart"'; [ "$(cat /etc/modules.d/60-wave600-wifi)" = "$(printf 'cfg80211\nwave600_wifi max_sta=64')" ] && echo "  ok   trials: the file is the one of before" || { echo "  FAIL trials: $(cat /etc/modules.d/60-wave600-wifi)"; fail=1; }
+K=${APSD%/*}; echo N > "$K/beamforming"; echo N > "$K/address_first"
+t setTrial '{"name":"beamforming","on":true}'; want "trials: beam forming waits for a restart" '"state":"restart"'; [ "$(cat "$K/beamforming")" = N ] && echo "  ok   trials: and the driver is left alone until then" || { echo "  FAIL trials: beam forming was written in the driver"; fail=1; }
+t setTrial '{"name":"address_first","on":true}'; want "trials: this one is on at once" '"state":"on"'; [ "$(tail -n1 /etc/modules.d/60-wave600-wifi)" = "wave600_wifi max_sta=64 beamforming=1 address_first=1" ] && echo "  ok   trials: both stay after a restart" || { echo "  FAIL trials: $(cat /etc/modules.d/60-wave600-wifi)"; fail=1; }
+t setTrial '{"name":"address_first","on":false}'; want "trials: and off at once" '"state":"off"'; t setTrial '{"name":"beamforming","on":false}'; want "trials: beam forming, taken back before the restart" '"state":"off"'
+rm -f "$K/beamforming" "$K/address_first"
 rm -f "$APSD" /etc/modules.d/60-wave600-wifi $T /etc/i29pro_autochannel.conf "$OW/$(key 'iw phy phy0 info')" /tmp/i29_slow.json
 # The network mode and WMM off: closed until their trial too (E91)
 printf "%s\n" "wireless.radio0.htmode='HE20'" "wireless.radio1.htmode='HE80'" "wireless.radio0_0=wifi-iface" "wireless.radio0_0.device='radio0'" "wireless.radio0_1.device='radio0'" "wireless.radio1_0.device='radio1'" | answer 'uci show wireless'

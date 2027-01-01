@@ -1565,7 +1565,8 @@ def hears(vap, sid, sta, radio=0):
 for place, event, what in (("FR", "radar 1", "when a radar comes, and the client with it"), ("US", "crash", "after a crash, elsewhere than in Europe")):
     country(place)
     asked(place="?")
-    proc = start_hostapd(f"interface=wlan1\ndriver=nl80211\ncountry_code={place}\nieee80211d=1\nieee80211h=1\nhw_mode=a\nchannel=132\nssid=Five\n")
+    # In Europe hostapd may choose another radar channel, which starts with a wait: no client follows there. Here the list keeps it to the others
+    proc = start_hostapd(f"interface=wlan1\ndriver=nl80211\ncountry_code={place}\nieee80211d=1\nieee80211h=1\nhw_mode=a\nchannel=132\nchanlist=36-48\nssid=Five\n")
     first = channels(asked(place=place))
     follows = event != "crash"
     if follows:
@@ -1577,7 +1578,7 @@ for place, event, what in (("FR", "radar 1", "when a radar comes, and the client
     check(first == [(1, 132), (0, 132)] and count(lines, r"^SET_BSS 1\.0$") == (0 if follows else 1) and channels(lines)[-1][1] != 132 and violations() == begun
           and (not follows or [kind for kind, _ in channels(lines)] == [2] and count(lines, "^SET_CHAN 1 .* ms=500 .* silent=1 ") == 1
                and not count(lines, "^STA_REMOVE ") and hears(*client, LAPTOP, radio=1) == ["wlan1"]),
-          f"hostapd waits, starts, and leaves for another channel {what}", (first, lines, open("/tmp/order.log").read()[-1500:]))
+          f"hostapd waits, starts, and leaves for another channel {what}", (open("/tmp/order.log").read()[-200:], first, [line for line in lines if not line.startswith(("POWER", "MTX"))]))
     stop(proc)
 country("FR")
 asked(place="?")
@@ -1882,7 +1883,12 @@ if DC == "1":
 else:
     check(all(len(send(BANDS[radio][0], last[radio])) == 1 for radio in (0, 1)), "a frame for the last one goes to it")
 set_param("address_first", 1)  # until the end of this section: with clients that leave, come back and a crash (W22)
-astray = {sta: lines for radio in (0, 1) for sta in crowd[radio][::9] if [line.split()[1:3] for line in (lines := send(BANDS[radio][0], sta))] != [[f"{radio}.0", f"sid{number[radio][sta]}"]]}
+astray = {}
+for radio in (0, 1):
+    for sta in crowd[radio][::9]:
+        lines = send(BANDS[radio][0], sta)
+        if [line.split()[1:3] for line in lines] != [[f"{radio}.0", f"sid{number[radio][sta]}"]]:
+            astray[sta] = lines
 check(not astray and send("wlan0", LATE) == [] and send("wlan1", crowd[0][0]) == [], "the address of a client read first (0076): each frame goes to its client, none to a stranger or to a client of the other band", astray)
 if GEN6B == "1":
     new_reading()
@@ -2181,16 +2187,16 @@ guest = sid_of(associate(1, GUEST, PHONE, "Guest", False), PHONE)
 ears = Listen(NETS)
 log()
 begin = time.time()
-order = switch(2462, 10)
+order = switch(2462, 20)
 time.sleep(0.3)  # "iw dev info" would wait for the end
 before = hears(*home, LAPTOP), hears(*guest, PHONE), time.time() - begin
 order.wait(20)
 took = time.time() - begin
 lines = until(lambda new: all(count(new, rf"^BEACON 0\.{vap} ") for vap in NETS.values()), 10)
-check(before[:2] == (["wlan0"], ["wlan0-guest"]) and before[2] < 1 < took and where_are(NETS) == [11] * 3 and count(lines, "^SET_CHAN 0 ") == 1
-      and count(lines, "^SET_CHAN 0 .* type=2 ch=11 ms=1000 .* silent=0 ") == 1 and not count(lines, GONE)
+check(before[:2] == (["wlan0"], ["wlan0-guest"]) and before[2] < 2 < took and where_are(NETS) == [11] * 3 and count(lines, "^SET_CHAN 0 ") == 1
+      and count(lines, "^SET_CHAN 0 .* type=2 ch=11 ms=2000 .* silent=0 ") == 1 and not count(lines, GONE)
       and (hears(*home, LAPTOP), hears(*guest, PHONE)) == (["wlan0"], ["wlan0-guest"]) and violations() == begun,
-      f"ten beacons of warning for three networks at once: the clients stay, their frames go on meanwhile and after ({took:.1f} s)", (before, took, where_are(NETS), lines))
+      f"twenty beacons of warning for three networks at once: the clients stay, their frames go on meanwhile and after ({took:.1f} s)", (before, took, where_are(NETS), lines))
 knob("refuse_csa", 1)
 switch(2412, 5).wait(20)
 time.sleep(0.3)
@@ -2423,6 +2429,36 @@ for param, wanted, aired, told in (("", 1, [], ("0", "0")), ("uapsd=1", 0, [], (
            for radio, bssid in ((0, HOME), (1, FIVE)) for sta, asks in ((PHONE, ASKS), (LAPTOP, WIFI6))]
     check(sorted(said_so) == aired and got == [[told], [("0", "0")]] * 2,
           f"{param or 'not asked for'}, uapsd_advertisement_enabled={wanted}: {'announced on both bands, and the chip is told of the client that asks for it' if aired else 'neither announced nor told to the chip'}", (said_so, got))
+    stop(proc)
+    sh("rmmod wave600_mock")
+
+print("=== beam forming, for a trial (0077)")
+BEAMS = "vht_capab=[SU-BEAMFORMER][SOUNDING-DIMENSION-2]\nhe_su_beamformer=1\n"
+TWO_G = HEAD + "ieee80211ax=1\n"
+for param in ("", "beamforming=1"):
+    sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} {param} && ip link set wlan0 address {HOME}")
+    begun, phy5 = violations(), open("/sys/class/net/wlan1/phy80211/name").read().strip()
+    told = sh(f"iw phy {phy5} info")[1]
+    log()
+    proc = start_hostapd(TWO_G, FIVE_AX + (BEAMS if param else ""))
+    lines = log()
+    bands = {radio: re.findall(rf"^BF {radio} (\d)$", "\n".join(lines), re.M) for radio in (0, 1)}
+    watts = {kind: re.findall(rf"^{kind} 1 (?:\d+ )?(\d+) (\d+) (\d+) (\d+)$", "\n".join(lines), re.M) for kind in ("POWER", "POWER_BF")}
+    less = [tuple(int(w) - 24 for w in limits) for limits in watts["POWER"]]
+    if not param:
+        check(set(bands[0] + bands[1]) == {"4"} and not watts["POWER_BF"] and "SU Beamformer" not in told and proc.poll() is None, "not asked for: nothing announced, the chip is told not to", (bands, watts))
+    else:
+        check(set(bands[0]) == {"4"} and bands[1] and set(bands[1]) == {"0"} and told.count("SU Beamformer") == 2 and proc.poll() is None and on_air("wlan1"),
+              "asked for: announced in Wi-Fi 5 and Wi-Fi 6, and the chip is told, on 5 GHz only", (bands, told.count("SU Beamformer"), proc.poll()))
+        check(less and [tuple(map(int, limits)) for limits in watts["POWER_BF"]] == less and not count(lines, "^POWER_BF 0 "), "and a beam has 3 dB less than the limit of the channel", watts)
+        for mask, wanted in ((1, ["BF 1 4", "SET_ANTENNAS 1 tx=1 rx=1"]), (3, ["SET_ANTENNAS 1 tx=3 rx=3", "BF 1 0"])):
+            sh(f"iw phy {phy5} set antenna {mask} {mask}")
+            seen = [line for line in log() if line.startswith(("BF ", "SET_ANT"))]
+            check(seen == wanted, f"{'one antenna: no beam, before it leaves' if mask == 1 else 'both again: a beam, after it is back'}", seen)
+        cmd("crash")
+        lines = after_restart(until(lambda new: count(after_restart(new), r"^SET_BSS 1\.0$"), 40, 1))
+        check(re.findall(r"^BF 1 (\d)$", "\n".join(lines), re.M) == ["4"] and not count(lines, "^POWER_BF "), "after a crash of the firmware: none any more", [line for line in lines if line.startswith(("BF", "POWER"))])
+    check(violations() == begun, "and nothing out of order")
     stop(proc)
     sh("rmmod wave600_mock")
 

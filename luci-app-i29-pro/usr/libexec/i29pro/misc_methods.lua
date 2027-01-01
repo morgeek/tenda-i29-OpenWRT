@@ -491,10 +491,12 @@ function M.setTrial(args, ctx)
 	local O, readfile = ctx.O, ctx.readfile
 	local name, on = tostring(args.name or ""), args.on == true or args.on == "true"
 	if O.caps().trials[name] == nil then return { ok = false, error = "This system has no trial of this name" } end
-	if name == "uapsd" then
+	if O.DRIVER_TRIALS[name] then
 		-- A parameter of the driver, read when it is loaded
-		local text, n = (readfile(O.DRIVER_LOAD) or ""):gsub(" uapsd=%d", ""):gsub("(wave600_wifi[^\n]*)", on and "%1 uapsd=1" or "%1")
+		local text, n = (readfile(O.DRIVER_LOAD) or ""):gsub(" " .. name .. "=%d", ""):gsub("(wave600_wifi[^\n]*)", on and ("%1 " .. name .. "=1") or "%1")
 		if n ~= 1 or not ctx.writefile_atomic(O.DRIVER_LOAD, text, 644) then return { ok = false, error = "Cannot write " .. O.DRIVER_LOAD } end
+		-- The driver takes this one while it runs too. The others wait for the restart
+		if name == "address_first" then ctx.poke(O.DRIVER_KNOBS .. name, on and "Y" or "N") end
 	else
 		local keep = {}
 		for w in (readfile("/etc/i29pro_trials.conf") or ""):gmatch("%S+") do

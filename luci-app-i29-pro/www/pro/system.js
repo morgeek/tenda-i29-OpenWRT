@@ -8,7 +8,7 @@
     var loadHardwareOverview = ctx.loadHardwareOverview, renderOverview = ctx.renderOverview;
 
     // What the image keeps closed until its trial on a real i29: a line of /etc/i29pro_trials.conf
-    var TRIALS = ['csa', 'networks', 'modes', 'rts', 'night_channel', 'radar', 'uapsd'];
+    var TRIALS = ['csa', 'networks', 'modes', 'rts', 'night_channel', 'radar', 'uapsd', 'beamforming', 'address_first'];
     function renderTrials() {
       var card = $('trials-card'), box = $('trials-list'), has = (state.lastData && state.lastData.caps && state.lastData.caps.trials) || {};
       var mine = TRIALS.filter(function (n) { return has[n]; }), key = JSON.stringify([mine.map(function (n) { return has[n]; }), t('trials_title')]);

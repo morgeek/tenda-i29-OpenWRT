@@ -774,15 +774,20 @@ function O.on_trial(name)
 	return ("\n" .. (readfile("/etc/i29pro_trials.conf") or "") .. "\n"):gsub("%s+", "\n"):find("\n" .. name .. "\n", 1, true) ~= nil
 end
 
-O.UAPSD_KNOB, O.DRIVER_LOAD = "/sys/module/wave600_wifi/parameters/uapsd", "/etc/modules.d/60-wave600-wifi"
+-- Trials that are parameters of the Wi-Fi driver: E97, S9, E101
+O.DRIVER_KNOBS, O.DRIVER_LOAD = "/sys/module/wave600_wifi/parameters/", "/etc/modules.d/60-wave600-wifi"
+O.DRIVER_TRIALS = { uapsd = true, beamforming = true, address_first = true }
 -- For the card of /pro/: "on", "off" or "restart" (on once the i29 has started again). What this image does not have is not in the list
 function O.trials(csa)
 	local t = { csa = csa or nil, rts = true, modes = true, networks = true, night_channel = true, radar = true }
 	for name in pairs(t) do t[name] = O.on_trial(name) and "on" or "off" end
-	local now = sysread(O.UAPSD_KNOB)
-	if now then
-		local wanted = (readfile(O.DRIVER_LOAD) or ""):find("uapsd=1", 1, true) ~= nil
-		t.uapsd = (now:find("Y", 1, true) ~= nil) == wanted and (wanted and "on" or "off") or "restart"
+	local load = readfile(O.DRIVER_LOAD) or ""
+	for name in pairs(O.DRIVER_TRIALS) do
+		local now = sysread(O.DRIVER_KNOBS .. name)
+		if now then
+			local wanted = load:find(" " .. name .. "=1", 1, true) ~= nil
+			t[name] = (now:find("Y", 1, true) ~= nil) == wanted and (wanted and "on" or "off") or "restart"
+		end
 	end
 	return t
 end
@@ -795,7 +800,7 @@ function O.caps()
 		router_on    = O.router_on(),
 		ap_on        = not O.router_on(),
 		wmm_switch   = O.on_trial("modes"),
-		uapsd_switch = (sysread("/sys/module/wave600_wifi/parameters/uapsd") or ""):find("Y", 1, true) ~= nil, -- E97: hostapd announces it only if the driver says it can
+		uapsd_switch = (sysread(O.DRIVER_KNOBS .. "uapsd") or ""):find("Y", 1, true) ~= nil, -- E97: hostapd announces it only if the driver says it can
 		frag         = false,
 		modes        = O.on_trial("modes"), -- E91: the network mode and WMM off. The driver follows them since patch 0071
 		more_networks = O.on_trial("networks"), -- E93: up to 7 names on 2.4 GHz and 4 on 5 GHz
@@ -3479,7 +3484,7 @@ methods.getAutoChannel = {
 methods.setTrial = {
 	args = { name = "string", on = "boolean" },
 	call = function(args)
-		return O.load_mod("misc_methods").setTrial(args, { O = O, fs = fs, readfile = readfile, writefile_atomic = writefile_atomic })
+		return O.load_mod("misc_methods").setTrial(args, { O = O, fs = fs, readfile = readfile, writefile_atomic = writefile_atomic, poke = function(path, val) writefile_direct(SYSROOT .. path, val) end })
 	end
 }
 

@@ -61,7 +61,10 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | *Connection Watch* that acts | Off. It has warned on the i29 (HWF, E34), it has never had to act | E95 |
 | Automatic channel at night (hidden) | Off. Nothing: until T265 it could not work | E96 |
 | U-APSD (`uapsd` of the driver) | Off. It has never been announced on the i29 | E97 |
-| 802.11r | It is there, off. Nothing | None yet (F1) |
+| 802.11r, between two i29 | It is there, off. Nothing. On simulated radios a phone walks from one to the other without a pause that is heard | E103 |
+| Beam forming on 5 GHz (`beamforming` of the driver) | Nothing: the driver told the chip not to | E102 |
+| A network for the smart devices, which reach two addresses of the home only | The filter on the guest network (HWF §65) | E104 |
+| The Wi-Fi of a device over seven days | Nothing: an image of T268 | E105 |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
 | Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
@@ -264,6 +267,8 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E98** | A network with a RADIUS server, below. A phone | 5 GHz for its usual devices, a quarter of an hour | W11 |
 | **E99** | Another channel during a call, below. An image of T268 | The band, some seconds, if a device does not follow | W28 |
 | **E101** | The client of a frame found by its address, below. An image of T268 | Nothing expected | W22 |
+| **E102** | Beam forming on 5 GHz, below. An image with `0077` | One restart; 5 GHz, if the chip does not like it | S9 |
+| **E103** | A phone that walks from one i29 to another, below. **Two i29**, the same image | Nothing expected | F1 |
 | **E100** | The router mode and back, below. An image of T268, a computer on a cable | The whole network of the i29, a minute at each change | F12 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
@@ -525,6 +530,23 @@ for v in 0 1 0; do echo $v > $P; cat $P; cat /proc/stat | head -n 1; sleep 75; c
 
 Compared: the speed, and the share of `softirq` (the seventh figure of the line `cpu`) between two lines. Nothing to see with few devices is a result: the switch then stays off.
 
+**E102.** `/pro/`, *System & Startup*, *Functions on Trial*: open *Beam forming on 5 GHz*, then restart the i29. By SSH:
+
+```sh
+iw phy phy1 info | grep -c 'SU Beamformer'      # 2: Wi-Fi 5 and Wi-Fi 6
+dmesg | grep BF_MODE | tail -n 2                # Radio 1: mode=0. Radio 0: mode=4
+```
+
+A speed test from a phone at 2 m, then two rooms away, three times each; the same after the trial is closed and the i29 restarted. Gained: more than 10 % far away, and nothing lost at 2 m. Less than that, and it stays closed. A crash of the firmware turns it off by itself (`dmesg | grep BF_MODE` says 4 again): the trial has failed, close it.
+
+**E103.** The same image and the same network on both i29: name, password, WPA2, *Fast roaming (802.11r)* ticked with the same domain, another channel on each. A call over the Wi-Fi on a phone, and a slow walk from one to the other, three times each way. On the i29 where it arrives:
+
+```sh
+logread -e AP-STA-CONNECTED | tail -n 3         # auth_alg=ft: the fast way. auth_alg=open: the phone does not know it, or did not want it
+```
+
+The call goes on without a word lost. Then an older device of the house: it joins both, as before. If one of them no longer joins, 802.11r goes back off.
+
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 
 ```sh
@@ -560,6 +582,8 @@ What the maintainer does in `/pro/`, without a command. The form *Confirm within
 | **E35** | A new password for `/pro/`, sign out, sign in. Then the old one again | The old one does not work as long as the new one is there, by SSH neither | U1 |
 | **E30** | In Home Assistant: *Disconnect* on the phone, then the guest network on and off | Each one acts in some seconds and is in the audit journal of `/pro/` | U5 |
 | **E31** | The four steps of [`NAS_BACKUP.md`](NAS_BACKUP.md#set-up) | `check` says `OK`, a copy arrives on the NAS, `decrypt` opens it on the computer | U7 |
+| **E104** | A network for the smart devices: *Add a network* on 2.4 GHz, WPA2, *Block Home LAN*, and in *Allowed LAN IPs* the addresses of Home Assistant and of the broker. One device of the house joins it | It answers in Home Assistant. From a phone on that network: the Internet, Home Assistant, nothing else of the home, and not the page of the i29. Between the cables the speed stays (`right_auto` says `on`) | F2 |
+| **E105** | After a day: *Clients*, a device, *Details* | Its days and its comings and goings are those of the house. A phone that was taken out says *no answer any more*, one whose Wi-Fi was switched off says that it said goodbye | F3 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known; while no server gives it, on after 11 minutes (T197). The sign-in page says that the time is not known | B4, B5 |
 
