@@ -530,7 +530,7 @@
     openNet: openNet, lookupVendor: lookupVendor,
     refreshAll: refreshAll, renderClientSpark: renderClientSpark,
     saveClientName: saveClientName, staRate: staRate, staRetries: staRetries,
-    staTraffic: staTraffic, toast: toast
+    staTraffic: staTraffic, toast: toast, ubusRpc: ubusRpc
   }) : null;
   function calcRfHealth(s, nowMs) { return clientsMod ? clientsMod.calcRfHealth(s, nowMs) : { score: 0, retryRate: 0, cls: 'badge-bad' }; }
   function renderClients(d) { if (clientsMod) clientsMod.renderClients(d); }

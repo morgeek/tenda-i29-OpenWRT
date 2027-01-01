@@ -179,6 +179,15 @@
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
     if (obj === 'i29prod' && method === 'getStats') return { version: '2.6.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, fast_forks: 0, caps: { eip97: true, nl80211: true } };
+    if (obj === 'i29prod' && method === 'getStory') {
+      var midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+      return { mac: args.mac, known: true, events: [['join', '', -61, 1900], ['gone', 'silent', -84, 9000], ['move', '', -66, 21000], ['drop', 'silent', -79, 30000], ['join', '', -58, 70000], ['gone', 'left', -60, 99000]].map(function (e) {
+        return { ts: Math.floor(Date.now() / 1000) - e[3], what: e[0], why: e[1], band: '5 GHz', signal: e[2] };
+      }), days: [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+        var d = new Date(midnight.getTime() - i * 86400000 + 43200000);
+        return { day: d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), sec: i ? 61200 - i * 2900 : 24000, sec_5g: i ? 50000 - i * 5000 : 24000, joins: 2, drops: i === 2 ? 3 : 0, signal_avg: -60 - i, signal_min: -79 - i };
+      }) };
+    }
     if (obj === 'i29prod' && method === 'resetNdr') return { ok: true };
     if (obj === 'i29prod' && method === 'getHealth') return { ok: true, platform: 'owrt', alerts: [], checks: { thermal_guard: true, temp_ok: true, watchdog: true, steerd: true, mem_ok: true, overlay_ok: true } };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
@@ -612,7 +621,7 @@
     });
     if (body.thermal) { body.thermal.low_c = 110; body.thermal.high_c = 115; delete body.thermal.rf24_temp_c; delete body.thermal.rf5_temp_c; }
     if (body.live_events) body.live_events.forEach(function (e) { e.detail = e.detail.replace('eth1', 'lan0'); });
-    if (m === 'getStats') { body.version = '2.8.0'; body.caps = { eip97: false, nl80211: true }; }
+    if (m === 'getStats') { body.version = '2.9.0'; body.caps = { eip97: false, nl80211: true }; }
     if (m === 'getRadioAdvanced') Object.keys(body.radios).forEach(function (b) {
       var r = body.radios[b]; body.radios[b] = { ifname: r.ifname, channel: r.channel, freq: r.freq, bw_mhz: r.bw_mhz, tx_ant: r.tx_ant, rx_ant: r.rx_ant, dfs_chan: false, dfs_radar_events: [] };
     });

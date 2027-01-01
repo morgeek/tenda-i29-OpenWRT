@@ -14,7 +14,7 @@
 					"getFirmwareUpgrade"
 				],
 				"i29prod": [
-					"getFast", "getHistory", "getStats", "getHealth"
+					"getFast", "getHistory", "getStats", "getHealth", "getStory"
 				],
 				"session": [
 					"destroy"

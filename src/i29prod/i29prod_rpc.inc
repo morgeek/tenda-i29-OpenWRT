@@ -140,6 +140,7 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_close_table(&b, sub);
 	}
 	blobmsg_close_array(&b, arr);
+	story_put_drops(time(NULL));
 
 	/* leds */
 	tbl = blobmsg_open_table(&b, "leds");
@@ -427,6 +428,7 @@ static const struct ubus_method i29_methods[] = {
 	UBUS_METHOD("getHistory", handle_get_history, hist_policy),
 	UBUS_METHOD_NOARG("getStats", handle_get_stats),
 	UBUS_METHOD_NOARG("getHealth", handle_get_health),
+	UBUS_METHOD("getStory", handle_get_story, story_policy),
 	UBUS_METHOD_NOARG("resetNdr", handle_reset_ndr),
 };
 

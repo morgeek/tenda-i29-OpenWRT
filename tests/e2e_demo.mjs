@@ -133,6 +133,8 @@ async function main() {
     await page.waitForSelector('#client-dialog[open]');
     await page.locator('#cd-hw-box', { hasText: '802.11ax' }).waitFor({ state: 'visible', timeout: 5000 });
     assert((await page.locator('#cd-spark').count()) === 1, 'Expected #cd-spark SVG inside #client-dialog');
+    await page.locator('#cd-story', { hasText: 'no answer any more' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#cd-story .story-day').count(), 7, 'the seven days of a device');
     await page.locator('#cd-spark-leg', { hasText: 'dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.locator('#cd-actions button:has-text("802.11v")').count() === 1, 'Expected 802.11v steer button');
     await page.keyboard.press('Escape');

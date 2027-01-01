@@ -942,6 +942,152 @@ static void test_native_thermal_guard(void)
 	assert(strcmp(st, "normal") == 0 && act && blind == 0);
 }
 
+/* The story of a device (F3): its log is a file, its clock the one given to story_tick() */
+#define STORY_A "58:d9:d5:00:00:11"
+#define STORY_B "58:d9:d5:00:00:12"
+static int story_log_reads(void)
+{
+	char buf[16] = "";
+
+	read_file_buf("/tmp/i29_story/reads", buf, sizeof(buf));
+	return (int)strlen(buf);
+}
+
+static void story_log(const char *text)
+{
+	FILE *f = fopen("/tmp/i29_story/log", "w");
+
+	assert(f);
+	fputs(text, f);
+	fclose(f);
+}
+
+static void story_there(int n, const char *mac, const char *band, int signal, unsigned connected)
+{
+	struct station_info *st = &g.stations[n];
+
+	memset(st, 0, sizeof(*st));
+	str_copy(st->mac, sizeof(st->mac), mac);
+	str_copy(st->band, sizeof(st->band), band);
+	str_copy(st->ifname, sizeof(st->ifname), band[0] == '5' ? "wlan2.1" : "wlan0.1");
+	st->signal = signal;
+	st->has_signal = true;
+	st->connected_sec = connected;
+	g.n_stations = n + 1;
+}
+
+#define LOG_A "Fri Jan  1 12:00:00 2027 daemon.info hostapd: phy1-ap0: STA " STORY_A " IEEE 802.11: "
+#define LOG_A_ON "Fri Jan  1 12:00:00 2027 daemon.notice hostapd: phy1-ap0: AP-STA-CONNECTED " STORY_A " auth_alg=open\n"
+#define LOG_A_OFF "Fri Jan  1 12:00:00 2027 daemon.notice hostapd: phy1-ap0: AP-STA-DISCONNECTED " STORY_A "\n"
+
+static void test_story(void)
+{
+	const time_t noon = 1798804800;	/* 2027-01-01 12:00 UTC */
+	const char *path = getenv("PATH");
+	char was[4096];
+	struct story *a;
+
+	str_copy(was, sizeof(was), path ? path : "/bin");
+	sh("rm -rf /tmp/i29_story; mkdir -p /tmp/i29_story/bin; printf '#!/bin/sh\\nprintf x >> /tmp/i29_story/reads\\ncat /tmp/i29_story/log\\n' > /tmp/i29_story/bin/logread; chmod 755 /tmp/i29_story/bin/logread");
+	setenv("PATH", "/tmp/i29_story/bin:/usr/bin:/bin", 1);
+	setenv("TZ", "UTC", 1);
+	tzset();
+
+	/* Why it left, in the words of hostapd */
+	assert(story_why_from_log(LOG_A "disassociated due to inactivity\n" LOG_A_OFF, STORY_A, "phy1-ap0", false) == WHY_SILENT);
+	assert(story_why_from_log(LOG_A "disassociated\n" LOG_A_OFF, STORY_A, "phy1-ap0", false) == WHY_LEFT);
+	assert(story_why_from_log(LOG_A "deauthenticated\n" LOG_A_OFF LOG_A "deauthenticated due to inactivity (timer DEAUTH/REMOVE)\n", STORY_A, "phy1-ap0", false) == WHY_LEFT);
+	assert(story_why_from_log(LOG_A "deauthenticated due to local deauth request\n", STORY_A, "phy1-ap0", false) == WHY_SENT_AWAY);
+	assert(story_why_from_log("x hostapd: phy1-ap0: AP-DISABLED \n", STORY_A, "phy1-ap0", false) == WHY_WIFI_OFF);
+	assert(story_why_from_log("x hostapd: phy0-ap0: AP-DISABLED \n", STORY_A, "phy1-ap0", false) == WHY_UNKNOWN);
+	assert(story_why_from_log(LOG_A "disassociated due to inactivity\n", STORY_B, "phy1-ap0", false) == WHY_UNKNOWN);
+	/* An old reason is not the reason of today; a device that is back: the one before its last arrival */
+	assert(story_why_from_log(LOG_A "disassociated\n" LOG_A_ON, STORY_A, "phy1-ap0", false) == WHY_UNKNOWN);
+	assert(story_why_from_log(LOG_A "disassociated due to inactivity\n" LOG_A_ON, STORY_A, "phy1-ap0", true) == WHY_SILENT);
+	assert(story_why_from_log("", STORY_A, "", false) == WHY_UNKNOWN);
+
+	/* Who is there when i29prod starts has not just arrived */
+	g.n_radios = 1;
+	str_copy(g.radios[0].ifname, sizeof(g.radios[0].ifname), "wlan2.1");
+	str_copy(g.radios[0].dev, sizeof(g.radios[0].dev), "phy1-ap0");
+	story_there(0, STORY_A, "5 GHz", -60, 1000);
+	story_tick(noon, 100);
+	a = story_find(STORY_A);
+	assert(a && a->here && a->n == 0 && story_log_reads() == 0);
+	story_there(0, STORY_A, "5 GHz", -70, 1010);
+	story_there(1, STORY_B, "2.4 GHz", -50, 3);
+	story_tick(noon + 10, 110);
+	assert(story_find(STORY_B)->n == 1 && story_last(story_find(STORY_B))->what == STORY_JOIN && !story_last(story_find(STORY_B))->on5);
+	assert(a->days[0].day == 20270101 && a->days[0].sec == 10 && a->days[0].sec5 == 10 && a->days[0].weakest == -70 && a->days[0].sum / (int)a->days[0].n == -65 && a->days[0].joins == 0);
+
+	/* Gone without a word: a lost link, and the log is read once */
+	story_log(LOG_A "disassociated due to inactivity\n" LOG_A_OFF);
+	story_there(0, STORY_B, "2.4 GHz", -50, 13);
+	story_tick(noon + 20, 120);
+	assert(!a->here && story_last(a)->what == STORY_GONE && story_last(a)->why == WHY_SILENT && a->days[0].drops == 1 && story_log_reads() == 1);
+	story_tick(noon + 30, 130);
+	assert(a->n == 1 && story_log_reads() == 1 && a->days[0].sec == 10);
+	/* Back an hour later: an arrival. It says goodbye: no lost link */
+	story_there(1, STORY_A, "5 GHz", -40, 2);
+	story_tick(noon + 3600, 3700);
+	assert(a->here && story_last(a)->what == STORY_JOIN && a->days[0].joins == 1);
+	story_log(LOG_A "disassociated due to inactivity\n" LOG_A_ON LOG_A "deauthenticated\n" LOG_A_OFF);
+	story_there(0, STORY_B, "2.4 GHz", -50, 3600);
+	story_tick(noon + 3610, 3710);
+	assert(story_last(a)->why == WHY_LEFT && a->days[0].drops == 1);
+	/* On the other band ten seconds later: it has moved, one line for both */
+	assert(a->n == 3);
+	story_there(1, STORY_A, "2.4 GHz", -45, 2);
+	story_tick(noon + 3620, 3720);
+	assert(a->n == 3 && story_last(a)->what == STORY_MOVE && !story_last(a)->on5 && story_last(a)->why == WHY_UNKNOWN && a->days[0].drops == 1);
+	/* Away and back between two readings: only its time of connection says it */
+	story_log(LOG_A "disassociated due to inactivity\n" LOG_A_ON);
+	story_there(1, STORY_A, "2.4 GHz", -45, 1);
+	story_tick(noon + 3630, 3730);
+	assert(a->here && story_last(a)->what == STORY_DROP && story_last(a)->why == WHY_SILENT && a->days[0].drops == 2);
+	/* The next day has its own figures, a week at most */
+	for (int d = 1; d <= 9; d++) {
+		story_there(1, STORY_A, "5 GHz", -50 - d, 100U * (unsigned)d);
+		story_tick(noon + 86400 * d, 4000 + 10 * d);
+	}
+	assert(a->days[0].day == 20270110 && a->days[0].weakest == -59 && a->days[0].drops == 0 && a->days[STORY_DAYS - 1].day == 20270104);
+	/* A clock that is not set yet counts no day */
+	story_there(1, STORY_A, "5 GHz", -30, 2000);
+	story_tick(86400, 4200);
+	assert(a->days[0].day == 20270110 && a->days[0].weakest == -59);
+	/* More devices than places: the one away for the longest goes, nobody who is here */
+	for (int i = 0; i < STORY_DEVICES + 3; i++) {
+		char mac[20];
+
+		snprintf(mac, sizeof(mac), "58:d9:d5:00:01:%02x", (unsigned)i);
+		story_there(1, mac, "2.4 GHz", -50, 5);
+		story_tick(noon + 900000 + i, 5000 + i);
+	}
+	assert(n_stories == STORY_DEVICES && story_find(STORY_B) && !story_find(STORY_A) && !story_find("58:d9:d5:00:01:00") && story_find("58:d9:d5:00:01:42"));
+	for (int i = 0; i < n_stories; i++)
+		assert(stories[i].n <= STORY_EVENTS);
+	/* More devices at once than places: those that have one keep it */
+	for (int t = 0; t < 3; t++) {
+		for (int i = 0; i < STORY_DEVICES + 6; i++) {
+			char mac[20];
+
+			snprintf(mac, sizeof(mac), "58:d9:d5:00:02:%02x", (unsigned)i);
+			story_there(i, mac, "2.4 GHz", -50, 5U + (unsigned)t);
+		}
+		story_tick(noon + 950000 + t, 6000 + t);
+	}
+	assert(n_stories == STORY_DEVICES);
+	for (int i = 0; i < STORY_DEVICES; i++) {
+		a = story_find(g.stations[i].mac);
+		assert(a && a->here && a->n == 1);
+	}
+	assert(handle_get_story(NULL, NULL, NULL, "getStory", NULL) == 0);
+	g.n_stations = 0;
+	g.n_radios = 0;
+	setenv("PATH", was, 1);
+	sh("rm -rf /tmp/i29_story");
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -973,7 +1119,8 @@ int main(void)
 	test_rtt_saturation();
 	test_owrt_platform();
 	test_native_thermal_guard();
+	test_story();
 	assert(handle_get_health(NULL, NULL, NULL, "getHealth", NULL) == 0);
-	printf("i29prod unit tests PASSED (25/25 suites, ASan/UBSan clean).\n");
+	printf("i29prod unit tests PASSED (26/26 suites, ASan/UBSan clean).\n");
 	return 0;
 }

@@ -402,6 +402,18 @@ static void snap_sta(struct mq_cfg *c, struct mq_state *s, const char *sta, time
 	"\"hostname\":\"mila-lamp\",\"ip\":\"192.168.1.50\",\"signal\":" #sig ",\"connected_sec\":" #conn "}"
 #define H_TOPIC "i29/i29_020000000029/client/aabbcc000001/health"
 
+/* The same snapshot with the links lost that i29prod tells of */
+static void snap_drops(struct mq_cfg *c, struct mq_state *s, const char *sta, const char *drops, time_t t)
+{
+	json_object *f = fast_with(sta, true, 0, 80);
+
+	json_object_object_add(f, "drops", json_tokener_parse(drops));
+	mq_snapshot(c, s, f, NULL, t, true, pub, NULL);
+	json_object_put(f);
+}
+
+#define DROP(mac, why) "{\"mac\":\"" mac "\",\"ts\":2000007,\"what\":\"drop\",\"why\":\"" why "\",\"band\":\"5 GHz\"}"
+
 static void test_health(void)
 {
 	struct mq_cfg c;
@@ -516,6 +528,20 @@ static void test_health(void)
 	snap_sta(&c, &s, LAMP(-60, 5), t + 4000, false);
 	m = find(H_TOPIC);
 	CHECK(m && strstr(m->payload, "\"reconnects_24h\":0"), "coming home is not a reconnection");
+
+	/* The last lost link, with its reason: said at once, then only when it changes */
+	CHECK(m && !strstr(m->payload, "last_drop"), "no lost link known");
+	reset();
+	snap_drops(&c, &s, LAMP(-60, 10), "[" DROP("aa:bb:cc:00:00:99", "left") "," DROP("AA:BB:CC:00:00:01", "silent") ",7]", t + 4005);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"last_drop\":\"1970-01-24T03:33:27+00:00\"") &&
+	      strstr(m->payload, "\"last_drop_why\":\"silent\""), "lost link: %s", m ? m->payload : "none");
+	CHECK(s.n_clients == 1, "a lost link does not add a client");
+	reset();
+	snap_drops(&c, &s, LAMP(-60, 15), "[" DROP("aa:bb:cc:00:00:01", "silent") "]", t + 4010);
+	CHECK(!find(H_TOPIC), "the same one is not said again");
+	snap_drops(&c, &s, LAMP(-60, 20), "{}", t + 4015);
+	CHECK(!find(H_TOPIC), "nor when it is gone from i29prod");
 
 	/* Removal clears the health topic */
 	reset();

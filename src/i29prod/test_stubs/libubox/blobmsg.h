@@ -45,6 +45,7 @@ static inline int blobmsg_parse(const struct blobmsg_policy *pol, int max, struc
 	(void)pol; (void)max; (void)tb; (void)data; (void)len;
 	return 0;
 }
+static inline char *blobmsg_get_string(struct blob_attr *attr) { (void)attr; return (char *)""; }
 static inline uint32_t blobmsg_get_u32(const struct blob_attr *attr) { (void)attr; return 0; }
 static inline void *blobmsg_open_table(struct blob_buf *buf, const char *name) { (void)buf; (void)name; return (void *)1; }
 static inline void blobmsg_close_table(struct blob_buf *buf, void *c) { (void)buf; (void)c; }
