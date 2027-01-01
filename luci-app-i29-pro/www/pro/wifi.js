@@ -353,8 +353,9 @@
 
     // The night schedule: a rule for the guests or for all, and one for each network that has hours of its own (F6)
     function schedRule(ws, scope) {
-      if (/^radio/.test(scope)) return ws.networks && ws.networks[scope] ? Object.assign({ enabled: true }, ws.networks[scope]) : { enabled: false, off_hour: ws.off_hour, on_hour: ws.on_hour };
-      return ws;
+      var none = { enabled: false, off_hour: ws.off_hour, on_hour: ws.on_hour };
+      if (/^radio/.test(scope)) return ws.networks && ws.networks[scope] ? Object.assign({ enabled: true }, ws.networks[scope]) : none;
+      return (ws.target === 'all') === (scope === 'all') ? ws : none;
     }
     function showSchedRule() {
       var ws = state.lastData && state.lastData.wifi_schedule;

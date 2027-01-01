@@ -542,6 +542,8 @@ async function main() {
     assert.equal(await page.locator('#wsched-rules .badge').count(), 2, 'one rule has taken the place of the other');
     await page.selectOption('#wsched-target', 'guest');
     assert.deepEqual([await page.inputValue('#wsched-off'), await page.inputValue('#wsched-on')], ['23', '7'], 'the hours of the guests are not those shown');
+    await page.selectOption('#wsched-target', 'all');
+    assert.equal(await page.isChecked('#wsched-en'), false, 'the rule of the guests is shown as the one of every network');
     await page.selectOption('#wsched-target', 'radio0_1');
     await page.uncheck('#wsched-en'); await page.click('#wsched-save-btn');
     await page.locator('#wsched-rules .badge', { hasText: '20 h' }).waitFor({ state: 'detached', timeout: 5000 });
