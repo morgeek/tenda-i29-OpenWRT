@@ -16,7 +16,8 @@ commit ff1f0b9), who wrote the client mode of the port first.
 
 - Open networks, WPA2 and WPA3, with protected management frames. Wi-Fi 4, 5 and 6, no wider than both sides and our own networks.
 - One channel for the radio: a network of our own beside it has the primary channel of the client. A wider one widens the radio; for a
-  narrower one the client connects again with less. On another channel, the one that is there first stays.
+  narrower one the client connects again with less, and keeps to it until its interface goes down, as at each change of the settings.
+  On another channel, the one that is there first stays.
 - With three addresses only our own frames go out. With four (the option wds), those of a bridge too, and what the access point sends
   back of them is dropped.
 - A radar makes the client leave at once, and it never says of a channel that it is free: a network of our own there still needs its
@@ -436,10 +437,10 @@ index c45a435..56e15f0 100644
  
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_client.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_client.c
 new file mode 100644
-index 0000000..9cbd758
+index 0000000..d02d9c5
 --- /dev/null
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_client.c
-@@ -0,0 +1,1464 @@
+@@ -0,0 +1,1469 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Intel / MaxLinear Wave600: an interface that joins another access point (iftype STATION, gen6b only)
@@ -1464,6 +1465,11 @@ index 0000000..9cbd758
 +	if (wave600_radio_ap_running(radio)) {
 +		/* hostapd has not moved our own networks: wave600_client_moved() would have been here */
 +		WRITE_ONCE(c->quiet, false);
++		return;
++	}
++	/* Again, for the networks of our own that were there when it was announced and have stopped since */
++	if (!wave600_client_fit(c, &c->csa_def, &c->csa_to)) {
++		wave600_client_end(c, IEEE80211_STYPE_DEAUTH, WLAN_REASON_UNSPECIFIED, false);
 +		return;
 +	}
 +	wave600_cfg80211_abort_scan(radio);

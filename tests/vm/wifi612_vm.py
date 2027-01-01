@@ -525,7 +525,7 @@ def channel(vm):
 
 # A second i29 with the same settings: the configuration that OpenWrt wrote for the first one, with the addresses of another device
 SECOND = r"""
-apk add ip-full kmod-veth iputils-ping >/dev/null 2>&1
+n=0; until apk add ip-full kmod-veth iputils-ping >/dev/null 2>&1 || [ $n = 5 ]; do n=$((n + 1)); sleep 5; apk update >/dev/null 2>&1; done	# the mirror does not always answer
 ip netns add phone; iw phy phy2 set netns name phone
 ip netns add second; iw phy phy3 set netns name second
 ip link add cable0 type veth peer name cable1; ip link set cable1 netns second; ip link set cable0 master br-lan up

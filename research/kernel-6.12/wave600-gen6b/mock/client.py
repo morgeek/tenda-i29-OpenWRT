@@ -192,6 +192,7 @@ class Ap:
         self.on, self.hands_over, self.quiet = True, True, False
         self.psk = hashlib.pbkdf2_hmac("sha1", SECRET.encode(), ssid.encode(), 4096, 32)
         self.pmks, self.csa, self.sae, self.next = {}, None, None, 0
+        self.no_login = False		# it takes the association and says nothing more
         self.gtk, self.gtk_nr, self.igtk = os.urandom(16), 1, os.urandom(16)
         self.data, self.requests, self.asked, self.faults = [], [], [], []
         self.forget()
@@ -294,7 +295,7 @@ class Ap:
                 self.pmk = self.psk
             self.manage(0x10, struct.pack("<HHH", 0x11, 0, 0xC001) + self.rates() + self.abilities() + ie(221, WMM))
             self.last = (kind, sta, body)
-            if self.akm:
+            if self.akm and not self.no_login:
                 self.anonce = os.urandom(32)
                 self.ask(0x0088, nonce=self.anonce)
         elif kind in (0xC0, 0xA0) and sta == self.sta:
@@ -723,6 +724,20 @@ for chan in 44, 36:
 log()
 stop(own)
 check(state() == "COMPLETED" and both_ways(up) == [] and "channel 36 (5180 MHz), width: 80 MHz" in sh("iw dev sta0 info")[1], "ours stops: the client stays", state())
+own = start_hostapd(FIVE_AX + "ctrl_interface=/run/hostapd\n")
+there = on_air("wlan1")
+log()
+up.csa = (0, 44, 40)	# four seconds
+time.sleep(1)
+stop(own)
+waits = up.chan == 36
+moved = so(lambda: up.chan == 44 and air.tuned.get(1) == 44, 20)
+time.sleep(1.5)
+lines = log()
+check(there and waits and moved and state() == "COMPLETED" and channels(lines) == [(0, 44)] and both_ways(up) == [] and "channel 44 (5220 MHz), width: 80 MHz" in sh("iw dev sta0 info")[1],
+      "ours stops while the access point announces another channel: the client follows alone", (there, waits, moved, state(), channels(lines)))
+up.csa = (0, 36, 3)
+check(so(lambda: up.chan == 36 and air.tuned.get(1) == 36, 20) and both_ways(up) == [], "and comes back", state())
 own = start_hostapd(FIVE_AX.replace("channel=36", "channel=52").replace("idx=42", "idx=58"), wait=8)
 check(not on_air("wlan1") and state() == "COMPLETED" and air.tuned.get(1) == 36 and both_ways(up) == [], "one on another channel does not start, and the client stays", state())
 stop(own)
@@ -807,6 +822,16 @@ check(not faults, "no rule of the chip broken", faults)
 print("=== what goes wrong")
 up = Ap("Upstream", UP)
 air.aps = [up]
+log()
+up.no_login = True
+proc = supplicant(network(up))
+there = so(lambda: sid_of_ap(up) and "Connected to " + UP in sh("iw dev sta0 link")[1], 30)
+early = goes(up, BEHIND)
+check(there and state() in ("ASSOCIATED", "4WAY_HANDSHAKE") and early == [], "associated, and not logged in yet: nothing goes out", (there, state(), early))
+proc.terminate()
+proc.wait(30)
+up.no_login = False
+so(lambda: up.sta is None, 5)
 log()
 proc = supplicant(network(up).replace(SECRET, "another-password"))
 ok = so(lambda: "wrong password" in up.faults, 40)
