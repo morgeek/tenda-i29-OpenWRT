@@ -36,4 +36,4 @@ Red in the CI at *"the main image starts with its own scripts"*? It may be G10. 
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T269, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W33, S19, A61, U13, G13, defect D20. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T270, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.

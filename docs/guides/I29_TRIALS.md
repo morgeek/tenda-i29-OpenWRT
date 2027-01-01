@@ -23,14 +23,16 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | Step | Who | Which trials, in this order | What the house notices |
 |---|---|---|---|
 | **1. The day of the installation** | The agent | E1, E50, E89, E82 | The four minutes of the installation; the Wi-Fi, 5 s twice |
-| **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E85, E120, E123 | Nothing |
-| **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
+| **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E85, E120, E123, E16 | Nothing; for E16, the guests of 2.4 GHz for a quarter of an hour |
+| **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E69, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
 | **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
-| **5. Nights and days that go by** | Nobody | E96, E79, E49, E26, E105, E19, E15 | Nothing |
-| **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E100, E130 | Cuts of some minutes |
+| **5. Nights and days that go by** | Nobody | E2 first, a day with the defaults of the image and nothing else. Then E96, E79, E26, E92, E105, E19, E15; E49 in the last night | Nothing; for E49, a power cut at night |
+| **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E47, E98, E90, E100, E130 | Cuts of some minutes, one restart or two |
 | **7. With something more** | The maintainer | A second i29: E103, E121. A domain at Cloudflare: E122. Home Assistant: E30. The NAS: E31. An i29 that still has Tenda's system, with the console: E110 | Nothing |
 | **8. The long runs**, on the image that will be released | Nobody | [E60 to E65](#the-long-runs) | The last three |
 | **9. Last** | The maintainer, `J1` connected | [E48, E70 to E72](#last) | The whole i29, half an hour |
+
+**E7 has no step:** it is what to read if the network stops by itself. Until the completed image is installed (step 1), nobody presses the button of the i29 for 5 s: [why](../STATUS.md#what-runs).
 
 **To hold a device on 2.4 GHz:** both bands have the same name, and `usteer` invites to 5 GHz a device heard at -60 dBm or better. Stop `usteer`, and refuse this one device on 5 GHz for 33 minutes: `ubus call hostapd.phy1-ap0 del_client`, with `ban_time` 2000000
 (milliseconds; **2400000 is ignored without an error**, check with `list_bans`). Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
