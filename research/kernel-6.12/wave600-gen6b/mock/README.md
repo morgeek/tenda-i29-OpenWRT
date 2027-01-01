@@ -74,6 +74,8 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
 
 **Answers that come late (`0067`):** Elsewhere the simulated chip answers in place of the message queue of the driver; `real_ipc.c` puts the real one, `wave600_ipc.c` as it is, beside it. The command `late` lets one request go past its time limit, then answers it while the next one waits: the second caller must get its own answer, and nothing may be written where the first one kept its own. Two slots, free or taken: the driver before fails both.
 
+**The counters of the rings:** the chip takes what the driver acknowledges (`out_cntr`) from what waits (`out_status`) at once. So does the mock, through `mock_map.h`. Until 2027-01-01 the number stayed for 20 ms: a second NAPI run meanwhile, as at the end of a restart, counted the same frame twice, and every later frame came almost a whole ring late. A frame of a client that comes while the firmware is held in reset, or before the driver reads its rings, is lost, as in the air.
+
 **Receive buffers that cannot be mapped (`0065`):** `mock_map.h` stands between the driver and `dma_map_single()`. `fail_map` refuses the n-th mapping while the ring is filled: each buffer must be given back once, and the clean-up must not go through a table that is gone. The driver before stops on both, with KASAN.
 
 **Limits and settings that last (`0064`, `0066`, `0068`, `0069`):** short login frames, marked by the firmware or not; seven networks for each radio, as `iw phy` says, and an eighth refused; the RTS threshold given to a network that starts later, after a crash, and set while the band is off; a parameter of the scan that takes 0 or 1.

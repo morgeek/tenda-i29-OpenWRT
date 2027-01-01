@@ -1792,19 +1792,28 @@ def answers(lines, sta, kind="1000"):
 
 
 def arrive_all(radio, stas):
-    """They all come at once: every authentication, then every association request."""
+    """They all come at once: every authentication, then every association request. The driver has 127 places for management
+    frames, which the chip gives back by itself and the mock when its log is read: hence the reading on the way. Without it,
+    one frame more of hostapd meanwhile took the place of the last answer."""
     bssid, lines = BANDS[radio][1], []
     rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
     body = struct.pack("<HH", 0x0421, 10) + ie(0, b"Home") + rates
     for frame, kind in ((mgmt(0xB0, bssid, "02:00:00:00:00:00", struct.pack("<HHH", 0, 1, 0)), "b000"), (mgmt(0x00, bssid, "02:00:00:00:00:00", body), "1000")):
-        for sta in stas:
-            cmd(f"rxm {radio} 0 " + (frame[:10] + mac(sta) + frame[16:]).hex())
         waiting = {mac(sta).hex() for sta in stas}
 
         def seen(new):
             waiting.difference_update(re.findall(rf"^MTX {radio}\.0 \S+ len=\d+ {kind}\w{{4}}(\w{{12}})", "\n".join(new), re.M))
             return not waiting
+        for n, sta in enumerate(stas, 1):
+            cmd(f"rxm {radio} 0 " + (frame[:10] + mac(sta) + frame[16:]).hex())
+            if n % 100 == 0:
+                lines += log()
+                seen(lines)
         lines += until(seen, 60)
+        if waiting:
+            one = ":".join(re.findall("..", min(waiting)))
+            print(f"  {BANDS[radio][0]}, {kind}: {len(waiting)} of {len(stas)} without an answer, {reading('mgmt_full')} frames without a place. The sockets, and what hostapd says of {one}:\n",
+                  sh(f"awk 'NR == 1 || $2 == 16' /proc/net/netlink; grep {one} /tmp/order.log | tail -n 20; tail -n 20 /tmp/order.log; dmesg | tail -n 10")[1], flush=True)
     return lines
 
 

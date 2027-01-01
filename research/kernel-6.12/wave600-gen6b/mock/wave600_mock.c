@@ -1245,10 +1245,44 @@ int wave600_fw_load_and_boot(struct wave600_dev *wdev)
 /* Fake firmware: rings                                                */
 /* ------------------------------------------------------------------ */
 
+static DEFINE_SPINLOCK(ring_lock);
+
 static void ring_done(struct wave600_dma_ring *r, u32 n)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&ring_lock, flags);
 	__raw_writel(0, r->out_cntr);
 	__raw_writel(n, r->out_status);
+	spin_unlock_irqrestore(&ring_lock, flags);
+}
+
+/*
+ * What the driver writes to the registers of its rings (mock_map.h). The chip takes those that it acknowledges from those that
+ * wait, at once: with a number that stayed until ring_done(), a second NAPI run took a descriptor that had not come.
+ */
+void mock_ring_writel(u32 v, volatile void __iomem *reg)
+{
+	struct wave600_dma_ring *r[] = { &mdev->dma.tx, &mdev->dma.rx, &mdev->dma.mgmt_tx, &mdev->dma.mgmt_rx };
+	unsigned long flags;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(r); i++) {
+		if (!v || reg != r[i]->out_cntr)
+			continue;
+		spin_lock_irqsave(&ring_lock, flags);
+		__raw_writel(__raw_readl(r[i]->out_cntr) + v, r[i]->out_cntr);
+		__raw_writel(__raw_readl(r[i]->out_status) - min(v, __raw_readl(r[i]->out_status)), r[i]->out_status);
+		spin_unlock_irqrestore(&ring_lock, flags);
+		return;
+	}
+	__raw_writel(v, reg);
+}
+
+/* Until the firmware has the rings and the driver reads them, the radio is off: a frame of a client is lost in the air */
+static bool fw_listens(void)
+{
+	return READ_ONCE(fw_runs) && !READ_ONCE(fw_dead) && !READ_ONCE(rings_old) && READ_ONCE(mdev->dma.napi_added);
 }
 
 static u32 frame_sum(const struct wave600_host_dsc *hd)
@@ -1377,12 +1411,19 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 	struct wave600_dma *d = &mdev->dma;
 	struct wave600_dma_ring *r = mgmt ? &d->mgmt_rx : &d->rx;
 	u32 *ptr = mgmt ? &mrx_ptr : &rx_ptr, *bd = mgmt ? &mrx_bd : &rx_bd;
-	struct wave600_dma_buf *buf = &(mgmt ? d->mgmt_bufs : d->rx_bufs)[*bd];
-	struct wave600_host_dsc *hd = &r->descs[*ptr];
+	struct wave600_dma_buf *buf;
+	struct wave600_host_dsc *hd;
 	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid);
 
 	if (len > 1500)
 		return -EINVAL;
+	mutex_lock(&mock_lock);		/* against the reset, which puts the pointers back at the start */
+	if (!fw_listens()) {
+		mutex_unlock(&mock_lock);
+		return 0;
+	}
+	buf = &(mgmt ? d->mgmt_bufs : d->rx_bufs)[*bd];
+	hd = &r->descs[*ptr];
 	if (!mgmt)
 		fw_heard(radio, sid);
 	if (eapol)
@@ -1401,8 +1442,9 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 	*ptr = (*ptr + 1) % r->size;
 	*bd = (*bd + 1) % (mgmt ? d->rd_mgmt_num : d->rx_buf_num);
 	ring_done(r, 1);
+	mutex_unlock(&mock_lock);
 	fw_poll();
-	if (__raw_readl(r->out_cntr) != 1)
+	if (__raw_readl(r->out_cntr) != 1 && fw_listens())
 		violation("receive ring: %u descriptors acknowledged", __raw_readl(r->out_cntr));
 	ring_done(r, 0);
 	return 0;

@@ -6,3 +6,8 @@ bool mock_map_fails(void);
 /* and gives its rings back through this */
 void mock_ring_back(void);
 #define dma_free_coherent(d, s, c, h) do { mock_ring_back(); dma_free_attrs(d, s, c, h, 0); } while (0)
+
+/* The counters of the rings are registers of the chip, not memory: wave600_mock.c */
+void mock_ring_writel(unsigned int v, volatile void __iomem *reg);
+#undef __raw_writel
+#define __raw_writel mock_ring_writel
