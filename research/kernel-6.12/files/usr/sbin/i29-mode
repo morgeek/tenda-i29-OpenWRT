@@ -16,7 +16,8 @@ sta_supported() {
 		/Supported interface modes:/ { in_m = 1; next }
 		/^[[:space:]]*Band / || /^[[:space:]]*valid interface/ || /^[^[:space:]]/ { in_m = 0 }
 		in_m && /\* managed$/ { ok = 1 }
-		END { exit (ok ? 0 : 1) }
+		index($0, "#{ managed, AP }") { ap = 1 }   # the driver before 0078 names the type and refuses each request
+		END { exit (ok && !ap ? 0 : 1) }
 	'
 }
 

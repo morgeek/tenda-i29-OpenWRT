@@ -234,7 +234,7 @@
     if (obj === 'i29pro' && method === 'getAutoChannel') return { ok: true, enabled: false };
     if (obj === 'i29pro' && method === 'setAutoChannel') return { ok: true, enabled: !!args.enabled };
     if (obj === 'i29pro' && method === 'getTrafficSummary') return { ok: true, flows: 24, total_bytes: 5842000, categories: [{ name: 'HTTPS/QUIC', flows: 14, bytes: 4120000 }, { name: 'MQTT/IoT', flows: 2, bytes: 1480000 }, { name: 'DNS', flows: 6, bytes: 182000 }, { name: 'NTP', flows: 2, bytes: 60000 }], clients: [{ ip: '192.168.1.10', flows: 12, bytes: 3900000 }] };
-    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: modeNow, sta_supported: true, wpa_supplicant: true, link: modeNow === 'client' ? { connected: true, ssid: clMode.wifi_ssid, freq: clMode.wifi_band === '5g' ? 5180 : 2437, signal: -54, ip: '192.168.1.57' } : undefined };
+    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: modeNow, sta_supported: true, wpa_supplicant: true, link: modeNow === 'client' ? { connected: true, ssid: clMode.wifi_ssid, freq: clMode.wifi_band === '5g' ? (window.clFreq || 5180) : 2437, signal: -54, ip: '192.168.1.57' } : undefined };
     if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };
     if (obj === 'i29pro' && method === 'manageDhcpLease') return { ok: true, action: args.action || 'add' };
     if (obj === 'i29pro' && method === 'scanRf') {

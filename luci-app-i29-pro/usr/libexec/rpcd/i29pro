@@ -798,7 +798,8 @@ end
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	local csa = (i24 .. i5):find("channel_switch", 1, true) ~= nil -- the driver can announce another channel (patch 0075)
-	local sta = (i24 .. i5):find("* managed", 1, true) ~= nil -- and it can join a network (patch 0078)
+	-- and it can join a network (patch 0078). Without that patch it names the type too, as one more access point
+	local sta = (i24 .. i5):find("* managed", 1, true) ~= nil and not (i24 .. i5):find("#{ managed, AP }", 1, true)
 	return {
 		router_mode  = O.has_cmd("dnsmasq") and O.has_cmd("fw4"), -- offered: the page can change the mode
 		router_on    = O.router_on(),

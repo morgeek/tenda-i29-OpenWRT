@@ -169,6 +169,7 @@
         out.push(t('dm_n_cl_join', v));
         if (dm.gateway_port && (socks === 'both' || socks === dm.gateway_port)) out.push(t('dm_n_cl_side', { port: socketText(dm.gateway_port) }));
         out.push(t('dm_n_cl_channel', v));
+        if ($('dm-cl-band').value !== '24g') out.push(t('dm_n_cl_radar', v));
         out.push(t('dm_n_address', { ip: $('dm-lan-ip').value.trim() || '192.168.10.1' }));
         if (from === 'ap' && dm.vlans_on) out.push(t('dm_n_vlans'));
       } else if (mode === 'router') {
@@ -226,6 +227,7 @@
             var l = (ms && ms.link) || {};
             link.className = 'badge ' + (l.connected ? 'badge-ok' : 'badge-warn');
             link.textContent = l.connected ? l.ssid + (l.signal ? ' (' + l.signal + ' dBm)' : '') : t('dm_cl_alone');
+            if (l.connected && l.freq >= 5250 && l.freq <= 5730) mb.appendChild(ce('span', 'badge badge-warn', t('dm_cl_radar')));
           }).catch(function () {});
         }
       }

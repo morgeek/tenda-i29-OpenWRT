@@ -282,6 +282,10 @@ async function main() {
     assert((await page.textContent('#dm-notes')).includes('Your box is on LAN0/PoE: with this cable'), 'no warning when the cable of the box stays');
     await page.selectOption('#dm-cl-sockets', 'lan1');
     assert((await page.textContent('#dm-notes')).includes('takes the channel of  Box of the neighbour') && !(await page.textContent('#dm-notes')).includes('with this cable'), 'what happens to the channel is not said');
+    assert((await page.textContent('#dm-notes')).includes('on a radar channel (52 to 144)'), 'nothing is said of radar channels');
+    await page.selectOption('#dm-cl-band', '24g');
+    assert(!(await page.textContent('#dm-notes')).includes('radar'), 'radars on 2.4 GHz');
+    await page.selectOption('#dm-cl-band', '5g');
     await page.click('#dm-save-btn'); await answerMode(true);
     await page.locator('.toast', { hasText: 'Type the password of the Wi-Fi network' }).first().waitFor({ state: 'visible', timeout: 5000 });
     await page.fill('#dm-cl-key', 'Pass word 1');
@@ -291,6 +295,10 @@ async function main() {
     await page.click('#net-refresh-btn');
     await page.locator('#mode-badges', { hasText: 'Box of the neighbour (-54 dBm)' }).waitFor({ state: 'visible', timeout: 5000 });
     assert((await page.textContent('#mode-badges')).includes('Internet: Wi-Fi 5 GHz (DHCP)'), 'the side of the Internet');
+    assert(!(await page.textContent('#mode-badges')).includes('Radar channel'), 'a warning for channel 36');
+    await page.evaluate(() => { window.clFreq = 5500; });
+    await page.click('#net-refresh-btn');
+    await page.locator('#mode-badges', { hasText: 'Radar channel: 5 GHz Wi-Fi of the i29 off' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.inputValue('#dm-cl-key'), '', 'the password stays on the screen');
     assert.equal(await page.getAttribute('#dm-cl-key', 'placeholder'), 'kept: leave empty');
     await page.fill('#dm-cl-ssid', 'Another box');

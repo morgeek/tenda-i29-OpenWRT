@@ -371,13 +371,19 @@ local function refused(w, ctx, from, force, live, air)
 end
 
 local function new_ap(w, old)
-	local lan = find(old or {}, "lan") or iface("lan")
-	set(lan, "device", "br-lan"); set(lan, "proto", w.proto)
-	set(lan, "ip6assign", nil)
-	set(lan, "ipaddr", w.proto == "static" and w.lan_ip or nil)
-	set(lan, "netmask", w.proto == "static" and w.lan_mask or nil)
-	set(lan, "gateway", (w.proto == "static" and w.lan_gw ~= "") and w.lan_gw or nil)
-	set(lan, "dns", #w.dns > 0 and w.dns or nil)
+	local lan, was = find(old or {}, "lan") or iface("lan"), old and ap_fields(old)
+	if get(lan, "device") ~= "br-lan" then set(lan, "device", "br-lan") end -- VLANs put theirs back afterwards
+	-- The rest as it was left, to the letter, if the page asks for the same: OpenWrt writes "192.168.1.1/24" in one option,
+	-- and keeps an IPv6 prefix there
+	if not (was and get(lan, "proto") == w.proto and was.lan_dns == table.concat(w.dns, " ") and
+		(w.proto == "dhcp" or (was.lan_ip == w.lan_ip and was.lan_mask == w.lan_mask and was.lan_gw == w.lan_gw))) then
+		set(lan, "proto", w.proto)
+		set(lan, "ip6assign", nil)
+		set(lan, "ipaddr", w.proto == "static" and w.lan_ip or nil)
+		set(lan, "netmask", w.proto == "static" and w.lan_mask or nil)
+		set(lan, "gateway", (w.proto == "static" and w.lan_gw ~= "") and w.lan_gw or nil)
+		set(lan, "dns", #w.dns > 0 and w.dns or nil)
+	end
 	return { lan, find(old or {}, "lan6") }
 end
 

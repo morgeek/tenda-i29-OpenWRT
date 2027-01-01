@@ -366,6 +366,8 @@ call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","l
 ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "access point mode applied" || ko "AP: $(ip -4 addr show br-lan)"
 call setIpv6Config '{"mode":"static","ip6addr":"fd00:77::3/64","ip6gw":"fd00:77::1"}'; good "a fixed IPv6 address"; confirm
 call setQvlanConfig '{"enabled":true,"vlanlist":"1 30","lan0_trunk":true,"lan1_trunk":false,"lan1_vlanid":30,"mgr_vlan":1,"pvid":1,"ssid_vlans":{"radio1_1":30}}'; good "VLANs on, one network in VLAN 30"; confirm
+# As OpenWrt writes them by itself on a first start, which /pro/ would write in another way
+uci -q delete network.lan.netmask; uci -q delete network.lan.ipaddr; uci add_list network.lan.ipaddr=192.168.77.3/24; uci set network.lan.ip6assign=60; uci commit network
 AP1=$(state)
 
 call setDeviceMode '{"mode":"router","wan_port":"lan0","lan_ip":"192.168.77.1"}'; refuses "the same network on both sides refused" "same_subnet"
@@ -431,7 +433,7 @@ KEY='it'"'"'s \"a\" $(key) \\ `x`'
 apply; AP3=$(state)
 [ "$(dmode .profiles.client.saved) $(dmode .profiles.client.wifi_ssid)" = "false " ] && ok "the page gets the client too, never used" || ko "client: $(dmode .profiles.client)"
 command -v iw >/dev/null 2>&1 && mv "$(command -v iw)" /tmp/iw-aside
-printf '#!/bin/sh\n[ "$1" = phy ] && printf "Wiphy phy1\\n\\tSupported interface modes:\\n\\t\\t * AP\\n"\n' > /usr/sbin/iw; chmod 755 /usr/sbin/iw
+printf '#!/bin/sh\n[ "$1" = phy ] && printf "Wiphy phy1\\n\\tSupported interface modes:\\n\\t\\t * managed\\n\\t\\t * AP\\n\\tvalid interface combinations:\\n\\t\\t * #{ managed, AP } <= 8\\n"\n' > /usr/sbin/iw; chmod 755 /usr/sbin/iw
 call setDeviceMode "{$CL,\"wifi_key\":\"12345678\"}"; refuses "refused with a driver that cannot join a network" no_client
 printf '#!/bin/sh\n[ "$1" = phy ] && printf "Wiphy phy1\\n\\tSupported interface modes:\\n\\t\\t * managed\\n\\t\\t * AP\\n"\n' > /usr/sbin/iw
 call setDeviceMode "{$CL}"; refuses "refused without the password of the network" wifi_key
