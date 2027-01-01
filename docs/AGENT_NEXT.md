@@ -7,12 +7,12 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-Updated on 2026-12-31 (T264: every page read against the code, after the merge of T257, T260, T262 and T263).
+Updated on 2027-01-01 (T265, after `main` took `dev`, `#264`).
 
 ## In one minute
 
 - **What we make:** a Linux 6.12 (OpenWrt 25.12) system replacing Tenda's firmware on the i29. Access point up to the release; client and router modes after it. Eight objectives: [the goal](PLAN.md#the-goal).
-- **Where it stands:** `main` is `v6.60` (`fa4872d`). `dev` is ahead of it, with corrections that have never run on the i29. The i29 has an older image, with newer pages put in by hand: [what runs](STATUS.md#what-runs).
+- **Where it stands:** `main` and `dev` are ahead of the i29, with corrections that have never run there ([the state](STATUS.md#what-runs)). The i29 has an older image, with newer pages put in by hand.
 - **The code is in modules since `v6.60`:** `app.js` and its pages (`luci-app-i29-pro/www/pro/*.js`), `rpcd/i29pro` and its Lua modules (`usr/libexec/i29pro/*.lua`, loaded when needed), `i29prod.c` and its five `.inc` (one compilation unit). A new method goes in a module, not in the main file.
 - **The 4.9 system is retired.** What is left of it: the branch `legacy`.
 
@@ -36,4 +36,4 @@ Red in the CI at *"the main image starts with its own scripts"*? It may be G10. 
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T266, Wi-Fi patch `0075` (`0063` is the draft `#232`), packet path patch `0032`, trial E99, lines W33, S19, A61, U13 and G13. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T267, Wi-Fi patch `0075` (`0063` is the draft `#232`), packet path patch `0032`, trial E99, lines W33, S19, A61, U13 and G13. A number that `docs/history/` has used is not free again.

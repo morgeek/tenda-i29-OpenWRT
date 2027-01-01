@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2026-12-31. What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2027-01-01. What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -14,8 +14,8 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its Wi-Fi files** | In the image itself. A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
 | **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
-| **On `main`** | `fa4872d` (`v6.60`): 88 commits after the image of the i29. Its kernel, its drivers and their patches are those of `v6.2`. The rest (`/pro/` and `rpcd` in modules, readings moved to C) ran on the i29 in part only |
-| **On `dev`** | After `v6.60`: the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`), what Tenda's system does and ours did not (T265: [the comparison](#compared-with-tendas-system), its lines that say *closed*, and the VLANs of the switch). **Nothing of it has run on the i29** |
+| **On `main`** | `5001525` (2027-01-01, `#264`): the same files as `dev` at `026e9a6`, every check green there. Since the image of the i29: `/pro/` and `rpcd` in modules, readings moved to C (`v6.60`, ran on the i29 in part only); then the corrections of the audit (T262: `i29prod`, six patches of the Wi-Fi driver, the updates, the page), one card for each Wi-Fi network (T263), the buffers of the Wi-Fi chip (T257, off at the start), the present system saved before an update (T260), the order in which the Wi-Fi driver ends (T264, `0070`). **Nothing of what comes after `v6.60` has run on the i29** |
+| **On `dev`** | More than `main`: what Tenda's system does and ours did not (T265: [the comparison](#compared-with-tendas-system), its lines that say *closed*, and the VLANs of the switch). **Nothing of it has run on the i29** |
 | **Next** | One image of `dev`, then its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
@@ -41,7 +41,7 @@ A release waits until every line is proven **on the i29**, or is written here as
 | R11 | 12 h of TCP and UDP | Not started | — | E62 |
 | R12 | No kernel fault, no DMA error, no memory that grows | Under way | None on images 12 to 15; `24 h 01` on image 15: `0` warnings/OOM/DMA errors, `MemAvailable 18.9 MB`, `SUnreclaim 16.0 MB` steady (§51) | A long run with the trend of the memory |
 | R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13; `69.2 °C` SoC / `60.0 °C` Wi-Fi after `24 h 01` on image 15 (§51) | D18 corrected on the i29, 24 h, then an hour with everything loaded (E64) |
-| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `#261` (T262) | Both with the release candidate |
+| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `026e9a6` (`dev`, 2026-12-31) | Both with the release candidate |
 | R15 | The i29 runs one CI image, unchanged | **Not now** | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Since `v6.2` the pages and the Lua modules are newer than the image | One image of `dev`, then the same comparison |
 
 First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go) hold today. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
