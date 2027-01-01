@@ -90,7 +90,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |
 
-**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), SNMP (in the image, closed until its trial: F7b), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (the list is read on the i29, nothing installed yet: F10).
+**From OpenWrt, wanted as well:** fast roaming 802.11r (written, no device has used it: F1), client mode (W12), SNMP (in the image, closed until its trial: F7b), the load of the channels (there), router mode (prepared, never run: F12), packages with `apk` (tried on a virtual machine with the image; on the i29 the list is read, nothing installed yet: F10).
 **Left out:** LuCI, USB (no socket on the board), containers (128 MiB of memory).
 **Ours alone:** Linux 6.12, the boot guard and its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network.
 

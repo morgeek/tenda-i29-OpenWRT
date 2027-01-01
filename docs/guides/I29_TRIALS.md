@@ -70,6 +70,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | SNMP (hidden) | Nothing | E120 |
 | Several i29 on one page (hidden) | Nothing | E121: an i29 reads itself, then a second one |
 | A certificate of Let's Encrypt (hidden) | Nothing | E122 |
+| A package of OpenWrt | The list, its signature (HWF §55) | E123 |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
 
@@ -135,6 +136,7 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 | **E120** | SNMP, below. An image with `mini_snmpd` | F7b |
 | **E121** | The other i29s, below. An image with `i29-acme`. One i29 is enough to begin | F7 |
 | **E122** | A certificate of Let's Encrypt, below. The same image, and a name of your own whose DNS is at Cloudflare | F7 |
+| **E123** | A package of OpenWrt and a kernel module of our build, below | F10 |
 
 **E2.** One line every five minutes, kept by the computer. The computer must not go to sleep (`caffeinate -i` in front, on a Mac):
 
@@ -263,7 +265,7 @@ snmpget -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.1.5.0 .1.3.6.1.2.1.1.3.0     #
 snmpwalk -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.2.2.1.2       # the interfaces: br-lan, lan0, lan1, the networks
 snmpwalk -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.2.2.1.10      # the bytes received by each: twice, they go up
 snmpget -v 2c -c another-word ROUTER .1.3.6.1.2.1.1.5.0          # an error, no value
-ssh root@ROUTER 'grep VmRSS /proc/$(pidof mini-snmpd)/status'    # about 1,000 kB
+ssh root@ROUTER 'grep VmRSS /proc/$(pidof mini-snmpd)/status'    # about 1,300 kB
 ```
 
 The first command from a phone or a computer of a guest network gets no answer. After a restart of the i29 the readings are there again. The way back: the box off, *Apply*; `pidof mini-snmpd` prints nothing.
@@ -290,6 +292,16 @@ If the page no longer opens, or to go back to a certificate made by the i29 itse
 ```sh
 ssh root@ROUTER 'rm /etc/uhttpd.crt /etc/uhttpd.key; /etc/init.d/uhttpd restart'
 ```
+
+**E123.** What installs, and what does not: [the page](OPENWRT_PACKAGES_AND_ROUTER.md#1-openwrt-2512-packages-apk). Never `apk upgrade`.
+
+```sh
+ssh root@ROUTER 'df -k /overlay | tail -1; apk update 2>&1 | tail -1; apk add htop 2>&1 | tail -1'      # OK: ... packages
+ssh -t root@ROUTER htop                                          # the four processors; q to leave
+ssh root@ROUTER 'apk del htop 2>&1 | tail -1; df -k /overlay | tail -1'                                 # about the same room as before
+```
+
+Then, with an image of a build that kept its modules, `kmod-tun` of the same run, as the page says: `ssh root@ROUTER 'modprobe tun; ls -l /dev/net/tun'` shows the device. The way back: `apk del kmod-tun`, and a restart.
 
 ## On any image, not during a watch
 
@@ -729,4 +741,5 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
 - **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96, and those of E97 for U-APSD, its line written before the start. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
 - **Between containers with OpenWrt 25.12 started by its own init:** the commands of E120 (`tests/integration/snmp612_it.sh`), steps 1 to 3 of E121 and the way back of E122 (`fleet612_it.sh`). For E122, the whole issue by a test server of Let's Encrypt with a DNS provider made up (`i29acme_tls_it.sh`, on Alpine); never with Cloudflare.
+- **On a virtual machine with the image of the CI** (`fa05d43`): the commands of E123 but the module; the programs of E120 and E121 compiled for the processor of the i29, with an i29 that reads itself.
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

@@ -15,7 +15,7 @@ CONFIG_MTD_SPI_NOR=y
 CONFIG_SPI_LANTIQ_SSC=y
 CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y
 CONFIG_JFFS2_FS=y
-# The bpf() system call costs about 200 KB compressed and nothing on the i29 uses it. Classic socket
+# The bpf() system call costs 208 KB compressed (measured, T268) and nothing on the i29 uses it. Classic socket
 # filters (i29prod's ARP and DHCP sniffers, tcpdump) do not need it.
 # CONFIG_BPF_SYSCALL is not set
 CONFIG_BPF_JIT=y

@@ -167,6 +167,9 @@ jobs:
           CONFIG_PACKAGE_kmod-wave600-wifi=y
           CONFIG_PACKAGE_kmod-grx500-switch=y
           CONFIG_PACKAGE_kmod-nft-offload=y
+          # Beside the image, not in it: for who installs a VPN from OpenWrt's packages (docs/guides/OPENWRT_PACKAGES_AND_ROUTER.md)
+          CONFIG_PACKAGE_kmod-tun=m
+          CONFIG_PACKAGE_kmod-wireguard=m
           EOF
           if [ "${{ inputs.no_cache }}" != "true" ]; then
             echo "CONFIG_CCACHE=y" >> .config
@@ -607,6 +610,24 @@ jobs:
           sums=$(cat SHA256SUMS rescue/SHA256SUMS)
           [ "$(printf '%s\n' "$sums" | grep -c -E '^[0-9a-f]{64}  ')" -ge 4 ] || { echo "::error::the checksums of the images are missing"; exit 1; }
           echo "::notice title=SHA-256 of the images::$(printf '%s\n' "$sums" | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: The kernel modules of this build, those that are not in the image too (F10)
+        working-directory: port
+        run: |
+          mkdir -p "$RUNNER_TEMP/modules"
+          find bin/targets/lantiq/xrx500 -name 'kmod-*.apk' -exec cp {} "$RUNNER_TEMP/modules/" \;
+          (cd "$RUNNER_TEMP/modules" && ls | grep -c . && sha256sum -- * > SHA256SUMS) || true
+          for m in kmod-tun kmod-wireguard; do
+            ls "$RUNNER_TEMP/modules/$m"-[0-9]* >/dev/null 2>&1 || echo "::warning::$m is not among the packages of this build"
+          done
+
+      - name: Upload the kernel modules (they go with the image of this run only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xrx500-6.12-i29-modules
+          path: ${{ runner.temp }}/modules/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload what was seen, without the images (a gate has failed)
         if: failure()

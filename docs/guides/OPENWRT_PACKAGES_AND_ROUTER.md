@@ -5,10 +5,38 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 ## 1. OpenWrt 25.12 packages (`apk`)
 
 - **Signature:** the image trusts OpenWrt's official key only, `openwrt-25.12.pem` (T185, read on the i29, HWF §55). HWF = [hardware log](../reference/HW_FINDINGS_2026-12-20.md).
-- **Room:** 4.9 MB free in `/overlay` (HWF §63).
-- **What installs:** programs of `mips_mips32` (`nano`, `tcpdump`, `mtr`, `curl`, `mini-snmpd`...). The image points its list there by itself ([`98-i29-apk-feeds`](../../research/kernel-6.12/files/etc/uci-defaults/98-i29-apk-feeds)), and the CI installs one in a virtual machine. On the i29: the signature is good and `mini_snmpd` resolves, nothing has been installed yet. **Not `mips_24kc`:** it is compiled with MIPS16, which this processor does not have, and its programs stop with `Bus error`.
-- **Do not type `apk upgrade`.** It would replace 7 packages (T227, simulated on the i29): our corrected `usteer`, and `iperf3`, `libmosquitto-nossl`, `luci-lib-jsonc`, `luci-lib-nixio`, `libcares`, `libiperf3`. The C library and the kernel are not touched. Install one package at a time.
-- **What cannot come from there:** a kernel module (`kmod-*`), since OpenWrt has no build for this chip: it must come from our CI. Nor a program that needs `bpf()`: `CONFIG_BPF_SYSCALL` is off in [`config-i29-trim`](../../research/kernel-6.12/config-i29-trim).
+- **What installs:** the programs of `mips_mips32`. The image points its list there by itself ([`98-i29-apk-feeds`](../../research/kernel-6.12/files/etc/uci-defaults/98-i29-apk-feeds)). **Not `mips_24kc`:** it is compiled with MIPS16, which this processor does not have, and its programs stop with `Bus error`.
+  `apk update`, then `apk add NAME`; `apk del NAME` takes it away. On the i29: the signature is good and `mini_snmpd` resolves, nothing has been installed yet (E123).
+- **Room:** 4.9 MB free in `/overlay` (HWF §63), for the packages and the settings together.
+
+  Installed and started on a virtual machine (2027-01-01), the image `fa05d43` with its `/overlay` of 5.4 MB free, one after the other. They were still there after a restart:
+
+  | Package | Room in the flash |
+  |---|---:|
+  | `nano` | 432 KB |
+  | `htop` | 136 KB |
+  | `tcpdump-mini` | 332 KB |
+  | `mtr-nojson` | 64 KB |
+  | `curl` | 504 KB |
+  | `bash` | 680 KB |
+  | `socat` | 168 KB |
+  | `iftop` | 8 KB, next to `htop` and `tcpdump-mini` |
+  | `openssh-sftp-server` (`scp` and `sftp` without the option `-O`) | 88 KB |
+  | `python3-light` | 13 MB: stops half way when the storage is full. `apk del python3-light` gives the room back, `/pro/` went on |
+  | `adguardhome` | 37 MB: out of the question |
+
+- **An update of the image takes the packages away:** it keeps settings, nothing of `/usr` (read in `/lib/upgrade/keep.d`). Install them again.
+- **Do not type `apk upgrade`.** It would replace 7 packages (simulated on the i29, T227, and on the virtual machine): our corrected `usteer`, and `iperf3`, `libmosquitto-nossl`, `luci-lib-jsonc`, `luci-lib-nixio`, `libcares`, `libiperf3`. The C library and the kernel are not touched. Install one package at a time.
+- **A kernel module (`kmod-*`) cannot come from there:** OpenWrt has no build for this chip. So `wireguard-tools`, `openvpn-mbedtls` and `tailscale` are refused, for want of `kmod-wireguard` or `kmod-tun`. A module goes with **one build only**: the version of its kernel ends with a sum of the whole configuration, and `apk` refuses any other (tried with a `kmod-tun` of OpenWrt for the same Linux 6.12.122).
+  Our CI keeps the modules of each build beside its image, in `xrx500-6.12-i29-modules`: those of the image, and `kmod-tun` and `kmod-wireguard`, which are not in it. Take them from the run that made the image of the i29 (`cat /usr/share/i29-pro/commit`), compare the SHA-256, then, all the files that it needs in one command:
+
+  ```sh
+  scp -O kmod-tun-*.apk root@ROUTER:/tmp/
+  ssh root@ROUTER 'apk add --allow-untrusted /tmp/kmod-tun-*.apk'
+  ```
+
+  For another module, one line `CONFIG_PACKAGE_kmod-NAME=m` beside these two in [the workflow](../../.github/workflows/research-kernel-xrx500.yml), then the image of that build with it. Nobody has installed one yet: the first build with these lines gives them.
+- **A program that needs `bpf()`** installs and does not work: `CONFIG_BPF_SYSCALL` is off in [`config-i29-trim`](../../research/kernel-6.12/config-i29-trim). It stays off: **208,106 bytes more, compressed**, measured with the configuration of `fa05d43` on a MIPS kernel of the same version. The kernel has 1,925,279 bytes: 2,133,385 with it, 36,233 over the limit of 2 MiB. The two modules above cost the kernel 483 bytes.
 - **SNMP (F7b):** `mini_snmpd` is in the image, off, with our own settings and start script: read only, from the LAN only, v2c. Nothing to install ([E120](I29_TRIALS.md)). `snmpd`, which has v3, would take 322 KB of the flash in place of 29.
 
 ## 2. A read-only account
