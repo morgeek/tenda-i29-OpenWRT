@@ -4,20 +4,25 @@
 
     python3 make_image.py guard.img rescue.img main-sysupgrade.bin OUTPUT.img [--tenda OUTPUT.bin]
 
-OUTPUT.img is what the installer (i29-install) takes. --tenda also writes it with the 64-byte header that the
-network recovery of the factory U-Boot skips. Both hold vendor Wi-Fi firmware if the main image does: never publish them.
+OUTPUT.img is what the installer (i29-install) takes. --tenda also writes it with the 64-byte header of Tenda's own files, which the
+page of Tenda's system checks (VERIFIED_FACTS.md, section 3) and the network recovery of the factory U-Boot skips: that page writes
+what follows from 0x100000 up, as i29-install does (A58; what was tried and what was not: docs/guides/ANTIBRICK_DESIGN.md).
+Both hold vendor Wi-Fi firmware if the main image does: never publish them.
 """
 import argparse
 import lzma
 import os
 import re
 import struct
+import sys
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "..", "layout.h")) as fh:
     L = {m[0]: int(m[1], 0) for m in re.findall(r"#define (\w+)\s+(0x[0-9a-fA-F]+|\d+)\b", fh.read())}
 BLOCK = 0x10000
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "tools"))
+from tenda_restore import tenda_crc  # noqa: E402
 
 
 def uimage_len(data, what):
@@ -67,6 +72,13 @@ def build(guard, rescue, main):
     return guard.ljust(L["GUARD_SIZE"], b"\xff") + rescue.ljust(L["RESCUE_SIZE"], b"\xff") + b"\xff" * L["STATE_SIZE"] + main
 
 
+def for_tenda(img):
+    """The image in a file as Tenda makes them: its product number, the size of the whole file, and its own checksum"""
+    head = bytearray(struct.pack(">IIIIIIIBBBBIII20x", 0x27051956, 0, 0, len(img), 0, 0, tenda_crc(img), 5, 5, 2, 0, 0x02000000, 0x01064010, 64 + len(img)))
+    head[4:8] = struct.pack(">I", tenda_crc(bytes(head)))
+    return bytes(head) + img
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for a in ("guard", "rescue", "main", "output"):
@@ -83,10 +95,9 @@ def main():
         fh.write(img)
     print("%s: %d KiB, main %d KiB" % (args.output, len(img) // 1024, (len(img) - L["MAIN_OFF"] + L["GUARD_OFF"]) // 1024))
     if args.tenda:
-        head = struct.pack(">IIIIIIIBBBB32s", 0x27051956, 0, 0, len(img), 0, 0, zlib.crc32(img), 5, 5, 2, 0, b"i29 boot guard layout")
         with open(args.tenda, "wb") as fh:
-            fh.write(head + img)
-        print(args.tenda + ": for the Tenda network recovery")
+            fh.write(for_tenda(img))
+        print(args.tenda + ": for the page of Tenda's system")
 
 
 if __name__ == "__main__":

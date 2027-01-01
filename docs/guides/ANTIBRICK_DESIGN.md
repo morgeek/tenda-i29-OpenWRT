@@ -121,6 +121,36 @@ python3 install/make_image.py guard.img rescue.img main-sysupgrade.bin i29-full.
 
 **On another i29, not before the conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) hold** (backup off the router, way back done once, rescue system started from RAM on that board). Until then only `check` may run on the router. On the maintainer's i29 the installation ran on 2026-12-20, with 9 of the 13 conditions met ([record](../history/FIRST_INSTALLATION_2026-12-20.md)).
 
+### By the page of Tenda's own system (A58)
+
+**Not a way to install yet: the console stays required** ([decision](../PLAN.md#decisions-in-force)). Everything below was seen on a virtual machine, never on an i29.
+
+`--tenda` writes the same image in a file with the header of Tenda's own files ([format](../../VERIFIED_FACTS.md)): for the router as it leaves the factory, without the unlocked firmware nor `i29-install`.
+
+```sh
+python3 research/kernel-6.12/antibrick/install/make_image.py guard.img rescue.img main-i29.bin i29-full.img --tenda i29-page.bin
+```
+
+Tried on 2027-01-01 with the step `page612` of [`i29_upgrade_paths.py`](../../tests/vm/i29_upgrade_paths.py): Tenda's V1.0.0.8 system, its own web server, a login and the file sent as a browser does. Its page refuses a damaged file, a cut one, and one without the header. It takes the right one, writes it from `0x100000` up, and restarts. U-Boot, its environment and the calibration are the same bytes. The real U-Boot, in the emulator, then starts the guard, and the guard the main system, which passes the step `main612`.
+
+What a power cut leaves, by the real U-Boot and the real guard:
+
+| The power goes | What starts | The way back |
+|---|---|---|
+| While the first 64 KiB are erased and written | **Nothing** | The console, or the [network recovery of U-Boot](UBOOT_RECOVERY_G2.md) on LAN1 |
+| Later, before the end of the rescue system: **the first 3 MiB** | The guard, which waits for a computer on LAN1 | The same two |
+| Up to the end of the main kernel | The rescue system | `i29-flash`. No password is known yet: [who can log in](#who-can-log-in-to-the-rescue-system) |
+| In the root file system | Three starts that fail, then the rescue system | The same |
+| At the last block | The main system | |
+
+What `i29-install` does and this page does not: it looks at the boot loader before it writes, and puts a copy of the rescue system at the end of the flash first, so that its dangerous moment is one block instead of 3 MiB.
+
+What no virtual machine shows, for the [trial](I29_TRIALS.md#last) E110:
+
+- On the i29, Tenda's system runs from the flash that is being written, as in any update by this page. The virtual machine runs it from a copy in memory.
+- The memory: the page wants 3 MB free once it has the file. `i29-page.bin` must not be larger than Tenda's own file (10,962,746 bytes), which passes there.
+- The network recovery has written a flash in the emulator only. On the i29 it answered and received a whole file.
+
 ## Who can log in to the rescue system
 
 | Situation | Login |

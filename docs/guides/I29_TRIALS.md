@@ -749,11 +749,23 @@ Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it
 | **E70** | Factory reset: 5 s on the button | The i29 comes back with default settings **and its Wi-Fi files**. `/pro/` asks for a password before anything else. Restart once more: the old settings are then out of the flash | A12, C1, U1 |
 | **E71** | The backup restored from `/pro/`, confirmed within 60 s, then a restart | The same networks, passwords and links as before. The administrator's password is the new one | U7 |
 | **E72** | From the rescue system of E48, the main system written again: `i29-flash IMAGE SHA256`, **without** `nosettings` | The settings come back by themselves, from the copy outside `/overlay`. On 2026-12-20 it was done with `nosettings`. `i29-cfgbackup status` still shows the request in the first five minutes if the power was cut; if `/pro/` says "Settings not put back", choose there | U7 |
+| **E110** | The first installation by the page of Tenda's system, with `i29-page.bin`. **Only on an i29 that still has Tenda's system**, after steps 1 to 5 of [the guide](FIRST_FLASH_6.12.md) | [Below](#e110-the-page-of-tendas-system) | A58 |
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
 Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
 **Never on Tenda's system, nor on an i29 without the guard:** there, the same press is always a factory reset.
+
+### E110, the page of Tenda's system
+
+The file holds Tenda's Wi-Fi firmware: never publish it. The command of [step 2 of the guide](FIRST_FLASH_6.12.md#2-prepare-the-files), with `--page` after `/out/i29`, makes it beside the others.
+
+1. The guide first, up to its step 5: the backup says `READY`, so the boot loader is the known one, and the way back was done once. The console records.
+2. In Tenda's page, where the firmware is updated, give `i29-page.bin`. **Do not touch the power.**
+3. **Must be seen:** the page says that the system restarts. On the console, `guard:`, then Linux 6.12, within 5 minutes. Then [the first start](FIRST_FLASH_6.12.md#7-first-start) as after `i29-install`.
+4. The page says `Insufficient memory`, or anything else: nothing is written. Restart the router and try once more before its Wi-Fi has clients.
+
+**Way back:** [back to Tenda](FIRST_FLASH_6.12.md#9-back-to-tenda), from the console.
 
 ## Not yet
 

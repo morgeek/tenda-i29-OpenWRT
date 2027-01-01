@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Updates of a virtual i29, from Tenda's firmware and from the modified firmware v4.2.0, up to Linux 6.12.
 
-    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612 round612 faults612 restore612
+    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 page612 new612 main612 ram612 round612 faults612 restore612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
     pro612    base -> Linux 6.12 with i29-install, over SSH
+    page612   Tenda's firmware as it leaves the factory (FACTORY.bin) -> Linux 6.12 with page.bin (make_image.py --tenda), given to the
+              page of Tenda's own system as a browser does, and what a power cut leaves at each moment (A58). By hand; main612 may follow,
+              and then says FAIL for the Wi-Fi files if page.bin holds them, as the complete one does
     new612    full.img in a flash, without any system before it (CI: no file of Tenda needed)
     ram612    the system of the image for tests from RAM (ram-squashfs.bin: its sysupgrade twin; malta-ram.elf: BOARD=tenda,i29)
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
@@ -151,6 +154,88 @@ def base(d):
         m.gone()
     finally:
         m.stop()
+
+
+def page612(d):
+    """Tenda's own web server and its own programs take the file, write it and restart. Their system runs from a copy in RAM here, and
+    from the flash that is being written on the i29, as in any update by that page."""
+    import base64
+    import http.client
+    import json
+    print("=== from Tenda's own firmware to Linux 6.12, by the page of Tenda's system")
+    with open(os.path.join(d, "FACTORY.bin"), "rb") as fh, open(os.path.join(REPO, "dumps", "2026-12-14", "mtd1.bin"), "rb") as ub, open(os.path.join(d, "page.bin"), "rb") as pg:
+        factory, uboot, page = fh.read(), ub.read(), pg.read()
+    disk, image, head = os.path.join(d, "page612.flash"), page[64:], {"Content-Type": "application/json"}
+    with open(disk, "wb") as fh:
+        fh.write(v.tenda_flash(factory, uboot, random.Random(1)))
+    need(len(page) <= len(factory), "the file is not larger than Tenda's own: its page needs the memory (%d bytes, %d)" % (len(page), len(factory)))
+
+    def ask(path, body=None, kind=None, seconds=60):
+        c = http.client.HTTPConnection("127.0.0.1", v.HTTP, timeout=seconds)
+        c.request("GET" if body is None else "POST", path, body, dict(head, **({"Content-Type": kind} if kind else {})))
+        a = c.getresponse()
+        return a.status, a.getheader("Set-Cookie"), a.read()
+
+    def call(what, args):
+        return json.loads(ask("/goform/modules", json.dumps({what: args}).encode())[2])[what]
+
+    def send(data):
+        """The file, as the button "Upgrade" sends it. "0": accepted"""
+        call("sysUpgradeSize", {"size": len(data)})
+        body = b'--i29\r\nContent-Disposition: form-data; name="upload"; filename="i29.bin"\r\nContent-Type: application/octet-stream\r\n\r\n' + data + b"\r\n--i29--\r\n"
+        return json.loads(ask("/cgi-bin/upgrade", body, "multipart/form-data; boundary=i29", 300)[2])["errCode"]
+
+    def read():
+        with open(disk, "rb") as fh:
+            return fh.read()
+    m = machine(d, disk)
+    m.start(add=FIRST)
+    try:
+        end, up = time.time() + 400, False
+        while not up and time.time() < end:
+            time.sleep(5)
+            try:
+                up = ask("/password.html")[0] == 200
+            except (OSError, http.client.HTTPException):
+                pass
+        need(up, "Tenda's page answers", m.text())
+        check(call("apQuicksetSet", {"username": "admin", "password": "Rehearsal-58"}) == "ok", "a password is chosen, as at the first start")
+        _, cookie, out = ask("/goform/modules", json.dumps({"sysLogin": {"username": "admin", "password": base64.b64encode(b"Rehearsal-58").decode(), "logoff": False, "timeZone": 12, "time": "2027;1;1;12;0;0"}}).encode())
+        need(json.loads(out)["sysLogin"].get("Login") is True and cookie, "login", out)
+        head["Cookie"] = cookie.split(";")[0]
+        before, at = read(), len(page) // 2
+        for what, data in (("one byte changed", page[:at] + bytes([page[at] ^ 1]) + page[at + 1:]), ("the end missing", page[:-0x10000]), ("without the header of Tenda", image)):
+            out = send(data)
+            check(out != "0", "%s: refused by Tenda's page (code %s)" % (what, out))
+        check(read()[:0xD00000] == before[:0xD00000], "and nothing is written")
+        moments = {os.path.join(d, "page-cut%d.flash" % n): x for n, x in enumerate((
+            ("just after the boot guard", 0x100000), ("in the rescue system", 0x200000), ("at the end of the rescue system", 0x3f0000), ("in the main kernel", 0x500000),
+            ("in the root file system", 0x100000 + len(image) - 0x200000), ("at the last block", 0x100000 + len(image) - 0x10000)))}
+        cuts = Cuts(m, [(name, x[1]) for name, x in moments.items()])
+        out = send(page)
+        need(out == "0", "the right file: accepted", out)
+        check(m.gone(400), "the i29 restarts by itself", m.text())
+        cuts.join(10)
+        check(cuts.made == list(moments), "the flash copied at %d moments of the writing" % len(moments), cuts.made)
+    finally:
+        m.stop()
+    after = read()
+    need(after[0x100000:0x100000 + len(image)] == image, "the flash holds the whole image from 0x100000, byte for byte")
+    for name, flash in [("at the end", after)] + [(x[0], open(f, "rb").read()) for f, x in moments.items()]:
+        check(flash[:0x100000] == before[:0x100000], "%s: U-Boot, its environment and the calibration are untouched" % name)
+    files = list(moments)
+    with open(os.path.join(d, "page-cut-first.flash"), "wb") as fh:        # the 0.1 s between the erasing of the first block and its writing: too short to be seen here
+        fh.write(before[:0x100000] + b"\xff" * 0x10000 + before[0x110000:])
+    says = [guard_says(f) for f in [fh.name] + files[:4]] + [guard_says(*files[4:5] * 4), guard_says(files[5])]
+    print("        " + "; ".join(", ".join(x) for x in says))
+    check(says[0] == ["nothing"], "power cut while the first block is written: no guard. U-Boot keeps its own network recovery (tests/test_tenda_restore.py)", says[0])
+    check(says[1:3] == [["network"]] * 2, "power cut before the end of the rescue system: the guard waits for a computer on LAN1", says[1:3])
+    check(all(len(x) == 1 and x[0].startswith("rescue ") for x in says[3:5]), "power cut after it, up to the end of the main kernel: the rescue system", says[3:5])
+    check(says[5] == ["main normal"] * 3 + ["rescue fails"], "power cut in the root file system: three starts that fail, then the rescue system", says[5])
+    check(says[6] == ["main normal"], "power cut at the last block: the system is complete", says[6])
+    shutil.copy(disk, os.path.join(d, "pro612.flash"))                    # for main612
+    said = guard_says(disk)
+    check(said == ["main normal"], "the real U-Boot starts the guard, and the guard the main system", said)
 
 
 def to612(d, name, start, run, m, there="full.img"):
@@ -878,7 +963,7 @@ def ram612(d):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612", "round612", "faults612", "restore612"])
+    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "page612", "new612", "main612", "ram612", "round612", "faults612", "restore612"])
     ap.add_argument("--dir", required=True)
     a = ap.parse_args()
     for step in a.step:

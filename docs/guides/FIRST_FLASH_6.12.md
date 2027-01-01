@@ -56,7 +56,7 @@ These files hold Tenda's and Intel's firmware: **never publish them**.
 
 ## 3. The console
 
-Without it, stop here: it is what brings the router back if the power goes at the wrong moment. [The four pads of `J1`](UART_RAM_BOOT.md#1-what-you-need) ([PCB photo](../reference/pcb-photos/i29_front_uart_j1.jpg)): **the square one is 3.3 V and stays free**. Adapter RX on TX, adapter TX on RX, GND on GND.
+Without it, stop here: it is what brings the router back if the power goes at the wrong moment. Nor does the installation by [Tenda's own page](ANTIBRICK_DESIGN.md#by-the-page-of-tendas-own-system-a58) replace it: nobody has done that on a router yet. [The four pads of `J1`](UART_RAM_BOOT.md#1-what-you-need) ([PCB photo](../reference/pcb-photos/i29_front_uart_j1.jpg)): **the square one is 3.3 V and stays free**. Adapter RX on TX, adapter TX on RX, GND on GND.
 
 Three terminals on the computer, whose socket has the address `192.168.2.2`:
 

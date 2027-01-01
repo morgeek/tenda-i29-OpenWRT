@@ -18,8 +18,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FACTORY = sys.argv[1] if len(sys.argv) > 1 else None
 sys.argv = [sys.argv[0]]
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "research", "kernel-6.12", "antibrick", "install")]
 import emu_uboot_ramboot as ram  # noqa: E402
+import make_image  # noqa: E402
 import tenda_restore as tool  # noqa: E402
 from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_T9  # noqa: E402
 
@@ -159,10 +160,7 @@ class Rig(ram.Console):
 def stand_in():
     kernel = rec.make_uimage(rec.KERNEL)
     body = kernel.ljust(0x200000, b"\xff") + b"hsqs" + bytes(36) + struct.pack("<Q", 8_800_000) + random.randbytes(8_865_530 - 48)
-    head = bytearray(struct.pack(">IIIIIIIBBBB", 0x27051956, 0, 0, len(body), 0, 0, tool.tenda_crc(body), 5, 5, 2, 3) + struct.pack(">II", 0x02000000, 0x01064010) + bytes(24))
-    struct.pack_into(">I", head, 0x28, 0x40 + len(body))
-    struct.pack_into(">I", head, 4, tool.tenda_crc(bytes(head)))
-    return bytes(head) + body
+    return make_image.for_tenda(body)
 
 
 def test_files(image):
