@@ -1589,20 +1589,22 @@ for place, lines in history:
         words = line.split()
         if words[0] == "POWER":
             power[int(words[1])] = [int(n) for n in words[2:]]
-        found = re.match(r"SET_CHAN (\d) low=(\d+) width=(\d) type=\d ch=(\d+) .* code=(\w+)$", line)
+        found = re.match(r"SET_CHAN (\d) low=(\d+) width=(\d) type=(\d) ch=(\d+) .* code=(\w+)$", line)
         if not found:
             continue
-        radio, low, width, chan = map(int, found.groups()[:4])
+        radio, low, width, kind, chan = map(int, found.groups()[:5])
         given = power.pop(radio, None)
         if place == "?":
             continue
-        table = 24 + 2 * (chan // 4 if chan > 14 else chan) + (found[5] == "10") if chan <= 144 else 23 * 8
+        table = 24 + 2 * (chan // 4 if chan > 14 else chan) + (found[6] == "10") if chan <= 144 else 23 * 8
         allowed = 4 if place == "US" and chan <= 14 else min(next(dbm for top, dbm in FR_DBM if low + 4 * n <= top) for n in range(1 << width))
         limit = min(table, 8 * allowed)
         seen += 1
-        if given != [0 if radio else limit] + [limit] * 4:
+        # Not the former chip (the AX50) when its networks move: see patch 0032 and the README
+        told = GEN6B == "1" or kind != 2
+        if given != ([0 if radio else limit] + [limit] * 4 if told else None):
             wrong.append((place, line, given))
-check(not wrong and seen > 10, "every channel message came with the power limits of its channel and country", (seen, wrong))
+check(not wrong and seen > 10, "every channel message came with the power limits of its channel and country" + ("" if GEN6B == "1" else ", but those of a move"), (seen, wrong))
 listener.terminate()
 sh("iw dev five2 del")
 check(violations() == begun, "and none out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))

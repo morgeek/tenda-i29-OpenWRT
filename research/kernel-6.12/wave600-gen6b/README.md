@@ -149,7 +149,7 @@ Applies on 0001. Several SSIDs per radio; before, the driver refused the second 
 | Subject | Behaviour | Source |
 |---|---|---|
 | VAP IDs | 0..6 on each radio, 7 for the hidden master VAP (`0019`). VAP 0 is the interface created with the radio and is never deleted | vendor `hw_mmb.c` `hw_radio_limits_db`: 8 VAPs, 127 stations per radio |
-| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core; the i29's firmware only stores the values (read) |
+| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core, so the driver does not send it there when the networks move to another channel: the AX50 then keeps the power limits of the channel before, to be settled on an AX50 before this series is proposed for it. The i29's firmware only stores the values (read), and gets them each time |
 | Last AP | Switches the radio off | |
 | Received frames | Attributed by address **and** by the VAP and station IDs of the PMAC header (byte 4, 5 low bits, and byte 5). No match: dropped | Intel kernel: `struct pmac_rx_hdr` (`datapath_api_gswip30.h`), `update_port_vap()`; vendor `mtlk_mmb_dcdp_rx()` |
 | Group keys | Station ID `0x1ff` on gen6b; the VAP is in the request descriptor | vendor `wave_core_get_all_sta_sid()` |
