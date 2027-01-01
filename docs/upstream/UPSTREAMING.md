@@ -3,7 +3,26 @@
 Maintainer's goal, 2026-12-22: as much of this project as possible should be able to join the community's. Rules read on 2026-12-22
 in [`openwrt/openwrt`](https://github.com/openwrt/openwrt) and [`openwrt/packages`](https://github.com/openwrt/packages). Read them again before each submission: they change.
 
-**Ready to read since 2026-12-23: seven patches, with what each one needs, and what the others need: [`upstream/patches/`](patches/README.md).** None has been sent.
+**Ready to read since 2026-12-23: seven patches, with what each one needs, and what the others need: [`upstream/patches/`](patches/README.md).** None has been sent. Which project gets what, in which order: [below](#the-projects-this-work-can-help).
+
+## The projects this work can help
+
+Asked by the maintainer on 2027-01-01. Each line was alive on that day. In the order of what it brings for the work it takes; the patches themselves, with what each one needs: [`patches/`](patches/README.md).
+
+| Project | Who it helps | What we can give | In which form, and what comes first |
+|---|---|---|---|
+| [openwrt/usteer](https://github.com/openwrt/usteer) | Everybody with several access points on OpenWrt: devices on `wpa_supplicant` ignore band steering and are cut off | One line, with its proof on a virtual machine | A pull request. Nothing else |
+| [mordesku's port](https://github.com/mordesku/openwrt-tp-link-ax50), which ours is built on | The owners of a TP-Link Archer AX50, and every board with the GRX350 and the WAV654 | Five small repairs of the driver, ready. Then, to talk over with its author: the second firmware (`gen6b`), U-APSD, the RTS threshold, more than 64 devices, a change of channel that the devices follow, buffers lost at a restart of the chip | Pull requests, one by one. What the i29 has measured goes with each. **The fake firmware** ([`mock/`](../../research/kernel-6.12/wave600-gen6b/mock/README.md)) may be worth more to them than the patches: it runs the driver without a router and finds what comes in the wrong order |
+| [NexeliaWRT](https://github.com/nexelia/NexeliaWRT) | The same router, on Linux 7.3 | The same five repairs: the driver has the same origin. We owe them three corrections | An issue with a link to what the port has taken, not the same pull request twice |
+| [openwrt/openwrt](https://github.com/openwrt/openwrt), `hostapd` and `wifi-scripts` | Every access point on OpenWrt: a new channel in the settings cuts the Wi-Fi for some seconds, where the devices could be told. And small ones: 3.4 MB of memory for a `wpa_supplicant` that nobody uses | [`hostapd-follow-channel.patch`](../../research/kernel-6.12/wifi-scripts/hostapd-follow-channel.patch), and the two lines of [`port/apply.sh`](../../research/kernel-6.12/port/apply.sh) for the second | To write again: both are for 25.12, and `main` has another `hostapd.uc` since. The first after E99 on the i29, without the switch of our image |
+| [openwrt/uci](https://github.com/openwrt/uci) | Every OpenWrt: a storage that is full can leave an empty settings file | [`uci/100`](../../research/kernel-6.12/uci/README.md), with its test | A pull request, after uci's own tests |
+| [openwrt/uhttpd](https://github.com/openwrt/uhttpd) | Every OpenWrt with a page | A limit on failed sign-ins | A question first: do they want it there |
+| Linux, `linux-mips` | Boards with several MIPS processors: a restart that hangs after one of them is stuck; a kernel that is not the same in two folders | `soc/989`, `soc/988` | Two patches by mail, after a look at the present `master` |
+| [grische's Linux for xRX500](https://github.com/grische/linux) | The FRITZ!Box with this processor, and the way of the chip into Linux | A report: the MIPS corrections run on a second board, for days. Our readings of the watchdog, the clock and the switch | A mail or an issue on OpenWrt's forum: that repository takes no issues |
+| The OpenWrt wiki and forum | The owners of an i29, and of the [Tenda TX9 Pro](https://forum.openwrt.org/t/tenda-tx9-grx500/137905), the closest board, where nobody has an image yet | The board, the pads of `J1`, the recovery by LAN1, the layout of the flash, how to install and to go back | Written by the maintainer in their own words: the forum removes what an AI has written |
+| Home Assistant, its community forum | Who has any OpenWrt access point and wants its devices in Home Assistant | The [alerts blueprint](../guides/HOME_ASSISTANT.md), and `i29-mqttd` as an example of a small program in C that announces itself by MQTT | After E30. The blueprint alone is useful without an i29 only if its sensors exist there: to say |
+
+**What stays here:** the files of Tenda, Intel and MaxLinear, and what was found in them beyond names and offsets; whatever touches the security of somebody's device ([the rule](../../AGENTS.md#1-never)); every address, name or log of a home.
 
 ## What can go where
 

@@ -12,9 +12,25 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `fleet` (E121), `acme` (E122), `night_channel` (E96), `radar` (E66); U-APSD (E97) is a parameter of the driver, and needs a restart.
+6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `fleet` (E121), `acme` (E122), `night_channel` (E96), `radar` (E66); three are parameters of the driver, in `/etc/modules.d/60-wave600-wifi`: `uapsd=1` (E97) and `beamforming=1` (E102), which need a restart, and `address_first=1` (E101).
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
+
+## In which order
+
+After the installation (E50). The agent is the one beside the i29, on its network, with the maintainer's word for the trials of that day; the rest is done in `/pro/` and with a phone. Each step can wait for another day, and each trial can be left out: what it opens then stays closed.
+
+| Step | Who | Which trials, in this order | What the house notices |
+|---|---|---|---|
+| **1. The day of the installation** | The agent | E1, E50, E89, E82 | The four minutes of the installation; the Wi-Fi, 5 s twice |
+| **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E85, E120, E123 | Nothing |
+| **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
+| **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
+| **5. Nights and days that go by** | Nobody | E96, E79, E49, E26, E105, E19, E15 | Nothing |
+| **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E100 | Cuts of some minutes |
+| **7. With something more** | The maintainer | A second i29: E103, E121. A domain at Cloudflare: E122. Home Assistant: E30. The NAS: E31 | Nothing |
+| **8. The long runs**, on the image that will be released | Nobody | [E60 to E65](#the-long-runs) | The last three |
+| **9. Last** | The maintainer, `J1` connected | [E48, E70 to E72](#last) | The whole i29, half an hour |
 
 **To hold a device on 2.4 GHz:** both bands have the same name, and `usteer` invites to 5 GHz a device heard at -60 dBm or better. Stop `usteer`, and refuse this one device on 5 GHz for 33 minutes: `ubus call hostapd.phy1-ap0 del_client`, with `ban_time` 2000000
 (milliseconds; **2400000 is ignored without an error**, check with `list_bans`). Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
