@@ -529,10 +529,12 @@ function M.applyFirmwareUpgrade(args, ctx)
 	end
 	os.execute(string.format("logger -t i29-upgrade 'starting sysupgrade sha256=%s keep_config=%s'; sync", want, tostring(args.keep_config ~= false)))
 	-- If it stops, the i29 goes on as before: the memory of the image is free again, and getFirmwareUpgrade says why. The lock
-	-- goes last: without it the rest is there. Nothing of it holds the output of this call: rpcd answers the page when that closes
-	os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >%s 2>&1 || { rc=$?; " ..
+	-- goes last: without it the rest is there. Nothing of it holds the output of this call: rpcd answers the page when that closes.
+	-- sysupgrade ends with an error when all goes well too: procd, which it has asked, becomes "upgraded" instead of answering.
+	-- The image must then stay: it is read later, once the programs are stopped (T267)
+	os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s >%s 2>&1 || { rc=$?; sleep 1; grep -qx upgraded %s/1/comm && exit; " ..
 		"logger -t i29-upgrade \"sysupgrade stopped with code $rc\"; echo \"i29rc=$rc\" >>%s; rm -f %s; rm -f %s; }) </dev/null >/dev/null 2>&1 &' ",
-		flag, FW_APPLY, FW_LOG, FW_LOG, FW_APPLY, O.FW_LOCK))
+		flag, FW_APPLY, FW_LOG, os.getenv("I29_PROC") or "/proc", FW_LOG, FW_APPLY, O.FW_LOCK))
 	return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
 end
 

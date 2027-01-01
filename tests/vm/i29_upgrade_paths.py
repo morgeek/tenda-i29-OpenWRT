@@ -281,6 +281,34 @@ def saved(password):
         return "none: %s" % e, e.read()
 
 
+def by_page(password, image):
+    """An image sent, checked and installed as the page does it (T267). "" or what was refused."""
+    import json
+    import ssl
+    import urllib.request
+    c = ssl.create_default_context()
+    c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+    sid = session(password)["result"][1]["ubus_rpc_session"]
+
+    def ask(path, body, kind):
+        q = urllib.request.Request("https://127.0.0.1:%d%s" % (v.HTTPS, path), body, {"Authorization": "Bearer " + sid, "Content-Type": kind})
+        with urllib.request.urlopen(q, context=c, timeout=300) as f:
+            return json.loads(f.read())
+
+    def call(method, args):
+        r = ask("/ubus", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "call", "params": [sid, "i29pro", method, args]}).encode(), "application/json")
+        return r["result"][1] if "result" in r and len(r["result"]) > 1 else r
+
+    r = ask("/cgi-bin/fw-upload", image, "application/octet-stream")
+    if r.get("ok"):
+        r = call("checkFirmwareImage", {"path": "/tmp/i29_fw_upload.bin"})
+    if r.get("ok") and r.get("sha256") == hashlib.sha256(image).hexdigest():
+        r = call("applyFirmwareUpgrade", {"path": "/tmp/i29_fw_upload.bin", "keep_config": True, "confirm": "FLASH_FIRMWARE", "sha256": r["sha256"]})
+        if r.get("ok") and r.get("scheduled"):
+            return ""
+    return repr(r)
+
+
 def redirected():
     """What the web server answers to a request over HTTP: (status, address it sends to)."""
     import http.client
@@ -437,15 +465,19 @@ def round612(d):
         check("main system, 0 attempt" in out, what + ": this start is confirmed to the guard", out)
 
     def upgrade(name, what, options):
-        m.ssh("cat > /tmp/i.bin", data=images[name], seconds=300)
-        rc, out = m.ssh("sysupgrade -T %s /tmp/i.bin; echo rc=$?" % options, seconds=300)
-        need("rc=0" in out, what + ": the running system accepts the image with %s" % options, out)
-        m.ssh("(sleep 1; sysupgrade %s /tmp/i.bin) >/dev/null 2>&1 </dev/null &" % options)
+        if options:
+            m.ssh("cat > /tmp/i.bin", data=images[name], seconds=300)
+            rc, out = m.ssh("sysupgrade -T %s /tmp/i.bin; echo rc=$?" % options, seconds=300)
+            need("rc=0" in out, what + ": the running system accepts the image with %s" % options, out)
+            m.ssh("(sleep 1; sysupgrade %s /tmp/i.bin) >/dev/null 2>&1 </dev/null &" % options)
+        else:
+            out = by_page(password, images[name])
+            need(out == "", what + ", from /pro/: the image is sent, checked and accepted", out)
         need(m.gone(400), what + ": written, then a restart", m.text())
         m.stop()
         with open(disk, "rb") as fh:
             fh.seek(0x410000)
-            need(fh.read(3 << 20) == images[name][:3 << 20], what + ": the image is in the flash")
+            need(fh.read(3 << 20) == images[name][:3 << 20], what + ": the image is in the flash", "\n".join(m.text().splitlines()[-12:]))
 
     try:
         start("the image on the i29")
@@ -466,7 +498,8 @@ def round612(d):
         rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images["old612"], seconds=300)
         need("rc=1" in out and refusal in out, "the way back without all the Wi-Fi files: refused, the i29 would have no Wi-Fi", out)
         m.ssh("tar -xf - -C /; sync", data=wifi)
-        upgrade("old612", "the way back", "-v")
+        m.ssh("rm -f /tmp/i.bin")
+        upgrade("old612", "the way back", "")                    # from the page of the new image: until T267 it erased the image before the writing
         start("the image of before")
         kept("the image of before", True)
     finally:
