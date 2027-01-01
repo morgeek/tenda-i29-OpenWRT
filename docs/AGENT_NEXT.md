@@ -25,7 +25,7 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 1. **The image of T265 on the i29** (`dev`, merged on 2027-01-01), on the maintainer's word, checksum compared before, [by SSH](guides/I29_TRIALS.md#to-install-an-image) because of D19. It holds everything of `026e9a6`. First the checks [with each new image](guides/I29_TRIALS.md#with-each-new-image), written in the hardware log as §67: a second copy of the settings closes D18 (E89). Then the buffers of the Wi-Fi chip (E88, T257: `tx_frames_late` is off at the start).
 2. **Its trials, E86 and E90 to E98:** what Tenda's system does and ours did not. What waits for its trial is in the image, closed, and is opened on the i29 itself: no image is built for that. What they show is corrected with T267 in the next image, **one image for all of it**.
 3. **The long runs** on that image, then **the release `v6.0.0`** with [`tools/make_release.py`](../tools/make_release.py), once the maintainer accepts what is missing in the [release criteria](STATUS.md#release-criteria).
-4. **One draft pull request, not to merge as it is: `#232` (`0063`, W22).** The address is compared before the memory is waited for. To rebase on `dev`: its red check is a mirror that did not answer once, corrected there since. Missing: a switch, off at the start ([rule 9](../AGENTS.md#3-how-to-work)), its row in the [README of the patches](../research/kernel-6.12/wave600-gen6b/README.md), and a measure before and after on the i29. `#233` was closed on the maintainer's word (2026-12-31): it asserted the defect that `datapath/0030` corrects.
+4. **No pull request waits.** `#232` (W22) was closed on the maintainer's word (2027-01-01): never measured, and without a switch. Its idea stays in the [plan](PLAN.md#without-the-router).
 5. **Without the router:** the other lines of [the plan](PLAN.md#without-the-router), in their order. What needs an answer first: [for the maintainer](PLAN.md#for-the-maintainer).
 
 Red in the CI at *"the main image starts with its own scripts"*? It may be G10. The check that failed is written on the page of the run; start the run again before looking for the cause in the code. **A push to a branch with an open pull request cancels its image build** and starts the two hours and a half again: group them.
@@ -36,4 +36,4 @@ Red in the CI at *"the main image starts with its own scripts"*? It may be G10. 
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T268, Wi-Fi patch `0075` (`0063` is the draft `#232`), packet path patch `0032`, trial E99, lines W33, S19, A61, U13 and G13. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T268, Wi-Fi patch `0075` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0032`, trial E99, lines W33, S19, A61, U13 and G13. A number that `docs/history/` has used is not free again.

@@ -1,7 +1,7 @@
 # wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0074`)
 
-**State (2026-12-31):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0062`
-([which image](../../../docs/STATUS.md#what-runs)); `0064` to `0074` wait for the next one, and `0063` is a draft (`#232`). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. No crash of the firmware by itself since image 15.
+**State (2027-01-01):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs there since 2026-12-20, on both bands, and the installed image holds all of `0001` to `0070`
+([which image](../../../docs/STATUS.md#what-runs)); `0071` to `0074` wait for the next one. There is no `0063`: a draft, closed (`#232`, W22). § = a section of the [hardware log](../../../docs/reference/HW_FINDINGS_2026-12-20.md). What was measured: [`STATUS.md`](../../../docs/STATUS.md) and its sections of the hardware log. Since image 15 the firmware has crashed by itself once, on `db6d62e` (D17, §65).
 Open defects and release criteria: [`docs/STATUS.md`](../../../docs/STATUS.md) ; what Tenda's Wi-Fi did and ours does: [`docs/history/WIFI_6.12_PARITY.md`](../../../docs/history/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
