@@ -813,7 +813,8 @@ function O.caps()
 		air_stats    = false, -- no noise, airtime, SNR nor retries from the wave600 driver
 		updates      = false, -- the published release is still the image of Tenda's 4.9 system
 		tx_scale     = false, -- one power control, the limit card
-		snmp         = O.has_cmd("snmpd"),
+		-- E120. Where it is on, always: to turn it off
+		snmp         = O.has_cmd("mini-snmpd") and (O.on_trial("snmp") or (readfile("/etc/config/mini_snmpd") or ""):find("enabled '1'", 1, true) ~= nil),
 		acme         = O.has_cmd("i29acme"), -- the fleet too: it asks the other i29 through it
 		-- i29-auto-channel waits for its trial (F4). Shown where it is on too, to turn it off
 		night_channel = O.on_trial("night_channel") or (readfile("/etc/i29pro_autochannel.conf") or ""):find("enable=1", 1, true) ~= nil,
@@ -3365,9 +3366,9 @@ methods.setLoadBalance = {
 }
 
 methods.setSnmpConfig = {
-	args = { enabled = "boolean", sys_name = "string", sys_location = "string", ro_community = "string" },
+	args = { enabled = "boolean", description = "string", sys_location = "string", ro_community = "string" },
 	call = function(args)
-		return O.load_mod("ext_methods").setSnmpConfig(args, { exec_out = exec_out })
+		return O.load_mod("ext_methods").setSnmpConfig(args, { O = O, fs = fs, exec_out = exec_out, shq = shq })
 	end
 }
 

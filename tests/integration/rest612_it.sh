@@ -27,7 +27,7 @@ P=/usr/libexec/rpcd/i29pro
 cp "${PLUGIN:-$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro}" $P; chmod 755 $P
 cp "$SRC"/luci-app-i29-pro/usr/libexec/i29pro/*.lua /usr/libexec/i29pro/; chmod 644 /usr/libexec/i29pro/*.lua
 rm -f /bin/ubus
-for s in uhttpd cron snmpd; do printf '#!/bin/sh\necho "%s $*" >> /tmp/did\n' $s > /etc/init.d/$s; done
+for s in uhttpd cron mini_snmpd; do printf '#!/bin/sh\necho "%s $*" >> /tmp/did\n' $s > /etc/init.d/$s; done
 printf '#!/bin/sh\necho "ubus $*" >> /tmp/did\n' > /bin/ubus
 chmod 755 /etc/init.d/* /bin/ubus
 printf "config system\n\toption hostname 'i29'\n" > /etc/config/system
@@ -160,13 +160,30 @@ case "$r" in *"- 	option ssid 'Home'"*"+ 	option ssid 'House'"*|*"- \\toption ss
 case "$r" in *secret-key*) ko "a password is shown" ;; *) ok "no password is shown" ;; esac
 
 echo "=== SNMP"
-no "$(call setSnmpConfig '{"enabled":true}')" "the program is not in the image: said"
-yes "$(call setSnmpConfig '{"enabled":false}')" "off can always be said"
-printf '#!/bin/sh\n' > /usr/sbin/snmpd; chmod 755 /usr/sbin/snmpd
-printf "config agent\n\toption agentaddress UDP:161\n\nconfig system\n\toption sysName x\n\nconfig com2sec public\n\toption community public\n" > /etc/config/snmpd
-yes "$(call setSnmpConfig "{\"enabled\":true,\"sys_name\":\"i29'; reboot\",\"sys_location\":\"hall\",\"ro_community\":\"house\"}")" "with the program: saved"
-[ "$(uci get snmpd.@agent[0].enabled) $(uci get snmpd.@system[0].sysName) $(uci get snmpd.public.community)" = "1 i29 reboot house" ] && ok "the quotes are taken out" || ko "$(uci show snmpd)"
-did "snmpd restart" && ok "it starts again" || ko "no restart"
+W='"enabled":true,"description":"i29'"'"'; reboot","sys_location":"hall","ro_community"'
+no "$(call setSnmpConfig "{$W:\"house-word\"}")" "closed until its trial: refused"
+echo snmp > /etc/i29pro_trials.conf
+no "$(call setSnmpConfig "{$W:\"house-word\"}")" "the program is not in the image: refused"
+printf '#!/bin/sh\n' > /usr/sbin/mini-snmpd; chmod 755 /usr/sbin/mini-snmpd
+cp "$SRC/research/kernel-6.12/files/etc/config/mini_snmpd" /etc/config/mini_snmpd
+r=$(call getExtendedStatus)
+[ "$(field "$r" snmp.installed) $(field "$r" snmp.enabled) [$(field "$r" snmp.ro_community)]" = "true false []" ] && ok "in the image: off, and without a community" || ko "$(field "$r" snmp)"
+for c in "" public private seven_7 "with space" "house'; reboot" 123456789012345678901234567890123; do
+	no "$(call setSnmpConfig "{$W:\"$c\"}")" "community '$c': refused"
+done
+grep -q "enabled '0'" /etc/config/mini_snmpd && ok "nothing was written" || ko "$(cat /etc/config/mini_snmpd)"
+yes "$(call setSnmpConfig "{$W:\"house-word\"}")" "a good one: saved"
+[ "$(uci get mini_snmpd.default.enabled) $(uci get mini_snmpd.default.description) $(uci get mini_snmpd.default.location) $(uci get mini_snmpd.default.community)" = "1 i29 reboot hall house-word" ] && ok "the quotes are taken out" || ko "$(uci show mini_snmpd)"
+did "mini_snmpd reload" && ok "the service reads it again" || ko "no reload"
+r=$(call getExtendedStatus)
+[ "$(field "$r" snmp.enabled) $(field "$r" snmp.ro_community)" = "true house-word" ] && ok "read back" || ko "$(field "$r" snmp)"
+rm -f /etc/i29pro_trials.conf /tmp/i29_slow.json; call getStatus > /tmp/st; grep -q '"snmp":true' /tmp/st && ok "on, and the trial closed: the card stays, to turn it off" || ko "no card any more"
+yes "$(call setSnmpConfig '{"enabled":false}')" "turned off"
+call getStatus > /tmp/st; grep -q '"snmp":false' /tmp/st && ok "then the card goes" || ko "the card stays"
+rm /etc/config/mini_snmpd
+yes "$(call setSnmpConfig '{"enabled":false}')" "off, without a community, and without the file"
+[ "$(uci get mini_snmpd.default.enabled)" = 0 ] && ok "the file is made again" || ko "$(uci show mini_snmpd)"
+rm -f /etc/i29pro_trials.conf /usr/sbin/mini-snmpd
 
 echo "=== logs and programs"
 cp -P /sbin/logread /tmp/logread.real

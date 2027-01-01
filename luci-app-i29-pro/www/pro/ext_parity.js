@@ -97,9 +97,9 @@
         }
         if (r.snmp && !editing('snmp-form')) {
           $('snmp-en').checked = !!r.snmp.enabled;
-          if (r.snmp.sys_name) $('snmp-name').value = r.snmp.sys_name;
-          if (r.snmp.sys_location) $('snmp-loc').value = r.snmp.sys_location;
-          if (r.snmp.ro_community) $('snmp-comm').value = r.snmp.ro_community;
+          if (r.snmp.description != null) $('snmp-name').value = r.snmp.description;
+          if (r.snmp.sys_location != null) $('snmp-loc').value = r.snmp.sys_location;
+          if (r.snmp.ro_community != null) $('snmp-comm').value = r.snmp.ro_community;
         }
         if (r.sta_bridge && !editing('sta-form')) {
           $('sta-en').checked = !!r.sta_bridge.enabled;
@@ -343,7 +343,7 @@
     if ($('snmp-form')) {
       $('snmp-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        callApi('setSnmpConfig', { enabled: $('snmp-en').checked, sys_name: $('snmp-name').value.trim(), sys_location: $('snmp-loc').value.trim(), ro_community: $('snmp-comm').value.trim() }).then(function (r) {
+        callApi('setSnmpConfig', { enabled: $('snmp-en').checked, description: $('snmp-name').value.trim(), sys_location: $('snmp-loc').value.trim(), ro_community: $('snmp-comm').value.trim() }).then(function (r) {
           if (r.ok) saved('snmp-form');
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
         });

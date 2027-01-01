@@ -1358,11 +1358,12 @@
             </article>
           </div>
           <article class="card" data-cap="snmp">
-            <h2 data-cap="snmp">SNMP</h2>
+            <h2 data-untried data-cap="snmp">SNMP</h2>
+            <p class="muted" data-cap="snmp" data-i18n="ext_snmp_hint">For a monitoring program on your network: uptime, memory, load, storage and traffic of each interface. Read only, from your network only, SNMP v2c on UDP port 161. The community (8 to 32 letters, digits, - or _) travels in clear: use it nowhere else.</p>
             <form id="snmp-form" class="guest-grid" data-cap="snmp">
-              <label class="field"><span data-i18n="ext_snmp_name">SNMP System Name</span><input id="snmp-name" type="text" maxlength="48" value="i29"></label>
+              <label class="field"><span data-i18n="ext_snmp_name">Description</span><input id="snmp-name" type="text" maxlength="64" value="i29 Pro"></label>
               <label class="field"><span data-i18n="ext_snmp_loc">Location</span><input id="snmp-loc" type="text" maxlength="64"></label>
-              <label class="field"><span data-i18n="ext_snmp_comm">RO Community</span><input id="snmp-comm" type="text" maxlength="32" value="public"></label>
+              <label class="field"><span data-i18n="ext_snmp_comm">Community (read only)</span><input id="snmp-comm" type="text" minlength="8" maxlength="32" pattern="[A-Za-z0-9_\-]{8,32}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
               <div class="row-gap">
                 <label class="check-lbl"><input id="snmp-en" type="checkbox"> <span data-i18n="ext_snmp_en">Enable SNMP</span></label>
                 <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>

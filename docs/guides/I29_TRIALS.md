@@ -12,7 +12,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `night_channel` (E96), `radar` (E66); U-APSD (E97) is a parameter of the driver, and needs a restart.
+6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `night_channel` (E96), `radar` (E66); U-APSD (E97) is a parameter of the driver, and needs a restart.
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
 
@@ -67,6 +67,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | The Wi-Fi of a device over seven days | Nothing: an image of T268 | E105 |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
+| SNMP (hidden) | Nothing | E120 |
 | Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
@@ -130,6 +131,7 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 | **E78** | A large file through `copy_prepare`, below | S15 |
 | **E79** | The signal of a phone that walks away while it downloads, and the failed frames of a device that does nothing, below | T163, W23 |
 | **E85** | A scan with the byte of Intel's driver, below | W24 |
+| **E120** | SNMP, below. An image with `mini_snmpd` | F7b |
 
 **E2.** One line every five minutes, kept by the computer. The computer must not go to sleep (`caffeinate -i` in front, on a Mac):
 
@@ -243,6 +245,25 @@ cat $P; dmesg | grep -cE 'APP_FATAL|RECOVERY'                                   
 ```
 
 Three networks or more with 1, one or none with 0: it is the answer, 1 becomes the default and F4 can start. The same with both: 0 stays, W24 looks elsewhere. If the number of `APP_FATAL` moves, stop there. The names of the neighbours are not written down.
+
+**E120.** From a Linux machine of the house with `snmpget` (`apt install snmp` on Debian, `apk add net-snmp-tools` on Alpine, in a container of the NAS too). `house-word_1` stands for a community of your choice, which is not a password of anything else: it travels in clear.
+
+```sh
+ssh root@ROUTER 'echo snmp >> /etc/i29pro_trials.conf'           # then load /pro/ again
+ssh root@ROUTER 'pidof mini-snmpd'                               # nothing: it is off
+```
+
+In `/pro/`, *System & Startup*, *SNMP*: the community, *Enable SNMP*, *Apply*. Then from the other machine:
+
+```sh
+snmpget -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.1.5.0 .1.3.6.1.2.1.1.3.0     # the name and the uptime
+snmpwalk -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.2.2.1.2       # the interfaces: br-lan, lan0, lan1, the networks
+snmpwalk -v 2c -c house-word_1 ROUTER .1.3.6.1.2.1.2.2.1.10      # the bytes received by each: twice, they go up
+snmpget -v 2c -c another-word ROUTER .1.3.6.1.2.1.1.5.0          # an error, no value
+ssh root@ROUTER 'grep VmRSS /proc/$(pidof mini-snmpd)/status'    # about 1,000 kB
+```
+
+The first command from a phone or a computer of a guest network gets no answer. After a restart of the i29 the readings are there again. The way back: the box off, *Apply*; `pidof mini-snmpd` prints nothing.
 
 ## On any image, not during a watch
 
@@ -681,4 +702,5 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
 - **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96, and those of E97 for U-APSD, its line written before the start. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
+- **In a container with OpenWrt 25.12 started by its own init:** the commands of E120 (`tests/integration/snmp612_it.sh`).
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

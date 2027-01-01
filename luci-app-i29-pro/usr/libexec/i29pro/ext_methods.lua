@@ -102,13 +102,14 @@ function M.getExtendedStatus(ctx)
 		max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or O.MAX_STA,
 		kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
 	}
-	local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
+	local snmp_raw = exec_out("uci show mini_snmpd 2>/dev/null")
 	local snmp = {
-		installed    = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= ""),
-		enabled      = (unquote(snmp_raw:match("snmpd%.@agent%[0%]%.enabled=([^\n]+)")) == "1"),
-		sys_name     = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysName=([^\n]+)")),
-		sys_location = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysLocation=([^\n]+)")),
-		ro_community = O.may_call(ctx.sid, "setSnmpConfig") and unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)")) or nil
+		installed    = O.has_cmd("mini-snmpd"),
+		enabled      = unquote(snmp_raw:match("mini_snmpd%.default%.enabled=([^\n]+)")) == "1",
+		running      = exec_out("pidof mini-snmpd 2>/dev/null"):match("%d") ~= nil,
+		description  = unquote(snmp_raw:match("mini_snmpd%.default%.description=([^\n]+)")),
+		sys_location = unquote(snmp_raw:match("mini_snmpd%.default%.location=([^\n]+)")),
+		ro_community = O.may_call(ctx.sid, "setSnmpConfig") and unquote(snmp_raw:match("mini_snmpd%.default%.community=([^\n]+)")) or nil
 	}
 	local sta_bridge = {
 		wpa_supplicant = (exec_out("pidof wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
@@ -665,26 +666,25 @@ function M.setLoadBalance(args, ctx)
 	return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi }
 end
 
+-- SNMP, read only, from the network "lan" only (/etc/init.d/mini_snmpd). The community goes in clear on the network, and anyone who has
+-- it reads the traffic of the i29: none is proposed, and the two that every program tries first are refused.
 function M.setSnmpConfig(args, ctx)
-	local exec_out = ctx.exec_out
+	local O, exec_out = ctx.O, ctx.exec_out
 	local en = (args.enabled == true)
-	local name = tostring(args.sys_name or "i29"):gsub("[^%w%-%._ ]", ""):sub(1, 48)
-	local loc  = tostring(args.sys_location or ""):gsub("[^%w%-%._ ]", ""):sub(1, 64)
-	local comm = tostring(args.ro_community or "public"):gsub("[^%w%-%_]", ""):sub(1, 32)
-	if comm == "" then comm = "public" end
-	local installed = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= "")
-	if en and not installed then
-		return { ok = false, installed = false, error = "snmpd binary not installed (free flash or rebuild firmware first)" }
+	local function text(v) return (tostring(v or ""):gsub("[^%w%-%._ ]", ""):sub(1, 64)) end
+	local comm = tostring(args.ro_community or "")
+	if en and not O.caps().snmp then return { ok = false, installed = O.has_cmd("mini-snmpd"), error = "SNMP is not available on this image" } end
+	if (en or comm ~= "") and (#comm < 8 or #comm > 32 or comm:find("[^%w_%-]")) then
+		return { ok = false, error = "Choose a community: 8 to 32 letters, digits, - or _" }
 	end
-	if installed then
-		exec_out(string.format(
-			"uci set snmpd.@agent[0].enabled='%s' && uci set snmpd.@system[0].sysName='%s' && " ..
-			"uci set snmpd.@system[0].sysLocation='%s' && uci set snmpd.public.community='%s' && uci commit snmpd",
-			en and "1" or "0", name, loc, comm
-		))
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/snmpd restart >/dev/null 2>&1 </dev/null &")
+	local cmds = { "{ uci -q get mini_snmpd.default >/dev/null || { touch /etc/config/mini_snmpd && uci set mini_snmpd.default=mini_snmpd; }; }" }
+	for _, o in ipairs({ { "enabled", en and "1" or "0" }, { "description", text(args.description) }, { "location", text(args.sys_location) }, { "community", comm } }) do
+		cmds[#cmds + 1] = "uci set mini_snmpd.default." .. o[1] .. "=" .. ctx.shq(o[2])
 	end
-	return { ok = true, installed = installed, enabled = en, sys_name = name, sys_location = loc, ro_community = comm }
+	exec_out("sh -c " .. ctx.shq(table.concat(cmds, " && ") .. " && uci commit mini_snmpd"))
+	ctx.fs.remove("/tmp/i29_slow.json")
+	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/mini_snmpd reload >/dev/null 2>&1 </dev/null &")
+	return { ok = true, installed = true, enabled = en, description = text(args.description), sys_location = text(args.sys_location), ro_community = comm }
 end
 
 function M.setStaBridge(args, ctx)

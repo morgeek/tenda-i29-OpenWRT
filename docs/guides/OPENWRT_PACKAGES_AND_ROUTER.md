@@ -9,7 +9,7 @@ What is known for the lines F2, F7, F10, F12, W5 and W6 of [the plan](../PLAN.md
 - **What installs:** programs of `mips_mips32` (`nano`, `tcpdump`, `mtr`, `curl`, `mini-snmpd`...). The image points its list there by itself ([`98-i29-apk-feeds`](../../research/kernel-6.12/files/etc/uci-defaults/98-i29-apk-feeds)), and the CI installs one in a virtual machine. On the i29: the signature is good and `mini_snmpd` resolves, nothing has been installed yet. **Not `mips_24kc`:** it is compiled with MIPS16, which this processor does not have, and its programs stop with `Bus error`.
 - **Do not type `apk upgrade`.** It would replace 7 packages (T227, simulated on the i29): our corrected `usteer`, and `iperf3`, `libmosquitto-nossl`, `luci-lib-jsonc`, `luci-lib-nixio`, `libcares`, `libiperf3`. The C library and the kernel are not touched. Install one package at a time.
 - **What cannot come from there:** a kernel module (`kmod-*`), since OpenWrt has no build for this chip: it must come from our CI. Nor a program that needs `bpf()`: `CONFIG_BPF_SYSCALL` is off in [`config-i29-trim`](../../research/kernel-6.12/config-i29-trim).
-- **SNMP (F7b):** `/pro/` has the card and hides it until `snmpd` is there. Read only, and from the LAN only.
+- **SNMP (F7b):** `mini_snmpd` is in the image, off, with our own settings and start script: read only, from the LAN only, v2c. Nothing to install ([E120](I29_TRIALS.md)). `snmpd`, which has v3, would take 322 KB of the flash in place of 29.
 
 ## 2. A read-only account
 

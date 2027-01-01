@@ -577,13 +577,15 @@
     utc: '+0000', tz: 'GMT0',
     lb: { enabled: false, max_clients: 64, kick_below_rssi: -82 },
     rates: {},
-    cpu: 'default'
+    cpu: 'default',
+    snmp: { installed: true, enabled: false, running: false, description: 'i29 Pro', sys_location: '', ro_community: '' }
   };
   // &demo_trials=1: what a trial opens (a line in /etc/i29pro_trials.conf, a parameter of the driver)
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country'].forEach(function (c) { OW.caps[c] = true; });
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country', 'snmp'].forEach(function (c) { OW.caps[c] = true; });
   var ROUTER = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1 };   // what a router has
   var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
+    if (m === 'setSnmpConfig' && OW.caps.snmp) { window.lastSnmp = a; OW.snmp = { installed: true, enabled: !!a.enabled, running: !!a.enabled, description: a.description, sys_location: a.sys_location, ro_community: a.ro_community }; return a.enabled && !a.ro_community ? { ok: false, error: 'Choose a community: 8 to 32 letters, digits, - or _' } : { ok: true }; }
     if (m === 'getStatus') { OW.caps.router_on = modeNow === 'router'; OW.caps.ap_on = !OW.caps.router_on; }
     if (REFUSED[m] && !(modeNow === 'router' && ROUTER[m])) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
@@ -594,7 +596,7 @@
     if (m === 'setLoadBalance') { OW.lb = { enabled: !!a.enabled, max_clients: a.max_clients, kick_below_rssi: a.kick_below_rssi }; return { ok: true }; }
     if (m === 'getQosConfig') return { ok: true, nets: OW.rates };
     if (m === 'setQosConfig') { OW.rates[a.section] = { down_kbps: a.down_kbps, up_kbps: a.up_kbps, dev_down_kbps: a.dev_down_kbps, dev_up_kbps: a.dev_up_kbps, on_air: a.section !== 'radio0_1', live: a.section !== 'radio0_1' }; window.lastRates = a; return { ok: true, section: a.section }; }
-    if (m === 'getExtendedStatus') return { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
+    if (m === 'getExtendedStatus') return { guest_iso: Object.assign({}, guestIso), conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb, snmp: OW.snmp };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (m === 'setWifiTuning') window.lastTuning = a;

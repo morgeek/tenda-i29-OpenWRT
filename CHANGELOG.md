@@ -52,4 +52,5 @@ Direction (maintainer, 2026-12-21): all development and validation tasks for Lin
   - **Corrected:** the automatic channel at night, which could never change anything (hidden still, E96); RADIUS, whose network got its former passphrase back when something else was saved (E98); the way back of the guard, which left out the isolation of the guests and the lists of keys; the Wi-Fi chip is stopped before its memory goes back (`0073`).
   - **A release** can hold the Wi-Fi files in its images (`make_release.py --wifi`). They are never in Git.
   - **Out:** what was left of the 4.9 system in `i29prod`, the plugin, the page, `/cgi-bin/metrics`, the Grafana board, the tools and the fixtures. `/pro/` loses its PPA tile and texts, `i29prod` 1,300 lines.
+- **2027-01-01, SNMP (T268, F7b).** `mini_snmpd` is in the image: uptime, memory, load, storage and traffic of each interface for a monitoring program of the house. Off at the start, without a community: `/pro/` asks for one. Read only, from the LAN only, closed until its trial (E120).
 - The 4.9 system, until v4.3.0: [`docs/history/CHANGELOG_4.9.md`](docs/history/CHANGELOG_4.9.md).

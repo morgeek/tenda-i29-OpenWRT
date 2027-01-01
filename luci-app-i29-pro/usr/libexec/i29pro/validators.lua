@@ -92,7 +92,7 @@ function M.redact_cfg_line(l)
 	local opt = l:match("^%s*option%s+([%w_]+)%s+")
 	if opt then
 		local lo = opt:lower()
-		if lo == "key" or lo == "password" or lo == "secret" or lo == "token"
+		if lo == "key" or lo == "password" or lo == "secret" or lo == "token" or lo == "community"
 			or lo:match("_key$") or lo:match("_password$") or lo:match("_secret$") or lo:match("_token$")
 			or lo:find("passphrase", 1, true) then
 			return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))

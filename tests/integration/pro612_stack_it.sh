@@ -92,7 +92,7 @@ grep -q '"platform":"owrt"' /tmp/st && ok "the plugin runs as the 6.12 one" || k
 
 echo "=== the read-only role"
 printf "\nconfig login\n\toption username 'viewer'\n\toption password '%s'\n\tlist read 'luci-app-i29-pro-viewer'\n" "$(uhttpd -m View-pass-1)" >> /etc/config/rpcd
-printf "config com2sec 'public'\n\toption community 'bench-word'\n" > /etc/config/snmpd
+printf "config mini_snmpd 'default'\n\toption community 'bench-word'\n" > /etc/config/mini_snmpd
 mkdir -p /etc/crontabs; echo '0 4 * * 0 /usr/bin/bench-job' > /etc/crontabs/root
 killall rpcd; sleep 1; rpcd & sleep 1
 SID=$(login)

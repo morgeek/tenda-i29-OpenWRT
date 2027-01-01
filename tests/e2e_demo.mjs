@@ -988,6 +988,19 @@ async function main() {
     const opened = await oCtx.newPage();
     opened.on('pageerror', (x) => pageErrs.push('owrt, trials: ' + x.message));
     await opened.goto(baseUrl + '?owrt=1&demo_trials=1', { waitUntil: 'networkidle' });
+    // SNMP (F7b): nothing is proposed as a community, and a short one does not leave the page
+    await opened.click('.nav-btn[data-tab="system"]');
+    await opened.locator('#snmp-form').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await opened.inputValue('#snmp-comm'), '', 'SNMP: a community is proposed');
+    const snmpSent = () => opened.evaluate(() => window.lastSnmp || null);
+    await opened.check('#snmp-en');
+    await opened.fill('#snmp-comm', 'public');
+    await opened.click('#snmp-form button[type=submit]');
+    assert.equal(await snmpSent(), null, 'SNMP: a short community was sent');
+    await opened.fill('#snmp-comm', 'house-word_1');
+    await opened.click('#snmp-form button[type=submit]');
+    await opened.waitForFunction(() => window.lastSnmp, null, { timeout: 5000 });
+    assert.deepEqual(await snmpSent(), { enabled: true, description: 'i29 Pro', sys_location: '', ro_community: 'house-word_1' }, 'SNMP: what the page sends');
     await opened.click('.nav-btn[data-tab="wifi"]');
     await opened.click('#wsub-tab-ssids');
     const widths = () => opened.locator('#rcfg-ht option:not([disabled])').evaluateAll((e) => e.map((x) => x.value));
