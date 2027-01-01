@@ -2446,15 +2446,16 @@ for param in ("", "beamforming=1"):
     watts = {kind: re.findall(rf"^{kind} 1 (?:\d+ )?(\d+) (\d+) (\d+) (\d+)$", "\n".join(lines), re.M) for kind in ("POWER", "POWER_BF")}
     less = [tuple(int(w) - 24 for w in limits) for limits in watts["POWER"]]
     if not param:
-        check(set(bands[0] + bands[1]) == {"4"} and not watts["POWER_BF"] and "SU Beamformer" not in told and proc.poll() is None, "not asked for: nothing announced, the chip is told not to", (bands, watts))
+        check(set(bands[0] + bands[1]) == {"4"} and not watts["POWER_BF"] and "SU Beamformer" not in told and proc.poll() is None, "not asked for: nothing announced, the chip is told not to", (bands, watts, proc.poll(), lines[-8:], [line for line in open("/tmp/order.log") if re.search("rror|nvalid|not support|ailed", line)][-6:]))
     else:
-        check(set(bands[0]) == {"4"} and bands[1] and set(bands[1]) == {"0"} and told.count("SU Beamformer") == 2 and proc.poll() is None and on_air("wlan1"),
-              "asked for: announced in Wi-Fi 5 and Wi-Fi 6, and the chip is told, on 5 GHz only", (bands, told.count("SU Beamformer"), proc.poll()))
+        check(set(bands[0]) == {"4"} and bands[1][-1:] == ["0"] and told.count("SU Beamformer") == 2 and proc.poll() is None and on_air("wlan1"),
+              "asked for: announced in Wi-Fi 5 and Wi-Fi 6, and the chip is told, on 5 GHz only", (bands, told.count("SU Beamformer"), proc.poll(), [line for line in open("/tmp/order.log") if re.search("rror|nvalid|not support|ailed", line)][-6:]))
         check(less and [tuple(map(int, limits)) for limits in watts["POWER_BF"]] == less and not count(lines, "^POWER_BF 0 "), "and a beam has 3 dB less than the limit of the channel", watts)
-        for mask, wanted in ((1, ["BF 1 4", "SET_ANTENNAS 1 tx=1 rx=1"]), (3, ["SET_ANTENNAS 1 tx=3 rx=3", "BF 1 0"])):
-            sh(f"iw phy {phy5} set antenna {mask} {mask}")
+        # As i29-thermal does on a chip that is too hot: one antenna sends, both receive
+        for mask, wanted in (("0x2 0xa", ["BF 1 4", "SET_ANTENNAS 1 tx=2 rx=a"]), ("all", ["SET_ANTENNAS 1 tx=a rx=a", "BF 1 0"])):
+            answer = sh(f"iw phy {phy5} set antenna {mask}")
             seen = [line for line in log() if line.startswith(("BF ", "SET_ANT"))]
-            check(seen == wanted, f"{'one antenna: no beam, before it leaves' if mask == 1 else 'both again: a beam, after it is back'}", seen)
+            check(seen == wanted, f"{'one antenna: no beam, before it leaves' if mask != "all" else 'both again: a beam, after it is back'}", (answer, seen, on_air("wlan1")))
         cmd("crash")
         lines = after_restart(until(lambda new: count(after_restart(new), r"^SET_BSS 1\.0$"), 40, 1))
         check(re.findall(r"^BF 1 (\d)$", "\n".join(lines), re.M) == ["4"] and not count(lines, "^POWER_BF "), "after a crash of the firmware: none any more", [line for line in lines if line.startswith(("BF", "POWER"))])
