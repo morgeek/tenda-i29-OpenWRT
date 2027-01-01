@@ -28,7 +28,7 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
 | **5. Nights and days that go by** | Nobody | E96, E79, E49, E26, E105, E19, E15 | Nothing |
 | **6. When nobody needs the network** | The maintainer, `J1` connected, the agent | E66, E88, E95, E6, E18, E100, E130 | Cuts of some minutes |
-| **7. With something more** | The maintainer | A second i29: E103, E121. A domain at Cloudflare: E122. Home Assistant: E30. The NAS: E31 | Nothing |
+| **7. With something more** | The maintainer | A second i29: E103, E121. A domain at Cloudflare: E122. Home Assistant: E30. The NAS: E31. An i29 that still has Tenda's system, with the console: E110 | Nothing |
 | **8. The long runs**, on the image that will be released | Nobody | [E60 to E65](#the-long-runs) | The last three |
 | **9. Last** | The maintainer, `J1` connected | [E48, E70 to E72](#last) | The whole i29, half an hour |
 
@@ -789,7 +789,9 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **On a virtual machine** with OpenWrt 25.12, `/pro/` and simulated radios, a false Wi-Fi chip for the recoveries: `run_log.sh`, `cold_boots.sh`, the commands of E6, E16, E18, E49, E66 (with a radar made up after 40 s on channel 52). For E18, the simulated client was sent away and came back.
 - **On the same machine, with a client on a third simulated radio:** the commands of E98 and the tuning of E97 (`tests/vm/wifi612_vm.py --settings`).
 - **On the same machine, with a third radio as the access point of a neighbour:** the commands of E130 (`tests/vm/client612_vm.py`, which reads them here).
-- **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`).
+- **On the same machine, with a second access point as the other i29:** the walk of E103 during a stream of pings, and its line of the log (`tests/vm/wifi612_vm.py --roaming`).
+- **On the same machine, with a client:** the change of channel of E99 (`tests/vm/wifi612_vm.py --channel`).
+- **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`), and for E100 a power cut before the *Confirm* and after it (`--mode`).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
