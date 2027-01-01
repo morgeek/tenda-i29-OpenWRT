@@ -128,6 +128,7 @@ static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radi
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool fw_runs = true;	/* it reads and writes the memory of the driver by itself, until it is held in reset */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
+static u32 fw_resets;		/* how often it was held in reset */
 
 /*
  * State of a VAP in the i29's firmware 6.1.1.72 (upper processor, read on 2026-12-22). A request in the wrong state is
@@ -1298,6 +1299,8 @@ static void mock_cal(struct wave600_cal *cal)
 	cal->parsed = true;
 }
 
+static void fw_rings_empty(void);
+
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 {
 	WRITE_ONCE(fw_runs, false);
@@ -1316,6 +1319,8 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	memset(eapol_out, 0, sizeof(eapol_out));
 	memset(sids_out, 0, sizeof(sids_out));
 	rings_old = true;
+	fw_resets++;
+	fw_rings_empty();
 	mutex_unlock(&mock_lock);
 	pd_reset();
 }
@@ -1353,6 +1358,17 @@ static void ring_done(struct wave600_dma_ring *r, u32 n)
 	__raw_writel(0, r->out_cntr);
 	__raw_writel(n, r->out_status);
 	spin_unlock_irqrestore(&ring_lock, flags);
+}
+
+/* A firmware that starts has handed over nothing: a frame of before waited for the driver in rings that it had emptied */
+static void fw_rings_empty(void)
+{
+	struct wave600_dma_ring *r[] = { &mdev->dma.tx, &mdev->dma.rx, &mdev->dma.mgmt_tx, &mdev->dma.mgmt_rx };
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(r); i++)
+		if (r[i]->out_status)
+			ring_done(r[i], 0);
 }
 
 /*
@@ -1562,11 +1578,12 @@ static int fw_receive_one(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, co
 	u32 *ptr = mgmt ? &mrx_ptr : &rx_ptr, *bd = mgmt ? &mrx_bd : &rx_bd;
 	struct wave600_dma_buf *buf;
 	struct wave600_host_dsc *hd;
-	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid);
+	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid), resets;
 
 	if (len > 1500)
 		return -EINVAL;
 	mutex_lock(&mock_lock);		/* against the reset, which puts the pointers back at the start */
+	resets = fw_resets;
 	if (!fw_listens() || !fw[radio & 1].on) {
 		mutex_unlock(&mock_lock);
 		return 0;
@@ -1593,7 +1610,8 @@ static int fw_receive_one(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, co
 	ring_done(r, 1);
 	mutex_unlock(&mock_lock);
 	fw_poll();
-	if (__raw_readl(r->out_cntr) != 1 && fw_listens())
+	/* A whole restart fits in that time when this thread has to wait for a processor: the frame is gone with the rings of before */
+	if (__raw_readl(r->out_cntr) != 1 && fw_listens() && READ_ONCE(fw_resets) == resets)
 		violation("receive ring: %u descriptors acknowledged", __raw_readl(r->out_cntr));
 	ring_done(r, 0);
 	return 0;

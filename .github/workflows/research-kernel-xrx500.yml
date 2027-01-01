@@ -373,7 +373,9 @@ jobs:
           { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
 
+      # The gates after this step do not wait for each other: one run says all that is wrong, not the first thing only (T268).
       - name: Build the rescue system (for the flash, and for a trial from RAM)
+        id: rescue
         run: |
           mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
           curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 || \
@@ -390,6 +392,7 @@ jobs:
           (cd "$RUNNER_TEMP/images/rescue" && sha256sum rescue.img rescue-ram.bin > SHA256SUMS)
 
       - name: Gate - the rescue system on a virtual machine (logins, repair, and no write at all in the trial from RAM)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client || \
             { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client; }
@@ -400,6 +403,7 @@ jobs:
           { echo; echo "## Rescue system on a virtual machine"; echo; echo '```'; cat "$RUNNER_TEMP/rescue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - a processor too hot or stuck restarts the i29 (two virtual machines, critical temperature and lockup options)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           timeout 3000 python3 -u i29/research/kernel-6.12/soc/test_protection_vm.py port "$RUNNER_TEMP/protection" > "$RUNNER_TEMP/protection.log" 2>&1 && ok=1 || ok=0
           tail -30 "$RUNNER_TEMP/protection.log"
@@ -407,12 +411,14 @@ jobs:
           [ "$ok" = 1 ] || { tail -n 25 "$RUNNER_TEMP/protection"/*.txt; echo "::error::protection of the processor"; exit 1; }
 
       - name: Gate - a settings file survives a full storage (uci, on a small tmpfs)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           sudo python3 -u i29/research/kernel-6.12/uci/test_full_storage.py \
             "$(ls -d port/build_dir/target-*/uci-2* | head -1)" "$(ls -d port/build_dir/target-*/libubox-* | tail -1)"
 
       # Debian 13: check.sh needs QEMU 10. The programs of the port's compiler run there too
       - name: Gate - the driver of the network loses, damages or overtakes no frame, and passwords cannot be tried without end (T196, B2)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           docker build -t bench - <<'EOF'
           FROM debian:trixie
@@ -430,6 +436,7 @@ jobs:
           sudo rm -rf "$RUNNER_TEMP/profile"
 
       - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
           [ -n "$IR" ] || { echo "::error::no initramfs image for the RAM test"; exit 1; }
@@ -438,6 +445,7 @@ jobs:
           { echo; echo "## RAM test image, serial console session (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/ram.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - the RAM test image runs from U-Boot's jump to calibrate_delay (emulated processor, K1)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
           MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
@@ -448,6 +456,7 @@ jobs:
           echo "::notice title=i29 kernel start (emulated)::$(grep '^RESULT' "$RUNNER_TEMP/start.txt")"
 
       - name: Gate - the debug RAM test image (K5, S4) is built, loaded by the real U-Boot and starts like the RAM test image
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           # Same programs as the RAM test image; kernel with names, hang detectors, serial SysRq and ramoops (debug/config-debug)
           sh i29/research/kernel-6.12/debug/build.sh port "$RUNNER_TEMP/dbg"
@@ -461,6 +470,7 @@ jobs:
           echo "::notice title=i29 debug RAM image::$(stat -c %s "$RUNNER_TEMP/dbg/i29-ram-debug.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/dbg-start.txt")"
 
       - name: Gate - the variant RAM test images (S1), one device tree change each, loaded by the real U-Boot and started
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           sh i29/research/kernel-6.12/variants/build.sh port "$RUNNER_TEMP/variants"
           MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
@@ -480,6 +490,7 @@ jobs:
           (cd "$RUNNER_TEMP/images/variants" && sha256sum i29-ram-*.bin > SHA256SUMS)
 
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
           [ -n "$GU" ] || { echo "::error::no main image for the guard layout (tenda_i29-guard)"; exit 1; }
@@ -494,6 +505,7 @@ jobs:
           echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
 
       - name: Gate - the main image starts with its own scripts on a virtual machine (network, /pro/, Wi-Fi scripts, settings)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           # The whole system but its kernel: malta cannot run the i29's. Found on 2026-12-17 that way: no Wi-Fi scripts in the image.
           K=i29/research/kernel-6.12/antibrick
@@ -516,6 +528,7 @@ jobs:
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
       - name: Gate - from the last green image of dev to this one, and back, with an owner's settings (virtual machine)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -540,6 +553,7 @@ jobs:
             { mkdir -p "$RUNNER_TEMP/out/round612"; for c in "$TMPDIR"/*/console; do cp "$c" "$RUNNER_TEMP/out/round612/$(basename "$(dirname "$c")").txt"; done; exit 1; }
 
       - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)
+        if: ${{ !cancelled() && steps.rescue.outcome == 'success' }}
         run: |
           # T43, docs/history/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
           # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
