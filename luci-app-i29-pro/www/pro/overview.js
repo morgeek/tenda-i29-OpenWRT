@@ -174,10 +174,11 @@
       $('bar-ram').style.width = Math.min(100, memPct) + '%';
       $('kpi-ram-sub').textContent = t('ram_total', { tot: (memTot / 1024).toFixed(1), pct: memPct });
 
-      var ovAvl = sys.overlay_avl_kb || 0, ovPct = parseInt(sys.overlay_pct || '0', 10) || 0;
-      $('kpi-ov').textContent = ovAvl + ' KiB';
+      // Same reading as the memory: what is left in large, the total and the share in use below
+      var ovPct = parseInt(sys.overlay_pct || '0', 10) || 0;
+      $('kpi-ov').textContent = ((sys.overlay_avl_kb || 0) / 1024).toFixed(1) + ' MiB';
       $('bar-ov').style.width = Math.min(100, ovPct) + '%';
-      $('kpi-ov-sub').textContent = (sys.overlay_use_kb || 0) + ' / ' + (sys.overlay_tot_kb || 0) + ' KiB (' + (sys.overlay_pct || '0%') + ')';
+      $('kpi-ov-sub').textContent = t('ram_total', { tot: ((sys.overlay_tot_kb || 0) / 1024).toFixed(1), pct: ovPct });
 
       var c5 = 0, c2 = 0;
       stas.forEach(function (s) { if (s.band === '5 GHz') c5++; else c2++; });

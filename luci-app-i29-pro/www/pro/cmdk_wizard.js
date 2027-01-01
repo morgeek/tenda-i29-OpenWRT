@@ -7,7 +7,7 @@
     var getSavedNames = ctx.getSavedNames, fmtClientHost = ctx.fmtClientHost, renderClients = ctx.renderClients;
     var txDbmToPct = ctx.txDbmToPct, txPctToDbm = ctx.txPctToDbm;
     var callApi = ctx.callApi, toast = ctx.toast, askConfirm = ctx.askConfirm;
-    var refreshAll = ctx.refreshAll, closeDrawer = ctx.closeDrawer, syncDeviceModeFields = ctx.syncDeviceModeFields;
+    var refreshAll = ctx.refreshAll, closeDrawer = ctx.closeDrawer, syncDeviceModeFields = ctx.syncDeviceModeFields, loadNetworkAndRoutes = ctx.loadNetworkAndRoutes;
 
     function renderCmdkList() {
       var box = $('cmdk-list'), q = ($('cmdk-input') && $('cmdk-input').value || '').toLowerCase();
@@ -78,8 +78,12 @@
       if ($('wiz-prev-btn')) $('wiz-prev-btn').disabled = (step === 1);
       if ($('wiz-next-btn')) $('wiz-next-btn').textContent = t(step === 4 ? 'wiz_finish' : 'wiz_next');
 
-      if ($('wiz-card-ap')) $('wiz-card-ap').classList.toggle('is-selected', state.wizardSelMode !== 'router');
-      if ($('wiz-card-router')) $('wiz-card-router').classList.toggle('is-selected', state.wizardSelMode === 'router');
+      // The form of the mode is the one of the Network page, lent to the wizard while it is open
+      var other = state.wizardSelMode !== presentMode();
+      $('wiz-card-ap').classList.toggle('is-selected', state.wizardSelMode !== 'router');
+      $('wiz-card-router').classList.toggle('is-selected', state.wizardSelMode === 'router');
+      $('wiz-mode-now').hidden = other;
+      $('wiz-mode-slot').hidden = !other;
 
       var d = state.lastData || {};
       var ws = $('wiz-wifi-summary');
@@ -113,32 +117,41 @@
       }
     }
 
+    function presentMode() {
+      var dm = state.deviceMode || (state.lastData && state.lastData.device_mode);
+      return (dm && dm.mode === 'router') ? 'router' : 'ap';
+    }
+    function pickMode(mode) {
+      state.wizardSelMode = mode;
+      if ($('dm-mode')) { $('dm-mode').value = mode; syncDeviceModeFields(); }
+    }
+
     function openWizard(step) {
       var dlg = $('wizard-dialog'); if (!dlg) return;
-      var dm = state.lastData && state.lastData.device_mode;
-      state.wizardSelMode = (dm && dm.mode === 'router') ? 'router' : 'ap';
-      if ($('wiz-apply-mode')) $('wiz-apply-mode').checked = false;
+      if ($('mode-cfg-form')) {
+        $('wiz-mode-slot').appendChild($('mode-cfg-form'));
+        $('dm-mode-field').hidden = true;
+      }
+      if (!state.deviceMode) loadNetworkAndRoutes();
+      pickMode(presentMode());
       state.wizardStep = step || 1;
       renderWizard();
       if (!dlg.open) dlg.showModal();
     }
+    if ($('wizard-dialog')) $('wizard-dialog').addEventListener('close', function () {
+      if (!$('mode-cfg-form')) return;
+      $('mode-form-home').appendChild($('mode-cfg-form'));
+      $('dm-mode-field').hidden = false;
+      // Nothing chosen: the Network page shows the present mode again
+      state.dmDirty = false;
+      pickMode(presentMode());
+    });
 
-    function finishWizard(applyModeIfChecked) {
+    function finishWizard() {
       var dlg = $('wizard-dialog');
       try { localStorage.setItem(WIZ_KEY, '1'); } catch (e) {}
       callApi('setWizardDone', { done: true }).catch(function () {});
       if (dlg && dlg.open) dlg.close();
-      var dm = state.lastData && state.lastData.device_mode;
-      var curMode = (dm && dm.mode === 'router') ? 'router' : 'ap';
-      if (applyModeIfChecked && $('wiz-apply-mode') && $('wiz-apply-mode').checked && state.wizardSelMode !== curMode) {
-        var nb = document.querySelector('.nav-btn[data-tab="network"]');
-        if (nb) nb.click();
-        if ($('dm-mode')) {
-          $('dm-mode').value = state.wizardSelMode;
-          syncDeviceModeFields();
-        }
-        toast(t('wiz_open_mode_tab'));
-      }
     }
 
     if ($('wizard-open-btn')) $('wizard-open-btn').addEventListener('click', function () { closeDrawer(false); openWizard(1); });
@@ -147,7 +160,7 @@
       b.addEventListener('click', function () { state.wizardStep = Number(b.dataset.wizStep) || 1; renderWizard(); });
     });
     document.querySelectorAll('.wiz-card').forEach(function (c) {
-      c.addEventListener('click', function () { state.wizardSelMode = c.dataset.wizMode || 'ap'; renderWizard(); });
+      c.addEventListener('click', function () { state.dmDirty = true; pickMode(c.dataset.wizMode || 'ap'); renderWizard(); });
     });
     document.querySelectorAll('.wiz-tx-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -163,22 +176,21 @@
         });
       });
     });
-    if ($('wiz-go-net-btn')) $('wiz-go-net-btn').addEventListener('click', function () { finishWizard(false); var b = document.querySelector('.nav-btn[data-tab="network"]'); if (b) b.click(); });
-    if ($('wiz-go-wifi-btn')) $('wiz-go-wifi-btn').addEventListener('click', function () { finishWizard(false); var b = document.querySelector('.nav-btn[data-tab="wifi"]'); if (b) b.click(); });
-    if ($('wiz-go-sec-btn')) $('wiz-go-sec-btn').addEventListener('click', function () { finishWizard(false); var b = document.querySelector('.nav-btn[data-tab="security"]'); if (b) b.click(); });
+    if ($('wiz-go-wifi-btn')) $('wiz-go-wifi-btn').addEventListener('click', function () { finishWizard(); var b = document.querySelector('.nav-btn[data-tab="wifi"]'); if (b) b.click(); });
+    if ($('wiz-go-sec-btn')) $('wiz-go-sec-btn').addEventListener('click', function () { finishWizard(); var b = document.querySelector('.nav-btn[data-tab="security"]'); if (b) b.click(); });
     document.querySelectorAll('.wiz-tour-card').forEach(function (c) {
       c.addEventListener('click', function () {
         var tab = c.dataset.wizTab;
-        finishWizard(false);
+        finishWizard();
         var b = tab && document.querySelector('.nav-btn[data-tab="' + tab + '"]');
         if (b) b.click();
       });
     });
-    if ($('wiz-skip-btn')) $('wiz-skip-btn').addEventListener('click', function () { finishWizard(false); });
+    if ($('wiz-skip-btn')) $('wiz-skip-btn').addEventListener('click', function () { finishWizard(); });
     if ($('wiz-prev-btn')) $('wiz-prev-btn').addEventListener('click', function () { if (state.wizardStep > 1) { state.wizardStep--; renderWizard(); } });
     if ($('wiz-next-btn')) $('wiz-next-btn').addEventListener('click', function () {
       if (state.wizardStep < 4) { state.wizardStep++; renderWizard(); }
-      else { finishWizard(true); }
+      else { finishWizard(); }
     });
 
     return { openCmdk: openCmdk, renderCmdkList: renderCmdkList, openWizard: openWizard, renderWizard: renderWizard };

@@ -178,7 +178,7 @@ jobs:
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
-          for p in i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+          for p in i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus dnsmasq firewall4 odhcpd-ipv6only odhcp6c ppp-mod-pppoe; do
             grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/ or no Wi-Fi"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
@@ -592,10 +592,6 @@ jobs:
           [ -n "$db" ] || { echo "::warning::no package database in the main image"; exit 0; }
           # apk: P:name / I:size; opkg: Package: name / Installed-Size: size
           awk '/^P:/ {p = substr($0, 3)} /^Package: / {p = $2} /^I:/ {print substr($0, 3), p} /^Installed-Size: / {print $2, p}' "$RUNNER_TEMP/pkgdb" | sort -rn > "$RUNNER_TEMP/pkgsizes"
-          # Access point (T34): no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
-          for p in ppp ppp-mod-pppoe; do
-            ! awk '{print $2}' "$RUNNER_TEMP/pkgsizes" | grep -qx "$p" || { echo "::error::$p is in the main image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
-          done
           {
             echo
             echo "## Packages of the main image (guard layout): $(wc -l < "$RUNNER_TEMP/pkgsizes") packages, $(awk '{s += $1} END {printf "%d KiB", s / 1024}' "$RUNNER_TEMP/pkgsizes") installed (before SquashFS compression)"

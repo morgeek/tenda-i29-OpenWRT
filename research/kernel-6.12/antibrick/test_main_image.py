@@ -191,10 +191,10 @@ if listing is not None:
         check(f in names, f)
     for s in ("i29-thermal", "i29-cpufreq", "i29-rollback", "uhttpd", "rpcd", "i29prod", "i29-cfgbackup"):
         check(any(re.fullmatch(r"/etc/rc\.d/S\d+" + s, n) for n in names), s + " enabled at boot")
-    # An access point (T34): no PPPoE, its space is left to /overlay. dnsmasq and odhcpd stay, for a router mode.
-    check("/usr/sbin/pppd" not in names, "/usr/sbin/pppd is not in the image")
-    for f in ("/usr/sbin/dnsmasq", "/usr/sbin/odhcpd"):
+    # The router mode (F12)
+    for f in ("/usr/sbin/dnsmasq", "/usr/sbin/odhcpd", "/usr/sbin/odhcp6c", "/usr/sbin/pppd", "/usr/sbin/i29-mode", "/lib/netifd/proto/ppp.sh"):
         check(f in names, f + " is in the image (router mode)")
+    check(any(re.fullmatch(r"/usr/lib/pppd/[0-9.]+/pppoe\.so", n) for n in names), "the PPPoE plugin of pppd is in the image")
 
 
 # --- 4. installed, then started -----------------------------------------------------------------------------------

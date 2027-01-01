@@ -219,9 +219,8 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
   An image completed before 2026-12-23 has no mark. Without Wi-Fi on purpose:
   `sysupgrade -F`, over SSH only. `i29-flash` of the rescue system writes such an image all the same, and says so (T159, new installations only).
 - **i29-confirm:** two minutes after a start, tells the guard that this system works ([on what condition](#when-a-start-counts-as-good)).
-- **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`
-  and its add-ons. `dnsmasq` and `odhcpd` stay (maintainer, 2026-12-17): small, and needed for a router mode; their DHCP is off in
-  access point mode. The research CI lists the packages of the main image by size in its summary, and fails if `ppp` comes back.
+- **The router mode:** `dnsmasq`, `odhcpd` and, since T268, PPPoE (`ppp`) are there; an access point has them off. The research CI lists
+  the packages of the main image by size in its summary.
 
 `test_main_image.py`, run by the research CI on the image it has just built:
 

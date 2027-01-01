@@ -261,6 +261,7 @@ Three networks or more with 1, one or none with 0: it is the answer, 1 becomes t
 | **E96** | The automatic channel at night, below | 2.4 GHz, some seconds when its channel changes | F4 |
 | **E97** | U-APSD and the tuning of the radio, below. An image with `0074` | One restart; the Wi-Fi, some seconds at each change | W11 |
 | **E98** | A network with a RADIUS server, below. A phone | 5 GHz for its usual devices, a quarter of an hour | W11 |
+| **E100** | The router mode and back, below. An image of T268, a computer on a cable | The whole network of the i29, a minute at each change | F12 |
 
 **E16.** Only with a guest network on 2.4 GHz, so that nobody loses anything:
 
@@ -483,6 +484,16 @@ ubus call i29pro setRadiusSsid '{"band":"5g","auth_server":"127.0.0.1","auth_por
 ```
 
 `Confirm` in */pro/*. On the phone: the network of 5 GHz, *PEAP*, *MSCHAPV2*, `anne`, a wrong password first, which is refused, then `secret-of-anne`. It has the Internet, and */pro/* shows the network as *WPA-Enterprise* and the phone as *WPA2-Enterprise*. **Way back:** the card of the network, *WPA2-PSK* and the passphrase of before, `Apply`, `Confirm`; then `uci set radius.@radius[0].disabled=1; uci commit radius; /etc/init.d/radius stop; rm /etc/radius/*.pem; cp /rom/etc/radius/users /etc/radius/users`.
+
+**E100.** A time when nobody needs the network. `LAN0/PoE` stays on the box; the computer is on `LAN1`, its Wi-Fi off.
+
+1. In `/pro/`, *Network*, *Operating mode*: **Router**, socket of the box `LAN0/PoE`, *Automatic*, the address proposed, `Apply`. The page says what changes and gives the new address.
+2. Within a minute the computer has an address of the new network (`ipconfig` or `ip addr`), the new address of the page answers, and so does the Internet. `Confirm`.
+3. A phone on the Wi-Fi: the Internet, a page, a call. `ssh` to the new address, then `sh f12_router_bench.sh` ([the tool](../../tools/f12_router_bench.sh)) while a speed test runs: note the speed, *MemAvailable* and the connections. Under 12 MB available: stop there.
+4. *Access point* again, *Automatic*: the computer has an address of the box, the Wi-Fi its devices, the VLANs and the address of the i29 are the ones of before. `Confirm`.
+5. Router once more, without `Confirm`: after five minutes the access point is back by itself.
+
+**Way back:** do nothing for five minutes; or cut the power, the change is undone at the start as long as nobody has confirmed it. PPPoE needs the modem of the provider, or a box that accepts a second session: for who has one.
 
 **E88.** First as the image is, until a restart loses buffers: two of six did. `recoveries.sh` is the one of E82, about a minute for each round:
 

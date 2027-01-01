@@ -501,11 +501,15 @@ EOF
 t getNetworkOverview '{}'; want "network: address given by DHCP" '"ipaddr":"192.168.1.7"'; want "network: mask" '"netmask":"255.255.255.0"'; want "network: gateway" '"gateway":"192.168.1.1"'; want "network: device" '"device":"br-lan"'
 t getStatus '{}'; want "what the image can do is told to /pro/" '"router_mode":false'; want "and the channel switch it cannot" '"csa_5":false'
 rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='127'" >> "$OW/uci_show_wireless"
-answer 'uci show network' <<'EOF'
-network.lan=interface
-network.lan.proto='static'
-network.lan.ipaddr='192.168.1.7/24'
-network.lan.dns='192.168.1.1' '9.9.9.9'
+answer 'uci -q export network' <<'EOF'
+package network
+
+config interface 'lan'
+	option proto 'static'
+	option ipaddr '192.168.1.7/24'
+	list dns '192.168.1.1'
+	list dns '9.9.9.9'
+
 EOF
 t getStatus '{}'; want "a DNS list is shown without its quotes" '"lan_dns":"192.168.1.1 9.9.9.9"'
 echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d.stations[1]

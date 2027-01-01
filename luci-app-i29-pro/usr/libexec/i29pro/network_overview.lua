@@ -249,7 +249,7 @@ function M.get(ctx)
 		neigh6       = neigh6,
 		conntrack    = { total = ct_total, max = ct_max, entries = ct_entries },
 		static_hosts = static_hosts,
-		device_mode  = ctx.read_device_mode(),
+		device_mode  = ctx.read_device_mode(true),
 		ipv6_config  = {
 			mode      = v6_mode,
 			enabled   = not dis_v6,

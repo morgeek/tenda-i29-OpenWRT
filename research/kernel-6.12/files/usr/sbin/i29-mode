@@ -8,6 +8,8 @@
 #   i29-mode status
 #   i29-mode client <radio0|radio1> <ssid> <psk> [--dry-run]
 #   i29-mode ap [--dry-run]
+#   i29-mode services [boot]   dnsmasq, odhcpd, the firewall and the room for connections as the mode set in /pro/ needs
+#                              them: after a change of mode, after the way back of the guard, and at each boot
 set -u
 
 DRY_RUN=0
@@ -36,9 +38,79 @@ current_mode() {
 	fi
 }
 
+# A service of the router, on or off for good. At boot procd starts by itself what was already on, and nothing that has
+# just been switched on: it has read its list before.
+service_on() {
+	[ -x "/etc/init.d/$1" ] || return 0
+	if "/etc/init.d/$1" enabled; then
+		[ "$BOOT" = 1 ] || "/etc/init.d/$1" restart
+	else
+		"/etc/init.d/$1" enable
+		"/etc/init.d/$1" start
+	fi
+}
+
+# The devices have an address of the network before: they ask for another when their link comes back
+renew() {
+	for o in $(ubus list 'hostapd.*' 2>/dev/null); do
+		for m in $(ubus call "$o" get_clients 2>/dev/null | sed -n 's/^[[:space:]]*"\([0-9a-f:]\{17\}\)": {$/\1/p'); do
+			ubus call "$o" del_client "{\"addr\":\"$m\",\"reason\":3,\"deauth\":true,\"ban_time\":0}" >/dev/null 2>&1
+		done
+	done
+	command -v ethtool >/dev/null 2>&1 || return 0
+	wan=$(uci -q get network.wan.device)
+	for p in lan0 lan1; do
+		[ "${wan%%.*}" = "$p" ] || [ "$(cat "/sys/class/net/$p/carrier" 2>/dev/null)" != 1 ] || ethtool -r "$p" >/dev/null 2>&1
+	done
+}
+
+# dnsmasq looks for another DHCP server when it starts, and gives no address if there is one: the socket of the box has to be
+# out of the network of the home first, and the network up
+settled() {
+	wan=$(uci -q get network.wan.device)
+	i=0
+	while [ "$i" -lt 20 ]; do
+		[ -e "/sys/class/net/${wan%%.*}/master" ] || ! ubus call network.interface.lan status 2>/dev/null | grep -q '"up": true' || return 0
+		sleep 1
+		i=$((i + 1))
+	done
+}
+
+CONNTRACK=/etc/sysctl.d/98-i29-conntrack.conf
+services() {
+	now=ap
+	uci -q get network.wan >/dev/null && now=router
+	if [ "$now" = router ]; then
+		# 128 MiB of memory: 8192 connections, about 2.5 MiB (F12)
+		mkdir -p "${CONNTRACK%/*}"
+		echo 'net.netfilter.nf_conntrack_max=8192' > "$CONNTRACK"
+		[ "$BOOT" = 1 ] || sysctl -w net.netfilter.nf_conntrack_max=8192 >/dev/null 2>&1
+		service_on firewall
+		[ "$BOOT" = 1 ] || settled
+		service_on dnsmasq
+		service_on odhcpd
+	elif [ "$BOOT" = 0 ]; then
+		rm -f "$CONNTRACK"
+		# As at the first start of an access point (91-i29-access-point): nothing to announce, 1.3 MB
+		if [ "$(uci -q get dhcp.lan.ra)" = disabled ] && [ "$(uci -q get dhcp.lan.dhcpv6)" = disabled ] && [ -x /etc/init.d/odhcpd ]; then
+			/etc/init.d/odhcpd disable
+			/etc/init.d/odhcpd stop
+		fi
+		[ ! -x /etc/init.d/firewall ] || /etc/init.d/firewall reload
+	fi
+	was=$(cat /tmp/i29_mode.now 2>/dev/null)
+	echo "$now" > /tmp/i29_mode.now
+	[ "$BOOT" = 1 ] || [ "${was:-$now}" = "$now" ] || renew
+}
+
 case "$cmd" in
+	services)
+		BOOT=0
+		[ "${2:-}" != boot ] || BOOT=1
+		services 2>/dev/null
+		exit 0 ;;
 	-h|--help)
-		echo "usage: i29-mode status | client <radio0|radio1> <ssid> <psk> [--dry-run] | ap [--dry-run]"
+		echo "usage: i29-mode status | client <radio0|radio1> <ssid> <psk> [--dry-run] | ap [--dry-run] | services [boot]"
 		exit 0 ;;
 	status)
 		m=$(current_mode)

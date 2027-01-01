@@ -42,6 +42,8 @@ echo "=== Linux 6.12 image: webhook alerts with OpenWrt 25.12's own uclient-fetc
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/webhook612_it.sh
 echo "=== Linux 6.12 image: settings of /pro/ judged by OpenWrt 25.12's own programs (wifi-scripts, hostapd, netifd)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/settings612_it.sh"
+echo "=== 6.12: router mode between a box and a computer (netifd, dnsmasq, odhcpd, fw4), there and back"
+docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/router612_it.sh"
 echo "=== Linux 6.12 image: one change of the settings at a time, and a setting that cannot be written (needs network for apk)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "$BASH_ADD; bash /src/tests/integration/onechange612_it.sh"
 echo "=== Linux 6.12 image: the methods of /pro/ that no other test runs (needs network for apk)"

@@ -349,33 +349,83 @@ apply; [ -e /sys/class/net/br-lan/brif/lan1 ] && ok "lan1 still in the bridge" |
 call getExtendedStatus '{}'; case $R in *'"mode":"100f"'*) ok "shown again by /pro/" ;; *) ko "ports: $R" ;; esac
 call setLanPortSpeed '{"iface":"lan1","mode":"auto"}'; good "back to automatic"; confirm
 uci -q get network.i29port_lan1.speed >/dev/null && ko "speed left" || ok "no limit left"
-call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode refused" "access point"
-call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode ap"; confirm; apply
+echo "=== access point and router, back and forth, without losing a setting (F12)"
+install -m 755 "$SRC/research/kernel-6.12/files/usr/sbin/i29-mode" /usr/sbin/i29-mode 2>/dev/null || { cp "$SRC/research/kernel-6.12/files/usr/sbin/i29-mode" /usr/sbin/; chmod 755 /usr/sbin/i29-mode; }
+printf '#!/bin/sh\necho "odhcpd $*" >> /tmp/initd.log\n' > /etc/init.d/odhcpd; chmod 755 /etc/init.d/odhcpd
+dmode() { echo '{}' | lua "$PLUGIN" call getNetworkOverview 2>/dev/null > /tmp/no.json; jsonfilter -i /tmp/no.json -e "@.device_mode$1"; }
+# The fields of a mode as the page sends them back: what it was given, and "mode"
+fields() { echo '{}' | lua "$PLUGIN" call getNetworkOverview 2>/dev/null | M="$1" lua -e 'local j=require("luci.jsonc"); local m=os.getenv("M"); local p=j.parse(io.read("*a")).device_mode.profiles[m]; p.mode=m; p.saved=nil; p.pppoe_pass_set=nil; print(j.stringify(p))'; }
+# An answer that refuses, and says why, in whatever order
+refuses() { case $R in *'"ok":false'*) case $R in *"$2"*) ok "$1"; return ;; esac ;; esac; ko "$1: $R"; }
+# Sections in any order, the options of one in any order: what netifd reads
+state() { uci export network | awk '/^config/ { s = $0; n++; if ($3 == "") s = s " " $2 "-" n; next } NF { print s ": " $1 " " $2 " " substr($0, index($0, $3)) }' | sed -E "s/(config device) device-[0-9]+/\1/" | sort; uci -q get vlan.global.enable; uci show dhcp.lan | sort; uci show wireless | grep '\.network=' ; }
+[ -n "$(dmode '.profiles.router.lan_ip')" ] && [ "$(dmode .mode)" = ap ] && ok "the page gets both modes, the router never used with values of its own" || ko "modes: $(cat /tmp/no.json)"
+# An access point with much to lose: fixed address, DNS servers, IPv6, VLANs, a limited socket
+call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0","lan_gw":"192.168.77.1","lan_dns":"192.168.77.1 9.9.9.9"}'; good "setDeviceMode ap"; confirm; apply
 ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "access point mode applied" || ko "AP: $(ip -4 addr show br-lan)"
+call setIpv6Config '{"mode":"static","ip6addr":"fd00:77::3/64","ip6gw":"fd00:77::1"}'; good "a fixed IPv6 address"; confirm
+call setQvlanConfig '{"enabled":true,"vlanlist":"1 30","lan0_trunk":true,"lan1_trunk":false,"lan1_vlanid":30,"mgr_vlan":1,"pvid":1,"ssid_vlans":{"radio1_1":30}}'; good "VLANs on, one network in VLAN 30"; confirm
+AP1=$(state)
 
-echo "=== router mode opt-in on Linux 6.12 DSA (F12 / T210 / T214)"
-echo 1 > /etc/i29pro_router_mode.enabled
-had_dnsmasq=0; [ -e /usr/sbin/dnsmasq ] && had_dnsmasq=1
-if [ "$had_dnsmasq" = 0 ]; then
-	call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode refused without dnsmasq" "dnsmasq"
-	printf '#!/bin/sh\nexit 0\n' > /usr/sbin/dnsmasq; chmod 755 /usr/sbin/dnsmasq
-fi
-call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1","lan_vlan":10}'; bad "tagged LAN without WAN VLAN refused" "WAN port"
-call setDeviceMode '{"mode":"router","wan_proto":"dhcp","lan_ip":"192.168.10.1","lan_mask":"255.255.255.0","dhcp_start":100,"dhcp_limit":150}'; good "setDeviceMode router (DSA)"
-sleep 2
-[ "$(uci -q get network.@device[0].ports)" = "lan0" ] && [ "$(uci -q get network.wan.device)" = "lan1" ] && [ -z "$(uci -q get network.wan.ifname)" ] && [ "$(uci -q get network.lan.ipaddr)" = "192.168.10.1" ] && [ -z "$(uci -q get dhcp.lan.ignore)" ] && [ "$(uci -q get system.@system[0].workmode)" = "router" ] && ok "router mode writes DSA lan0=LAN, lan1=WAN, DHCP on" || ko "router uci: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device) ifname=$(uci -q get network.wan.ifname) ip=$(uci -q get network.lan.ipaddr) ignore=$(uci -q get dhcp.lan.ignore) mode=$(uci -q get system.@system[0].workmode)"
+call setDeviceMode '{"mode":"router","wan_port":"lan0","lan_ip":"192.168.77.1"}'; refuses "the same network on both sides refused" "same_subnet"
+call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1","lan_vlan":10}'; refuses "tagged LAN without WAN VLAN refused" "WAN port"
+call setDeviceMode '{"mode":"router","wan_port":"lan2","lan_ip":"192.168.10.1"}'; refuses "another socket refused" "lan0 or lan1"
+[ ! -e /usr/sbin/pppd ] || mv /usr/sbin/pppd /tmp/pppd-aside
+call setDeviceMode '{"mode":"router","wan_proto":"pppoe","pppoe_user":"me@isp","pppoe_pass":"x","lan_ip":"192.168.10.1"}'; refuses "PPPoE refused without its program" "ppp"
+mv /etc/config/firewall /tmp/firewall-aside 2>/dev/null; printf "config defaults\n\toption input 'REJECT'\n" > /etc/config/firewall
+call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; refuses "refused without a wan zone in the firewall" "no zone called wan"
+printf "config defaults\n\toption input 'REJECT'\n\nconfig zone\n\toption name 'lan'\n\tlist network 'lan'\n\nconfig zone\n\toption name 'wan'\n\tlist network 'wan'\n\tlist network 'wan6'\n\toption masq '1'\n" > /etc/config/firewall
+rm -rf /etc/i29pro_modes; : > /etc/i29pro_modes
+call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; refuses "nothing is changed when the present mode cannot be kept" "No room"
+[ "$(state)" = "$AP1" ] && [ ! -e /etc/i29_rollback/armed ] && ok "the access point is as it was, and no guard waits" || ko "changed: $(state)"
+rm -f /etc/i29pro_modes
+
+: > /tmp/initd.log
+call setDeviceMode '{"mode":"router","wan_port":"lan1","wan_proto":"dhcp","lan_ip":"192.168.10.1","lan_mask":"255.255.255.0","dhcp_start":50,"dhcp_limit":120,"wan_admin":true}'; good "setDeviceMode router"
+case $R in *'"remaining_sec":300'*) ok "five minutes to join the new network and confirm" ;; *) ko "guard: $R" ;; esac
+[ "$(dmode .mode) $(dmode .wan_ifname) $(dmode .lan_ip) $(dmode .dhcp_start) $(dmode .profiles.ap.lan_ip) $(dmode .profiles.ap.saved)" = "router lan1 192.168.10.1 50 192.168.77.3 true" ] && ok "/pro/ shows the router, and the access point it can go back to" || ko "shown: $(dmode '')"
+[ "$(uci -q get network.@device[0].ports) $(uci -q get network.wan.device) $(uci -q get network.wan6.proto) $(uci -q get network.lan.ip6assign)" = "lan0 lan1 dhcpv6 60" ] && ok "lan0 in the bridge, lan1 to the Internet, IPv6 handed on" || ko "router: $(uci show network)"
+[ "$(uci -q get dhcp.lan.ignore) $(uci -q get dhcp.lan.ra) $(uci -q get dhcp.lan.dhcpv6) $(uci -q get vlan.global.enable)" = "0 server server 0" ] && ! uci show network | grep -q 'qv[in]_' && [ "$(uci -q get network.lan.device)" = br-lan ] && ok "DHCP server on, no VLAN left on the bridge" || ko "$(uci show dhcp.lan) $(uci show network | grep qv)"
+[ "$(uci -q get firewall.i29_wan_admin.src) $(uci -q get firewall.i29_wan_admin.dest_port)" = "wan 22 80 443" ] && uci -q get firewall.i29_wan_admin.src_ip | grep -q '192.168.0.0/16' && ok "asked for: the page from the side of the box, private addresses only" || ko "$(uci show firewall.i29_wan_admin)"
 apply
-[ -e /sys/class/net/br-lan/brif/lan0 ] && [ ! -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.10.1/24' && ok "netifd applies router topology (lan0 in br-lan, lan1 out)" || ko "router netifd: $(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
+[ -e /sys/class/net/br-lan/brif/lan0 ] && [ ! -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.10.1/24' && ! ip -4 addr show br-lan | grep -q 192.168.77 && ok "netifd applies it (lan0 in br-lan, lan1 out, one address)" || ko "router netifd: $(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
+i=0; while [ $i -lt 15 ] && ! grep -q '^odhcpd restart' /tmp/initd.log; do sleep 1; i=$((i + 1)); done
+grep -q '^firewall restart' /tmp/initd.log && grep -q '^dnsmasq restart' /tmp/initd.log && grep -q '^odhcpd restart' /tmp/initd.log && grep -q 8192 /etc/sysctl.d/98-i29-conntrack.conf && ok "firewall, dnsmasq and odhcpd run, 8192 connections" || ko "services: $(cat /tmp/initd.log)"
 confirm
-call setDeviceMode '{"mode":"router","wan_proto":"static","wan_ip":"10.20.30.2","wan_mask":"255.255.255.0","wan_gw":"10.20.30.1","wan_vlan":35,"lan_vlan":10,"lan_ip":"192.168.10.1","lan_mask":"255.255.255.0"}'; good "setDeviceMode router (tagged VLAN)"
-sleep 2
-[ "$(uci -q get network.@device[0].ports)" = "lan0.10" ] && [ "$(uci -q get network.wan.device)" = "lan1.35" ] && [ "$(uci -q get network.wan.proto)" = "static" ] && ok "tagged VLAN router mode uses lan0.10 / lan1.35" || ko "router vlan: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device)"
-call configGuard '{"action":"rollback"}'; good "rollback unconfirmed tagged router mode"; sleep 2
-[ "$(uci -q get network.@device[0].ports)" = "lan0" ] && [ "$(uci -q get network.wan.device)" = "lan1" ] && ok "rollback restored untagged router mode" || ko "rollback router: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan.device)"
-rm -f /etc/i29pro_router_mode.enabled
-call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode back to ap"; confirm; sleep 2; apply
-[ "$(uci -q get network.@device[0].ports)" = "lan0 lan1" ] && [ -z "$(uci -q get network.wan)" ] && [ "$(uci -q get dhcp.lan.ignore) $(uci -q get dhcp.lan.ra) $(uci -q get dhcp.lan.dhcpv6)" = "1 disabled disabled" ] && [ "$(uci -q get system.@system[0].workmode)" = "ap" ] && [ -e /sys/class/net/br-lan/brif/lan0 ] && [ -e /sys/class/net/br-lan/brif/lan1 ] && ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "back to AP mode: lan0+lan1 bridged, wan removed, DHCP/RA off" || ko "back to AP: ports=$(uci -q get network.@device[0].ports) wan=$(uci -q get network.wan) dhcp=$(uci -q get dhcp.lan.ignore) brif=$(ls /sys/class/net/br-lan/brif 2>&1) $(ip -4 addr show br-lan 2>&1)"
-[ "$had_dnsmasq" = 0 ] && rm -f /usr/sbin/dnsmasq || true
+call setLanConfig '{"proto":"dhcp"}'; refuses "the address card of the access point refused on a router" "operating mode"
+call setIpv6Config '{"mode":"slaac"}'; refuses "its IPv6 card too" "operating mode"
+call setQvlanConfig '{"enabled":true,"vlanlist":"1 30"}'; refuses "and its VLANs" "operating mode"
+call setDhcpPool '{"enabled":true,"start":60,"limit":100,"leasetime":"6h"}'; good "the DHCP card works on a router"; confirm
+call managePortForward '{"action":"add","name":"web","proto":"tcp","src_dport":8080,"dest_ip":"192.168.10.20","dest_port":80}'; good "a port forward too"; confirm
+call setLanPortSpeed '{"iface":"lan0","mode":"100f"}'; good "a socket limited while a router"; confirm
+mkdir -p /tmp/sysinfo; echo tenda,i29-guard > /tmp/sysinfo/board_name
+sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
+[ "$(uci -q get dhcp.lan.ignore) $(uci -q get dhcp.lan.ra)" = "0 server" ] && ok "an upgrade leaves the router its DHCP server" || ko "after an upgrade: $(uci show dhcp.lan)"
+printf '#!/bin/sh\n' > /usr/sbin/pppd; chmod 755 /usr/sbin/pppd
+call setDeviceMode '{"mode":"router","wan_port":"lan1","wan_proto":"pppoe","wan_vlan":35,"pppoe_user":"me@isp","pppoe_pass":"it'"'"'s \"a\" $(key) \\ `x`","lan_ip":"192.168.10.1","dhcp_start":60,"dhcp_limit":100,"wan_admin":true}'; good "PPPoE on a VLAN"; confirm
+[ "$(uci -q get network.wan.password)" = "it's \"a\" \$(key) \\ \`x\`" ] && [ "$(uci -q get network.wan.device) $(uci -q get network.wan.proto) $(uci -q get network.wan.ipv6)" = "lan1.35 pppoe auto" ] && ok "its password is written as it was typed" || ko "pppoe: $(uci show network.wan)"
+[ -z "$(uci -q get firewall.i29_wan_admin)" ] && ok "no page towards a provider, even when asked for" || ko "the page is open to the Internet"
+case "$(dmode .profiles.router)" in *'(key)'*) ko "the password goes to the page" ;; *) ok "the page is not given the password" ;; esac
+RT1=$(state)
+
+call setDeviceMode "$(fields ap)"; good "back to the access point, with the fields that the page was given"
+sleep 1
+lim=$(uci -q get network.i29port_lan0.speed); uci -q delete network.i29port_lan0
+AP2=$(state)
+[ "$(echo "$AP2" | grep -v i29port_lan0)" = "$(echo "$AP1" | sed "s/start='100'/start='60'/;s/limit='150'/limit='100'/;s/leasetime='12h'/leasetime='6h'/" | grep -v i29port_lan0)" ] && ok "every address, VLAN and network is as before" || { ko "lost on the way"; echo "$AP1" > /tmp/ap1; echo "$AP2" > /tmp/ap2; diff /tmp/ap1 /tmp/ap2; }
+[ "$lim" = 100 ] && ok "and what was set on a socket meanwhile stays" || ko "socket speed lost"
+[ -n "$(uci -q get firewall.i29pf_8080_tcp)" ] && ok "the port forward waits for the next router" || ko "port forward lost"
+confirm; call setLanPortSpeed '{"iface":"lan0","mode":"100f"}'; confirm
+call setDeviceMode "$(fields router)"; good "a router again, without typing anything"
+sleep 1
+[ "$(state)" = "$RT1" ] && ok "as it was, password included" || { ko "router lost something"; echo "$RT1" > /tmp/rt1; state > /tmp/rt2; diff /tmp/rt1 /tmp/rt2; }
+call configGuard '{"action":"rollback"}'; good "rollback of a change that nobody confirmed"; sleep 3
+[ "$(dmode .mode) $(dmode .lan_ip) $(dmode .profiles.router.pppoe_user)" = "ap 192.168.77.3 me@isp" ] && ok "the access point is back, the router still known" || ko "after the rollback: $(dmode '')"
+[ "$(ls -l /etc/i29pro_modes/router | cut -c1-10)" = "-rw-------" ] && ok "only root reads the file that holds the password" || ko "$(ls -l /etc/i29pro_modes)"
+call setLanPortSpeed '{"iface":"lan0","mode":"auto"}'; confirm
+call setQvlanConfig '{"enabled":false}'; confirm
+rm -f /usr/sbin/pppd; [ ! -e /tmp/pppd-aside ] || mv /tmp/pppd-aside /usr/sbin/pppd; mv /tmp/firewall-aside /etc/config/firewall 2>/dev/null
+call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode ap again"; confirm; apply
 
 mv /etc/config/dhcp /tmp/dhcp-aside; call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; confirm
 [ "$(sed -n "s/.*option ipaddr '\\(.*\\)'/\\1/p" /etc/config/network)" = 192.168.77.3 ] && ok "address written even without a DHCP configuration" || ko "not committed: $(cat /etc/config/network)"

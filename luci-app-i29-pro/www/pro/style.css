@@ -1160,7 +1160,9 @@ dialog:modal { overscroll-behavior: contain; }
 .cmdk-in { width: 100%; max-width: none; margin-bottom: 10px; }
 .cmdk-scroll { max-height: 280px; overflow: auto; scrollbar-width: thin; }
 .dm-sub { margin: 4px 0 0; }
-.topo-line { margin: 2px 0 0; grid-column: 1 / -1; }
+.dm-notes { margin: 2px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.dm-notes li + li { margin-top: 4px; }
+#confirm-body { white-space: pre-line; }
 
 /* ==================== TX POWER SLIDER & PRESETS ==================== */
 #rcfg-txp { width: 100%; accent-color: var(--primary); cursor: pointer; margin: 4px 0 2px; }
@@ -1170,7 +1172,6 @@ dialog:modal { overscroll-behavior: contain; }
 /* ==================== SETUP WIZARD ==================== */
 .side-btn { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--primary); cursor: pointer; font-weight: 600; }
 .side-btn:hover { text-decoration: underline; }
-.mode-warn { border-radius: var(--radius); margin-bottom: 12px; border: 1px solid var(--border); }
 .wiz-dialog { width: min(700px, 95vw); }
 .wiz-dialog h1 { margin: 0; font-size: 18px; }
 .wiz-steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 14px; }

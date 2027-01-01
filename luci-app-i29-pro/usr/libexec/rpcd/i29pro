@@ -721,9 +721,18 @@ O.PROTECTED = { ["i29-rollback"] = true, ["i29-cfgbackup"] = true }
 function O.is_procd(name)
 	return (fs.readfile("/etc/init.d/" .. name) or ""):find("USE_PROCD=1", 1, true) ~= nil
 end
-function O.router_enabled()
-	return (readfile("/etc/i29pro_router_mode.enabled") or ""):match("^1") ~= nil
+-- Started at boot?
+function O.has_rc(name)
+	for e in fs.dir("/etc/rc.d") or function() end do
+		if e:match("^S%d+(.+)$") == name then return true end
+	end
+	return false
 end
+-- A router now, or an access point? Its Internet side says it (mode_methods.lua)
+function O.router_on()
+	return ("\n" .. (fs.readfile("/etc/config/network") or "")):find("\n%s*config%s+['\"]?interface['\"]?%s+['\"]?wan['\"]?%s") ~= nil
+end
+O.NOT_ON_ROUTER = "Not available while the i29 is a router: its addresses are in the operating mode, and the bridge has no VLANs there"
 
 O.NOT_ON_AP = "Not available on this system: the i29 is an access point here, the router of the network does this"
 function O.phy_info(band)
@@ -773,7 +782,9 @@ end
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	return {
-		router_mode  = O.router_enabled(),
+		router_mode  = O.has_cmd("dnsmasq") and O.has_cmd("fw4"), -- offered: the page can change the mode
+		router_on    = O.router_on(),
+		ap_on        = not O.router_on(),
 		wmm_switch   = O.on_trial("modes"),
 		uapsd_switch = (sysread("/sys/module/wave600_wifi/parameters/uapsd") or ""):find("Y", 1, true) ~= nil, -- E97: hostapd announces it only if the driver says it can
 		frag         = false,
@@ -2395,70 +2406,9 @@ local function build_fast_status()
 	}
 end
 
-local function read_device_mode()
-	local rcd_it = fs.dir("/etc/rc.d")
-	local dns_en = false
-	if rcd_it then
-		for e in rcd_it do
-			if e:match("^S%d+dnsmasq$") then dns_en = true break end
-		end
-	end
-	local u_net  = exec_out("uci show network")
-	local u_dhcp = exec_out("uci show dhcp")
-	local u_sys  = exec_out("uci show system")
-
-	local wm       = unquote(u_sys:match("system%.@system%[0%]%.workmode=([^\n]+)"))
-	local wiz_done = (unquote(u_sys:match("system%.@system%[0%]%.wizard_done=([^\n]+)")) == "1")
-	local wan_if   = unquote(u_net:match("network%.wan%.ifname=([^\n]+)"))
-	local wan_pro  = unquote(u_net:match("network%.wan%.proto=([^\n]+)"))
-	local wan_ip   = unquote(u_net:match("network%.wan%.ipaddr=([^\n]+)"))
-	local wan_mask = unquote(u_net:match("network%.wan%.netmask=([^\n]+)"))
-	local wan_gw   = unquote(u_net:match("network%.wan%.gateway=([^\n]+)"))
-	local wan_dns  = unquote(u_net:match("network%.wan%.dns=([^\n]+)"))
-	local lan_if   = unquote(u_net:match("network%.lan%.ifname=([^\n]+)"))
-	local lan_pro  = unquote(u_net:match("network%.lan%.proto=([^\n]+)"))
-	local lan_ip   = unquote(u_net:match("network%.lan%.ipaddr=([^\n]+)"))
-	local lan_mask = unquote(u_net:match("network%.lan%.netmask=([^\n]+)"))
-	-- "192.168.1.1/24" in one option
-	local ip_, len = lan_ip:match("^([%d%.]+)/(%d+)")
-	len = tonumber(len)
-	if ip_ and len and len <= 32 then
-		lan_ip = ip_
-		local o = {}
-		for i = 1, 4 do
-			local b = math.max(0, math.min(8, len - 8 * (i - 1)))
-			o[i] = 256 - 2 ^ (8 - b)
-		end
-		lan_mask = string.format("%d.%d.%d.%d", o[1], o[2], o[3], o[4])
-	end
-	local lan_gw   = unquote(u_net:match("network%.lan%.gateway=([^\n]+)"))
-	local lan_dns  = unquote(u_net:match("network%.lan%.dns=([^\n]+)"))
-	local d_ign    = unquote(u_dhcp:match("dhcp%.lan%.ignore=([^\n]+)"))
-	local d_start  = tonumber(unquote(u_dhcp:match("dhcp%.lan%.start=([^\n]+)"))) or 100
-	local d_limit  = tonumber(unquote(u_dhcp:match("dhcp%.lan%.limit=([^\n]+)"))) or 150
-
-	local is_router = (wan_if ~= "") or (wm == "router")
-	return {
-		mode            = is_router and "router" or "ap",
-		wan_ifname      = wan_if ~= "" and wan_if or "eth1",
-		wan_proto       = (wan_pro == "static") and "static" or "dhcp",
-		wan_ip          = wan_ip,
-		wan_mask        = wan_mask ~= "" and wan_mask or "255.255.255.0",
-		wan_gw          = wan_gw,
-		wan_dns         = wan_dns,
-		wan_vlan        = tonumber(wan_if:match("^eth1%.(%d+)$")) or 0,
-		lan_vlan        = tonumber(lan_if:match("eth1%.(%d+)")) or 0,
-		lan_proto       = (lan_pro == "dhcp") and "dhcp" or "static",
-		lan_ip          = lan_ip,
-		lan_mask        = lan_mask ~= "" and lan_mask or "255.255.255.0",
-		lan_gw          = lan_gw,
-		lan_dns         = lan_dns,
-		dhcp_enabled    = dns_en and (d_ign ~= "1"),
-		dhcp_start      = d_start,
-		dhcp_limit      = d_limit,
-		wizard_done     = wiz_done,
-		pppoe_supported = false
-	}
+-- full: both ways of use side by side, for the form of the page (mode_methods.lua)
+local function read_device_mode(full)
+	return O.load_mod("mode_methods").read({ O = O, exec_out = exec_out, fs = fs, unquote = unquote, bridge_fdb = owrt_bridge_fdb }, full)
 end
 
 local function get_status()
@@ -2512,6 +2462,9 @@ function O.reload_all_cmd()
 	return "/usr/sbin/i29-wifi-reload network & "
 end
 
+-- And the rest of the system as the mode that comes back needs it (router or access point)
+O.MODE_CMD = "[ ! -x /usr/sbin/i29-mode ] || /usr/sbin/i29-mode services; "
+
 -- What the guard does when nobody confirmed: shell commands, to put between single quotes
 function O.rollback_cmd(tok)
 	return "" ..
@@ -2531,8 +2484,9 @@ function O.rollback_cmd(tok)
 		"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
 		"  /etc/init.d/dropbear reload 2>/dev/null; " ..
 		"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
+		O.MODE_CMD ..
 		"  sleep 8; nft delete table netdev i29_guest_iso 2>/dev/null; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; " ..
-		"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
+		"  logger -t i29-rollback \"Nobody confirmed the change: the settings of before are back\"; " ..
 		"fi"
 end
 
@@ -2643,7 +2597,7 @@ local function do_config_guard(action, secs, stage, rels)
 			-- The way back waits for a change that is being saved (O.change_lock)
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c 'echo $$ > /tmp/i29_rollback.pid; sleep " .. secs .. "; exec " .. me .. " --rollback " .. tok .. "' >/dev/null 2>&1 </dev/null &")
 		end
-		return { ok = true, armed = true, remaining_sec = 60 }
+		return { ok = true, armed = true, remaining_sec = secs }
 	elseif action == "confirm" then
 		fs.remove(EXP_FILE)
 		kill_watcher()
@@ -2666,8 +2620,8 @@ local function do_config_guard(action, secs, stage, rels)
 			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; nft delete table bridge i29_pause 2>/dev/null; " ..
 			"for vif in /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
-			"; sleep 8; nft delete table netdev i29_guest_iso; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
+			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart; " ..
+			O.MODE_CMD .. "sleep 8; nft delete table netdev i29_guest_iso; /usr/libexec/rpcd/i29pro --reapply) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -3029,10 +2983,12 @@ local methods = {
 			pppoe_user = "string", pppoe_pass = "string",
 			wan_vlan = "number", lan_vlan = "number",
 			lan_proto = "string", lan_ip = "string", lan_mask = "string", lan_gw = "string", lan_dns = "string",
-			dhcp_start = "number", dhcp_limit = "number"
+			dhcp_start = "number", dhcp_limit = "number",
+			wan_port = "string", ipv6 = "boolean", wan_admin = "boolean", force = "boolean"
 		},
 		call = function(args)
-			return O.load_mod("network_methods").setDeviceMode(args, { O = O, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, owrt_bridge_section = owrt_bridge_section, owrt_no_dhcp_server = owrt_no_dhcp_server })
+			return O.load_mod("mode_methods").setDeviceMode(args, { O = O, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, bridge_fdb = owrt_bridge_fdb,
+				owrt_apply_vlans = owrt_apply_vlans, owrt_no_dhcp_server = owrt_no_dhcp_server, writefile_atomic = writefile_atomic })
 		end
 	},
 	setWizardDone = {

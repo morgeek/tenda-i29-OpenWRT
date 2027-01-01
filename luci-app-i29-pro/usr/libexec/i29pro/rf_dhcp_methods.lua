@@ -77,7 +77,7 @@ function M.getModeStatus(ctx)
 	local O = ctx.O
 	local exec_out = ctx.exec_out
 	if not fs.access("/usr/sbin/i29-mode") then
-		return { ok = true, mode = O.router_enabled() and "router" or "ap", sta_supported = false, wpa_supplicant = false }
+		return { ok = true, mode = O.router_on() and "router" or "ap", sta_supported = false, wpa_supplicant = false }
 	end
 	local out = exec_out("/usr/sbin/i29-mode status 2>/dev/null") or ""
 	local mode = out:match("mode=([%w_]+)") or "ap"
@@ -93,7 +93,7 @@ end
 
 function M.manageDhcpLease(args, ctx)
 	local O = ctx.O
-	if not O.router_enabled() then
+	if not O.router_on() then
 		return { ok = false, error = O.NOT_ON_AP }
 	end
 	local act = tostring(args.action or "")

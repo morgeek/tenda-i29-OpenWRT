@@ -19,6 +19,7 @@
     var loadFleet = ctx.loadFleet;
     var loadHardwareOverview = ctx.loadHardwareOverview;
     var loadNeighbors = ctx.loadNeighbors;
+    var loadNetworkAndRoutes = ctx.loadNetworkAndRoutes;
     var loadTotpUi = ctx.loadTotpUi;
     var makeQrSvg = ctx.makeQrSvg;
     var refreshAll = ctx.refreshAll;
@@ -251,7 +252,8 @@
       getSavedNames: getSavedNames, fmtClientHost: fmtClientHost, renderClients: renderClients,
       txDbmToPct: txDbmToPct, txPctToDbm: txPctToDbm,
       callApi: callApi, toast: toast, askConfirm: askConfirm,
-      refreshAll: refreshAll, closeDrawer: closeDrawer, syncDeviceModeFields: syncDeviceModeFields
+      refreshAll: refreshAll, closeDrawer: closeDrawer, syncDeviceModeFields: syncDeviceModeFields,
+      loadNetworkAndRoutes: loadNetworkAndRoutes
     }) : null;
     function openWizard(step) { if (cwMod) cwMod.openWizard(step); }
     function openCmdk() { if (cwMod) cwMod.openCmdk(); }

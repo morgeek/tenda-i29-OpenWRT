@@ -50,6 +50,7 @@ function M.setLanConfig(args, ctx)
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
 	local owrt_no_dhcp_server = ctx.owrt_no_dhcp_server
+	if O.router_on() then return { ok = false, error = O.NOT_ON_ROUTER } end
 	local proto = tostring(args.proto or "static")
 	if proto ~= "static" and proto ~= "dhcp" then
 		return { ok = false, error = "Invalid LAN proto (expected 'static' or 'dhcp')" }
@@ -111,6 +112,7 @@ function M.setIpv6Config(args, ctx)
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
 	local owrt_bridge_section = ctx.owrt_bridge_section
+	if O.router_on() then return { ok = false, error = O.NOT_ON_ROUTER } end
 	local mode = tostring(args.mode or "slaac")
 	if mode ~= "slaac" and mode ~= "static" and mode ~= "disabled" then
 		return { ok = false, error = "Invalid IPv6 mode (expected 'slaac', 'static', or 'disabled')" }
@@ -146,184 +148,6 @@ function M.setIpv6Config(args, ctx)
 	return { ok = true, mode = mode, guard_armed = true }
 end
 
-function M.setDeviceMode(args, ctx)
-	local O = ctx.O
-	local do_config_guard = ctx.do_config_guard
-	local exec_out = ctx.exec_out
-	local fs = ctx.fs
-	local owrt_bridge_section = ctx.owrt_bridge_section
-	local owrt_no_dhcp_server = ctx.owrt_no_dhcp_server
-	local function parse_dns_list(raw)
-		local out = {}
-		for tok in tostring(raw or ""):gmatch("%S+") do
-			if not O.V.valid_ipv4(tok) then return nil, "Invalid DNS IPv4 address: " .. tok end
-			out[#out + 1] = tok
-			if #out >= 3 then break end
-		end
-		return out
-	end
-
-	local mode = tostring(args.mode or "")
-	if mode ~= "ap" and mode ~= "router" then
-		return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
-	end
-	if mode == "router" and not O.router_enabled() then
-		return { ok = false, error = "Router mode is not available on this system: the i29 stays an access point (create /etc/i29pro_router_mode.enabled with '1' to opt in)" }
-	end
-	-- Router mode serves DHCP/DNS with dnsmasq, optional since 2026-12-16 (packages/optional/).
-	if mode == "router" and not (fs.access("/usr/sbin/dnsmasq") and true or false) then
-		return { ok = false, error = "Router mode needs dnsmasq, which is not installed (optional package: deploy with --with-optional)" }
-	end
-
-	local lan_proto = tostring(args.lan_proto or "static")
-	local lan_ip    = tostring(args.lan_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local lan_mask  = tostring(args.lan_mask or "255.255.255.0"):gsub("^%s+", ""):gsub("%s+$", "")
-	local lan_gw    = tostring(args.lan_gw or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local lan_dns_list, lerr = parse_dns_list(args.lan_dns)
-	if not lan_dns_list then return { ok = false, error = lerr } end
-
-	local wan_proto = tostring(args.wan_proto or "dhcp")
-	local wan_ip    = tostring(args.wan_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local wan_mask  = tostring(args.wan_mask or "255.255.255.0"):gsub("^%s+", ""):gsub("%s+$", "")
-	local wan_gw    = tostring(args.wan_gw or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local wan_dns_list, werr = parse_dns_list(args.wan_dns)
-	if not wan_dns_list then return { ok = false, error = werr } end
-
-	local wan_vlan  = math.floor(tonumber(args.wan_vlan) or 0)
-	local lan_vlan  = math.floor(tonumber(args.lan_vlan) or 0)
-	local d_start   = math.max(2, math.min(240, math.floor(tonumber(args.dhcp_start) or 100)))
-	local d_limit   = math.max(10, math.min(240, math.floor(tonumber(args.dhcp_limit) or 150)))
-
-	if mode == "ap" then
-		if lan_proto ~= "static" and lan_proto ~= "dhcp" then
-			return { ok = false, error = "Invalid LAN proto (expected 'static' or 'dhcp')" }
-		end
-		if lan_proto == "static" then
-			if not O.V.valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid static LAN IPv4 address" } end
-			if not O.V.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
-			if lan_gw ~= "" and not O.V.valid_ipv4(lan_gw) then return { ok = false, error = "Invalid LAN gateway IPv4" } end
-		end
-	else
-		if lan_ip == "" then lan_ip = "192.168.10.1" end
-		if not O.V.valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
-		if not O.V.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
-		if wan_proto ~= "dhcp" and wan_proto ~= "static" and wan_proto ~= "pppoe" then
-			return { ok = false, error = "Invalid WAN proto (supported: 'dhcp', 'static', or 'pppoe')" }
-		end
-		if wan_proto == "pppoe" then
-			local pu = tostring(args.pppoe_user or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			local pp = tostring(args.pppoe_pass or "")
-			if pu == "" or #pu > 128 or pu:find("[%c]") then return { ok = false, error = "Invalid PPPoE username" } end
-			if #pp > 128 or pp:find("[%c]") then return { ok = false, error = "Invalid PPPoE password" } end
-		end
-		if wan_proto == "static" then
-			if not O.V.valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
-			if (O.V.mask_len(wan_mask) or 0) < 1 then return { ok = false, error = "Invalid WAN netmask" } end
-			if wan_gw ~= "" and not O.V.valid_ipv4(wan_gw) then return { ok = false, error = "Invalid WAN gateway IPv4" } end
-		end
-		if wan_vlan ~= 0 and (wan_vlan < 2 or wan_vlan > 4094) then
-			return { ok = false, error = "Invalid WAN VLAN ID (expected 0 or 2-4094)" }
-		end
-		if lan_vlan ~= 0 and (lan_vlan < 2 or lan_vlan > 4094) then
-			return { ok = false, error = "Invalid LAN VLAN ID (expected 0 or 2-4094)" }
-		end
-		if lan_vlan > 0 and wan_vlan == 0 then
-			return { ok = false, error = "Tagged LAN VLAN requires a tagged WAN VLAN ID on the WAN port" }
-		end
-		if wan_vlan > 0 and lan_vlan == wan_vlan then
-			return { ok = false, error = "WAN VLAN ID and LAN VLAN ID must be distinct" }
-		end
-	end
-
-	os.execute("mkdir -p /root/factory_backup && for c in network dhcp firewall system; do [ -f \"/root/factory_backup/${c}.pre_mode.bak\" ] || cp -p \"/etc/config/${c}\" \"/root/factory_backup/${c}.pre_mode.bak\" 2>/dev/null || true; done")
-	do_config_guard("arm")
-
-	if mode == "ap" then
-		exec_out("uci -q delete network.wan || true; uci -q delete network.wan6 || true")
-		local br = owrt_bridge_section()
-		if br then exec_out(string.format("uci -q delete %s.ports; uci add_list %s.ports='lan0' && uci add_list %s.ports='lan1'", br, br, br)) end
-		exec_out("uci -q delete network.lan.ipaddr || true")
-		if lan_proto == "dhcp" then
-			exec_out("uci set network.lan.proto='dhcp' && uci -q delete network.lan.ipaddr || true; uci -q delete network.lan.netmask || true; uci -q delete network.lan.gateway || true")
-		else
-			exec_out(string.format("uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_ip, lan_mask))
-			if lan_gw ~= "" then
-				exec_out(string.format("uci set network.lan.gateway='%s'", lan_gw))
-			else
-				exec_out("uci -q delete network.lan.gateway || true")
-			end
-		end
-		if #lan_dns_list > 0 then
-			exec_out(string.format("uci set network.lan.dns='%s'", table.concat(lan_dns_list, " ")))
-		else
-			exec_out("uci -q delete network.lan.dns || true")
-		end
-		exec_out("uci commit network")
-		owrt_no_dhcp_server()
-		exec_out("uci set system.@system[0].workmode='ap' && uci commit system")
-		fs.remove("/tmp/i29_slow.json")
-		fs.remove("/tmp/i29_med.json")
-		fs.remove("/etc/sysctl.d/98-i29-conntrack.conf")
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/odhcpd stop 2>/dev/null; /etc/init.d/odhcpd disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
-		return { ok = true, mode = "ap", target_ip = lan_ip, guard_armed = true }
-	else
-		local wan_if, lan_if
-		-- Linux 6.12 DSA (F12 / T210): lan1 = WAN, lan0 = LAN bridge port (br-lan)
-		local br = owrt_bridge_section()
-		wan_if = (wan_vlan > 0) and string.format("lan1.%d", wan_vlan) or "lan1"
-		lan_if = (wan_vlan > 0 and lan_vlan > 0) and string.format("lan0.%d", lan_vlan) or "lan0"
-		if br then
-			exec_out(string.format("uci -q delete %s.ports || true; uci add_list %s.ports='%s'", br, br, lan_if))
-		end
-		exec_out(string.format("uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_ip, lan_mask))
-		exec_out("uci -q delete network.lan.gateway || true; uci -q delete network.lan.dns || true")
-		exec_out(string.format("uci set network.wan=interface && uci -q delete network.wan.ifname || true; uci set network.wan.device='%s'", wan_if))
-		if wan_proto == "dhcp" then
-			exec_out("uci set network.wan.proto='dhcp' && uci -q delete network.wan.ipaddr || true; uci -q delete network.wan.netmask || true; uci -q delete network.wan.gateway || true; uci -q delete network.wan.dns || true; uci -q delete network.wan.username || true; uci -q delete network.wan.password || true")
-		elseif wan_proto == "pppoe" then
-			local pu = tostring(args.pppoe_user or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			local pp = tostring(args.pppoe_pass or "")
-			if pp == "" then
-				pp = exec_out("uci -q get network.wan.password 2>/dev/null"):gsub("\r?\n$", "")
-			end
-			local f = io.popen("uci -q batch >/dev/null 2>&1", "w")
-			if f then
-				f:write("set network.wan.proto='pppoe'\n")
-				f:write("delete network.wan.ipaddr\n")
-				f:write("delete network.wan.netmask\n")
-				f:write("delete network.wan.gateway\n")
-				f:write("delete network.wan.dns\n")
-				f:write("set network.wan.username='" .. pu:gsub("'", "'\\''") .. "'\n")
-				if pp ~= "" then
-					f:write("set network.wan.password='" .. pp:gsub("'", "'\\''") .. "'\n")
-				end
-				f:close()
-			end
-		else
-			exec_out("uci -q delete network.wan.username || true; uci -q delete network.wan.password || true")
-			exec_out(string.format("uci set network.wan.proto='static' && uci set network.wan.ipaddr='%s' && uci set network.wan.netmask='%s'", wan_ip, wan_mask))
-			if wan_gw ~= "" then
-				exec_out(string.format("uci set network.wan.gateway='%s'", wan_gw))
-			else
-				exec_out("uci -q delete network.wan.gateway || true")
-			end
-			if #wan_dns_list > 0 then
-				exec_out(string.format("uci set network.wan.dns='%s'", table.concat(wan_dns_list, " ")))
-			else
-				exec_out("uci -q delete network.wan.dns || true")
-			end
-		end
-		exec_out(string.format("uci set dhcp.lan.interface='lan' && uci -q delete dhcp.lan.ignore || true; uci set dhcp.lan.start='%d' && uci set dhcp.lan.limit='%d' && uci set dhcp.lan.leasetime='12h'", d_start, d_limit))
-		exec_out("uci set system.@system[0].workmode='router' && uci commit network && uci commit dhcp && uci commit system")
-		fs.remove("/tmp/i29_slow.json")
-		fs.remove("/tmp/i29_med.json")
-		-- Cap conntrack safely for 128 MiB RAM in router mode (F12).
-		exec_out("printf 'net.netfilter.nf_conntrack_max=8192\\n' > /etc/sysctl.d/98-i29-conntrack.conf")
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; sysctl -w net.netfilter.nf_conntrack_max=8192 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null; /etc/init.d/odhcpd enable 2>/dev/null; /etc/init.d/odhcpd restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
-		return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, conntrack_max = 8192, guard_armed = true }
-	end
-end
-
 function M.setQvlanConfig(args, ctx)
 	local O = ctx.O
 	local backup_once = ctx.backup_once
@@ -333,6 +157,7 @@ function M.setQvlanConfig(args, ctx)
 	local owrt_apply_vlans = ctx.owrt_apply_vlans
 	local read_vlan_summary = ctx.read_vlan_summary
 	local enabled    = (args.enabled == true)
+	if enabled and O.router_on() then return { ok = false, error = O.NOT_ON_ROUTER } end
 	local lan0_trunk = (args.lan0_trunk ~= false)
 	local lan1_trunk = (args.lan1_trunk == true)
 	local lan0_vid   = math.floor(tonumber(args.lan0_vlanid) or 1)

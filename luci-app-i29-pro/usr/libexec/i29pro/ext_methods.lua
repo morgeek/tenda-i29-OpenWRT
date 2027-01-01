@@ -143,7 +143,7 @@ function M.setDhcpPool(args, ctx)
 	local O = ctx.O
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
-	if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.router_on() then return { ok = false, error = O.NOT_ON_AP } end
 	local en = (args.enabled ~= false) and "0" or "1"
 	local st = math.floor(tonumber(args.start) or 100)
 	local lm = math.floor(tonumber(args.limit) or 150)
@@ -164,7 +164,7 @@ function M.managePortForward(args, ctx)
 	local O = ctx.O
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
-	if not O.router_enabled() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.router_on() and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
 	local act = tostring(args.action or "")
 	if act == "add" then
 		local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
@@ -214,7 +214,7 @@ function M.setWanMacClone(args, ctx)
 	local backup_once = ctx.backup_once
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
-	if not O.router_enabled() then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.router_on() then return { ok = false, error = O.NOT_ON_AP } end
 	local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 	if mac ~= "" and not O.V.valid_mac(mac) then
 		return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }

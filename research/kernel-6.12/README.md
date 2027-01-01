@@ -309,7 +309,7 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 | `etc/init.d/i29-net-tune`, `etc/modules.conf`, `etc/uci-defaults/97-i29-net-defaults` | What the image switches on in the packet path and in the Wi-Fi driver, with the measure of each one. To change a value: `/etc/i29pro_net_tune.conf` |
 | `etc/init.d/i29-cpufreq`, `usr/sbin/i29-cpu-schedule`, `etc/uci-defaults/97-i29-schedules` | The profile of the processor, and the Eco hours (23:00 to 07:00). The same script puts `i29-auto-channel` in cron |
 | `usr/sbin/i29-auto-channel` | The automatic channel at night. Off, and `/pro/` hides its box until it has been tried (F4) |
-| `usr/sbin/i29-mode` | Says whether the i29 is an access point or a client; the client mode waits for the driver (W12) |
+| `usr/sbin/i29-mode` | Says whether the i29 is an access point, a router or a client (the client mode waits for the driver, W12). `services`: `dnsmasq`, `odhcpd`, the firewall and the size of the connection table follow the mode, and the devices ask for an address of the new network |
 | `etc/rc.button/reset`, `usr/sbin/i29-factory-reset` | The button, and the factory reset that also erases what the old settings left in the flash |
 | `etc/init.d/i29-cert`, `etc/init.d/i29-https`, `etc/uci-defaults/93-i29-https` | HTTPS for `/pro/`: a pair of certificate and key that is never cut in two, and a certificate that cannot shut the door |
 | `usr/sbin/i29-net-watch` | Says where the frames are stuck when the network stops (D14). Only reads |

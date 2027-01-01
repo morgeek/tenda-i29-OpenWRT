@@ -112,11 +112,6 @@
           $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
         }
       }
-      // Router mode needs dnsmasq, an optional package (flash space): offer it only when it is installed.
-      var noDnsmasq = (ds.dnsmasq_available === false);
-      var rtOpt = $('dm-mode') && $('dm-mode').querySelector('option[value="router"]');
-      if (rtOpt) { rtOpt.disabled = noDnsmasq; rtOpt.hidden = noDnsmasq; }
-      if ($('wiz-card-router')) $('wiz-card-router').hidden = noDnsmasq;
       if (r.device_mode) hydrateDeviceModeForm(r.device_mode, false);
       var v6Form = $('ipv6-cfg-form');
       if (v6Form && r.ipv6_config && !v6Form.contains(document.activeElement)) {
@@ -138,28 +133,37 @@
       });
     }
 
-    function syncDeviceModeFields() {
-      var mode = ($('dm-mode') && $('dm-mode').value) || 'ap';
-      var isRt = (mode === 'router');
-      if ($('dm-ap-fields')) $('dm-ap-fields').hidden = isRt;
-      if ($('dm-router-fields')) $('dm-router-fields').hidden = !isRt;
-      if ($('dm-router-warn')) $('dm-router-warn').hidden = !isRt;
-      var apDhcp = ($('dm-ap-proto') && $('dm-ap-proto').value === 'dhcp');
-      ['dm-ap-ip', 'dm-ap-mask', 'dm-ap-gw'].forEach(function (id) { if ($(id)) $(id).disabled = apDhcp; });
-      var wanProtoVal = ($('dm-wan-proto') && $('dm-wan-proto').value) || 'dhcp';
-      if ($('dm-wan-static')) $('dm-wan-static').hidden = (wanProtoVal !== 'static');
-      if ($('dm-wan-pppoe')) $('dm-wan-pppoe').hidden = (wanProtoVal !== 'pppoe');
-      if ($('dm-topo-preview')) {
-        if (!isRt) {
-          $('dm-topo-preview').textContent = t('dm_topo_ap');
-        } else {
-          var wv = Number($('dm-wan-vlan') && $('dm-wan-vlan').value) || 0;
-          var lv = Number($('dm-lan-vlan') && $('dm-lan-vlan').value) || 0;
-          var wanIf = socketText((wv > 0) ? ('eth1.' + wv) : 'eth1');
-          var lanIf = (wv > 0 && lv > 0) ? socketText('Wi-Fi + eth1.' + lv) : 'Wi-Fi (br-lan)';
-          $('dm-topo-preview').textContent = t('dm_topo_rt', { wan: wanIf, lan: lanIf });
-        }
+    // What the change does, in words, as the fields are filled in
+    function modeNotes(isRt) {
+      var dm = state.deviceMode || {}, from = dm.mode === 'router' ? 'router' : 'ap', out = [];
+      var wan = $('dm-wan-port').value === 'lan0' ? 'lan0' : 'lan1';
+      if (isRt) {
+        out.push(t('dm_n_cables', { wan: socketText(wan), lan: socketText(wan === 'lan0' ? 'lan1' : 'lan0') }));
+        if (dm.gateway_port && dm.gateway_port !== wan) out.push(t('dm_n_wrong_side', { port: socketText(dm.gateway_port) }));
+        out.push(t('dm_n_address', { ip: $('dm-lan-ip').value.trim() || '192.168.10.1' }));
+        if (from === 'ap' && dm.vlans_on) out.push(t('dm_n_vlans'));
+      } else {
+        out.push(t('dm_n_bridge'));
+        out.push($('dm-ap-proto').value === 'dhcp' ? t('dm_n_by_box') : t('dm_n_address', { ip: $('dm-ap-ip').value.trim() || '…' }));
       }
+      if (from !== (isRt ? 'router' : 'ap')) out.push(t('dm_n_kept'));
+      out.push(t('dm_n_guard'));
+      return out;
+    }
+
+    function syncDeviceModeFields() {
+      if (!$('dm-mode')) return;
+      var isRt = $('dm-mode').value === 'router';
+      $('dm-ap-fields').hidden = isRt;
+      $('dm-router-fields').hidden = !isRt;
+      var apDhcp = $('dm-ap-proto').value === 'dhcp';
+      ['dm-ap-ip', 'dm-ap-mask', 'dm-ap-gw'].forEach(function (id) { $(id).disabled = apDhcp; });
+      var wanProto = $('dm-wan-proto').value;
+      $('dm-wan-static').hidden = (wanProto !== 'static');
+      $('dm-wan-pppoe').hidden = (wanProto !== 'pppoe');
+      $('dm-wan-admin').disabled = (wanProto === 'pppoe');   // never towards a provider
+      var ul = $('dm-notes'); clearEl(ul);
+      modeNotes(isRt).forEach(function (txt) { ul.appendChild(ce('li', '', txt)); });
     }
 
     function hydrateDeviceModeForm(dm, force) {
@@ -167,7 +171,7 @@
       if (mb && dm) {
         clearEl(mb);
         mb.appendChild(ce('span', 'badge badge-neutral', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
-        mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? (socketText(dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (LAN0/PoE)')));
+        if (dm.mode === 'router') mb.appendChild(ce('span', 'badge', 'Internet: ' + socketText(dm.wan_ifname || 'lan1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')'));
         mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-neutral' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
         if (state.modeStatus && state.modeStatus.ok) {
           mb.appendChild(ce('span', 'badge ' + (state.modeStatus.sta_supported ? 'badge-ok' : ''), 'STA: ' + (state.modeStatus.sta_supported ? 'OK' : '—')));
@@ -184,25 +188,38 @@
       if (!form || !dm) return;
       // Never overwrite the user's unsaved edits with polled values (the 3 s refresh used to
       // reset a freshly selected "router" mode back to "ap" as soon as focus left the form).
-      if (!force && (state.dmDirty || form.contains(document.activeElement))) return;
-      state.dmDirty = false;
-      $('dm-mode').value = (dm.mode === 'router') ? 'router' : 'ap';
-      $('dm-ap-proto').value = (dm.lan_proto === 'dhcp') ? 'dhcp' : 'static';
-      $('dm-ap-ip').value = dm.lan_ip || '';
-      $('dm-ap-mask').value = dm.lan_mask || '255.255.255.0';
-      $('dm-ap-gw').value = dm.lan_gw || '';
-      $('dm-ap-dns').value = dm.lan_dns || '';
-      $('dm-wan-proto').value = (dm.wan_proto === 'static' || dm.wan_proto === 'pppoe') ? dm.wan_proto : 'dhcp';
-      $('dm-wan-vlan').value = String(dm.wan_vlan || 0);
-      $('dm-lan-vlan').value = String(dm.lan_vlan || 0);
-      $('dm-wan-ip').value = dm.wan_ip || '';
-      $('dm-wan-mask').value = dm.wan_mask || '255.255.255.0';
-      $('dm-wan-gw').value = dm.wan_gw || '';
-      $('dm-wan-dns').value = dm.wan_dns || '';
-      $('dm-lan-ip').value = (dm.mode === 'router' && dm.lan_ip) ? dm.lan_ip : '192.168.10.1';
-      $('dm-lan-mask').value = dm.lan_mask || '255.255.255.0';
-      $('dm-dhcp-start').value = String(dm.dhcp_start || 100);
-      $('dm-dhcp-limit').value = String(dm.dhcp_limit || 150);
+      var first = !state.deviceMode, chosen = (first && state.dmDirty) ? $('dm-mode').value : '';   // the wizard may be ahead of the first answer
+      if (!force && !first && (state.dmDirty || form.contains(document.activeElement))) return;
+      // Both modes at once: the one in use, and the other as it was left, or a proposal (mode_methods.lua)
+      var p = dm.profiles; if (!p) return;
+      state.dmDirty = !!chosen;
+      state.deviceMode = dm;
+      var ap = p.ap || {}, rt = p.router || {};
+      $('dm-mode').value = chosen || ((dm.mode === 'router') ? 'router' : 'ap');
+      $('dm-ap-proto').value = (ap.lan_proto === 'dhcp') ? 'dhcp' : 'static';
+      $('dm-ap-ip').value = ap.lan_ip || '';
+      $('dm-ap-mask').value = ap.lan_mask || '255.255.255.0';
+      $('dm-ap-gw').value = ap.lan_gw || '';
+      $('dm-ap-dns').value = ap.lan_dns || '';
+      var pppoe = $('dm-wan-proto').querySelector('option[value="pppoe"]');
+      pppoe.hidden = pppoe.disabled = (dm.pppoe_supported === false);
+      $('dm-wan-port').value = (rt.wan_port === 'lan0') ? 'lan0' : 'lan1';
+      $('dm-wan-proto').value = (rt.wan_proto === 'static' || rt.wan_proto === 'pppoe') ? rt.wan_proto : 'dhcp';
+      $('dm-wan-vlan').value = String(rt.wan_vlan || 0);
+      $('dm-lan-vlan').value = String(rt.lan_vlan || 0);
+      $('dm-wan-ip').value = rt.wan_ip || '';
+      $('dm-wan-mask').value = rt.wan_mask || '255.255.255.0';
+      $('dm-wan-gw').value = rt.wan_gw || '';
+      $('dm-wan-dns').value = rt.wan_dns || '';
+      $('dm-pppoe-user').value = rt.pppoe_user || '';
+      $('dm-pppoe-pass').value = '';
+      $('dm-pppoe-pass').placeholder = rt.pppoe_pass_set ? t('dm_pass_kept') : '';
+      $('dm-lan-ip').value = rt.lan_ip || '192.168.10.1';
+      $('dm-lan-mask').value = rt.lan_mask || '255.255.255.0';
+      $('dm-dhcp-start').value = String(rt.dhcp_start || 100);
+      $('dm-dhcp-limit').value = String(rt.dhcp_limit || 150);
+      $('dm-ipv6').checked = rt.ipv6 !== false;
+      $('dm-wan-admin').checked = rt.wan_admin === true;
       syncDeviceModeFields();
     }
 
