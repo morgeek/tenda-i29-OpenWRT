@@ -80,8 +80,7 @@
 
       // The form of the mode is the one of the Network page, lent to the wizard while it is open
       var other = state.wizardSelMode !== presentMode();
-      $('wiz-card-ap').classList.toggle('is-selected', state.wizardSelMode !== 'router');
-      $('wiz-card-router').classList.toggle('is-selected', state.wizardSelMode === 'router');
+      ['ap', 'router', 'client'].forEach(function (m) { $('wiz-card-' + m).classList.toggle('is-selected', state.wizardSelMode === m); });
       $('wiz-mode-now').hidden = other;
       $('wiz-mode-slot').hidden = !other;
 
@@ -119,7 +118,7 @@
 
     function presentMode() {
       var dm = state.deviceMode || (state.lastData && state.lastData.device_mode);
-      return (dm && dm.mode === 'router') ? 'router' : 'ap';
+      return (dm && dm.mode) || 'ap';
     }
     function pickMode(mode) {
       state.wizardSelMode = mode;

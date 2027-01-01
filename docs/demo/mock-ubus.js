@@ -155,13 +155,14 @@
   // The two ways of use, as mode_methods.lua keeps them: the one that is left waits with its settings
   var apMode = { saved: true, lan_proto: 'static', lan_ip: '192.168.1.7', lan_mask: '255.255.255.0', lan_gw: '192.168.1.1', lan_dns: '192.168.1.1' };
   var rtMode = { saved: false, wan_port: 'lan0', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '', wan_vlan: 0, lan_vlan: 0, pppoe_user: '', pppoe_pass_set: false, lan_ip: '192.168.10.1', lan_mask: '255.255.255.0', ipv6: true, wan_admin: false, dhcp_start: 100, dhcp_limit: 150 };
+  var clMode = { saved: false, wifi_band: '5g', wifi_ssid: '', wifi_sec: 'psk2', wifi_key_set: false, sockets: 'lan1', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '', lan_ip: '192.168.10.1', lan_mask: '255.255.255.0', ipv6: true, wan_admin: false, dhcp_start: 100, dhcp_limit: 150 };
   var modeNow = 'ap', wizardDone = true;
   function devMode() {
-    var rt = modeNow === 'router', own = rt ? rtMode : apMode;
+    var rt = modeNow !== 'ap', cl = modeNow === 'client', own = cl ? clMode : rt ? rtMode : apMode;
     return {
-      mode: modeNow, wan_ifname: rt ? rtMode.wan_port : 'lan1', wan_proto: rtMode.wan_proto, lan_proto: rt ? 'static' : apMode.lan_proto, lan_ip: own.lan_ip, lan_mask: own.lan_mask,
+      mode: modeNow, wan_ifname: cl ? 'wifi-' + clMode.wifi_band : rt ? rtMode.wan_port : 'lan1', wan_proto: (cl ? clMode : rtMode).wan_proto, lan_proto: rt ? 'static' : apMode.lan_proto, lan_ip: own.lan_ip, lan_mask: own.lan_mask,
       dhcp_enabled: rt, dhcp_start: rtMode.dhcp_start, dhcp_limit: rtMode.dhcp_limit, wizard_done: wizardDone, pppoe_supported: true,
-      vlans_on: false, gateway_port: rt ? undefined : 'lan0', profiles: { ap: Object.assign({}, apMode), router: Object.assign({}, rtMode) }
+      vlans_on: false, gateway_port: rt ? undefined : 'lan0', profiles: { ap: Object.assign({}, apMode), router: Object.assign({}, rtMode), client: Object.assign({}, clMode) }
     };
   }
 
@@ -233,7 +234,7 @@
     if (obj === 'i29pro' && method === 'getAutoChannel') return { ok: true, enabled: false };
     if (obj === 'i29pro' && method === 'setAutoChannel') return { ok: true, enabled: !!args.enabled };
     if (obj === 'i29pro' && method === 'getTrafficSummary') return { ok: true, flows: 24, total_bytes: 5842000, categories: [{ name: 'HTTPS/QUIC', flows: 14, bytes: 4120000 }, { name: 'MQTT/IoT', flows: 2, bytes: 1480000 }, { name: 'DNS', flows: 6, bytes: 182000 }, { name: 'NTP', flows: 2, bytes: 60000 }], clients: [{ ip: '192.168.1.10', flows: 12, bytes: 3900000 }] };
-    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: modeNow, sta_supported: false, wpa_supplicant: false };
+    if (obj === 'i29pro' && method === 'getModeStatus') return { ok: true, mode: modeNow, sta_supported: true, wpa_supplicant: true, link: modeNow === 'client' ? { connected: true, ssid: clMode.wifi_ssid, freq: clMode.wifi_band === '5g' ? 5180 : 2437, signal: -54, ip: '192.168.1.57' } : undefined };
     if (obj === 'i29pro' && method === 'getDhcpLeases') return { ok: true, active: [], static: [] };
     if (obj === 'i29pro' && method === 'manageDhcpLease') return { ok: true, action: args.action || 'add' };
     if (obj === 'i29pro' && method === 'scanRf') {
@@ -377,11 +378,14 @@
     }
     if (obj === 'i29pro' && method === 'setDeviceMode') {
       window.lastMode = args;
-      var to = args.mode === 'router' ? rtMode : apMode;
+      var to = args.mode === 'router' ? rtMode : args.mode === 'client' ? clMode : apMode;
+      if (to === clMode && modeNow === 'ap' && args.sockets !== 'lan1' && !args.force) return { ok: false, reason: 'gateway_side', port: 'lan0', error: 'The box is on the socket LAN0' };
+      if (to === clMode && args.wifi_sec !== 'none' && !args.wifi_key && !(clMode.wifi_key_set && clMode.wifi_ssid === args.wifi_ssid)) return { ok: false, reason: 'wifi_key', error: 'Type the password of the Wi-Fi network to join' };
       if (to === rtMode && modeNow === 'ap' && args.wan_port !== 'lan0' && !args.force) return { ok: false, reason: 'gateway_side', port: 'lan0', error: 'The box is on the socket LAN0' };
-      if (to === rtMode && /^192\.168\.1\./.test(args.lan_ip)) return { ok: false, reason: 'same_subnet', network: '192.168.1.7/24', error: 'The same network on both sides' };
+      if (to !== apMode && /^192\.168\.1\./.test(args.lan_ip)) return { ok: false, reason: 'same_subnet', network: '192.168.1.7/24', error: 'The same network on both sides' };
       Object.keys(to).forEach(function (k) { if (args[k] !== undefined) to[k] = args[k]; });
       if (args.pppoe_pass) rtMode.pppoe_pass_set = true;
+      if (to === clMode) clMode.wifi_key_set = args.wifi_sec !== 'none';
       to.saved = true;
       modeNow = args.mode;
       return { ok: true, mode: modeNow, guard_armed: true, remaining_sec: 300, target_ip: to === apMode && to.lan_proto === 'dhcp' ? undefined : to.lan_ip };
@@ -571,10 +575,10 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: true, router_on: false, ap_on: true, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
-      snmp: false, acme: false, fleet: false, night_channel: false, sta_bridge: false, radius: false, csa: false, radar: false, country: false,
+      router_mode: true, router_on: false, ap_on: true, wan_mac: false, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
+      snmp: false, acme: false, fleet: false, night_channel: false, client_mode: false, radius: false, csa: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true,
-      trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off', beamforming: 'off', address_first: 'off', snmp: 'off', fleet: 'off', acme: 'off' }
+      trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off', beamforming: 'off', address_first: 'off', snmp: 'off', fleet: 'off', acme: 'off', client: 'off' }
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60, action: 'alert', fails_before_action: 3, wifi_off: false },
@@ -587,13 +591,14 @@
     snmp: { installed: true, enabled: false, running: false, description: 'i29 Pro', sys_location: '', ro_community: '' }
   };
   // &demo_trials=1: what a trial opens (a line in /etc/i29pro_trials.conf, a parameter of the driver)
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country', 'snmp', 'fleet', 'acme'].forEach(function (c) { OW.caps[c] = true; });
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country', 'snmp', 'fleet', 'acme', 'client_mode'].forEach(function (c) { OW.caps[c] = true; });
   var ROUTER = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1 };   // what a router has
-  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {
     if (m === 'setSnmpConfig' && OW.caps.snmp) { window.lastSnmp = a; OW.snmp = { installed: true, enabled: !!a.enabled, running: !!a.enabled, description: a.description, sys_location: a.sys_location, ro_community: a.ro_community }; return a.enabled && !a.ro_community ? { ok: false, error: 'Choose a community: 8 to 32 letters, digits, - or _' } : { ok: true }; }
-    if (m === 'getStatus') { OW.caps.router_on = modeNow === 'router'; OW.caps.ap_on = !OW.caps.router_on; }
-    if (REFUSED[m] && !(modeNow === 'router' && ROUTER[m])) return { ok: false, error: 'Not available on this access point' };
+    if (m === 'getStatus') { OW.caps.router_on = modeNow !== 'ap'; OW.caps.ap_on = !OW.caps.router_on; OW.caps.wan_mac = modeNow === 'router'; }
+    if (m === 'setWanMacClone' && modeNow === 'client') return { ok: false, error: 'Not available while the i29 is a client' };
+    if (REFUSED[m] && !(modeNow !== 'ap' && ROUTER[m])) return { ok: false, error: 'Not available on this access point' };
     if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
     if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), action: a.action || 'alert', fails_before_action: a.fails_before_action || 3, wifi_off: false, state: a.enabled ? 'up' : undefined };
       if (a.enabled && a.ip1 === '192.0.2.1') { OW.uplink.state = 'down'; OW.uplink.wifi_off = a.action === 'wifi_off'; } // an address of the documentation: nobody answers
@@ -663,7 +668,7 @@
         Object.assign(primarySsids[a.band], { encryption: 'wpa2', auth_server: a.auth_server, auth_port: a.auth_port });
         extra = { ok: true, band: a.band, demo: true };
       }
-      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
+      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setLoadBalance' || m === 'setSnmpConfig' ) extra = { ok: true, demo: true };
       else if (m === 'getFirmwareUpgrade') extra = { ok: true, running: false, failed: false };
       else if (m === 'setSettingsCopy') {
         health.alerts = health.alerts.filter(function (x) { return x.indexOf('not put back') === -1; });

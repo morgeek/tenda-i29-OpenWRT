@@ -1,13 +1,16 @@
--- How the i29 is used: an access point on the network of a box, or a router with a network of its own behind that box.
--- What belongs to one way only (the interfaces lan, lan6, wan and wan6, the sockets of the bridge, whether the VLANs are on)
--- is written to /etc/i29pro_modes/<mode> when it is left, and comes back from there. Everything else is shared and is not
--- touched: Wi-Fi, passwords, names, port forwards, reserved addresses, speed of the sockets.
+-- How the i29 is used: an access point on the network of a box, a router with a network of its own behind that box, or a
+-- client: a router whose Internet comes from the Wi-Fi of somebody else (W12).
+-- What belongs to one way only (the interfaces lan, lan6, wan and wan6, the sockets of the bridge, whether the VLANs are on,
+-- the Wi-Fi network that is joined) is written to /etc/i29pro_modes/<mode> when it is left, and comes back from there.
+-- Everything else is shared and is not touched: our own Wi-Fi networks, passwords, names, port forwards, reserved addresses,
+-- speed of the sockets.
 -- Lazy-loaded via O.load_mod("mode_methods").
 local M = {}
 
 M.DIR = "/etc/i29pro_modes"
 M.GUARD_S = 300 -- time to join the new network, sign in there and confirm
 local OWN = { lan = true, lan6 = true, wan = true, wan6 = true }
+local UPLINK = "wwan" -- in the Wi-Fi settings: the network that a client joins
 local PRIVATE = { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" }
 
 -- ---- The text of a UCI configuration, as "uci export" writes it: no shell, so no quoting of a password either
@@ -74,6 +77,13 @@ local function words(s)
 	return t
 end
 local function trim(v) return (tostring(v or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+
+local function wifi(ctx) return M.parse(ctx.exec_out("uci -q export wireless")) end
+local function uplink(list)
+	local b = find(list, UPLINK)
+	return b and get(b, "mode") == "sta" and get(b, "network") == "wan" and b or nil
+end
+local function kind(net, air) return find(net, "wan") and (uplink(air) and "client" or "router") or "ap" end
 
 -- ---- Addresses
 
@@ -161,6 +171,17 @@ local function router_fields(list, ports)
 	}
 end
 
+-- A router, and the network that it joins in the place of a socket
+local function client_fields(list, up, ports)
+	local c = router_fields(list, ports)
+	if not c or not up then return nil end
+	c.wan_port, c.wan_vlan, c.lan_vlan, c.pppoe_user, c.pppoe_pass_set = nil, nil, nil, nil, nil
+	c.sockets = (ports or ""):match("^lan[01]$") or "both"
+	c.wifi_band = get(up, "device") == "radio0" and "24g" or "5g"
+	c.wifi_ssid, c.wifi_sec, c.wifi_key_set = get(up, "ssid"), get(up, "encryption"), get(up, "key") ~= ""
+	return c
+end
+
 local function profile(ctx, mode)
 	local text = ctx.fs.readfile(M.DIR .. "/" .. mode)
 	return text and M.parse(text) or nil
@@ -172,10 +193,12 @@ function M.read(ctx, full)
 	local live = M.parse(exec_out("uci -q export network"))
 	local br = bridge(live)
 	local u_dhcp, u_sys = exec_out("uci -q show dhcp"), exec_out("uci -q show system")
-	local mode = find(live, "wan") and "router" or "ap"
+	local up = find(live, "wan") and uplink(wifi(ctx)) or nil
+	local mode = find(live, "wan") and (up and "client" or "router") or "ap"
 	local a = ap_fields(live) or {}
-	local r = mode == "router" and router_fields(live, get(br, "ports")) or {}
-	local wan_dev = get(find(live, "wan"), "device")
+	local c = mode == "client" and client_fields(live, up, get(br, "ports")) or nil
+	local r = mode == "router" and router_fields(live, get(br, "ports")) or c or {}
+	local wan_dev = c and "wifi-" .. c.wifi_band or get(find(live, "wan"), "device")
 	local out = {
 		mode         = mode,
 		wan_ifname   = wan_dev ~= "" and wan_dev or "lan1",
@@ -193,27 +216,40 @@ function M.read(ctx, full)
 	if not full then return out end
 
 	local wan_admin = exec_out("uci -q get firewall.i29_wan_admin"):find("rule", 1, true) ~= nil
-	local pa, pr = mode == "router" and profile(ctx, "ap"), mode == "ap" and profile(ctx, "router")
+	local pa, pr, pc = mode ~= "ap" and profile(ctx, "ap"), mode ~= "router" and profile(ctx, "router"), mode ~= "client" and profile(ctx, "client")
 	local ap = mode == "ap" and a or (pa and ap_fields(pa))
 	local rt = mode == "router" and r or (pr and router_fields(pr, get(find(pr, "state"), "ports")))
+	local cl = c or (pc and client_fields(pc, uplink(pc), get(find(pc, "state"), "ports")))
 	local gw_port = mode == "ap" and M.gateway_port(ctx) or nil
-	if rt then
-		rt.saved = true
-	else
-		-- Never tried: the box stays where it is, and a network that it does not use
-		local free = "192.168.10.1"
+	-- Never tried: the box stays where it is, and a network that it does not use
+	local free = (cl or rt or {}).lan_ip
+	if not free then
+		free = "192.168.10.1"
 		for _, ip in ipairs({ "192.168.30.1", "192.168.20.1", "192.168.10.1" }) do
 			local used = false
 			for _, n in ipairs(networks(ctx, false)) do used = used or overlap(O, ip, 24, n.ip, n.len) end
 			if not used then free = ip end
 		end
+	end
+	if rt then
+		rt.saved = true
+	else
 		rt = { saved = false, wan_port = gw_port or "lan1", wan_vlan = 0, lan_vlan = 0, wan_proto = "dhcp", wan_ip = "", wan_mask = "255.255.255.0",
 			wan_gw = "", wan_dns = "", pppoe_user = "", pppoe_pass_set = false, lan_ip = free, lan_mask = "255.255.255.0", ipv6 = true }
 	end
+	if cl then
+		cl.saved = true
+	else
+		-- The socket of the box stays out of the network of the i29: two DHCP servers otherwise
+		local box = gw_port or (mode == "router" and rt.wan_port) or nil
+		cl = { saved = false, wifi_band = "5g", wifi_ssid = "", wifi_sec = "psk2", wifi_key_set = false, sockets = box and (box == "lan0" and "lan1" or "lan0") or "both",
+			wan_proto = "dhcp", wan_ip = "", wan_mask = "255.255.255.0", wan_gw = "", wan_dns = "", lan_ip = free, lan_mask = "255.255.255.0", ipv6 = true }
+	end
 	rt.dhcp_start, rt.dhcp_limit, rt.wan_admin = out.dhcp_start, out.dhcp_limit, wan_admin and rt.wan_proto ~= "pppoe"
+	cl.dhcp_start, cl.dhcp_limit, cl.wan_admin = out.dhcp_start, out.dhcp_limit, wan_admin
 	ap = ap or { lan_proto = "dhcp", lan_ip = "", lan_mask = "255.255.255.0", lan_gw = "", lan_dns = "" }
 	ap.saved = mode == "ap" or pa ~= nil
-	out.profiles, out.gateway_port = { ap = ap, router = rt }, gw_port
+	out.profiles, out.gateway_port = { ap = ap, router = rt, client = cl }, gw_port
 	out.vlans_on = exec_out("uci -q get vlan.global.enable"):match("^1") ~= nil
 	return out
 end
@@ -255,9 +291,23 @@ local function wanted(args, ctx, mode)
 	end
 	w.dns, err = dns(args.wan_dns)
 	if err then return nil, err end
-	w.port = tostring(args.wan_port or "lan1")
-	if w.port ~= "lan0" and w.port ~= "lan1" then return nil, "Invalid socket for the Internet side (lan0 or lan1)" end
-	w.other = w.port == "lan0" and "lan1" or "lan0"
+	if mode == "client" then
+		if w.proto == "pppoe" then return nil, "PPPoE goes by a cable: not behind the Wi-Fi of somebody else" end
+		local band, socks = tostring(args.wifi_band or "5g"), tostring(args.sockets or "both")
+		w.radio = ({ ["24g"] = "radio0", ["5g"] = "radio1" })[band]
+		if not w.radio then return nil, "Invalid band (expected '24g' or '5g')" end
+		w.ports = ({ both = { "lan0", "lan1" }, lan0 = { "lan0" }, lan1 = { "lan1" } })[socks]
+		if not w.ports then return nil, "Invalid sockets (expected 'both', 'lan0' or 'lan1')" end
+		-- A name is taken as it is, a space at its end included
+		w.ssid, w.sec, w.key = tostring(args.wifi_ssid or ""), tostring(args.wifi_sec or "psk2"), tostring(args.wifi_key or "")
+		if w.ssid == "" or #w.ssid > 32 or w.ssid:find("[%c]") then return nil, "Name of the Wi-Fi network to join: 1 to 32 characters" end
+		if w.sec ~= "psk2" and w.sec ~= "sae" and w.sec ~= "none" then return nil, "Invalid security (expected 'psk2', 'sae' or 'none')" end
+		if w.key ~= "" and (#w.key < 8 or #w.key > 63 or w.key:find("[%c]")) then return nil, "Wi-Fi password: 8 to 63 characters" end
+	else
+		w.port = tostring(args.wan_port or "lan1")
+		if w.port ~= "lan0" and w.port ~= "lan1" then return nil, "Invalid socket for the Internet side (lan0 or lan1)" end
+		w.ports = { w.port == "lan0" and "lan1" or "lan0" }
+	end
 	w.ipv6 = args.ipv6 ~= false
 	w.admin = args.wan_admin == true and w.proto ~= "pppoe"
 	w.start = math.max(2, math.min(240, math.floor(tonumber(args.dhcp_start) or 100)))
@@ -273,6 +323,8 @@ local function wanted(args, ctx, mode)
 		if (V.mask_len(w.mask) or 0) < 1 then return nil, "Invalid WAN netmask" end
 		if w.gw ~= "" and not V.valid_ipv4(w.gw) then return nil, "Invalid WAN gateway IPv4" end
 	end
+	w.wvid, w.lvid = 0, 0
+	if mode == "client" then return w end
 	w.wvid, w.lvid = math.floor(tonumber(args.wan_vlan) or 0), math.floor(tonumber(args.lan_vlan) or 0)
 	if w.wvid ~= 0 and (w.wvid < 2 or w.wvid > 4094) then return nil, "Invalid WAN VLAN ID (expected 0 or 2-4094)" end
 	if w.lvid ~= 0 and (w.lvid < 2 or w.lvid > 4094) then return nil, "Invalid LAN VLAN ID (expected 0 or 2-4094)" end
@@ -282,15 +334,23 @@ local function wanted(args, ctx, mode)
 end
 
 -- What would leave the i29 without a network, or the home with two DHCP servers
-local function refused(w, ctx, from, force)
+local function refused(w, ctx, from, force, live, air)
 	local O = ctx.O
-	if w.mode ~= "router" then return nil end
+	if w.mode == "ap" then return nil end
+	if w.mode == "client" then
+		if not ctx.exec_out("/usr/sbin/i29-mode status 2>/dev/null"):find("sta_supported=yes", 1, true) then
+			return { reason = "no_client", error = "The Wi-Fi driver of this image cannot join another network" }
+		end
+		if get(find(air, w.radio), "disabled") == "1" then
+			return { reason = "radio_off", error = "The Wi-Fi of that band is switched off: switch it on first" }
+		end
+	end
 	if not O.has_cmd("dnsmasq") then return { error = "Router mode needs dnsmasq, which is not installed" } end
 	if not ctx.exec_out("uci -q show firewall"):find("%.name='?wan'?") then
 		return { error = "The firewall has no zone called wan: the network behind the i29 would be open to the other side" }
 	end
 	local len = O.V.mask_len(w.lan_mask)
-	local near = networks(ctx, from == "router")
+	local near = networks(ctx, from ~= "ap")
 	if w.proto == "static" then near[#near + 1] = { ip = w.ip, len = O.V.mask_len(w.mask) } end
 	for _, n in ipairs(near) do
 		if overlap(O, w.lan_ip, len, n.ip, n.len) then
@@ -298,8 +358,14 @@ local function refused(w, ctx, from, force)
 				error = "The network behind the i29 cannot be the one it is connected to (" .. n.ip .. "/" .. n.len .. "): choose another address" }
 		end
 	end
-	local gp = from == "ap" and M.gateway_port(ctx) or nil
-	if gp and gp ~= w.port and not force then
+	local gp
+	if from == "ap" then
+		gp = M.gateway_port(ctx)
+	elseif from == "router" and w.mode == "client" then
+		gp = get(find(live, "wan"), "device"):match("^lan[01]")
+		if gp and (ctx.fs.readfile("/sys/class/net/" .. gp .. "/carrier") or ""):sub(1, 1) ~= "1" then gp = nil end -- nothing is plugged there
+	end
+	if gp and table.concat(w.ports, " "):find(gp, 1, true) and not force then
 		return { reason = "gateway_side", port = gp, error = "The box is on the socket " .. gp:upper() .. ": it would be behind the i29, with two DHCP servers on its network" }
 	end
 end
@@ -321,7 +387,7 @@ local function new_router(w, old)
 	set(lan, "ipaddr", w.lan_ip); set(lan, "netmask", w.lan_mask)
 	set(lan, "gateway", nil); set(lan, "dns", nil)
 	set(lan, "ip6assign", w.ipv6 and "60" or nil)
-	local dev = w.port .. (w.wvid > 0 and ("." .. w.wvid) or "")
+	local dev = w.port and w.port .. (w.wvid > 0 and ("." .. w.wvid) or "") or nil -- a client: netifd puts its Wi-Fi interface there
 	local pass = get(wan, "password")
 	if w.pass ~= nil and w.pass ~= "" then pass = w.pass end
 	set(wan, "ifname", nil); set(wan, "device", dev); set(wan, "proto", w.proto)
@@ -337,31 +403,44 @@ local function new_router(w, old)
 	local list = { lan, wan }
 	if w.ipv6 and w.proto ~= "pppoe" then
 		local wan6 = find(old or {}, "wan6") or iface("wan6")
-		set(wan6, "device", dev); set(wan6, "proto", "dhcpv6")
+		set(wan6, "device", dev or "@wan"); set(wan6, "proto", "dhcpv6")
 		list[#list + 1] = wan6
 	end
 	return list, dev
 end
 
+-- The Wi-Fi network to join. Its password stays when none is typed, as long as the name is the same
+local function new_uplink(w, old)
+	local b = old and uplink(old) or { type = "wifi-iface", name = UPLINK, opts = {} }
+	local key = w.key
+	if key == "" and get(b, "ssid") == w.ssid then key = get(b, "key") end
+	if w.sec ~= "none" and key == "" then return nil end
+	set(b, "device", w.radio); set(b, "mode", "sta"); set(b, "network", "wan")
+	set(b, "ssid", w.ssid); set(b, "encryption", w.sec); set(b, "disabled", nil)
+	set(b, "key", w.sec ~= "none" and key or nil)
+	return b
+end
+
 function M.setDeviceMode(args, ctx)
 	local O, exec_out, fs, writefile_atomic = ctx.O, ctx.exec_out, ctx.fs, ctx.writefile_atomic
 	local mode = tostring(args.mode or "")
-	if mode ~= "ap" and mode ~= "router" then
-		return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
+	if mode ~= "ap" and mode ~= "router" and mode ~= "client" then
+		return { ok = false, error = "Invalid device mode (expected 'ap', 'router' or 'client')" }
 	end
-	exec_out("uci -q commit network")
-	local live = M.parse(exec_out("uci -q export network"))
+	exec_out("uci -q commit network; uci -q commit wireless")
+	local live, air = M.parse(exec_out("uci -q export network")), wifi(ctx)
 	local br = bridge(live)
 	if not br or not find(live, "lan") then return { ok = false, error = "No br-lan bridge in the network configuration" } end
-	local from = find(live, "wan") and "router" or "ap"
+	local from, routes = kind(live, air), mode ~= "ap"
 	local w, err = wanted(args, ctx, mode)
 	if not w then return { ok = false, error = err } end
-	local no = refused(w, ctx, from, args.force == true)
+	local no = refused(w, ctx, from, args.force == true, live, air)
 	if no then no.ok = false; return no end
 
 	-- The way that is left, as it is now, and the one that comes: from its file when it was used before
 	local own, state = {}, { type = "i29mode", name = "state", opts = {} }
 	for _, b in ipairs(live) do if OWN[b.name] then own[#own + 1] = b end end
+	own[#own + 1] = from == "client" and uplink(air) or nil
 	set(state, "ports", words(get(br, "ports")))
 	set(state, "ipv6", get(br, "ipv6") ~= "" and get(br, "ipv6") or nil)
 	set(state, "vlans", exec_out("uci -q get vlan.global.enable"):match("^1") and "1" or "0")
@@ -370,6 +449,11 @@ function M.setDeviceMode(args, ctx)
 	local old = own
 	if from ~= mode then old = profile(ctx, mode) end
 	local st = old and find(old, "state")
+	local join
+	if mode == "client" then
+		join = new_uplink(w, M.parse(render(old or {}))) -- a copy: what is kept below is the network as it was
+		if not join then return { ok = false, reason = "wifi_key", error = "Type the password of the Wi-Fi network to join" } end
+	end
 
 	-- A way back to the old mode at any time, then the one of the guard: it keeps network, firewall, dhcp, system, vlan and
 	-- wireless, and stops here if it cannot. Nothing else is written before
@@ -384,8 +468,9 @@ function M.setDeviceMode(args, ctx)
 	if mode == "ap" then come = new_ap(w, old) else come, wan_dev = new_router(w, old) end
 
 	local ports
-	if mode == "router" then
-		ports = { w.other .. (w.lvid > 0 and ("." .. w.lvid) or "") }
+	if routes then
+		ports = w.ports
+		if w.lvid > 0 then ports = { ports[1] .. "." .. w.lvid } end
 		if w.ipv6 then set(br, "ipv6", "1") end
 	else
 		ports = words(get(st, "ports"))
@@ -405,16 +490,23 @@ function M.setDeviceMode(args, ctx)
 	end
 	local perm = fs.stat("/etc/config/network", "modedec")
 	writefile_atomic("/etc/config/network", "\npackage network\n\n" .. render(out), perm or 600)
+	if join or find(air, UPLINK) then
+		local nets = {}
+		for _, b in ipairs(air) do if b.name ~= UPLINK then nets[#nets + 1] = b end end
+		nets[#nets + 1] = join
+		perm = fs.stat("/etc/config/wireless", "modedec")
+		writefile_atomic("/etc/config/wireless", "\npackage wireless\n\n" .. render(nets), perm or 600)
+	end
 
 	-- VLANs on the bridge are for an access point. Every network is then in the one behind the i29
 	local vlans = exec_out("uci -q get vlan.global.enable"):match("^1") ~= nil
 	local want_vlans = vlans
-	if mode == "router" then want_vlans = false elseif from ~= mode then want_vlans = get(st, "vlans") == "1" end
+	if routes then want_vlans = false elseif from ~= mode then want_vlans = get(st, "vlans") == "1" end
 	if vlans ~= want_vlans then exec_out("uci set vlan.global.enable='" .. (want_vlans and 1 or 0) .. "' && uci commit vlan") end
 	if vlans or want_vlans then ctx.owrt_apply_vlans() end
 
 	local dns_on = true
-	if mode == "router" then
+	if routes then
 		-- 0, not nothing: 91-i29-access-point runs again after an upgrade and takes "nothing" for a first start
 		exec_out(string.format("uci set dhcp.lan=dhcp && uci set dhcp.lan.interface='lan' && uci set dhcp.lan.ignore='0' && uci set dhcp.lan.start='%d' && uci set dhcp.lan.limit='%d'", w.start, w.limit))
 		exec_out("[ -n \"$(uci -q get dhcp.lan.leasetime)\" ] || uci set dhcp.lan.leasetime='12h'")
@@ -443,9 +535,18 @@ function M.setDeviceMode(args, ctx)
 		"i29-wifi-reload network; i29-mode services) >/dev/null 2>&1 </dev/null &' ")
 	return {
 		ok = true, mode = mode, from = from, wan_ifname = wan_dev, guard_armed = true, remaining_sec = M.GUARD_S,
-		target_ip = (mode == "router" or w.proto == "static") and w.lan_ip or nil,
+		target_ip = (routes or w.proto == "static") and w.lan_ip or nil,
 		restored = (from ~= mode and old ~= nil) or nil
 	}
+end
+
+-- Is the other network there? For the page, while the i29 is its client
+function M.link(ctx)
+	local dev = ctx.exec_out("iw dev 2>/dev/null"):match("Interface (%S+%-sta%d*)")
+	local said = dev and ctx.exec_out("iw dev " .. dev .. " link 2>/dev/null") or ""
+	if not said:find("^Connected to") then return { connected = false } end
+	return { connected = true, ssid = said:match("SSID: ([^\n]*)"), freq = tonumber(said:match("freq: (%d+)")), signal = tonumber(said:match("signal: (%-?%d+)")),
+		ip = ctx.exec_out("ip -4 -o addr show dev " .. dev):match("inet ([%d%.]+)") }
 end
 
 return M

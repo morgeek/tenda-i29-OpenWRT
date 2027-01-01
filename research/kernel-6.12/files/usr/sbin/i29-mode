@@ -1,21 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# i29-mode (W12 / AP-client mode helper): inspects current operating mode and
-# manages clean transitions between pure AP mode (wpa_supplicant off, T246) and
-# client/STA mode once the Wi-Fi driver supports managed (station) mode.
+# i29-mode: how the i29 is used, and what has to run for it. /pro/ changes the mode (mode_methods.lua); this is the part that
+# is also needed at boot and after the way back of the guard.
 #
 # Usage:
-#   i29-mode status
-#   i29-mode client <radio0|radio1> <ssid> <psk> [--dry-run]
-#   i29-mode ap [--dry-run]
+#   i29-mode status            access point, router or client, and whether the Wi-Fi driver can join another network
 #   i29-mode services [boot]   dnsmasq, odhcpd, the firewall and the room for connections as the mode set in /pro/ needs
 #                              them: after a change of mode, after the way back of the guard, and at each boot
 set -u
-
-DRY_RUN=0
-for a in "$@"; do
-	[ "$a" = "--dry-run" ] && DRY_RUN=1
-done
 
 cmd=${1:-status}
 
@@ -29,13 +21,9 @@ sta_supported() {
 }
 
 current_mode() {
-	if uci -q show wireless 2>/dev/null | grep -qE "\.mode='sta'$"; then
-		echo client
-	elif uci -q get network.wan >/dev/null 2>&1; then
-		echo router
-	else
-		echo ap
-	fi
+	uci -q get network.wan >/dev/null 2>&1 || { echo ap; return; }
+	# A client is a router whose Internet comes by the Wi-Fi of somebody else
+	if [ "$(uci -q get wireless.wwan.mode) $(uci -q get wireless.wwan.network)" = "sta wan" ]; then echo client; else echo router; fi
 }
 
 # A service of the router, on or off for good. At boot procd starts by itself what was already on, and nothing that has
@@ -78,9 +66,8 @@ settled() {
 
 CONNTRACK=/etc/sysctl.d/98-i29-conntrack.conf
 services() {
-	now=ap
-	uci -q get network.wan >/dev/null && now=router
-	if [ "$now" = router ]; then
+	now=$(current_mode)
+	if [ "$now" != ap ]; then
 		# 128 MiB of memory: 8192 connections, about 2.5 MiB (F12)
 		mkdir -p "${CONNTRACK%/*}"
 		echo 'net.netfilter.nf_conntrack_max=8192' > "$CONNTRACK"
@@ -110,7 +97,7 @@ case "$cmd" in
 		services 2>/dev/null
 		exit 0 ;;
 	-h|--help)
-		echo "usage: i29-mode status | client <radio0|radio1> <ssid> <psk> [--dry-run] | ap [--dry-run] | services [boot]"
+		echo "usage: i29-mode status | services [boot]"
 		exit 0 ;;
 	status)
 		m=$(current_mode)
@@ -119,35 +106,6 @@ case "$cmd" in
 		cap=no
 		sta_supported && cap=yes
 		echo "mode=$m sta_supported=$cap wpa_supplicant=$supp"
-		exit 0 ;;
-	client)
-		radio=${2:-}
-		ssid=${3:-}
-		psk=${4:-}
-		case "$radio" in radio0|radio1) ;; *) echo "i29-mode: invalid radio (use radio0 or radio1)" >&2; exit 2 ;; esac
-		[ -n "$ssid" ] && [ "${#psk}" -ge 8 ] || { echo "i29-mode: ssid required and psk must be >= 8 chars" >&2; exit 2; }
-		if ! sta_supported; then
-			echo "i29-mode: client mode refused — Wi-Fi driver does not advertise managed (STA) mode yet (W12)" >&2
-			exit 1
-		fi
-		echo "client: radio=$radio ssid=$ssid (encryption=psk2, network=wwan)"
-		[ "$DRY_RUN" = "1" ] && exit 0
-		uci set wireless.wwan=wifi-iface
-		uci set "wireless.wwan.device=$radio"
-		uci set wireless.wwan.mode=sta
-		uci set wireless.wwan.network=wwan
-		uci set "wireless.wwan.ssid=$ssid"
-		uci set wireless.wwan.encryption=psk2
-		uci set "wireless.wwan.key=$psk"
-		uci commit wireless
-		command -v i29-wifi-reload >/dev/null 2>&1 && i29-wifi-reload
-		exit 0 ;;
-	ap)
-		echo "ap: removing wireless.wwan (wpa_supplicant will stop to reclaim ~3.37 MB RAM)"
-		[ "$DRY_RUN" = "1" ] && exit 0
-		uci -q delete wireless.wwan || true
-		uci commit wireless
-		command -v i29-wifi-reload >/dev/null 2>&1 && i29-wifi-reload
 		exit 0 ;;
 	*)
 		echo "i29-mode: unknown command: $cmd" >&2

@@ -368,7 +368,6 @@ cp /tmp/uci.keep "$OW/uci_show_wireless"; rm -f "$KNOB" /etc/i29pro_max_clients 
 for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
 	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
 done
-t setStaBridge '{"enabled":true,"band":"5g","ssid":"x"}'; want "client bridge refused" '"ok":false'
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise refused without EAP in hostapd" '"ok":false'
 printf '#!/bin/sh\n[ "$1" = -veap ]\n' > /usr/sbin/hostapd; chmod 755 /usr/sbin/hostapd
 t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise with it" '"ok":true'
@@ -541,7 +540,7 @@ EOF
 t getStatus '{}'; want "a DNS list is shown without its quotes" '"lan_dns":"192.168.1.1 9.9.9.9"'
 echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d.stations[1]
 	os.exit(d.primary_ssids["24g"].maxassoc==64 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
-		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
+		and d.caps.air_stats==false and d.caps.client_mode==false and d.caps.wan_mac==false and 0 or 1)' \
 	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
 night() { rm -f /tmp/i29_*.json; t getStatus '{}'; echo "$R" | lua5.1 -e 'print(require("cjson").decode(io.read("*a")).caps.night_channel)'; }
 rm -f /etc/i29pro_autochannel.conf; a=$(night); t setAutoChannel '{"enabled":true}'; b=$(night); t setAutoChannel '{"enabled":false}'; c=$(night)

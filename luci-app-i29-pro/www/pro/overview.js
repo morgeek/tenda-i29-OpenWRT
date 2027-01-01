@@ -242,7 +242,7 @@
       sb.appendChild(ce('span', 'badge ' + (dsUp ? 'badge-ok' : 'badge-warn'), dsTxt));
       var dmOv = d.device_mode;
       if (dmOv) {
-        sb.appendChild(ce('span', 'badge badge-ok', dmOv.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
+        sb.appendChild(ce('span', 'badge badge-ok', t(dmOv.mode === 'router' ? 'dm_badge_rt' : dmOv.mode === 'client' ? 'dm_badge_cl' : 'dm_badge_ap')));
       }
 
       var tt = $('top-talkers');

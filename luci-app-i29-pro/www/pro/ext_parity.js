@@ -101,10 +101,6 @@
           if (r.snmp.sys_location != null) $('snmp-loc').value = r.snmp.sys_location;
           if (r.snmp.ro_community != null) $('snmp-comm').value = r.snmp.ro_community;
         }
-        if (r.sta_bridge && !editing('sta-form')) {
-          $('sta-en').checked = !!r.sta_bridge.enabled;
-          $('sta-ssid').value = r.sta_bridge.ssid || '';
-        }
         var ctb = $('ext-ct-badges');
         if (ctb) {
           clearEl(ctb);
@@ -346,16 +342,6 @@
         callApi('setSnmpConfig', { enabled: $('snmp-en').checked, description: $('snmp-name').value.trim(), sys_location: $('snmp-loc').value.trim(), ro_community: $('snmp-comm').value.trim() }).then(function (r) {
           if (r.ok) saved('snmp-form');
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-        });
-      });
-    }
-    if ($('sta-form')) {
-      $('sta-form').addEventListener('submit', function (e) {
-        e.preventDefault();
-        callApi('setStaBridge', { enabled: $('sta-en').checked, band: $('sta-band').value, ssid: $('sta-ssid').value.trim(), key: $('sta-key').value }).then(function (r) {
-          if (r.ok) saved('sta-form');
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) $('sta-key').value = '';
         });
       });
     }

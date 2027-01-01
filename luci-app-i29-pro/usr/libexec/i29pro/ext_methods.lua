@@ -111,11 +111,6 @@ function M.getExtendedStatus(ctx)
 		sys_location = unquote(snmp_raw:match("mini_snmpd%.default%.location=([^\n]+)")),
 		ro_community = O.may_call(ctx.sid, "setSnmpConfig") and unquote(snmp_raw:match("mini_snmpd%.default%.community=([^\n]+)")) or nil
 	}
-	local sta_bridge = {
-		wpa_supplicant = (exec_out("pidof wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
-		ssid           = unquote(exec_out("uci -q get wireless.i29sta.ssid 2>/dev/null"):gsub("%s+$", "")),
-		enabled        = (unquote(exec_out("uci -q get wireless.i29sta.disabled 2>/dev/null"):gsub("%s+$", "")) == "0")
-	}
 	return {
 		conntrack_count = ct_cnt,
 		conntrack_max   = ct_max,
@@ -129,7 +124,6 @@ function M.getExtendedStatus(ctx)
 		web_timeout_s   = web_to,
 		load_balance    = load_balance,
 		snmp            = snmp,
-		sta_bridge      = sta_bridge,
 		lan_ports       = O.lan_ports(),
 		tx_frames       = (function()
 			local d = readfile("/sys/bus/pci/devices/0000:01:00.0/dc_diag") or ""
@@ -216,6 +210,7 @@ function M.setWanMacClone(args, ctx)
 	local do_config_guard = ctx.do_config_guard
 	local exec_out = ctx.exec_out
 	if not O.router_on() then return { ok = false, error = O.NOT_ON_AP } end
+	if not O.wan_socket() then return { ok = false, error = "Not available while the i29 is a client: the other Wi-Fi network knows it by the address of its antenna" } end
 	local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 	if mac ~= "" and not O.V.valid_mac(mac) then
 		return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
@@ -685,46 +680,6 @@ function M.setSnmpConfig(args, ctx)
 	ctx.fs.remove("/tmp/i29_slow.json")
 	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/mini_snmpd reload >/dev/null 2>&1 </dev/null &")
 	return { ok = true, installed = true, enabled = en, description = text(args.description), sys_location = text(args.sys_location), ro_community = comm }
-end
-
-function M.setStaBridge(args, ctx)
-	local O = ctx.O
-	local exec_out = ctx.exec_out
-	local backup_once = ctx.backup_once
-	local do_config_guard = ctx.do_config_guard
-	local en = (args.enabled == true)
-	local band = tostring(args.band or "5g")
-	local dev = (band == "5g") and "radio1" or ((band == "24g") and "radio0" or nil)
-	if not dev then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
-	local ssid = tostring(args.ssid or ""):gsub("['\r\n%z`$\\]", ""):sub(1, 32)
-	local key = tostring(args.key or "")
-	if key ~= "" and (#key < 8 or #key > 63 or key:match("['\r\n%z`$\\]")) then
-		return { ok = false, error = "Invalid passphrase (8-63 chars)" }
-	end
-	local has_wpa = (exec_out("which wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= "")
-	if en and not has_wpa then
-		return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
-	end
-	if en and not O.caps().sta_bridge then
-		return { ok = false, error = "Client mode is not offered: it was never proven with this Wi-Fi driver" }
-	end
-	if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
-	backup_once("wireless")
-	do_config_guard("arm")
-	if en then
-		exec_out(string.format(
-			"uci set wireless.i29sta=wifi-iface && uci set wireless.i29sta.device='%s' && uci set wireless.i29sta.mode='sta' && " ..
-			"uci set wireless.i29sta.network='lan' && uci set wireless.i29sta.ssid='%s' && uci set wireless.i29sta.disabled='0' && " ..
-			"%suci commit wireless",
-			dev, ssid, key ~= "" and string.format("uci set wireless.i29sta.encryption='psk2' && uci set wireless.i29sta.key='%s' && ", key) or ""
-		))
-	else
-		exec_out("uci -q set wireless.i29sta.disabled='1' || true; uci commit wireless")
-	end
-	if has_wpa then
-		O.wifi_reload()
-	end
-	return { ok = true, wpa_supplicant = has_wpa, enabled = en, band = band, ssid = ssid, guard_armed = true }
 end
 
 return M

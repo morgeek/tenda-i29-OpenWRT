@@ -39,7 +39,7 @@
 					"setDhcpPool", "managePortForward", "setWanMacClone", "setLanPortSpeed",
 					"factoryReset", "setQosConfig", "checkFirmwareImage", "applyFirmwareUpgrade",
 					"setUplinkWatchdog", "setWebTimeout", "setRadiusSsid",
-					"setLoadBalance", "setSnmpConfig", "setStaBridge", "setSettingsCopy", "setSystemTime",
+					"setLoadBalance", "setSnmpConfig", "setSettingsCopy", "setSystemTime",
 					"manageDhcpLease", "setAutoChannel", "setTrial"
 				]
 			}

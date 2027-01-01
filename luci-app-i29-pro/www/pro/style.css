@@ -1178,11 +1178,11 @@ dialog:modal { overscroll-behavior: contain; }
 /* ==================== SETUP WIZARD ==================== */
 .side-btn { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--primary); cursor: pointer; font-weight: 600; }
 .side-btn:hover { text-decoration: underline; }
-.wiz-dialog { width: min(700px, 95vw); }
+.wiz-dialog { max-width: min(700px, 95vw); }
 .wiz-dialog h1 { margin: 0; font-size: 18px; }
 .wiz-steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 14px; }
 .wiz-step-btn.is-active { background: var(--primary-solid); color: var(--primary-fg); border-color: var(--primary-solid); }
-.wiz-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.wiz-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .wiz-card {
   display: flex;
   flex-direction: column;

@@ -726,6 +726,8 @@ end
 function O.router_on()
 	return ("\n" .. (fs.readfile("/etc/config/network") or "")):find("\n%s*config%s+['\"]?interface['\"]?%s+['\"]?wan['\"]?%s") ~= nil
 end
+-- Its Internet side is a socket: not so for a client, whose Wi-Fi gets there without a line in the configuration
+function O.wan_socket() return O.router_on() and exec_out("uci -q get network.wan.device"):find("%S") ~= nil end
 O.NOT_ON_ROUTER = "Not available while the i29 is a router: its addresses are in the operating mode, and the bridge has no VLANs there"
 
 O.NOT_ON_AP = "Not available on this system: the i29 is an access point here, the router of the network does this"
@@ -778,8 +780,8 @@ end
 O.DRIVER_KNOBS, O.DRIVER_LOAD = "/sys/module/wave600_wifi/parameters/", "/etc/modules.d/60-wave600-wifi"
 O.DRIVER_TRIALS = { uapsd = true, beamforming = true, address_first = true }
 -- For the card of /pro/: "on", "off" or "restart" (on once the i29 has started again). What this image does not have is not in the list
-function O.trials(csa)
-	local t = { csa = csa or nil, rts = true, modes = true, networks = true, night_channel = true, radar = true,
+function O.trials(csa, sta)
+	local t = { csa = csa or nil, client = sta or nil, rts = true, modes = true, networks = true, night_channel = true, radar = true,
 		snmp = O.has_cmd("mini-snmpd") or nil, fleet = O.has_cmd("i29acme") or nil, acme = O.has_cmd("i29acme") or nil }
 	for name in pairs(t) do t[name] = O.on_trial(name) and "on" or "off" end
 	local load = readfile(O.DRIVER_LOAD) or ""
@@ -796,10 +798,12 @@ end
 function O.caps()
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
 	local csa = (i24 .. i5):find("channel_switch", 1, true) ~= nil -- the driver can announce another channel (patch 0075)
+	local sta = (i24 .. i5):find("* managed", 1, true) ~= nil -- and it can join a network (patch 0078)
 	return {
 		router_mode  = O.has_cmd("dnsmasq") and O.has_cmd("fw4"), -- offered: the page can change the mode
 		router_on    = O.router_on(),
 		ap_on        = not O.router_on(),
+		wan_mac      = O.wan_socket(),
 		wmm_switch   = O.on_trial("modes"),
 		uapsd_switch = (sysread(O.DRIVER_KNOBS .. "uapsd") or ""):find("Y", 1, true) ~= nil, -- E97: hostapd announces it only if the driver says it can
 		frag         = false,
@@ -820,10 +824,11 @@ function O.caps()
 		fleet        = O.has_cmd("i29acme") and O.on_trial("fleet"), -- E121: it asks the other i29 through the same program
 		-- i29-auto-channel waits for its trial (F4). Shown where it is on too, to turn it off
 		night_channel = O.on_trial("night_channel") or (readfile("/etc/i29pro_autochannel.conf") or ""):find("enable=1", 1, true) ~= nil,
-		sta_bridge   = false, -- client mode never proven on this driver, and a client cannot join br-lan without WDS
+		-- E130: the i29 joins the Wi-Fi of somebody else. Where it is in use too, to leave it
+		client_mode  = (sta and O.on_trial("client")) or (readfile("/etc/config/wireless") or ""):find("mode '?sta'?%s") ~= nil,
 		radius       = exec_out("sh -c 'hostapd -veap && echo YES'"):find("YES", 1, true) ~= nil,
 		csa          = csa and O.on_trial("csa"), -- E99: hostapd then tells the devices, see wifi-scripts/hostapd-follow-channel.patch
-		trials       = O.trials(csa),
+		trials       = O.trials(csa, sta),
 		cpufreq      = sysread("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ~= nil,
 		qos          = O.has_cmd("tc"),
 		button_reboot = true,
@@ -2985,7 +2990,8 @@ local methods = {
 			wan_vlan = "number", lan_vlan = "number",
 			lan_proto = "string", lan_ip = "string", lan_mask = "string", lan_gw = "string", lan_dns = "string",
 			dhcp_start = "number", dhcp_limit = "number",
-			wan_port = "string", ipv6 = "boolean", wan_admin = "boolean", force = "boolean"
+			wan_port = "string", ipv6 = "boolean", wan_admin = "boolean", force = "boolean",
+			wifi_band = "string", wifi_ssid = "string", wifi_sec = "string", wifi_key = "string", sockets = "string"
 		},
 		call = function(args)
 			return O.load_mod("mode_methods").setDeviceMode(args, { O = O, do_config_guard = do_config_guard, exec_out = exec_out, fs = fs, bridge_fdb = owrt_bridge_fdb,
@@ -3374,13 +3380,6 @@ methods.setSnmpConfig = {
 	args = { enabled = "boolean", description = "string", sys_location = "string", ro_community = "string" },
 	call = function(args)
 		return O.load_mod("ext_methods").setSnmpConfig(args, { O = O, fs = fs, exec_out = exec_out, shq = shq })
-	end
-}
-
-methods.setStaBridge = {
-	args = { enabled = "boolean", band = "string", ssid = "string", key = "string" },
-	call = function(args)
-		return O.load_mod("ext_methods").setStaBridge(args, { O = O, exec_out = exec_out, backup_once = backup_once, do_config_guard = do_config_guard })
 	end
 }
 

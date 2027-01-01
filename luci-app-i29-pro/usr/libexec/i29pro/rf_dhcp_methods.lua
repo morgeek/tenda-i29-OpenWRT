@@ -83,7 +83,8 @@ function M.getModeStatus(ctx)
 	local mode = out:match("mode=([%w_]+)") or "ap"
 	local sta = out:match("sta_supported=(%w+)") == "yes"
 	local supp = out:match("wpa_supplicant=(%w+)") == "on"
-	return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp }
+	local link = mode == "client" and O.load_mod("mode_methods").link(ctx) or nil
+	return { ok = true, mode = mode, sta_supported = sta, wpa_supplicant = supp, link = link }
 end
 
 function M.getDhcpLeases(ctx)

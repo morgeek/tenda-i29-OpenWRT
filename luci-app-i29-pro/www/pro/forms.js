@@ -589,32 +589,38 @@
       });
       var val = function (id) { return $(id).value.trim(); };
       var modePayload = function (mode) {
-        return mode === 'router' ? {
-          mode: 'router',
-          wan_port: $('dm-wan-port').value, wan_proto: $('dm-wan-proto').value,
-          wan_vlan: Number($('dm-wan-vlan').value) || 0, lan_vlan: Number($('dm-lan-vlan').value) || 0,
-          wan_ip: val('dm-wan-ip'), wan_mask: val('dm-wan-mask'), wan_gw: val('dm-wan-gw'), wan_dns: val('dm-wan-dns'),
-          pppoe_user: val('dm-pppoe-user'), pppoe_pass: $('dm-pppoe-pass').value,
-          lan_ip: val('dm-lan-ip') || '192.168.10.1', lan_mask: val('dm-lan-mask') || '255.255.255.0',
-          dhcp_start: Number($('dm-dhcp-start').value) || 100, dhcp_limit: Number($('dm-dhcp-limit').value) || 150,
-          ipv6: $('dm-ipv6').checked, wan_admin: $('dm-wan-admin').checked
-        } : {
+        if (mode === 'ap') return {
           mode: 'ap', lan_proto: $('dm-ap-proto').value,
           lan_ip: val('dm-ap-ip'), lan_mask: val('dm-ap-mask') || '255.255.255.0', lan_gw: val('dm-ap-gw'), lan_dns: val('dm-ap-dns')
         };
+        var routed = {
+          mode: mode, wan_proto: $('dm-wan-proto').value,
+          wan_ip: val('dm-wan-ip'), wan_mask: val('dm-wan-mask'), wan_gw: val('dm-wan-gw'), wan_dns: val('dm-wan-dns'),
+          lan_ip: val('dm-lan-ip') || '192.168.10.1', lan_mask: val('dm-lan-mask') || '255.255.255.0',
+          dhcp_start: Number($('dm-dhcp-start').value) || 100, dhcp_limit: Number($('dm-dhcp-limit').value) || 150,
+          ipv6: $('dm-ipv6').checked, wan_admin: $('dm-wan-admin').checked
+        };
+        // The name of a Wi-Fi network and its password go as they are typed, spaces included
+        return Object.assign(routed, mode === 'client' ? {
+          wifi_band: $('dm-cl-band').value, wifi_ssid: $('dm-cl-ssid').value, wifi_sec: $('dm-cl-sec').value, wifi_key: $('dm-cl-key').value, sockets: $('dm-cl-sockets').value
+        } : {
+          wan_port: $('dm-wan-port').value, wan_vlan: Number($('dm-wan-vlan').value) || 0, lan_vlan: Number($('dm-lan-vlan').value) || 0,
+          pppoe_user: val('dm-pppoe-user'), pppoe_pass: $('dm-pppoe-pass').value
+        });
       };
+      var MODE_NO = { no_client: 'dm_cl_no', radio_off: 'dm_cl_radio', wifi_key: 'dm_cl_nokey' };
       var sendMode = function (payload) {
         $('dm-save-btn').disabled = true;
         callApi('setDeviceMode', payload).then(function (r) {
           if (r.reason === 'gateway_side') {
-            askConfirm(t('dlg_dm_t'), t('dm_n_wrong_side', { port: socketText(r.port) }), t('dm_anyway')).then(function (yes) {
+            askConfirm(t('dlg_dm_t'), t(payload.mode === 'client' ? 'dm_n_cl_side' : 'dm_n_wrong_side', { port: socketText(r.port) }), t('dm_anyway')).then(function (yes) {
               if (yes) sendMode(Object.assign({}, payload, { force: true }));
             });
             return;
           }
-          if (!r.ok) { toast(r.reason === 'same_subnet' ? t('dm_same_subnet', { net: r.network }) : (r.error || t('failed')), true); return; }
+          if (!r.ok) { toast(r.reason === 'same_subnet' ? t('dm_same_subnet', { net: r.network }) : MODE_NO[r.reason] ? t(MODE_NO[r.reason]) : (r.error || t('failed')), true); return; }
           state.dmDirty = false;
-          $('dm-pppoe-pass').value = '';
+          $('dm-pppoe-pass').value = ''; $('dm-cl-key').value = '';
           // The page may not reach the i29 any more where it is: what to do next stays on the screen
           var url = r.target_ip ? location.protocol + '//' + r.target_ip + '/pro/' : '';
           refreshAll(true); loadNetworkAndRoutes();

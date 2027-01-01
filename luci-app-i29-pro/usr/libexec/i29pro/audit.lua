@@ -17,7 +17,7 @@ M.AUD = {
 	setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
 	factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
 	setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
-	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1, setSettingsCopy=1, setSystemTime=1, setTrial=1
+	setLoadBalance=1, setSnmpConfig=1, setSettingsCopy=1, setSystemTime=1, setTrial=1
 }
 
 -- Of these, the ones that write no setting, or that last: they do not wait for the others (O.change_lock)

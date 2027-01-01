@@ -354,9 +354,10 @@ install -m 755 "$SRC/research/kernel-6.12/files/usr/sbin/i29-mode" /usr/sbin/i29
 printf '#!/bin/sh\necho "odhcpd $*" >> /tmp/initd.log\n' > /etc/init.d/odhcpd; chmod 755 /etc/init.d/odhcpd
 dmode() { echo '{}' | lua "$PLUGIN" call getNetworkOverview 2>/dev/null > /tmp/no.json; jsonfilter -i /tmp/no.json -e "@.device_mode$1"; }
 # The fields of a mode as the page sends them back: what it was given, and "mode"
-fields() { echo '{}' | lua "$PLUGIN" call getNetworkOverview 2>/dev/null | M="$1" lua -e 'local j=require("luci.jsonc"); local m=os.getenv("M"); local p=j.parse(io.read("*a")).device_mode.profiles[m]; p.mode=m; p.saved=nil; p.pppoe_pass_set=nil; print(j.stringify(p))'; }
+fields() { echo '{}' | lua "$PLUGIN" call getNetworkOverview 2>/dev/null | M="$1" lua -e 'local j=require("luci.jsonc"); local m=os.getenv("M"); local p=j.parse(io.read("*a")).device_mode.profiles[m]; p.mode=m; p.saved=nil; p.pppoe_pass_set=nil; p.wifi_key_set=nil; print(j.stringify(p))'; }
 # An answer that refuses, and says why, in whatever order
 refuses() { case $R in *'"ok":false'*) case $R in *"$2"*) ok "$1"; return ;; esac ;; esac; ko "$1: $R"; }
+differ() { grep -vxFf "$1" "$2" | sed 's/^/+ /'; grep -vxFf "$2" "$1" | sed 's/^/- /'; }   # the image has no diff
 # Sections in any order, the options of one in any order: what netifd reads
 state() { uci export network | awk '/^config/ { s = $0; n++; if ($3 == "") s = s " " $2 "-" n; next } NF { print s ": " $1 " " $2 " " substr($0, index($0, $3)) }' | sed -E "s/(config device) device-[0-9]+/\1/" | sort; uci -q get vlan.global.enable; uci show dhcp.lan | sort; uci show wireless | grep '\.network=' ; }
 [ -n "$(dmode '.profiles.router.lan_ip')" ] && [ "$(dmode .mode)" = ap ] && ok "the page gets both modes, the router never used with values of its own" || ko "modes: $(cat /tmp/no.json)"
@@ -412,16 +413,65 @@ call setDeviceMode "$(fields ap)"; good "back to the access point, with the fiel
 sleep 1
 lim=$(uci -q get network.i29port_lan0.speed); uci -q delete network.i29port_lan0
 AP2=$(state)
-[ "$(echo "$AP2" | grep -v i29port_lan0)" = "$(echo "$AP1" | sed "s/start='100'/start='60'/;s/limit='150'/limit='100'/;s/leasetime='12h'/leasetime='6h'/" | grep -v i29port_lan0)" ] && ok "every address, VLAN and network is as before" || { ko "lost on the way"; echo "$AP1" > /tmp/ap1; echo "$AP2" > /tmp/ap2; diff /tmp/ap1 /tmp/ap2; }
+[ "$(echo "$AP2" | grep -v i29port_lan0)" = "$(echo "$AP1" | sed "s/start='100'/start='60'/;s/limit='150'/limit='100'/;s/leasetime='12h'/leasetime='6h'/" | grep -v i29port_lan0)" ] && ok "every address, VLAN and network is as before" || { ko "lost on the way"; echo "$AP1" > /tmp/ap1; echo "$AP2" > /tmp/ap2; differ /tmp/ap1 /tmp/ap2; }
 [ "$lim" = 100 ] && ok "and what was set on a socket meanwhile stays" || ko "socket speed lost"
 [ -n "$(uci -q get firewall.i29pf_8080_tcp)" ] && ok "the port forward waits for the next router" || ko "port forward lost"
 confirm; call setLanPortSpeed '{"iface":"lan0","mode":"100f"}'; confirm
 call setDeviceMode "$(fields router)"; good "a router again, without typing anything"
 sleep 1
-[ "$(state)" = "$RT1" ] && ok "as it was, password included" || { ko "router lost something"; echo "$RT1" > /tmp/rt1; state > /tmp/rt2; diff /tmp/rt1 /tmp/rt2; }
+[ "$(state)" = "$RT1" ] && ok "as it was, password included" || { ko "router lost something"; echo "$RT1" > /tmp/rt1; state > /tmp/rt2; differ /tmp/rt1 /tmp/rt2; }
 call configGuard '{"action":"rollback"}'; good "rollback of a change that nobody confirmed"; sleep 3
 [ "$(dmode .mode) $(dmode .lan_ip) $(dmode .profiles.router.pppoe_user)" = "ap 192.168.77.3 me@isp" ] && ok "the access point is back, the router still known" || ko "after the rollback: $(dmode '')"
 [ "$(ls -l /etc/i29pro_modes/router | cut -c1-10)" = "-rw-------" ] && ok "only root reads the file that holds the password" || ko "$(ls -l /etc/i29pro_modes)"
+echo "=== a client, a router whose Internet comes by the Wi-Fi of the box, and back (W12)"
+air() { uci export wireless; }
+others() { air | awk '/^config/ { on = $3 != "'"'"'wwan'"'"'" } on && NF && $2 != "network"'; }   # the VLANs, which only an access point has, say in which one each is
+CL='"mode":"client","wifi_band":"5g","wifi_ssid":"Box, 2nd floor ","wifi_sec":"psk2","sockets":"lan1","lan_ip":"192.168.20.1","lan_mask":"255.255.255.0","dhcp_start":60,"dhcp_limit":100'
+KEY='it'"'"'s \"a\" $(key) \\ `x`'
+apply; AP3=$(state)
+[ "$(dmode .profiles.client.saved) $(dmode .profiles.client.wifi_ssid)" = "false " ] && ok "the page gets the client too, never used" || ko "client: $(dmode .profiles.client)"
+command -v iw >/dev/null 2>&1 && mv "$(command -v iw)" /tmp/iw-aside
+printf '#!/bin/sh\n[ "$1" = phy ] && printf "Wiphy phy1\\n\\tSupported interface modes:\\n\\t\\t * AP\\n"\n' > /usr/sbin/iw; chmod 755 /usr/sbin/iw
+call setDeviceMode "{$CL,\"wifi_key\":\"12345678\"}"; refuses "refused with a driver that cannot join a network" no_client
+printf '#!/bin/sh\n[ "$1" = phy ] && printf "Wiphy phy1\\n\\tSupported interface modes:\\n\\t\\t * managed\\n\\t\\t * AP\\n"\n' > /usr/sbin/iw
+call setDeviceMode "{$CL}"; refuses "refused without the password of the network" wifi_key
+call setDeviceMode "{$CL,\"wifi_key\":\"1234567\"}"; refuses "a password of 7 characters refused" "8 to 63"
+call setDeviceMode "{$CL,\"wifi_key\":\"12345678\",\"wan_proto\":\"pppoe\"}"; refuses "PPPoE refused by the Wi-Fi" PPPoE
+call setDeviceMode "{$CL,\"wifi_key\":\"12345678\",\"wifi_ssid\":\"\"}"; refuses "a network without a name refused" "1 to 32"
+call setDeviceMode "{$CL,\"wifi_key\":\"12345678\",\"lan_ip\":\"192.168.77.1\"}"; refuses "the same network on both sides refused" same_subnet
+uci set wireless.radio1.disabled=1; uci commit wireless
+call setDeviceMode "{$CL,\"wifi_key\":\"12345678\"}"; refuses "refused on a band that is switched off" radio_off
+uci -q delete wireless.radio1.disabled; uci commit wireless; AIR0=$(air); OTHERS=$(others)
+[ "$(state)" = "$AP3" ] && [ ! -e /etc/i29_rollback/armed ] && ok "nothing is changed by a refusal" || ko "changed: $(state)"
+call setDeviceMode "{$CL,\"wifi_key\":\"$KEY\"}"; good "setDeviceMode client"
+[ "$(uci -q get wireless.wwan.device) $(uci -q get wireless.wwan.mode) $(uci -q get wireless.wwan.network) $(uci -q get wireless.wwan.encryption)" = "radio1 sta wan psk2" ] && [ "$(uci -q get wireless.wwan.ssid)" = "Box, 2nd floor " ] && [ "$(uci -q get wireless.wwan.key)" = "it's \"a\" \$(key) \\ \`x\`" ] && ok "the network to join, its name and its password as they were typed" || ko "wwan: $(uci show wireless.wwan)"
+[ "$(uci -q get network.@device[0].ports) $(uci -q get network.wan.proto) $(uci -q get network.wan.device) $(uci -q get network.wan6.device) $(uci -q get vlan.global.enable)" = "lan1 dhcp  @wan 0" ] && ok "one socket for the devices, no socket for the Internet, VLANs off" || ko "client: $(uci show network)"
+[ "$(others)" = "$OTHERS" ] && ok "our own networks are not touched" || ko "wireless: $(others)"
+[ "$(dmode .mode) $(dmode .wan_ifname) $(dmode .profiles.client.wifi_key_set) $(dmode .profiles.ap.lan_ip) $(dmode .profiles.router.pppoe_user)" = "client wifi-5g true 192.168.77.3 me@isp" ] && ok "/pro/ shows the client, and the two others to go back to" || ko "shown: $(dmode '')"
+case "$(dmode .profiles.client)" in *'(key)'*) ko "the password goes to the page" ;; *) ok "the page is not given the password" ;; esac
+[ "$(/usr/sbin/i29-mode status | cut -d' ' -f1)" = mode=client ] && ok "i29-mode says client" || ko "$(/usr/sbin/i29-mode status)"
+confirm
+call setWanMacClone '{"mac":"02:00:00:00:00:01"}'; refuses "the address of a socket is not for an antenna" "antenna"
+call setDhcpPool '{"enabled":true,"start":60,"limit":100,"leasetime":"6h"}'; good "the DHCP card works on a client"; confirm
+call setDeviceMode "{$CL,\"wifi_ssid\":\"Another box\"}"; refuses "the password of one network is not given to another" wifi_key
+call setDeviceMode "{$CL,\"wifi_band\":\"24g\"}"; good "the same network on the other band, nothing typed again"; confirm
+[ "$(uci -q get wireless.wwan.device) $(uci -q get wireless.wwan.key)" = "radio0 it's \"a\" \$(key) \\ \`x\`" ] && ok "with its password" || ko "wwan: $(uci show wireless.wwan)"
+CL1="$(state) $(air)"
+call setDeviceMode "$(fields router)"; good "from a client to the router of before"; sleep 1
+[ "$(state)" = "$RT1" ] && [ "$(others)" = "$OTHERS" ] && ! uci -q get wireless.wwan >/dev/null && ok "as it was, and the other network is left" || { ko "router after a client"; echo "$RT1" > /tmp/rt1; state > /tmp/rt2; differ /tmp/rt1 /tmp/rt2; uci show wireless.wwan; }
+confirm
+call setDeviceMode "$(fields client)"; refuses "the box is still plugged into the socket of the router, which the client gives to the devices" gateway_side
+call setDeviceMode "$(fields client | sed 's/^{/{"force":true,/')"; good "a client again, without typing anything"; sleep 1
+[ "$(state) $(air)" = "$CL1" ] && ok "as it was, password included" || { ko "client lost something"; echo "$CL1" > /tmp/cl1; echo "$(state) $(air)" > /tmp/cl2; differ /tmp/cl1 /tmp/cl2; }
+confirm
+call setDeviceMode "$(fields ap)"; good "the access point"; sleep 1
+[ "$(state)" = "$(echo "$AP3" | sed "s/start='[0-9]*'/start='60'/;s/limit='[0-9]*'/limit='100'/")" ] && [ "$(air)" = "$AIR0" ] && ok "every address, VLAN and network is as before" || { ko "lost on the way"; echo "$AP3" > /tmp/ap1; state > /tmp/ap2; differ /tmp/ap1 /tmp/ap2; uci show wireless.wwan; }
+confirm
+call setDeviceMode "$(fields client)"; good "a client that nobody confirms"; sleep 1
+call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
+[ "$(dmode .mode) $(dmode .profiles.client.wifi_ssid)" = "ap Box, 2nd floor " ] && [ "$(air)" = "$AIR0" ] && ok "the access point is back, the network to join still known" || ko "after the rollback: $(dmode '')"
+[ "$(ls -l /etc/i29pro_modes/client | cut -c1-10)" = "-rw-------" ] && ok "only root reads the file that holds its password" || ko "$(ls -l /etc/i29pro_modes)"
+rm -f /usr/sbin/iw; [ ! -e /tmp/iw-aside ] || mv /tmp/iw-aside /usr/sbin/iw
 call setLanPortSpeed '{"iface":"lan0","mode":"auto"}'; confirm
 call setQvlanConfig '{"enabled":false}'; confirm
 rm -f /usr/sbin/pppd; [ ! -e /tmp/pppd-aside ] || mv /tmp/pppd-aside /usr/sbin/pppd; mv /tmp/firewall-aside /etc/config/firewall 2>/dev/null
