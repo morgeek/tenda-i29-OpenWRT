@@ -280,7 +280,7 @@ do
 	local old_pid, old_execute = nixio_stub.getpid, os.execute
 	local old_open, old_popen = io.open, io.popen
 	local token = "fleetSecret_123"
-	local fifo_contents, command, launches = nil, nil, 0
+	local fifo_contents, command, launches, reader = nil, nil, 0, false
 	fs_stub.stat = function() return { type = "reg" } end
 	fs_stub.chmod = function() return true end
 	fs_stub.remove = function() return true end
@@ -288,10 +288,14 @@ do
 	os.execute = function(cmd) assert(cmd:find("mkfifo", 1, true)); return 0 end
 	io.open = function(path, mode)
 		assert(path:match("^/var/run/i29peer%-token%-321%-%d+$"), "Unexpected fleet FIFO path")
+		if mode == "r" then -- its own reader, so that a helper that is gone already does not kill the plugin
+			reader = true
+			return { close = function() reader = false; return true end }
+		end
 		assert(mode == "w")
 		return {
-			write = function(_, value) fifo_contents = value; return true end,
-			close = function() return true end
+			write = function(_, value) assert(reader, "no reader of its own before the token is written"); fifo_contents = value; return true end,
+			close = function() assert(reader, "its own reader went first"); return true end
 		}
 	end
 	io.popen = function(cmd, mode)
@@ -306,6 +310,7 @@ do
 	local status, err = mod.peer_status({ host = "192.168.1.8", port = 443, pin = test_pin, token = token })
 	assert(type(status) == "table" and not err)
 	assert(fifo_contents == token, "Bearer token was not sent on stdin")
+	assert(not reader, "the pipe stays open")
 	assert(command and not command:find(token, 1, true), "Bearer token appeared on the command line")
 	assert(command:find(test_pin, 1, true) and command:find("https://192.168.1.8:443/cgi-bin/status.json", 1, true))
 	local missing, missing_err = mod.peer_status({ host = "192.168.1.8", port = 443, token = token })

@@ -12,7 +12,7 @@ A part of this system has only been read, simulated or run on a virtual machine.
 3. **A switch is measured off, on, and off again.** A gain counts only if it goes away when the switch goes off.
 4. Before and after: `dmesg | grep -cE 'APP_FATAL|RECOVERY'`. The number must not move.
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
-6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `night_channel` (E96), `radar` (E66); U-APSD (E97) is a parameter of the driver, and needs a restart.
+6. **What is in the image but closed** is opened on the i29 itself, in `/pro/`, *System & Startup*, *Functions on Trial*: one button for each, with what to do and what must be seen. By SSH the same: its name on a line of `/etc/i29pro_trials.conf` (`echo rts >> /etc/i29pro_trials.conf`). An upgrade keeps the file; without it, all is closed again. The names: `csa` (E99), `rts` (E86), `modes` (E91), `networks` (E93), `snmp` (E120), `fleet` (E121), `acme` (E122), `night_channel` (E96), `radar` (E66); U-APSD (E97) is a parameter of the driver, and needs a restart.
 7. A switch typed by hand is in memory only: a restart puts back the default of the image, which is on for those that have passed ([the list](../STATUS.md#what-runs), in `/etc/init.d/i29-net-tune` and `/etc/modules.conf`). A new one that brings a gain stays on alone for an hour, then for a night, before the next one. It becomes the default by a commit of its own, not before.
 8. No address, network name or key in what is published.
 
@@ -68,7 +68,8 @@ A part of this system has only been read, simulated or run on a virtual machine.
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
 | SNMP (hidden) | Nothing | E120 |
-| Several i29 together (fleet, hidden) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
+| Several i29 on one page (hidden) | Nothing | E121: an i29 reads itself, then a second one |
+| A certificate of Let's Encrypt (hidden) | Nothing | E122 |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
 
@@ -132,6 +133,8 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 | **E79** | The signal of a phone that walks away while it downloads, and the failed frames of a device that does nothing, below | T163, W23 |
 | **E85** | A scan with the byte of Intel's driver, below | W24 |
 | **E120** | SNMP, below. An image with `mini_snmpd` | F7b |
+| **E121** | The other i29s, below. An image with `i29-acme`. One i29 is enough to begin | F7 |
+| **E122** | A certificate of Let's Encrypt, below. The same image, and a name of your own whose DNS is at Cloudflare | F7 |
 
 **E2.** One line every five minutes, kept by the computer. The computer must not go to sleep (`caffeinate -i` in front, on a Mac):
 
@@ -264,6 +267,29 @@ ssh root@ROUTER 'grep VmRSS /proc/$(pidof mini-snmpd)/status'    # about 1,000 k
 ```
 
 The first command from a phone or a computer of a guest network gets no answer. After a restart of the i29 the readings are there again. The way back: the box off, *Apply*; `pidof mini-snmpd` prints nothing.
+
+**E121.** With one i29 first. Open the trial, load `/pro/` again, and go to *Wi-Fi*, *802.11k Neighbors*, *My other i29s*:
+
+```sh
+ssh root@ROUTER 'echo fleet >> /etc/i29pro_trials.conf'
+```
+
+1. *Code of this i29*, copy it, paste it in *Code of the other i29*, *Add*. The i29 is in its own list, `ONLINE`, with the temperature, the load and the channels that *Overview* shows. Cut the last letter of the code: it is refused.
+2. In *Admin & Security*, *Monitoring & Audit*, *Prometheus Token*, set another token: the line says `CODE REFUSED`, and a new code puts it right. A program that reads `/cgi-bin/metrics` needs the new token too.
+3. With a second i29 on the same network and the same image: its code goes in this one. Cut its power: the line is no longer `ONLINE` after *Read Again*, and comes back with it.
+
+The way back: *Remove* on each line. The code opens the readings of an i29 and no setting; it is not published.
+
+**E122.** For who has a name (`i29.example.org`) whose DNS is at Cloudflare, with an API token that may edit this zone only. The name points to the address of the i29 in the house; no port is opened. Open the trial with `echo acme >> /etc/i29pro_trials.conf`, then *Admin & Security*, *HTTPS & Certificates*:
+
+1. With *Use Let's Encrypt Staging* ticked: the name, the zone, the token, save, *Issue / Renew Now*. Within three minutes the card says that the certificate is there. The browser still warns: this one is for trials.
+2. Without the box, once more: `https://i29.example.org/pro/` opens without a warning. The pairing code of this i29 (E121) has changed with its key, and does at each renewal.
+
+If the page no longer opens, or to go back to a certificate made by the i29 itself:
+
+```sh
+ssh root@ROUTER 'rm /etc/uhttpd.crt /etc/uhttpd.key; /etc/init.d/uhttpd restart'
+```
 
 ## On any image, not during a watch
 
@@ -702,5 +728,5 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
 - **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96, and those of E97 for U-APSD, its line written before the start. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
-- **In a container with OpenWrt 25.12 started by its own init:** the commands of E120 (`tests/integration/snmp612_it.sh`).
+- **Between containers with OpenWrt 25.12 started by its own init:** the commands of E120 (`tests/integration/snmp612_it.sh`), steps 1 to 3 of E121 and the way back of E122 (`fleet612_it.sh`). For E122, the whole issue by a test server of Let's Encrypt with a DNS provider made up (`i29acme_tls_it.sh`, on Alpine); never with Cloudflare.
 - **In a container:** E89 with the real `i29prod`; for E50, the file of the present system and the state of the rescue system. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

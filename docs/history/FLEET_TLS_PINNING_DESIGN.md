@@ -5,7 +5,7 @@
 Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15.** Hardware validation on the 4.9 stack was not done and is discontinued by the maintainer's 2026-12-21 decision. See [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md) and [RAM_TRIAL_2026-12-16.md](RAM_TRIAL_2026-12-16.md).
 
 **Verified:**
-- With the factory i29 libcurl 7.66 and mbedtls ([`tests/integration/peer_pin_stock.py`](../../tests/integration/peer_pin_stock.py)):
+- With the factory i29 libcurl 7.66 and mbedtls (`tests/integration/peer_pin_stock.py`, on the branch `legacy`):
   the pin is enforced with `VERIFYPEER=0`, for EC and RSA keys. With another key the server receives no request, so
   the token is never sent. This test covers the discontinued 4.9 package stack and is not an active upgrade task.
 - On the router VM: the whole chain through rpcd, with the command lines watched during a poll.
@@ -13,7 +13,8 @@ Status: **approved with the changes below (lead review, 2026-12-14); implemented
 **Known limit:** `i29acme` creates a new key at every ACME renewal. A peer with a Let's Encrypt certificate therefore
 changes its pin about every two months, and shows a mismatch until the new one is entered (known and accepted: T24, closed 2026-12-16).
 
-**On the 6.12 image** `i29acme` is not installed: a peer that runs 6.12 keeps the certificate it made itself, or the one typed in `/pro/`.
+**On the 6.12 image** (since T268): `i29acme` 1.2.0 has its own HTTPS client on mbedTLS 3.6 in place of libcurl, and compares the key before it sends the request. Its tests: [`i29acme_tls_it.sh`](../../tests/integration/i29acme_tls_it.sh), which replaces `peer_pin_stock.py` (on `legacy`), and
+[`fleet612_it.sh`](../../tests/integration/fleet612_it.sh). The fingerprint and the token are no longer typed: one i29 gives a pairing code with both, for the page of the other.
 
 ## Lead review — decisions (supersede the sections below where they differ)
 
@@ -24,7 +25,7 @@ readable by any local process through `ps`. Both are fixed by the same change.
 1. **Pin the public key, not the certificate:** SHA-256 of the SubjectPublicKeyInfo DER, base64
    (curl's `sha256//<b64>` format). It survives a certificate re-issue that keeps the key (px5g
    self-signed certs are generated once per device).
-2. **No TOFU window — out-of-band pin.** *(On 6.12 the fleet waits for `i29-acme`, which is not in the image yet: F7.)* Each router shows its own pin in `/pro/` (Admin & Security → HTTPS & Certificates)
+2. **No TOFU window — out-of-band pin.** Each router shows its own pin in `/pro/` (Admin & Security → HTTPS & Certificates)
    from `i29acme cert-info`, which gains `"spki_sha256":"<b64>"`. The router's Mbed TLS 2.16.3
    [`mbedtls_x509_crt` in 2.16.3](https://github.com/Mbed-TLS/mbedtls/blob/mbedtls-2.16.3/include/mbedtls/x509_crt.h)
    has no `pk_raw` field; the parser stores the complete DER-encoded TBSCertificate in `crt->tbs`

@@ -41,6 +41,10 @@ C=$(docker run -d --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 
 rc=0; docker exec "$C" sh /src/tests/integration/snmp612_it.sh run || rc=$?
 docker rm -f "$C" >/dev/null
 [ "$rc" = 0 ] || exit 1
+echo "=== i29acme against real TLS servers and Pebble, with the mbedTLS 3.6 of Alpine (needs network for apk and two archives)"
+docker run --rm -v "$ROOT:/src:ro" alpine:3.22 sh /src/tests/integration/i29acme_tls_it.sh
+echo "=== Linux 6.12 image: two i29s, one reads the state of the other by its pairing code (two OpenWrt 25.12, needs network for apk)"
+bash "$ROOT/tests/integration/fleet612_it.sh" host
 echo "=== Linux 6.12 image: i29prod on a real OpenWrt 25.12, next to the plugin (needs network for apk and two archives)"
 docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/i29prod612_it.sh
 echo "=== Linux 6.12 image: webhook alerts with OpenWrt 25.12's own uclient-fetch, server away, back, silent, refusing"

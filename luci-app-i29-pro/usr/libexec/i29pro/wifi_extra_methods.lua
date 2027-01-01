@@ -451,6 +451,84 @@ function M.managePausedMacs(args, ctx)
 	return { ok = true, paused_macs = list }
 end
 
+-- The pairing code: what another i29 needs to read the state of this one, in one line that the owner copies from page to page.
+-- "i29-1-", then in Base64 for addresses: address, port, fingerprint of the HTTPS key, token, name, and a sum against a slip of the
+-- copy. It opens the state (/cgi-bin/status.json and metrics), nothing that changes a setting.
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+local function b64url(s)
+	local out, acc, n = {}, 0, 0
+	for i = 1, #s do
+		acc, n = acc * 256 + s:byte(i), n + 8
+		while n >= 6 do
+			n = n - 6
+			local v = math.floor(acc / 2 ^ n)
+			acc = acc - v * 2 ^ n
+			out[#out + 1] = B64:sub(v + 1, v + 1)
+		end
+	end
+	if n > 0 then local v = acc * 2 ^ (6 - n); out[#out + 1] = B64:sub(v + 1, v + 1) end
+	return table.concat(out)
+end
+local function b64url_read(s)
+	local out, acc, n = {}, 0, 0
+	for i = 1, #s do
+		local v = B64:find(s:sub(i, i), 1, true)
+		if not v then return nil end
+		acc, n = acc * 64 + v - 1, n + 6
+		if n >= 8 then
+			n = n - 8
+			local b = math.floor(acc / 2 ^ n)
+			acc = acc - b * 2 ^ n
+			out[#out + 1] = string.char(b)
+		end
+	end
+	return n < 6 and acc == 0 and table.concat(out) or nil
+end
+local function sum_of(s)
+	local a, b = 1, 0
+	for i = 1, #s do a = (a + s:byte(i)) % 65521; b = (b + a) % 65521 end
+	return string.format("%04x%04x", b, a)
+end
+
+function M.fleet_code(p)
+	local body = table.concat({ p.host, p.port, p.pin, p.token, p.name }, "\n")
+	return "i29-1-" .. b64url(body .. "\n" .. sum_of(body))
+end
+
+-- The fields of a code, or nil. They are judged like those typed by hand, in manageFleetPeers
+function M.fleet_code_read(code)
+	code = tostring(code or ""):gsub("%s+", "")
+	local data = #code < 600 and code:match("^i29%-1%-([%w_%-]+)$")
+	data = data and b64url_read(data)
+	local body, sum = (data or ""):match("^(.*)\n(%x+)$")
+	if not body or sum_of(body) ~= sum then return nil end
+	local host, port, pin, token, name = body:match("^([^\n]+)\n(%d+)\n([^\n]+)\n([^\n]+)\n([^\n]*)$")
+	if not host then return nil end
+	return { host = host, port = tonumber(port), pin = pin, token = token, name = name }
+end
+
+-- The code of this i29
+local function own_code(ctx)
+	local fs = ctx.fs
+	local ok_j, lan = pcall(ctx.json.parse, ctx.exec_out("ubus call network.interface.lan status"))
+	local v4 = ok_j and type(lan) == "table" and type(lan["ipv4-address"]) == "table" and lan["ipv4-address"][1]
+	local host = type(v4) == "table" and tostring(v4.address or "") or ""
+	if not ctx.valid_peer_host(host) then return { ok = false, error = "This i29 has no private IPv4 address" } end
+	local port = tonumber(ctx.exec_out("uci -q get uhttpd.main.listen_https"):match("%]?:(%d+)")) or 443
+	local cert = ctx.read_tls_cert_info()
+	if not ctx.valid_spki_pin(cert.spki_sha256) then return { ok = false, error = "The HTTPS certificate of this i29 cannot be read" } end
+	local path = "/etc/i29pro_metrics.token"
+	local token = (fs.readfile(path) or ""):gsub("%s+", "")
+	if token == "" then -- as i29-rollback does at the start
+		token = ctx.exec_out("dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum"):match("^(%x+)") or ""
+		if #token ~= 32 or not ctx.writefile_atomic(path, token .. "\n", 600) then return { ok = false, error = "The access token could not be made" } end
+		fs.remove("/tmp/i29_slow.json")
+	end
+	if not ctx.valid_peer_token(token) then return { ok = false, error = "The access token of this i29 cannot be used: choose another one" } end
+	local name = (ctx.readfile("/proc/sys/kernel/hostname") or ""):gsub("[^%w%-%._ ]", ""):sub(1, 32)
+	return { ok = true, host = host, code = M.fleet_code({ host = host, port = port, pin = cert.spki_sha256, token = token, name = name }) }
+end
+
 function M.manageFleetPeers(args, ctx)
 	local O = ctx.O
 	local fs = ctx.fs
@@ -461,6 +539,15 @@ function M.manageFleetPeers(args, ctx)
 	local writefile_atomic = ctx.writefile_atomic
 	local act = tostring(args.action or "")
 	local path = "/etc/i29pro_fleet.json"
+	if act == "code" then return own_code(ctx) end
+	if act == "add_code" then
+		local p = M.fleet_code_read(args.code)
+		if not p then return { ok = false, error = "This is not a whole pairing code: copy it again" } end
+		-- A name of one's own, and another address when the i29 has moved since
+		local name, host = tostring(args.name or ""), tostring(args.host or "")
+		args = { name = name ~= "" and name or p.name, host = host ~= "" and host or p.host, port = p.port, pin = p.pin, token = p.token }
+		act = "add"
+	end
 	local raw = fs.readfile(path) or "[]"
 	local ok_p, peers = pcall(json.parse, raw)
 	if not ok_p or type(peers) ~= "table" then peers = {} end

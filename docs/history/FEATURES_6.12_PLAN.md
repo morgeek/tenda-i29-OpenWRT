@@ -128,7 +128,7 @@ Still open:
 
 The goal is that a phone or an ESP32 moves from one access point to another without dropping, which matches the reconnection failures seen on 2026-12-16/17.
 
-- **Have:** 802.11v (BSS transition) and 802.11k (neighbour reports; the fleet that would fill them waits for `i29-acme`, F7 of the [plan](../PLAN.md)) in `/pro/`; usteer on 6.12 turns both on in hostapd by itself ([STEERING_6.12.md](../reference/STEERING_6.12.md)).
+- **Have:** 802.11v (BSS transition) and 802.11k (neighbour reports; the fleet that would fill them is closed until its trial, F7 of the [plan](../PLAN.md)) in `/pro/`; usteer on 6.12 turns both on in hostapd by itself ([STEERING_6.12.md](../reference/STEERING_6.12.md)).
 - **Missing:** 802.11r (Fast BSS Transition). On 6.12 with full hostapd (`wpad-mbedtls`): `ieee80211r=1`, one `mobility_domain` shared by all access points, `ft_over_ds=0` (over the air is the safer start), `ft_psk_generate_local=1` for WPA2-PSK so no key exchange between APs is needed. The other access points must use the same SSID, PSK and mobility domain.
 - **Risk:** some old clients (and some ESP32 SDK versions) fail on an SSID that advertises FT. Offer it per SSID, off for the IoT SSID by default.
 - **Driver dependency:** `wave600` is FullMAC; it must pass authentication frames of type FT and 802.11k/v action frames to hostapd. This still needs validation on the i29.

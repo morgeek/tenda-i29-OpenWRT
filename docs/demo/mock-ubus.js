@@ -466,6 +466,12 @@
       return { ok: true, entries: auditRows.slice() };
     }
     if (obj === 'i29pro' && method === 'manageFleetPeers') {
+      if (args.action === 'code') return { ok: true, host: '192.168.1.6', code: 'i29-1-MTkyLjE2OC4xLjYKNDQzCmRlbW8' };
+      if (args.action === 'add_code') {
+        window.lastFleetCode = args.code;
+        if (!/^i29-1-[\w-]{20,}$/.test(args.code || '')) return { ok: false, error: 'This is not a whole pairing code: copy it again' };
+        args = { action: 'add', host: '192.168.1.10', port: 443, name: 'i29-cellar', pin: 'sha256//tqxuj+UoLqpUQAUYoGlXVuJNHVTCxGDcWtkFfHAexTM=' };
+      }
       if ((args.action === 'add' || args.action === 'set_pin') && !/^sha256\/\/[A-Za-z0-9+\/]{43}=$/.test(args.pin || '')) return { ok: false, error: 'Invalid SPKI pin' };
       if (args.action === 'set_pin') {
         fleetPeers.forEach(function (x) { if (x.id === args.id) x.has_pin = true; });
@@ -566,7 +572,7 @@
   var OW = {
     caps: {
       router_mode: true, router_on: false, ap_on: true, wmm_switch: false, uapsd_switch: false, modes: false, frag: false, rts: false, more_networks: false, btm_switch: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false,
-      snmp: false, acme: false, night_channel: false, sta_bridge: false, radius: false, csa: false, radar: false, country: false,
+      snmp: false, acme: false, fleet: false, night_channel: false, sta_bridge: false, radius: false, csa: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64, more_clients: true,
       trials: { csa: 'off', rts: 'off', modes: 'off', networks: 'off', night_channel: 'off', radar: 'off', uapsd: 'off', beamforming: 'off', address_first: 'off' }
     },
@@ -581,7 +587,7 @@
     snmp: { installed: true, enabled: false, running: false, description: 'i29 Pro', sys_location: '', ro_community: '' }
   };
   // &demo_trials=1: what a trial opens (a line in /etc/i29pro_trials.conf, a parameter of the driver)
-  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country', 'snmp'].forEach(function (c) { OW.caps[c] = true; });
+  if (/[?&]demo_trials=1/.test(location.search || '')) ['modes', 'wmm_switch', 'uapsd_switch', 'rts', 'more_networks', 'radar', 'country', 'snmp', 'fleet', 'acme'].forEach(function (c) { OW.caps[c] = true; });
   var ROUTER = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1 };   // what a router has
   var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, manageDhcpLease: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
   function owrtAnswer(m, a, body) {

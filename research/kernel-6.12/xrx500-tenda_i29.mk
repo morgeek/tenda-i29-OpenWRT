@@ -14,6 +14,7 @@
 # wifi-scripts: what netifd and hostapd start the Wi-Fi with. OpenWrt brings it with its own kmod-cfg80211; the driver of this port has
 # cfg80211 inside, so nothing else asks for it.
 # mini_snmpd: SNMP (F7b), 29 KB with its library. Its settings and start script are ours (files/): off, and no community.
+# i29-acme: the state of the other i29s over HTTPS (F7) and Let's Encrypt, 19 KB: mbedTLS is there already.
 define Device/tenda_i29
   DEVICE_VENDOR := Tenda
   DEVICE_MODEL := i29
@@ -28,7 +29,7 @@ define Device/tenda_i29
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | \
 	check-size | append-metadata
-  DEVICE_PACKAGES := kmod-wave600-wifi wifi-scripts wpad-mbedtls iw wireless-regdb kmod-nft-offload kmod-nft-bridge kmod-nft-netdev kmod-grx500-hwmon usteer i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-crypto-cmac ethtool ppp-mod-pppoe mini_snmpd
+  DEVICE_PACKAGES := kmod-wave600-wifi wifi-scripts wpad-mbedtls iw wireless-regdb kmod-nft-offload kmod-nft-bridge kmod-nft-netdev kmod-grx500-hwmon usteer i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-crypto-cmac ethtool ppp-mod-pppoe mini_snmpd i29-acme
   SUPPORTED_DEVICES += tenda,i29
 endef
 TARGET_DEVICES += tenda_i29

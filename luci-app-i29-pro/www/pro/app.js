@@ -803,7 +803,7 @@
         var st = pmap[p.id] || {}, tr = ce('tr'), online = !!st.online;
         var tdAp = ce('td', '', p.name + ' (' + p.host + ':' + p.port + ')'); tdAp.dataset.label = t('fleet_ap');
         var tdSt = ce('td'); tdSt.dataset.label = t('th_state');
-        var stateLabel = !p.has_pin ? t('fleet_pin_required') : (st.error === 'fingerprint_mismatch' ? t('fleet_pin_mismatch') : (doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        var stateLabel = !p.has_pin ? t('fleet_pin_required') : (st.error === 'fingerprint_mismatch' ? t('fleet_pin_mismatch') : st.error === 'token_refused' ? t('fleet_token_refused') : (doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
         tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), stateLabel));
         var tdTm = ce('td', 'mono', st.temp_c != null ? (st.temp_c + '°C') : '-'); tdTm.dataset.label = t('kpi_temp');
         var tdCp = ce('td', 'mono', st.cpu_pct != null ? (st.cpu_pct + '%') : '-'); tdCp.dataset.label = t('kpi_cpu');

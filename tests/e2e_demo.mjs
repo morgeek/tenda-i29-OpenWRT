@@ -512,6 +512,23 @@ async function main() {
     await page.locator('#nr-tbody tr:has-text("aa:bb:cc:dd:ee:01") button').click();
     await page.locator('#nr-tbody tr:has-text("aa:bb:cc:dd:ee:01")').waitFor({ state: 'detached', timeout: 5000 });
     await page.locator('#fleet-tbody', { hasText: 'Studio AP' }).waitFor({ state: 'visible', timeout: 5000 });
+    // By the code that the other i29 shows, whole or cut; the code of this one is not left on the page
+    await page.click('#fleet-code-btn');
+    await page.waitForSelector('#fleet-code-box:not([hidden])');
+    const ownCode = await page.inputValue('#fleet-code-out');
+    assert(/^i29-1-/.test(ownCode), `The pairing code reads ${ownCode}`);
+    await page.click('#fleet-code-btn');
+    await page.waitForSelector('#fleet-code-box', { state: 'hidden' });
+    assert.equal(await page.inputValue('#fleet-code-out'), '', 'The pairing code stays in the hidden field');
+    await page.fill('#fleet-code', ownCode.slice(0, 12));
+    await page.click('#fleet-code-add');
+    await page.locator('#toast-region .toast-bad', { hasText: 'whole pairing code' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#fleet-code', `  ${ownCode} `);
+    await page.click('#fleet-code-add');
+    await page.locator('#fleet-tbody', { hasText: 'i29-cellar' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.lastFleetCode), ownCode);
+    assert.equal(await page.inputValue('#fleet-code'), '', 'The code of the other i29 stays on the page');
+    await page.click('#fleet-manual summary');
     await page.fill('#fleet-name', 'Garage AP');
     await page.fill('#fleet-host', '192.168.1.9');
     await page.fill('#fleet-tok', 'peer_demo_token_1234');
@@ -988,6 +1005,9 @@ async function main() {
     const opened = await oCtx.newPage();
     opened.on('pageerror', (x) => pageErrs.push('owrt, trials: ' + x.message));
     await opened.goto(baseUrl + '?owrt=1&demo_trials=1', { waitUntil: 'networkidle' });
+    // The other i29s and Let's Encrypt (F7): both ask i29acme, each has its line
+    assert.deepEqual(await opened.evaluate(() => ['fleet-card', 'btn-nbr-sync-fleet', 'acme-card'].filter((i) => document.getElementById(i).classList.contains('cap-off'))), [], '6.12: a trial of F7 stays closed');
+    assert.deepEqual(await o.evaluate(() => ['fleet-card', 'btn-nbr-sync-fleet', 'acme-card'].filter((i) => !document.getElementById(i).classList.contains('cap-off'))), [], '6.12: F7 is open without its trial');
     // SNMP (F7b): nothing is proposed as a community, and a short one does not leave the page
     await opened.click('.nav-btn[data-tab="system"]');
     await opened.locator('#snmp-form').waitFor({ state: 'visible', timeout: 5000 });

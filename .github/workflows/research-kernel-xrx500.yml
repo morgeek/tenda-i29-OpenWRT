@@ -38,12 +38,12 @@ on:
         default: false
   push:
     branches: [main, dev]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'src/acme/i29acme.c', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
   pull_request:
     branches: [main, dev]
     # As for a push, but for luci-app-i29-pro/**: its files do not change what is compiled, ci.yml starts them on a real
     # OpenWrt 25.12, and the push to dev that follows the merge builds and starts the image with them (G11).
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'tests/vm/gate.sh', 'src/i29prod/**', 'src/i29-mqttd/**', 'src/acme/i29acme.c', 'tools/i29-health-guard.sh', 'tools/minify_pro.py']
 
 permissions:
   contents: read
@@ -178,7 +178,7 @@ jobs:
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
-          for p in i29-pro i29-mqttd iperf3 mini_snmpd tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus dnsmasq firewall4 odhcpd-ipv6only odhcp6c ppp-mod-pppoe; do
+          for p in i29-pro i29-mqttd i29-acme iperf3 mini_snmpd tc-tiny kmod-sched-cake kmod-sched-pie kmod-nft-bridge kmod-nft-netdev libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus dnsmasq firewall4 odhcpd-ipv6only odhcp6c ppp-mod-pppoe; do
             grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/ or no Wi-Fi"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40

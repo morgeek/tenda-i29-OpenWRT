@@ -483,6 +483,88 @@ static void test_cert_pair_power_cut(void)
 	printf("test_cert_pair_power_cut: PASS\n");
 }
 
+static void test_split_url(void)
+{
+	char host[64], port[6];
+	const char *path;
+	size_t n;
+	static const char *const bad[] = { "", "http://a.b/", "https://", "https:///x", "https://a b/", "https://a/\r\nX: y", "https://u:p@h/",
+		"https://[::1]/", "https://h:/", "https://h:0/", "https://h:65536/", "https://h:123456/", "https://h:80x/", "https://-h/", "https://.h/",
+		"https://h\\x", "https://h/\x7f", "https://0123456789012345678901234567890123456789012345678901234567890123/" };
+
+	assert(http_split_url("https://acme.test/dir/x?y=1#part", host, sizeof(host), port, &path, &n));
+	assert(!strcmp(host, "acme.test") && !strcmp(port, "443") && n == 10 && !strncmp(path, "/dir/x?y=1", n));
+	assert(http_split_url("https://192.168.1.8:8443", host, sizeof(host), port, &path, &n) && !strcmp(port, "8443") && n == 0);
+	assert(http_split_url("https://h?q", host, sizeof(host), port, &path, &n) && n == 2 && *path == '?');
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+		assert(!http_split_url(bad[i], host, sizeof(host), port, &path, &n));
+	assert(!http_split_url(NULL, host, sizeof(host), port, &path, &n));
+	printf("test_split_url: PASS\n");
+}
+
+/* An answer of `len` bytes, in a buffer of that very size: a read beyond it is seen */
+static int answer(const char *text, size_t len, int closed, int no_body, size_t max, http_answer_t *a, char *body, size_t body_sz)
+{
+	char *buf = malloc(len ? len : 1);
+	int r;
+
+	memcpy(buf, text, len);
+	r = http_answer(buf, len, closed, no_body, max, a);
+	if (r == 1) {
+		assert(a->body + a->body_len <= len && a->head + a->head_len <= len && a->body_len < body_sz);
+		memcpy(body, buf + a->body, a->body_len);
+		body[a->body_len] = '\0';
+	}
+	free(buf);
+	return r;
+}
+
+static void test_http_answer(void)
+{
+	static const struct { const char *text, *body; int code, no_body, needs_close; } good[] = {
+		{ "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX: y\r\n\r\nhello", "hello", 200, 0, 0 },
+		{ "HTTP/1.1 200 OK\r\ntransfer-encoding:  Chunked \r\n\r\n5\r\nhello\r\n00A;x=\"y\"\r\n, you two.\r\n0\r\n\r\n", "hello, you two.", 200, 0, 0 },
+		{ "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\nok", "ok", 201, 0, 0 },
+		{ "HTTP/1.1 103 Early Hints\r\nLink: a\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n2\r\nbc\r\n0\r\n\r\n", "abc", 200, 0, 0 },
+		{ "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nuntil the end", "until the end", 200, 0, 1 },
+		{ "HTTP/1.1 200 OK\r\nReplay-Nonce: n\r\nContent-Length: 99\r\n\r\n", "", 200, 1, 0 },
+		{ "HTTP/1.1 204 No Content\r\n\r\n", "", 204, 0, 0 },
+		{ "HTTP/1.1 401 \r\nContent-Length: 0\r\n\r\n", "", 401, 0, 0 },
+	};
+	static const char *const bad[] = {
+		"HTTP/2 200 OK\r\nA: b\r\n\r\n", "SSH-2.0-dropbear_2025\r\n\r\n", "HTTP/1.1 2x0 OK\r\n\r\n", "HTTP/1.1 101 Switching\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 5 5\r\n\r\nhello",
+		"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nhello!", "HTTP/1.1 200 OK\r\nContent-Length: 9999999999\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nxyz\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nabc\r\n0\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nFFFFFFFFFFFFFFFF\r\na",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-1\r\na\r\n" };
+	http_answer_t a;
+	char body[64];
+
+	for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+		size_t len = strlen(good[i].text);
+
+		for (size_t n = 0; n < len; n++) {	/* what has come so far is never taken for the whole */
+			int whole = n >= len - 2 && strstr(good[i].text, "0\r\n\r\n") && good[i].needs_close == 0;	/* the last chunk is enough */
+
+			assert(answer(good[i].text, n, 0, good[i].no_body, 1000, &a, body, sizeof(body)) == 0 || whole);
+			if (!good[i].needs_close)
+				assert(answer(good[i].text, n, 1, good[i].no_body, 1000, &a, body, sizeof(body)) == -1 || whole);
+		}
+		assert(answer(good[i].text, len, good[i].needs_close, good[i].no_body, 1000, &a, body, sizeof(body)) == 1);
+		assert(a.code == good[i].code && !strcmp(body, good[i].body));
+	}
+	/* The header that is given is the one of the last answer */
+	assert(answer(good[2].text, strlen(good[2].text), 0, 0, 1000, &a, body, sizeof(body)) == 1 && !strncmp(good[2].text + a.head, "HTTP/1.1 201", 12));
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+		assert(answer(bad[i], strlen(bad[i]), 0, 0, 1000, &a, body, sizeof(body)) == -1);
+	/* Too large, said before the body comes */
+	assert(answer("HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n", 39, 0, 0, 10, &a, body, sizeof(body)) == -1 && a.too_large);
+	assert(answer("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n6\r\n123456\r\n6\r\n", 62, 0, 0, 10, &a, body, sizeof(body)) == -1 && a.too_large);
+	assert(answer("HTTP/1.1 200 OK\r\n\r\n12345678901", 30, 0, 0, 10, &a, body, sizeof(body)) == -1 && a.too_large);
+	printf("test_http_answer: PASS\n");
+}
+
 int main(void)
 {
 	test_b64url_encode();
@@ -496,7 +578,9 @@ int main(void)
 	test_csr_subject_selection();
 	test_config_and_jwk();
 	test_spki_pin_helpers();
+	test_split_url();
+	test_http_answer();
 	test_cert_pair_power_cut();
-	printf("i29acme unit tests PASSED (10/10 suites, ASan/UBSan clean).\n");
+	printf("i29acme unit tests PASSED (14/14 suites, ASan/UBSan clean).\n");
 	return 0;
 }

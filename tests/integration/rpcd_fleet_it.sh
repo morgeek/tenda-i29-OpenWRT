@@ -54,3 +54,36 @@ call manageFleetPeers "{\"action\":\"set_pin\",\"id\":\"p\",\"pin\":\"$PIN\"}" |
 call manageFleetPeers "{\"action\":\"set_pin\",\"id\":\"nope\",\"pin\":\"$PIN\"}" | grep -q 'Fleet peer not found' || fail "set_pin on an unknown peer"
 ls /var/run/i29peer-token-* >/dev/null 2>&1 && fail "token FIFO left behind"
 echo "unpinned and invalid peers never polled, set_pin: OK"
+
+# The pairing code. This i29 has 192.168.1.1; the same plugin reads the code back, as the other i29 would
+rm -f /etc/i29pro_fleet.json /etc/i29pro_metrics.token
+helper 'echo "{\"ok\":true,\"spki_sha256\":\"'$PIN'\"}"'
+lan() { printf '#!/bin/sh\necho "{\\"ipv4-address\\":[{\\"address\\":\\"%s\\"}]}"\n' "$1" > /usr/bin/ubus; chmod 755 /usr/bin/ubus; }
+code() { call manageFleetPeers '{"action":"code"}' | sed -n 's/.*"code":"\([^"]*\)".*/\1/p'; }
+add() { call manageFleetPeers "{\"action\":\"add_code\",\"code\":\"$1\"$2}"; }
+lan 203.0.113.9; call manageFleetPeers '{"action":"code"}' | grep -q 'no private IPv4' || fail "a code with a public address"
+[ -e /etc/i29pro_metrics.token ] && fail "a token made for a refused code"
+lan 192.168.1.1; C=$(code)
+grep -qx '[0-9a-f]\{32\}' /etc/i29pro_metrics.token || fail "token made for the code"	# its mode: fleet612_it.sh
+[ "${C#i29-1-}" != "$C" ] && [ "$(code)" = "$C" ] || fail "code: $C"
+for n in 1 2 3 4 5 6 7; do	# 5 to 11 letters: each way for the Base64 to end, and 8 at least
+	[ $n -ge 4 ] && want=1 || want=0
+	printf 'tok_%0*d\n' $n 7 > /etc/i29pro_metrics.token; [ "$(add "$(code)" | grep -c '"host":"192.168.1.1"')" = $want ] || fail "code with a token of $((n + 4)) letters"
+done
+printf 'tok"en;$(x)\n' > /etc/i29pro_metrics.token; [ -z "$(code)" ] || fail "code with a token that the other i29 would refuse"
+echo $TOK > /etc/i29pro_metrics.token; C=$(code)
+add "$C" > /tmp/o; grep -q '"host":"192.168.1.1"' /tmp/o && grep -q '"port":443' /tmp/o || fail "add_code: $(cat /tmp/o)"
+grep -q "$TOK\|sha256//" /tmp/o && fail "add_code returns a secret"
+grep -q "\"token\":\"$TOK\"" /etc/i29pro_fleet.json || fail "the token of the code is not kept"
+add " $(echo "$C" | cut -c1-40)  $(echo "$C" | cut -c41-) " ',"name":"Attic","host":"192.168.1.77"' | grep -q '"name":"Attic"' || fail "spaces of a copy, name and address of one's own"
+add "$C" ',"host":"8.8.8.8"' | grep -q '"ok":false' || fail "a public address next to a code"
+for i in $(seq 7 9 ${#C}); do	# one wrong letter, here and there
+	l=$(echo "$C" | cut -c$i); [ "$l" = Q ] && l=R || l=Q
+	add "$(echo "$C" | cut -c1-$((i - 1)))$l$(echo "$C" | cut -c$((i + 1))-)" | grep -q 'not a whole pairing code' || fail "letter $i changed: accepted"
+done
+for bad in "" i29-1- "${C%?}" "${C}A" "i29-2-${C#i29-1-}" "$(printf 'i29-1-%0700d' 0)"; do
+	add "$bad" | grep -q 'not a whole pairing code' || fail "taken for a code: $bad"
+done
+grep -q "$C\|$TOK" /etc/i29pro_audit.log /tmp/i29pro_audit* 2>/dev/null && fail "a code or a token in the log of the actions"
+rm /usr/bin/ubus
+echo "pairing code: OK"

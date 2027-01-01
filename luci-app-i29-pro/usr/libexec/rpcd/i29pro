@@ -815,7 +815,8 @@ function O.caps()
 		tx_scale     = false, -- one power control, the limit card
 		-- E120. Where it is on, always: to turn it off
 		snmp         = O.has_cmd("mini-snmpd") and (O.on_trial("snmp") or (readfile("/etc/config/mini_snmpd") or ""):find("enabled '1'", 1, true) ~= nil),
-		acme         = O.has_cmd("i29acme"), -- the fleet too: it asks the other i29 through it
+		acme         = O.has_cmd("i29acme") and O.on_trial("acme"), -- E122
+		fleet        = O.has_cmd("i29acme") and O.on_trial("fleet"), -- E121: it asks the other i29 through the same program
 		-- i29-auto-channel waits for its trial (F4). Shown where it is on too, to turn it off
 		night_channel = O.on_trial("night_channel") or (readfile("/etc/i29pro_autochannel.conf") or ""):find("enable=1", 1, true) ~= nil,
 		sta_bridge   = false, -- client mode never proven on this driver, and a client cannot join br-lan without WDS
@@ -1225,8 +1226,11 @@ local function peer_status(p)
 	if not proc then fs.remove(fifo); return nil, "connection_failed" end
 	local writer = io.open(fifo, "w")
 	if not writer then proc:close(); fs.remove(fifo); return nil, "connection_failed" end
-	local write_ok = writer:write(p.token)
+	-- A reader of our own: a helper that ends without reading must not kill the plugin (SIGPIPE)
+	local keep = io.open(fifo, "r")
+	local write_ok = keep and writer:write(p.token)
 	writer:close()
+	if keep then keep:close() end
 	local output = proc:read("*a") or ""
 	proc:close()
 	fs.remove(fifo)
@@ -3092,9 +3096,9 @@ local methods = {
 		end
 	},
 	manageFleetPeers = {
-		args = { action = "string", id = "string", name = "string", host = "string", port = "number", token = "string", pin = "string" },
+		args = { action = "string", id = "string", name = "string", host = "string", port = "number", token = "string", pin = "string", code = "string" },
 		call = function(args)
-			return O.load_mod("wifi_extra_methods").manageFleetPeers(args, { O = O, fs = fs, json = json, valid_peer_host = valid_peer_host, valid_peer_token = valid_peer_token, valid_spki_pin = valid_spki_pin, writefile_atomic = writefile_atomic })
+			return O.load_mod("wifi_extra_methods").manageFleetPeers(args, { O = O, fs = fs, json = json, valid_peer_host = valid_peer_host, valid_peer_token = valid_peer_token, valid_spki_pin = valid_spki_pin, writefile_atomic = writefile_atomic, exec_out = exec_out, readfile = readfile, read_tls_cert_info = read_tls_cert_info })
 		end
 	},
 	pollFleetPeers = {

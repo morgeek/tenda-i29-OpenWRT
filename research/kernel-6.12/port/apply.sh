@@ -120,6 +120,10 @@ mkdir -p "$port/package/i29-mqttd/files" "$port/package/i29-mqttd/src"
 cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqttd/core.h" "$port/package/i29-mqttd/src/"
 cp "$k/mqttd/Makefile" "$port/package/i29-mqttd/"
 cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/package/i29-mqttd/files/"
+# i29acme: reads the other i29s of the owner (pinned HTTPS), and asks Let's Encrypt for a certificate. Run by /pro/ only
+mkdir -p "$port/package/i29-acme/src"
+cp "$repo/src/acme/i29acme.c" "$port/package/i29-acme/src/"
+cp "$k/acme/Makefile" "$port/package/i29-acme/"
 
 # usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
 mkdir -p "$port/package/usteer"

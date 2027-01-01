@@ -1062,36 +1062,52 @@
           </div>
 
           <div id="wsub-panel-fleet" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-fleet" hidden>
-            <article id="fleet-card" class="card" data-cap="acme">
+            <article id="fleet-card" class="card" data-cap="fleet">
               <div class="card-head">
-                <h2 data-untried data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
-                <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Poll Fleet</button>
+                <h2 data-untried data-i18n="fleet_title">My other i29s</h2>
+                <div class="row-gap">
+                  <button id="fleet-code-btn" type="button" class="btn btn-sm" data-i18n="fleet_code_btn">Code of this i29</button>
+                  <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Read Again</button>
+                </div>
               </div>
-              <p class="muted" data-i18n="fleet_desc">Monitor multiple i29 Pro APs over LAN HTTPS directly from this console (local LAN IPs only).</p>
+              <p class="muted" data-i18n="fleet_desc">The state of your other i29s on this page: temperature, load, channels, clients. Each one is read over HTTPS, and only if it holds the key that its code names.</p>
               <div tabindex="0" role="region" aria-labelledby="fleet-cap" class="table-wrapper mb-10">
                 <table>
-                  <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">Federated Multi-AP Fleet</caption>
+                  <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">My other i29s</caption>
                   <thead><tr><th data-i18n="fleet_ap">AP Name / Host</th><th data-i18n="th_state">Status</th><th data-i18n="kpi_temp">Chip Temperature</th><th data-i18n="kpi_cpu">CPU Usage</th><th>5G / 2.4G</th><th data-i18n="kpi_sta">Clients</th><th data-i18n="th_action">Action</th></tr></thead>
                   <tbody id="fleet-tbody"></tbody>
                 </table>
               </div>
-              <form id="fleet-form" class="guest-grid">
-                <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
-                <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
-                <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
-                <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
-                <label class="field"><span data-i18n="fleet_pin_lbl">Peer SPKI Pin</span><input id="fleet-pin" type="text" inputmode="text" autocomplete="off" maxlength="52" placeholder="sha256//…" required></label>
-                <p class="muted" data-i18n="fleet_pin_help">Copy the sha256// SPKI pin from the peer’s HTTPS certificate screen.</p>
+              <div id="fleet-code-box" hidden>
+                <label class="field"><span data-i18n="fleet_code_out">Code of this i29</span><textarea id="fleet-code-out" rows="3" readonly spellcheck="false" autocomplete="off"></textarea></label>
+                <p class="muted" data-i18n="fleet_code_warn">Paste it on the page of the other i29. Whoever has it can read the state of this one (clients, channels, load), and change nothing. A new access token, in Monitoring &amp; Audit, makes it useless.</p>
+              </div>
+              <form id="fleet-code-form" class="guest-grid">
+                <label class="field"><span data-i18n="fleet_code_lbl">Code of the other i29</span><input id="fleet-code" type="text" maxlength="600" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="i29-1-…" required></label>
                 <div class="row-gap">
-                  <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
+                  <button id="fleet-code-add" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add</button>
                 </div>
               </form>
+              <details id="fleet-manual" class="adv-details">
+                <summary data-i18n="fleet_manual">Without a code</summary>
+                <form id="fleet-form" class="guest-grid">
+                  <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
+                  <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
+                  <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
+                  <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
+                  <label class="field"><span data-i18n="fleet_pin_lbl">Peer SPKI Pin</span><input id="fleet-pin" type="text" inputmode="text" autocomplete="off" maxlength="52" placeholder="sha256//…" required></label>
+                  <p class="muted" data-i18n="fleet_pin_help">Copy the sha256// SPKI pin from the peer’s HTTPS certificate screen.</p>
+                  <div class="row-gap">
+                    <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add</button>
+                  </div>
+                </form>
+              </details>
             </article>
             <article id="nr-card" class="card">
               <div class="card-head">
                 <h2 data-untried data-i18n="nr_title">802.11k Neighbor Reports</h2>
                 <div class="row-gap">
-                  <button id="btn-nbr-sync-fleet" data-cap="acme" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
+                  <button id="btn-nbr-sync-fleet" data-cap="fleet" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">From My Other i29s</button>
                   <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to AP</button>
                 </div>
               </div>
@@ -1463,7 +1479,7 @@
                 </form>
               </article>
               <article class="card" id="acme-card" data-cap="acme">
-                <h2 data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
+                <h2 data-untried data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
                 <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
                 <div id="acme-status-line" class="badges-wrap mb-10"></div>
                 <form id="acme-form" class="guest-grid">

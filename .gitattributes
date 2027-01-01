@@ -3,6 +3,9 @@
 # (rpcd plugin, CGIs, init scripts) does not break on "\r".
 * text=auto eol=lf
 
+# Bytes that a program must read as they are, "\r" included
+tests/fuzz/seeds/** -text
+
 # Binary payloads
 *.ipk binary
 *.png binary
