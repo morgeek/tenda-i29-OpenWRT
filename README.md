@@ -6,29 +6,31 @@
 
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB flash, 128 MiB RAM) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
-> [!WARNING]
-> **This is a test version.** It runs daily as the maintainer's main AP (about 17 devices: up to 15 on 2.4 GHz and 7 on 5 GHz). It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published (`v5.0.0` holds source only).
+> [!NOTE]
+> **`v6.0.0` (OpenWrt `25.12.6` / Linux `6.12.122`)**: daily-driver AP firmware for Tenda i29 V1.0 (~18 devices on 2.4 GHz & 5 GHz). Proven live with all 9 Wi-Fi firmware files embedded in `/rom/lib/firmware/` (`308 KB` / `4.75 MB` free `/overlay`), **`MemAvailable 30.1 MB`**, **`929–941 Mb/s`** wired, and **`624.0 Mb/s`** peak Wi-Fi 6 upload. See [`docs/STATUS.md`](docs/STATUS.md) for full benchmarks and remaining optional soak/trial items.
 
 ## State
 
 Tenda Stock (`4.9`) vs i29 Pro (`6.12.122`). Full measurements, dates and logs: [`docs/STATUS.md`](docs/STATUS.md). Open work & release goals: [`docs/PLAN.md`](docs/PLAN.md#the-goal). Untested features: [trial list](docs/guides/I29_TRIALS.md#what-has-never-run-there).
 
-| Feature | Tenda Stock (`4.9`) | i29 Pro (`6.12.122`) |
+| Feature | Tenda Stock (`4.9`) | i29 Pro `v6.0.0` (`6.12.122`) |
 |---|---|---|
-| Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12` / `Linux 6.12.122`** + `apk` (`8,954` packages) |
-| 5 GHz Wi-Fi 6 (`HE80`) | 439 to 550 Mb/s from the Internet | **`515.9 / 319.0 Mbps`** (`12 ms`) phone, **`461.3 Mb/s`** wired → 5 GHz |
-| Wired switching | Hardware switch | **`929–941 Mb/s`** (hardware bridge offload on by default, `0` drops) |
-| Multi-SSID & IoT | Basic guest SSID | Multi-SSID on both bands + LAN isolation (`block_lan`) + Local-Only IoT. On the i29: a second network on 2.4 GHz with the LAN blocked, one phone. The rest on virtual machines |
-| Safety & recovery | Stock U-Boot | Watchdog (a frozen system restarts within `35 s`), after 3 failed starts the **Rescue SSH (`192.168.2.1`)**, `4.1 s` freeze-free Wi-Fi recovery, C thermal guard |
-| Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/`** (7-tab UI v5, HTTPS, TOTP, **Home Assistant MQTT**, persistent Stealth LED), settings-preserving upgrades |
+| Kernel & packages | Closed `Linux 4.9` | **OpenWrt `25.12.6` / `Linux 6.12.122`** + `apk` (`8,963` packages) |
+| CPU & RAM | 3/4 VPEs (VPE3 locked to MPE) | **4/4 VPEs @ 800 MHz**, ~56 MB RAM reclaimed (`~30 MB` `MemAvailable`, `308 KB` `/overlay` used) |
+| 5 GHz Wi-Fi 6 | `HE80` (closed driver) | **`515.9 / 319.0 Mb/s` (`12 ms`)** phone `HE80`, **`461.3 Mb/s`** wired→5 GHz, **`624.0 Mb/s`** peak `HE160` upload |
+| Wired switching | Hardware switch | **`929–941 Mb/s`** (`right_auto` GSWIP-R offload, ≤ 6 % CPU, `0` drops on `q20`/`q28`/`q35`/`q36`) |
+| Wi-Fi tuning & diag | Hidden / broken survey noise | **`0079` (`12/12` + `24/24` survey noise)**, `0082` `interferers` sysfs, `dc_mcast_copies=60`, CSA (`0075`), 127 STAs, opt-in `0x445`/`0x44E`/`0x47D`/`0x45F`/`0x46B` |
+| Multi-SSID & IoT | Basic guest SSID | Up to 7+4 SSIDs, LAN isolation (`block_lan`), Local-Only IoT, QoS/limits, Wi-Fi schedule |
+| Safety & recovery | Stock U-Boot | Hardware watchdog (`35 s`), **Rescue SSH (`192.168.2.1`)** after 3 failed boots, `4.1 s` freeze-free Wi-Fi recovery, C thermal guard |
+| Admin & Smart Home | Stock web UI + Tenda cloud | **`/pro/` (`v4.2.20`)** Simple/Expert UI, HTTPS, TOTP 2FA, **Home Assistant MQTT 5**, ACME/SNMP/Fleet, settings-preserving upgrades |
 
 | Known limits / tracked items | |
 |---|---|
-| **Rare switch buffer loss on Wi-Fi recovery** | Recovery is freeze-free (`4.1 s`); any unreturned switch buffers are tracked in `/pro/` and reclaimed on reboot ([T257](docs/STATUS.md#open-defects)) |
-| **DFS radar channels (52–140) & country changes** | `/pro/` refuses them, and 160 MHz, until their [trial](docs/guides/I29_TRIALS.md) has passed. Default: `HE80`, channels 36 to 48 |
-| **Router mode and Wi-Fi client mode** | In the setup wizard of `/pro/`, next to the access point: each mode keeps its settings, and one goes from one to another without losing any. Simulated; the client mode stays closed until its [trial](docs/guides/I29_TRIALS.md) on the i29 |
+| **Switch buffer recovery (`tx_frames_late=2`)** | Recovery is freeze-free (`4.1 s`); `datapath/0030` (`tx_frames_late`) is ready (`100/100` in sim), pending `E88` live validation |
+| **DFS radar channels (52–140) & `HE160`** | `ch 52` `HE160` 60 s CAC & `624 Mb/s` upload verified live (`HWF §71`, `§73`); kept behind `/pro/` *Functions on Trial* until 15 min soak (`ch 36` `HE80` `23 dBm` default) |
+| **Router mode & Wi-Fi client mode (`0078`)** | Full 3-mode wizard (AP / Router / Wi-Fi Client) with 5-min auto-rollback; `E100`/`E130` live runs tracked in [`docs/PLAN.md`](docs/PLAN.md) |
 
-**In progress:** one image of the current code on the i29, its long runs, then the first complete binary release (`v6.0.0`).
+**Release `v6.0.0`:** complete 9-file Wi-Fi SquashFS image verified live on the i29 (`HWF §72`–`§73`).
 
 ## Architecture
 
@@ -47,7 +49,7 @@ flowchart LR
 
 ## Install (English — HW V1.0 only)
 
-**No 6.12 image is published yet:** the first one will be `v6.0.0`. The way to install it is written: **[the first-install guide](docs/guides/FIRST_FLASH_6.12.md)**, from the files to the first start. Read it whole before you begin.
+**First complete Linux 6.12 release (`v6.0.0`):** follow **[the first-install guide](docs/guides/FIRST_FLASH_6.12.md)** from start to finish before flashing.
 
 1. **You need a 3.3 V serial adapter, soldered to `J1`.** One block of the flash is written in about a second; if the power goes at that moment, nothing starts any more, and the console is the way back.
 2. **Your own files.** One command on your computer takes Tenda's official firmware, makes an unlocked copy of it **with a password of your own**, and puts the Wi-Fi files of your router in the image of i29 Pro. The result is for you alone.
@@ -55,7 +57,7 @@ flowchart LR
 
 ## Installation (Français — HW V1.0 uniquement)
 
-**Aucune image 6.12 n'est encore publiée :** la première sera `v6.0.0`. La marche à suivre est écrite, en anglais : **[le guide de première installation](docs/guides/FIRST_FLASH_6.12.md)**, des fichiers au premier démarrage. À lire en entier avant de commencer.
+**Première release complète Linux 6.12 (`v6.0.0`) :** lis entièrement **[le guide de première installation](docs/guides/FIRST_FLASH_6.12.md)** avant de commencer.
 
 1. **Il faut un adaptateur série 3,3 V, soudé sur `J1`.** Un bloc de la mémoire flash est écrit en une seconde environ ; si le courant est coupé à ce moment-là, plus rien ne démarre, et la console est le chemin du retour.
 2. **Tes propres fichiers.** Une commande sur ton ordinateur part du firmware officiel de Tenda, en fait une copie déverrouillée **avec un mot de passe à toi**, et met les fichiers Wi-Fi de ton routeur dans l'image d'i29 Pro. Le résultat est pour toi seul.

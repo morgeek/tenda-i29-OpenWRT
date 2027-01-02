@@ -2347,3 +2347,12 @@ Completed with `tools/i29_wifi_fw.py image` (`7,209,257 B`, SHA-256 `44897253a96
 | **TMU queues & RAM pools** | **PASS** | `free_jumbo=127`, `q20=32`, `q28=1024`, `q35=2048`, `q36=2048`, **`dropped=0,0,0,0` on all 4 queues**; `13 + 4 = 17` clients connected |
 | **`/etc/modules.conf` upgrade note** | **FINDING** | `sysupgrade` preserved the old `2861973` `/etc/modules.conf` (`options wave600_wifi tx_frames=2048` only); `uapsd=1 beamforming=1` restored in `/etc/modules.d/60-wave600-wifi` |
 | **`datapath/0033` (`shapers` sysfs)** | **FIXED** | `echo "255 off" > shapers` timed out because `readl_poll_timeout_atomic` byte-swaps on big-endian MIPS (`status & 0x00040000` was always `0`). Fixed to `read_poll_timeout_atomic(__raw_readl, ..., false, ...)` matching `grx500_tmu_prepare_token_buckets()` |
+
+## 73. 2027-01-02: OnePlus 15 `HE80` vs `HE160` (`ch 52` DFS) live speedtests (`c5c6ae54`)
+
+Tested at 2 m on OnePlus 15 (server Turin), `FATAL=0`, `0` drops on `q20`/`q28`/`q35`/`q36`.
+
+| Mode | Runs (Down / Up Mb/s, Ping) | Notes |
+|---|---|---|
+| **`HE80` (`ch 36`, `23 dBm`)** | `314.7 / 405.2 (19 ms)`, `356.9 / 472.0 (20 ms)`, `372.8 / 293.0 (20 ms)` | Mean **`348.1 / 390.1 Mb/s`**, `interferers` `radio=1: 285` |
+| **`HE160` (`ch 52` DFS, `20 dBm`)** | `33.3 / 115.1 (12 ms)`, `32.7 / 80.4 (19 ms)` (2.4 GHz fallback after CAC), then **`249.8 / 624.0 (19 ms)`**, **`328.7 / 483.8 (20 ms)`** | **Record `624.0 Mb/s` upload** (`648.5 Mb/s` `160 MHz` NSS1 PHY); `0082` `interferers` rose `285 -> 1,948` (`+1,663`) + `16,961` retries on `ch 52 @ 160 MHz`. Restored `radio1` to `ch 36` `HE80` (`23 dBm`) |

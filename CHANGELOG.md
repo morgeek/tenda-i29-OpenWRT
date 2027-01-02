@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased: Linux 6.12 on the i29 (test version, on `main` since 2026-12-23)
+## [6.0.0] — 2027-01-02 (OpenWrt `25.12.6` / Linux `6.12.122`)
+
+First complete Linux 6.12 release for the Tenda i29 V1.0. Highlights since `v5.0.0` (`2026-12-28`):
+
+- **`/pro/` UI `v4.2.20` (`#275`):** global Simple / Expert toggle, Home Assistant promoted to primary sidebar, deduplicated Overview/Network/Wi-Fi/System/Security cards, guest & band-steering presets, Wi-Fi table with live Channel + Client count columns and native `<dialog>` edit modal.
+- **WAV600 & GRX350 kernel batch (`#276`, `f56c85c0`):**
+  - `wave600-gen6b/0079` (`W33`): lockless `last_noise[2]` cache fixing `iw survey dump` (`12/12` on 2.4 GHz, `24/24` on 5 GHz live on `i29`).
+  - `wave600-gen6b/0080`–`0084`: opt-in `0x0445` `SET_AGG_RATE_LIMIT`, `0x044E` `MU_OPERATION`, `0x047D` `MU_OFDMA_BF`, `0x045F` `ATF_QUOTAS` (564 B), `0x046B` `ERP_SET` (16 B), plus read-only `interferers` sysfs counter (`0x332a`).
+  - `datapath/0033`–`0034`: TMU `TBSTR0..4` hardware `shapers` sysfs (with big-endian `__raw_readl` polling fix) and `mordesku alpha-10` PAE MAC index `0` fix (`89fc2d58`).
+  - `i29-net-tune`: `dc_mcast_copies=60` and `address_first=Y` enabled by default.
+- **Live hardware validation (`HWF §70`–`§73`):** completed 9-file Wi-Fi SquashFS image flashed & confirmed on `i29` (`ROM_FW_COUNT=9`, `/overlay` `308 KB` / `4.75 MB` free, `MemAvailable 30.1 MB`, `0` drops on `q20`/`q28`/`q35`/`q36`, `FATAL=0`). `ch 52` `HE160` DFS CAC passed with **`624.0 Mb/s`** peak OnePlus 15 upload; `0080` (`0x0445`) & `0081` (`0x044E`) confirmed `status=0` live.
+
+### Earlier 6.12 milestones leading to `v6.0.0`
 
 Direction (maintainer, 2026-12-21): all development and validation tasks for Linux 4.9 are stopped; its files are kept on the branch `legacy` for existing Tenda 4.9 installations. New work targets Linux 6.12 ([plan](docs/PLAN.md), results in [`docs/STATUS.md`](docs/STATUS.md)). The v4.3.0 4.9 work was not released and is discontinued. Documentation and fixes since 2026-12-19:
 - Linux `6.12.112` / OpenWrt `25.12.6` booted from RAM, then installed in flash behind the boot guard on 2026-12-20; the serial console on `J1` works, and the rescue system and guard fallback were proven on the board (`4d3797a`, `932ffd6`, `dfed3bd`, `b98a15c`).
