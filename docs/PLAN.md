@@ -100,8 +100,8 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 Maintainer requirement (2027-01-02): a true **`v6.0.0`** ("100 %") requires **all** of the following remaining **2A (WAV600)** and **2B (SoC/Switch)** items in addition to the Top 4 batch above (`E66` `ch 52` `HE160` live CAC pass, `cbm_jumbo_pool` already 1 MiB, `feat/v6-kernel-batch` defaults + `0079`, completed Wi-Fi SquashFS image + soak):
 
-- **2A (WAV600):** `0x445` `SET_AGG_RATE_LIMIT` (`0080`, opt-in in PR #276), `0x44e` `MU-MIMO` & `0x47d` `MU-OFDMA BF` (`0081`, opt-in in PR #276), `0x332a` continuous interferer sysfs surfacing (`0082`, in PR #276). Exact GPL specs recovered in [V6_HARDWARE_SPECS.md](reference/V6_HARDWARE_SPECS.md) for `0x45f` `ATF_QUOTAS` (564 B) and `0x46b` `ERP_SET` (16 B); still pending: driver patches for both + exposing `0027` RX bytes per client in `/pro/`, `i29prod`, and `/metrics`.
-- **2B (SoC/Switch):** `E68` `shortcut=1` overnight VLAN trial (`583–654 Mb/s` vs `341–400 Mb/s`), and TMU hardware shapers (exact `TBSTR0..4` bitfields and rate math recovered in [V6_HARDWARE_SPECS.md](reference/V6_HARDWARE_SPECS.md); driver patch pending).
+- **2A (WAV600):** `0x445` `SET_AGG_RATE_LIMIT` (`0080`), `0x44e` `MU-MIMO` & `0x47d` `MU-OFDMA BF` (`0081`), `0x332a` continuous interferer sysfs surfacing (`0082`), `0x45f` `ATF_QUOTAS` (`0083`, 564 B exact GPL), `0x46b` `ERP_SET` (`0084`, 16 B exact GPL) — all opt-in/safe in PR #276 ([V6_HARDWARE_SPECS.md](reference/V6_HARDWARE_SPECS.md)). Still pending: live A/B trials once PR #276 is flashed + exposing `0027` RX bytes per client in `/pro/`, `i29prod`, and `/metrics`.
+- **2B (SoC/Switch):** `E68` `shortcut=1` overnight VLAN trial (`583–654 Mb/s` vs `341–400 Mb/s`), and TMU hardware shapers (`datapath/0033`, exact `TBSTR0..4` bitfields in PR #276, off by default).
 
 ### For the maintainer
 
