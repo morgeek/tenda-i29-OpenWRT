@@ -25,8 +25,8 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 
 | Stage | What it is | It ends when |
 |---|---|---|
-| **1. One image of `dev` on the i29** | Done on 2027-01-01 with `026e9a6` (HWF §66). It holds the corrections of [the audit](../CHANGELOG.md) (T262), D18 among them | [The checks of a new image](guides/I29_TRIALS.md#with-each-new-image) pass: they can be made on the image of stage 2 |
-| **2. One image with every function** | **Written** (T265, T268): [the list](#functions-that-wait-for-their-trial). Left: that image on the i29, then [the trials, step by step](guides/I29_TRIALS.md#in-which-order), with who does each one. What they show is corrected once, in one more image | Each one has passed its trial on the i29, or the maintainer has taken it out |
+| **1. One image of `dev` on the i29** | Done on 2027-01-01 with `026e9a6` (HWF §66; overnight soak 23 h 21 min clean, HWF §67). It held the corrections of [the audit](../CHANGELOG.md) (T262), D18 among them | Done (`E1` and `E89` passed on `2861973`, HWF §67; **D18 closed**) |
+| **2. One image with every function** | **`2861973` (T265, T268) is on the i29** (HWF §67): [the list](#functions-that-wait-for-their-trial). `E1` (`0` failures after T271) and `E89` passed. Left: remaining [trials, step by step](guides/I29_TRIALS.md#in-which-order) (`E50` authenticated download, `E45`, `E87`, `E82`, *Functions on Trial*). What they show is corrected once, in one more image | Each one has passed its trial on the i29, or the maintainer has taken it out |
 | **3. The long runs**, on that image, unchanged | [The release criteria](STATUS.md#release-criteria) | Each one is proven, or accepted as a limit by the maintainer |
 | **4. The release `v6.0.0`** | The button, the factory reset and the restore (step 9 of the trials), G12, a full copy of the repository outside GitHub (A60), then [`tools/make_release.py`](../tools/make_release.py) | The maintainer publishes it. Then [what the work can give to others](upstream/UPSTREAMING.md), which the maintainer signs and sends |
 

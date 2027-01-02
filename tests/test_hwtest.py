@@ -305,6 +305,16 @@ def tt_first_checks():
                   "etc/init.d/i29-net-tune": "#!/bin/sh\nexit 0\n", "etc/modules.conf": "options wave600_wifi tx_frames=2048\n"})
     check(r.returncode == 0 and not bad and "tx_frames: 2048" in r.stdout,
           "first_checks: image 18.2 tx_frames=2048 default accepted %s" % (bad or r.stdout[-200:]))
+    r, bad = run({"tmp/i29-thermal.native": "1\n", "etc/init.d/i29-thermal": "#!/bin/sh\n[ $1 = enabled ]\n"})
+    check(r.returncode == 0 and not bad and "PASS  i29-thermal runs (in i29prod)" in r.stdout,
+          "first_checks: native thermal guard accepted when i29prod runs %s" % (bad or r.stdout[-200:]))
+    r, bad = run({"etc/init.d/i29-thermal": "#!/bin/sh\n[ $1 = enabled ]\n"})
+    check(r.returncode == 1 and len(bad) == 1 and "i29-thermal does not run" in bad[0],
+          "first_checks: stopped i29-thermal flagged without native marker %s" % bad)
+    r, bad = run({"tmp/i29-thermal.native": "1\n", "etc/init.d/i29-thermal": "#!/bin/sh\n[ $1 = enabled ]\n",
+                  "etc/init.d/i29prod": "#!/bin/sh\n[ $1 = enabled ]\n"})
+    check(r.returncode == 1 and any("i29-thermal native mode, but i29prod does not run" in b for b in bad),
+          "first_checks: native thermal guard flagged when i29prod stopped %s" % bad)
 
 
 def tt_run_log():

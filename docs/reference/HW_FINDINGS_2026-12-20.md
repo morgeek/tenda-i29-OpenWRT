@@ -2197,3 +2197,26 @@ Installed by another agent with the maintainer's word, by `sysupgrade` with the 
 | Kernel log | No fault of the kernel, no error of the Wi-Fi driver |
 
 Not reported: `first_checks.sh` (E1), a speed, the temperatures, a phone on the guest network.
+
+## 67. 2027-01-02: `2861973` (T268), the image of `dev`, on the i29
+
+Overnight soak of `026e9a6` before the upgrade: `up 23 h 21 min`, `load average: 0.53, 0.66, 0.73`, `MemAvailable: 28,656 kB`, `0` kernel or Wi-Fi driver errors, `0` lost switch buffers (measured at `up 7 h 56 min` across `9.78M` TX frames), `copy 47` intact, rescue `good 176`.
+
+Installed `2861973` (`T268`) over SSH with the maintainer's explicit word, settings kept, through the boot guard (`sysupgrade -T` OK). Nine Wi-Fi files stayed in `/overlay` only (no factory reset or 5 s button press until a completed image is installed).
+
+| | |
+|---|---|
+| Image | `/usr/share/i29-pro/commit` = `286197338bbb4b5e9f119ad1206f6f3713bff31f` (CI run `53204379475`, `openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin`, SHA-256 `7fd1847f72b694b79c632b8f64bc05584c7a61813efad40ef5e40ddfcbb3b64d`, verified locally and on the router) |
+| Boot guard | `next boot: main system, 0 attempt(s) not confirmed` (auto-confirmed) |
+| E1 (`first_checks.sh`) | First run reported 1 false failure (`i29-thermal does not run`: `i29prod` runs the thermal guard natively since image 18+, `/tmp/i29-thermal.native=1`). Fixed in `tools/hwtest/first_checks.sh` (T271); re-run on live i29 → **`== 0 failure(s)`** (`PASS  i29-thermal runs (in i29prod)`) |
+| Memory, storage, load | `MemTotal 103,744 kB`, `MemAvailable 23.3–30.9 MB`, `/overlay` `892 KB / 5.4 MB (16%, 4.5 MB free)`, no program in `/overlay`, `load 0.79–1.00` |
+| Temperatures, CPU | `cpu-thermal 80.4 °C`, `grx500 80–81 °C`, `wave600 73 °C`, `heat guard: normal`, CPU `800 MHz` (`conservative`, Eco night profile active 23:00–07:00), critical trip `125000`, `softlockup/hardlockup_panic 1 1` |
+| `i29prod v2.9.0` | `RSS 1,588 kB`, `nl80211_zero_fork: true`, `fast_forks: 0`, `last_fast_ms 16.4 ms`, `/tmp/i29prod.prom` `191` lines (`9.4 KB`), `getHealth` 7/7 checks `true`, `health alert: 0` |
+| Cables & packet path | `lan0 1000 full`, `0` errors, `pause frames: off`, `rps_cpus: 2 c c`, `short_path=0`, `rx_spread=0`, `shortcut=0`, `right_auto: on`, `tx_frames=2048`, `umt_adaptive=Y`, `copy_prepare=2`, `rx_prefetch=Y`, `tx_short_sync=Y`, `stats_period=2`, `gswipr` `0` drops/CRC, `rx_bad_descriptor=0` |
+| New T265/T268 capabilities | `/usr/sbin/i29acme` (`1.2.0`), `/usr/sbin/mini-snmpd` (stopped by default), `/usr/sbin/pppd`, `/usr/sbin/wpa_supplicant`, `/usr/sbin/i29-mode` (`mode=ap`, `sta_supported=yes`), `iw phy0` (`#{ AP } <= 7, #{ managed } <= 1`, max `127` STAs), all trial parameters defaulted off (`address_first=N`, `beamforming=N`, `uapsd=N`, `tx_frames_late=0`, `scan_param_d4=N`, `max_clients=64`), `18` Lua modules, `sw.js` `i29pro-v4.2.17`, `/pro/` over HTTPS OK, `ubus call i29pro` (`getFastStatus`, `getExtendedStatus`, `getMqtt`, `getRadioSurvey`, `getModeStatus`, `getFirmwareUpgrade`) OK |
+| Wi-Fi & `dc_diag` | 3 AP interfaces up (`2.4 GHz` ch 11 20 MHz 20 dBm: 13–14 stations + 2nd 2.4 GHz SSID: 1 station; `5 GHz` ch 36 80 MHz 23 dBm: 2–4 stations), `iw survey dump` (`-95 dBm` 2.4 GHz, `-92 dBm` 5 GHz), `dc_diag` (`dp_ready=1`, `stuck=0`, `mgmt full=0 lost=0`, `tx_frames param=2048 told=2048 held=7..34 free=9173..9200 back=0 lost=0`, up to `351,141` TX frames at `up 19 min`) |
+| Kernel & system logs | `APP_FATAL=0`, `RECOVERY=0`, `kernel warnings=0`, `kernel faults=0`, `usteer` attached to all 3 AP interfaces (1 benign `S50usteer: Failed to parse message data` line at early boot) |
+| T260 rescue & `fw-download` | `/tmp/i29_rescue.state` = `good 165`, no alert; `/www/cgi-bin/fw-download` present and rejects unauthenticated `GET` with `HTTP 405` |
+| **E89 (D18) — CLOSED** | First automatic copy: `copy 48` at `2027-01-02 00:19:25 UTC` (`11,499` bytes, slot 1). Changed `webtimeout` (`0 → 3600` via `ubus call i29pro setWebTimeout`) at `00:26:14 UTC`; **`copy 49` saved automatically by `i29prod` at `00:29:24 UTC` (`11,489` bytes, slot 0)**. Restored `webtimeout=0` immediately after verification. Proves `i29prod` runs a second helper cleanly after the first — **D18 is closed live on hardware** |
+
+Not run yet (left for daytime / maintainer): `E50` authenticated *Save the present system* download in `/pro/`, `E45`, `E87`, `E82` (`J1`), *Functions on Trial* (`E99`, `E93`, `E91`, `E86`, `E97`, `E102`), speedtests. Note: `block_24g=0` remained set in `/etc/i29pro_guest_iso.conf` (temporary maintainer setting).

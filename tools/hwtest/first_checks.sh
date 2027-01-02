@@ -132,6 +132,9 @@ echo "== services"
 for s in i29prod i29-thermal uhttpd rpcd dropbear cron i29-mqttd; do
 	if [ ! -e "$R/etc/init.d/$s" ]; then ko "$s: not in the image"
 	elif ! "$R/etc/init.d/$s" enabled; then note "$s: switched off"
+	elif [ "$s" = i29-thermal ] && [ -s "$R/tmp/i29-thermal.native" ]; then
+		if "$R/etc/init.d/i29prod" running; then ok "i29-thermal runs (in i29prod)"
+		else ko "i29-thermal native mode, but i29prod does not run"; fi
 	elif "$R/etc/init.d/$s" running; then ok "$s runs"
 	else ko "$s does not run"; fi
 done
