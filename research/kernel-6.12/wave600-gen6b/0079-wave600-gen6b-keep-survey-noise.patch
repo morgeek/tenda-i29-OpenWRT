@@ -14,10 +14,10 @@ is available. No extra firmware message is sent.
 Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
-index 4d9a41c..9f4c1a1 100644
+index 597c12f..41fb3ee 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
-@@ -121,6 +121,7 @@ struct wave600_stats {
+@@ -126,6 +126,7 @@ struct wave600_stats {
  	bool no_answer;			/* a request is still with the firmware */
  	unsigned long last_fetch;
  	unsigned long last_poll;
@@ -26,19 +26,19 @@ index 4d9a41c..9f4c1a1 100644
  	unsigned long last_telemetry_jiffies;
  };
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
-index 535a20a..c8e4b7d 100644
+index 535a20a..617d8af 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
-@@ -210,6 +210,8 @@ void wave600_gen6b_stats_reset(struct wave600_dev *wdev)
+@@ -110,6 +110,8 @@ void wave600_gen6b_stats_reset(struct wave600_dev *wdev)
  	mutex_lock(&g6b_stats_lock);
  	wdev->stats.no_answer = false;
  	wdev->stats.last_fetch = 0;
-+	wdev->stats.last_noise[0] = 0;
-+	wdev->stats.last_noise[1] = 0;
++	WRITE_ONCE(wdev->stats.last_noise[0], 0);
++	WRITE_ONCE(wdev->stats.last_noise[1], 0);
  	mutex_unlock(&g6b_stats_lock);
  }
  
-@@ -226,6 +228,15 @@ static int g6b_stats_get(struct wave600_dev *wdev)
+@@ -226,6 +228,16 @@ static int g6b_stats_get(struct wave600_dev *wdev)
  	}
  	dma_rmb();
  	stats->last_fetch = jiffies ?: 1;
@@ -55,7 +55,7 @@ index 535a20a..c8e4b7d 100644
  	g6b_stats_signals(wdev);
  	return 0;
  err:
-@@ -319,12 +330,10 @@ int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_
+@@ -319,12 +331,10 @@ int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_
  	load_pct = min_t(u32, le32_to_cpu(cfm), 100);
  	window_ms = dwell_ms ?: 100;
  
@@ -72,7 +72,7 @@ index 535a20a..c8e4b7d 100644
  
  	for (i = 0; i < radio->survey_cnt; i++) {
  		if (radio->survey[i].freq == freq) {
-@@ -345,6 +354,9 @@ int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_
+@@ -347,6 +357,9 @@ int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_
  		}
  	}
  
