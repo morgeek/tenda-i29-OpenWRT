@@ -4,10 +4,62 @@ local M = {}
 
 function M.getRadioSurvey(ctx)
 	local O = ctx.O
+	local cache_path = ctx.noise_cache or "/tmp/i29_survey_noise.cache"
+	local cache = {}
+	local cf = io.open(cache_path, "r")
+	if cf then
+		for line in cf:lines() do
+			local fq, ns = line:match("^(%d+)=(-?%d+)$")
+			if fq and ns then
+				cache[tonumber(fq)] = tonumber(ns)
+			end
+		end
+		cf:close()
+	end
+	local r0 = O.parse_iw_survey("phy0-ap0")
+	local r1 = O.parse_iw_survey("phy1-ap0")
+	local dirty = false
+	for _, list in ipairs({ r0, r1 }) do
+		for _, row in ipairs(list or {}) do
+			if row.freq then
+				if type(row.noise_dbm) == "number" and row.noise_dbm < 0 and row.noise_dbm > -128 then
+					if cache[row.freq] ~= row.noise_dbm then
+						cache[row.freq] = row.noise_dbm
+						dirty = true
+					end
+				elseif row.noise_dbm == nil and cache[row.freq] ~= nil then
+					row.noise_dbm = cache[row.freq]
+				end
+			end
+		end
+	end
+	if dirty then
+		local freqs = {}
+		for fq in pairs(cache) do freqs[#freqs + 1] = fq end
+		table.sort(freqs)
+		local tmp = cache_path .. ".tmp"
+		local wf = io.open(tmp, "w")
+		if wf then
+			for _, fq in ipairs(freqs) do
+				wf:write(fq, "=", cache[fq], "\n")
+			end
+			wf:close()
+			if not (os and os.rename and os.rename(tmp, cache_path)) then
+				local df = io.open(cache_path, "w")
+				if df then
+					for _, fq in ipairs(freqs) do
+						df:write(fq, "=", cache[fq], "\n")
+					end
+					df:close()
+				end
+				if os and os.remove then os.remove(tmp) end
+			end
+		end
+	end
 	return {
 		ok = true,
-		radio0 = O.parse_iw_survey("phy0-ap0"),
-		radio1 = O.parse_iw_survey("phy1-ap0")
+		radio0 = r0,
+		radio1 = r1
 	}
 end
 

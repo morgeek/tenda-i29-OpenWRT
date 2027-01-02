@@ -538,4 +538,68 @@ do
 	os.time = real_time
 end
 
-print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key, firmware and port-forward guards).")
+-- scanRf excludes the router's own BSSIDs from aps and channels while preserving evil-twin detection
+do
+	local WM = dofile("luci-app-i29-pro/usr/libexec/i29pro/wifi_methods.lua")
+	local scan_out = table.concat({
+		"BSS aa:bb:cc:00:00:01(on phy0-ap0)",
+		"\tfreq: 2462",
+		"\tsignal: -20.00 dBm",
+		"\tSSID: MyHome",
+		"BSS 11:22:33:44:55:66(on phy0-ap0)",
+		"\tfreq: 2437",
+		"\tsignal: -65.00 dBm",
+		"\tSSID: Neighbour",
+		"BSS de:ad:be:ef:00:01(on phy0-ap0)",
+		"\tfreq: 2412",
+		"\tsignal: -55.00 dBm",
+		"\tSSID: MyHome",
+		""
+	}, "\n")
+	local res = WM.scanRf({ band = "24g" }, {
+		wifi_real = function(ifn) return ifn == "wlan0.1" and "phy0-ap0" or ifn end,
+		exec_out = function(cmd)
+			if cmd:find("^iw dev phy0%-ap0 scan ap%-force") then return scan_out end
+			if cmd:find("^iw dev ") then return "\t\taddr aa:bb:cc:00:00:01\n\t\taddr aa:bb:cc:00:00:02\n" end
+			if cmd:find("^uci show wireless") then return "wireless.radio0_0.ssid='MyHome'\n" end
+			return ""
+		end
+	})
+	assert(res.ok == true and #res.aps == 2, "scanRf must drop own BSSIDs and keep 2 neighbours")
+	assert(res.aps[1].bssid == "de:ad:be:ef:00:01" and res.aps[2].bssid == "11:22:33:44:55:66", "scanRf sorting/filtering mismatch")
+	assert(#res.channels == 2 and res.channels[1].channel == 1 and res.channels[2].channel == 6, "own BSSID channel must not pollute channels")
+	assert(#res.evil_twins == 1 and res.evil_twins[1].bssid == "de:ad:be:ef:00:01", "evil twin detection must stay intact")
+end
+
+-- getRadioSurvey caches valid per-frequency noise_dbm and back-fills omitted entries (W33)
+do
+	local RD = dofile("luci-app-i29-pro/usr/libexec/i29pro/rf_dhcp_methods.lua")
+	local cache_path = os.tmpname()
+	local step = 1
+	local fake_O = {
+		parse_iw_survey = function(iface)
+			if step == 1 then
+				if iface == "phy0-ap0" then return { { freq = 2462, channel = 11, noise_dbm = -84, in_use = true } } end
+				return { { freq = 5180, channel = 36, noise_dbm = -95, in_use = true } }
+			elseif step == 2 then
+				if iface == "phy0-ap0" then return { { freq = 2462, channel = 11, in_use = true } } end
+				return { { freq = 5180, channel = 36, noise_dbm = -91, in_use = true } }
+			else
+				if iface == "phy0-ap0" then return { { freq = 2462, channel = 11, in_use = true } } end
+				return { { freq = 5180, channel = 36, in_use = true } }
+			end
+		end
+	}
+	local r1 = RD.getRadioSurvey({ O = fake_O, noise_cache = cache_path })
+	assert(r1.radio0[1].noise_dbm == -84 and r1.radio1[1].noise_dbm == -95, "initial survey noise mismatch")
+	step = 2
+	local r2 = RD.getRadioSurvey({ O = fake_O, noise_cache = cache_path })
+	assert(r2.radio0[1].noise_dbm == -84 and r2.radio1[1].noise_dbm == -91, "W33 noise back-fill/update mismatch")
+	step = 3
+	local r3 = RD.getRadioSurvey({ O = fake_O, noise_cache = cache_path })
+	assert(r3.radio0[1].noise_dbm == -84 and r3.radio1[1].noise_dbm == -91, "W33 noise cache must persist updated values")
+	os.remove(cache_path)
+	os.remove(cache_path .. ".tmp")
+end
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key, firmware and port-forward guards, scanRf self-BSSID filter, getRadioSurvey W33 noise cache).")

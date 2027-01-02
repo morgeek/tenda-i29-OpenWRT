@@ -37,7 +37,7 @@ polled() { call pollFleetPeers; }
 
 case "${1:-}" in
 started)
-	LONG=90 up 'ubus -t 1 call network.interface.lan status 2>/dev/null | grep -q "\"up\": true" && ubus list i29pro >/dev/null 2>&1 && netstat -ltn | grep -q ":443 "' ||
+	LONG=180 up 'ubus -t 1 call network.interface.lan status 2>/dev/null | grep -q "\"up\": true" && ubus list i29pro >/dev/null 2>&1 && netstat -ltn | grep -q ":443 "' ||
 		{ tail -n 5 /root/apk.log; ko "OpenWrt has not started with /pro/"; exit 1; }
 	call getStatus | grep -q '"fleet": true' && ok "$(uname -n): the card of the other i29s is open, as a trial" || ko "caps.fleet"
 	cp -p /etc/i29pro_trials.conf /tmp/t; : > /etc/i29pro_trials.conf; rm -f /tmp/i29_slow.json

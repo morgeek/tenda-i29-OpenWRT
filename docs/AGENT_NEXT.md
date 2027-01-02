@@ -7,12 +7,12 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-Updated on 2027-01-02 (T271: `2861973` / T268 verified live on the i29, HWF §67; **D18 closed**; `first_checks.sh` native `i29-thermal` check fixed).
+Updated on 2027-01-02 (T272: Wi-Fi grey-area live trials on `2861973`, HWF §68; `E85`, `E86` part 1, `W23`, `W33`, `F4` dry-run, `F3` verified; `/pro/` RF scan & survey optimizations).
 
 ## In one minute
 
 - **What we make:** a Linux 6.12 (OpenWrt 25.12) system replacing Tenda's firmware on the i29. An access point first; router and Wi-Fi client are two other modes of the same image, and one goes from one to another without losing a setting. Eight objectives: [the goal](PLAN.md#the-goal).
-- **Where it stands:** the i29 runs **`2861973`** (`T268` / `v6.0.0` candidate, CI run `53204379475`, installed over SSH, [HWF §67](reference/HW_FINDINGS_2026-12-20.md#67-2027-01-02-2861973-t268-the-image-of-dev-on-the-i29)). `E1` (`== 0 failure(s)` after T271) and `E89` (**D18 closed**: `copy 48` then automatic `copy 49`) passed. `main` is at `5001525` (`026e9a6`).
+- **Where it stands:** the i29 runs **`2861973`** (`T268` / `v6.0.0` candidate, CI run `53204379475`, installed over SSH, [HWF §67–§68](reference/HW_FINDINGS_2026-12-20.md#68-2027-01-02-wi-fi-grey-area-trials-on-2861973-e85-e86-part-1-w23-w33-f3-f4-dry-run)). `up 6 h 30 min`, `E1` (`== 0 failure(s)`), `E89` (**D18 closed**), `E85` (`scan_param_d4=0` stays), `E86` part 1, `W23` (`0057`), `W33`, `F4` dry-run, and `F3` (`getStory`) passed. `main` is at `5001525` (`026e9a6`).
 - **Safety notes on the live i29:**
   - The nine Wi-Fi files are in `/overlay` only: **no factory reset and no press of 5 s on the button** until a completed image is installed.
   - `block_24g=0` is still temporarily set in `/etc/i29pro_guest_iso.conf` per maintainer (re-enable when done with IoT debugging).
@@ -40,4 +40,4 @@ Red in the CI at *"the main image starts with its own scripts"*? It may be G10. 
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T272, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T273, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.

@@ -116,8 +116,10 @@ two() { ip netns exec second iperf3 -c 192.0.2.1 -p 5202 -t 3 -O 1 -f k $1 2>&1 
 two; near "$A" 8000 "two guests send, the first"; near "$B" 8000 "and the second"
 two -R; near "$A" 4000 "two guests receive, the first"; near "$B" 4000 "and the second"
 rate radio0_1 0 8000 0 0; two; near $((${A:-0} + ${B:-0})) 8000 "a limit for the whole network, both send"
-H1=$(nft -a list table netdev i29_rates); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
-[ "$H1" = "$(nft -a list table netdev i29_rates)" ] && ok "--reapply leaves good limits alone" || ko "--reapply wrote good limits again"
+# Ignore live packet/byte counters so background IPv6 traffic does not mimic rewritten handles.
+nft_handles() { nft -a list table netdev "$1" | sed 's/packets [0-9]* bytes [0-9]*//g'; }
+H1=$(nft_handles i29_rates); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+[ "$H1" = "$(nft_handles i29_rates)" ] && ok "--reapply leaves good limits alone" || ko "--reapply wrote good limits again"
 nft delete table netdev i29_rates; lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 near "$(speed guest0)" 8000 "rules lost, then --reapply"
 apply; lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
@@ -211,8 +213,8 @@ if nft add table bridge i29_probe >/dev/null 2>&1; then
 	nft delete chain netdev i29_guest_iso in_guest1
 	lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 	no4  guest1 192.168.10.20 "--reapply: rules missing on one band only come back"
-	H1=$(nft -a list table netdev i29_guest_iso); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
-	[ "$H1" = "$(nft -a list table netdev i29_guest_iso)" ] && ok "--reapply leaves good rules alone" || ko "--reapply wrote good rules again"
+	H1=$(nft_handles i29_guest_iso); lua /usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
+	[ "$H1" = "$(nft_handles i29_guest_iso)" ] && ok "--reapply leaves good rules alone" || ko "--reapply wrote good rules again"
 
 	# A new interface (boot, Wi-Fi reload): the rules are there when the hotplug script returns, not 10 s later with the rest
 	nft delete table netdev i29_guest_iso

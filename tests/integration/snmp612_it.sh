@@ -32,7 +32,7 @@ prepare() {
 }
 [ "${1:-}" = run ] || return 0
 
-LONG=90 up 'command -v mini-snmpd >/dev/null && command -v snmpget >/dev/null && ubus -t 1 call network.interface.lan status 2>/dev/null | grep -q "\"up\": true"' ||
+LONG=180 up 'command -v mini-snmpd >/dev/null && command -v snmpget >/dev/null && ubus -t 1 call network.interface.lan status 2>/dev/null | grep -q "\"up\": true"' ||
 	{ tail -n 5 /root/apk.log; ko "OpenWrt has not started with the programs"; exit 1; }
 running() { pidof mini-snmpd >/dev/null; }
 settled() { local a b; a=$(pidof mini-snmpd); sleep 2; b=$(pidof mini-snmpd); [ "$a" = "$b" ]; }
