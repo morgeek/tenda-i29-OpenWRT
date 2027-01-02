@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-Updated on 2027-01-02 (T272: Wi-Fi grey-area live trials on `2861973`, HWF §68; `E85`, `E86` part 1, `W23`, `W33`, `F4` dry-run, `F3` verified; `/pro/` RF scan & survey optimizations).
+Updated on 2027-01-02 (T273: `E123`, `E121` single-i29, `E120`, and `E95` verified live on `2861973`, HWF §69; `first_checks.sh` ignores `lib/apk/*`).
 
 ## In one minute
 
@@ -40,4 +40,4 @@ Red in the CI at *"the main image starts with its own scripts"*? It may be G10. 
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T273, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.
+Branches start from `dev`. Next free: task T274, Wi-Fi patch `0079` (`0063` was the draft `#232`, closed: do not use it again), packet path patch `0033`, trials E106 to E109 and then E131, lines W34, S19, A62, U13, G13, defect D20. A number that `docs/history/` has used is not free again.
