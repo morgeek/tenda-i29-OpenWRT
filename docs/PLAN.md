@@ -1,6 +1,6 @@
 # The plan
 
-The goal, the order, and **the only list of open work**. State: 2027-01-01. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
+The goal, the order, and **the only list of open work**. State: 2027-01-02. What runs and what is proven: [`STATUS.md`](STATUS.md). What an agent takes next: [`AGENT_NEXT.md`](AGENT_NEXT.md).
 
 ## The goal
 

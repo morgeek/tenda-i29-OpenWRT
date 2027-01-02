@@ -12,6 +12,35 @@
     }
     if ($('port-spd-if')) $('port-spd-if').addEventListener('change', syncPortMode);
 
+    function syncUplinkFields() {
+      if ($('uplink-fields') && $('up-en')) $('uplink-fields').hidden = !$('up-en').checked;
+    }
+    function syncSnmpFields() {
+      if ($('snmp-fields') && $('snmp-en')) $('snmp-fields').hidden = !$('snmp-en').checked;
+    }
+    var WEBTO_PRESETS = ['0', '300', '900', '1800', '3600', '14400'];
+    function syncWebtoPresetUi(fromSelect) {
+      var sel = $('webto-preset'), wrap = $('webto-custom-wrap'), inp = $('webto-in');
+      if (!sel || !wrap || !inp) return;
+      if (fromSelect) {
+        if (sel.value !== 'custom') {
+          inp.value = sel.value;
+          wrap.hidden = true;
+        } else {
+          wrap.hidden = false;
+          inp.focus();
+        }
+      } else {
+        var val = String(Number(inp.value) || 0);
+        var hit = WEBTO_PRESETS.indexOf(val) !== -1;
+        sel.value = hit ? val : 'custom';
+        wrap.hidden = hit;
+      }
+    }
+    if ($('up-en')) $('up-en').addEventListener('change', syncUplinkFields);
+    if ($('snmp-en')) $('snmp-en').addEventListener('change', syncSnmpFields);
+    if ($('webto-preset')) $('webto-preset').addEventListener('change', function () { syncWebtoPresetUi(true); });
+
     // The RADIUS server that the band has now. Its secret is never read back
     function syncRadius() {
       var p = ((state.lastData && state.lastData.primary_ssids) || {})[$('rad-band').value] || {};
@@ -76,6 +105,7 @@
             if ($('up-act')) $('up-act').value = r.uplink.action || 'alert';
             if ($('up-fails')) $('up-fails').value = String(r.uplink.fails_before_action || 3);
             $('up-en').checked = !!r.uplink.enabled;
+            syncUplinkFields();
           }
           var ub = $('uplink-badges'); clearEl(ub);
           if (r.uplink.enabled && r.uplink.state) {
@@ -87,6 +117,7 @@
         }
         if (r.web_timeout_s != null && !editing('webto-form')) {
           $('webto-in').value = String(r.web_timeout_s);
+          syncWebtoPresetUi(false);
           if (state.lastData && state.lastData.caps) state.idleSec = Number(r.web_timeout_s) || 0;
         }
         if ($('radius-form') && !editing('radius-form')) syncRadius();
@@ -100,6 +131,7 @@
           if (r.snmp.description != null) $('snmp-name').value = r.snmp.description;
           if (r.snmp.sys_location != null) $('snmp-loc').value = r.snmp.sys_location;
           if (r.snmp.ro_community != null) $('snmp-comm').value = r.snmp.ro_community;
+          syncSnmpFields();
         }
         var ctb = $('ext-ct-badges');
         if (ctb) {

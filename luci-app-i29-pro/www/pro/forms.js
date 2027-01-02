@@ -38,7 +38,14 @@
     var state = ctx.state;
     var stopPolling = ctx.stopPolling;
     var syncDeviceModeFields = ctx.syncDeviceModeFields;
+    var syncIpv6Fields = ctx.syncIpv6Fields;
+    var syncLanFields = ctx.syncLanFields;
+    var syncGuestProfileUi = ctx.syncGuestProfileUi;
+    var syncPssidAdvUi = ctx.syncPssidAdvUi;
+    var syncQvlanUi = ctx.syncQvlanUi;
     var syncRadioWidths = ctx.syncRadioWidths;
+    var syncSteerProfileUi = ctx.syncSteerProfileUi;
+    var syncTzPresetUi = ctx.syncTzPresetUi;
     var t = ctx.t;
     var toast = ctx.toast;
     var txPctToDbm = ctx.txPctToDbm;
@@ -182,16 +189,9 @@
       });
     });
 
-    if ($('qvlan-lan0-mode')) {
-      $('qvlan-lan0-mode').addEventListener('change', function () {
-        if ($('qvlan-lan0-vid')) $('qvlan-lan0-vid').disabled = ($('qvlan-lan0-mode').value === 'trunk');
-      });
-    }
-    if ($('qvlan-lan1-mode')) {
-      $('qvlan-lan1-mode').addEventListener('change', function () {
-        if ($('qvlan-lan1-vid')) $('qvlan-lan1-vid').disabled = ($('qvlan-lan1-mode').value === 'trunk');
-      });
-    }
+    if ($('qvlan-en')) $('qvlan-en').addEventListener('change', syncQvlanUi);
+    if ($('qvlan-lan0-mode')) $('qvlan-lan0-mode').addEventListener('change', syncQvlanUi);
+    if ($('qvlan-lan1-mode')) $('qvlan-lan1-mode').addEventListener('change', syncQvlanUi);
     if ($('qvlan-form')) {
       $('qvlan-form').addEventListener('submit', function (e) {
         e.preventDefault();
@@ -262,11 +262,14 @@
         });
     });
 
+    if ($('sys-tz-preset')) $('sys-tz-preset').addEventListener('change', function () { syncTzPresetUi(true); });
     $('sys-tz-btn').addEventListener('click', function () {
       var z = computerTz();
       if (!z) { toast(t('tz_no_rule'), true); return; }
       $('sys-tz').value = z;
-      $('sys-tz').focus();   // the status that comes every few seconds leaves the form alone
+      syncTzPresetUi(false);
+      if ($('sys-tz-wrap') && !$('sys-tz-wrap').hidden) $('sys-tz').focus();
+      else if ($('sys-tz-preset')) $('sys-tz-preset').focus();
       toast(t('tz_filled'));
     });
 
@@ -636,12 +639,20 @@
         askConfirm(t('dlg_dm_t'), notes, t('apply_guard')).then(function (yes) { if (yes) sendMode(payload); });
       });
     }
-    if ($('lan-proto')) {
-      $('lan-proto').addEventListener('change', function () {
-        var isDhcp = ($('lan-proto').value === 'dhcp');
-        $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
-      });
-    }
+    document.querySelectorAll('input[name="guest-prof"]').forEach(function (el) {
+      el.addEventListener('change', function () { syncGuestProfileUi(true, false); });
+    });
+    ['guest-iso', 'guest-block-lan', 'guest-local-only'].forEach(function (id) {
+      if ($(id)) $(id).addEventListener('change', function () { state.guestProf = ''; syncGuestProfileUi(false, false); });
+    });
+    if ($('pssid-ft')) $('pssid-ft').addEventListener('change', syncPssidAdvUi);
+    document.querySelectorAll('input[name="steer-prof"]').forEach(function (el) {
+      el.addEventListener('change', function () { syncSteerProfileUi(true); });
+    });
+    ['steer-l5', 'steer-l2', 'steer-delta'].forEach(function (id) {
+      if ($(id)) $(id).addEventListener('input', function () { syncSteerProfileUi(false); });
+    });
+    if ($('lan-proto')) $('lan-proto').addEventListener('change', syncLanFields);
     if ($('lan-cfg-form')) {
       $('lan-cfg-form').addEventListener('submit', function (e) {
         e.preventDefault();
@@ -658,14 +669,7 @@
         });
       });
     }
-    if ($('ipv6-mode')) {
-      $('ipv6-mode').addEventListener('change', function () {
-        var m = $('ipv6-mode').value;
-        var isSt = (m === 'static');
-        $('ipv6-addr').disabled = !isSt;
-        $('ipv6-gw').disabled = !isSt;
-      });
-    }
+    if ($('ipv6-mode')) $('ipv6-mode').addEventListener('change', syncIpv6Fields);
     if ($('ipv6-cfg-form')) {
       $('ipv6-cfg-form').addEventListener('submit', function (e) {
         e.preventDefault();

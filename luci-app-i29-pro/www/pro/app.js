@@ -9,6 +9,7 @@
   var NAMES_KEY = 'i29_client_names';
   var AB_KEY = 'i29_ab_snaps';
   var WIZ_KEY = 'i29_wizard_done';
+  var UI_EXPERT_KEY = 'i29_ui_expert';
   var ZERO_SID = '00000000000000000000000000000000';
   var SIGN_IN_MS = 20000;   // no answer after that: say so
   var MAX_HIST = 90;
@@ -58,7 +59,8 @@
     failSince: 0,
     wizardAutoChecked: false,
     wizardStep: 1,
-    wizardSelMode: 'ap'
+    wizardSelMode: 'ap',
+    expertMode: false
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -187,6 +189,7 @@
     applyCaps();
     $('page-title').textContent = t('tab_' + state.tab);
     $('poll-btn').textContent = state.paused ? t('resume') : t('pause');
+    syncExpertBtn();
     syncThemeBtn();
     if (state.lastData) {
       renderBanners(state.lastData);
@@ -590,6 +593,10 @@
   function netSecs() { return wifiMod.netSecs(); }
   function secBand(sec) { return wifiMod.secBand(sec); }
   function readRates() { return wifiMod.readRates(); }
+  function syncGuestProfileUi(fromPreset, autoOpen) { if (wifiMod) wifiMod.syncGuestProfileUi(fromPreset, autoOpen); }
+  function syncPssidAdvUi() { if (wifiMod) wifiMod.syncPssidAdvUi(); }
+  function syncSteerProfileUi(fromPreset) { if (wifiMod) wifiMod.syncSteerProfileUi(fromPreset); }
+  function syncQvlanUi() { if (wifiMod) wifiMod.syncQvlanUi(); }
   function renderRoamEvents() { if (wifiMod) wifiMod.renderRoamEvents(); }
   function renderNdrCard(d) {
     var nb = $('ndr-badges'), nab = $('ndr-allow-badges'), ntb = $('ndr-tbody');
@@ -952,6 +959,7 @@
   function computerTz() { return systemMod ? systemMod.computerTz() : null; }
   function renderClockHint(z) { if (systemMod) systemMod.renderClockHint(z); }
   function renderSystemData(r) { if (systemMod) systemMod.renderSystemData(r); }
+  function syncTzPresetUi(fromSelect) { if (systemMod) systemMod.syncTzPresetUi(fromSelect); }
   function loadBackupCards() { if (systemMod) systemMod.loadBackupCards(); }
   function renderNasBackup(nb) { if (systemMod) systemMod.renderNasBackup(nb); }
   function renderDaemonStats() { if (systemMod) systemMod.renderDaemonStats(); }
@@ -969,6 +977,8 @@
   function renderNetworkData(r) { if (networkMod) networkMod.renderNetworkData(r); }
   function syncDeviceModeFields() { if (networkMod) networkMod.syncDeviceModeFields(); }
   function hydrateDeviceModeForm(dm, force) { if (networkMod) networkMod.hydrateDeviceModeForm(dm, force); }
+  function syncLanFields() { if (networkMod) networkMod.syncLanFields(); }
+  function syncIpv6Fields() { if (networkMod) networkMod.syncIpv6Fields(); }
   function loadNetworkAndRoutes() { if (networkMod) networkMod.loadNetworkAndRoutes(); }
   function renderHardwareOverview(r) { if (networkMod) networkMod.renderHardwareOverview(r); }
   function loadHardwareOverview() { if (networkMod) networkMod.loadHardwareOverview(); }
@@ -1277,8 +1287,8 @@
   function haRenderClients() { if (haMod) haMod.haRenderClients(); }
 
   // Tab navigation + UI v5 sub-tabs + #tab/subtab deep URLs + Cmd+K quick jump
-  var SUB_PARENT = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
-  var SUB_GROUP = { network: ['network', 'firewall', 'routes'], diagnostics: ['diagnostics', 'processes'], system: ['system', 'homeassistant'] };
+  var SUB_PARENT = { firewall: 'network', routes: 'network', processes: 'diagnostics' };
+  var SUB_GROUP = { network: ['network', 'firewall', 'routes'], diagnostics: ['diagnostics', 'processes'] };
   function activateTab(tab) {
     if (!tab || ALL_TABS.indexOf(tab) < 0) return;
     state.tab = tab;
@@ -1546,7 +1556,14 @@
     state: state,
     stopPolling: stopPolling,
     syncDeviceModeFields: syncDeviceModeFields,
+    syncIpv6Fields: syncIpv6Fields,
+    syncLanFields: syncLanFields,
+    syncGuestProfileUi: syncGuestProfileUi,
+    syncPssidAdvUi: syncPssidAdvUi,
+    syncQvlanUi: syncQvlanUi,
     syncRadioWidths: syncRadioWidths,
+    syncSteerProfileUi: syncSteerProfileUi,
+    syncTzPresetUi: syncTzPresetUi,
     t: t,
     toast: toast,
     txPctToDbm: txPctToDbm,
@@ -1613,7 +1630,35 @@
   try { localStorage.removeItem('i29_luci'); } catch (e) {}   // kept by the versions that had a link to LuCI
 
   // Boot
+  function syncExpertBtn() {
+    var btn = $('expert-btn'), on = !!state.expertMode;
+    if (!btn) return;
+    btn.textContent = t(on ? 'ui_mode_expert' : 'ui_mode_simple');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.classList.toggle('is-on', on);
+  }
+  function applyExpertMode(on, toggleDetails) {
+    state.expertMode = !!on;
+    var shell = $('app-shell');
+    if (shell) shell.classList.toggle('is-expert', state.expertMode);
+    syncExpertBtn();
+    if (toggleDetails) {
+      document.querySelectorAll('#app-shell details.v5-expert').forEach(function (d) { d.open = state.expertMode; });
+    }
+  }
   (function initLoginAndSidebarUi() {
+    var expBtnTop = $('expert-btn');
+    var expOn = false;
+    try { expOn = localStorage.getItem(UI_EXPERT_KEY) === '1'; } catch (e) {}
+    try { if (new URLSearchParams(location.search).get('expert') === '1') expOn = true; } catch (e) {}
+    applyExpertMode(expOn, expOn);
+    if (expBtnTop) {
+      expBtnTop.addEventListener('click', function () {
+        var next = !state.expertMode;
+        try { localStorage.setItem(UI_EXPERT_KEY, next ? '1' : '0'); } catch (e) {}
+        applyExpertMode(next, true);
+      });
+    }
     var pwBtn = $('login-pass-toggle'), pwIn = $('login-pass');
     if (pwBtn && pwIn) {
       pwBtn.addEventListener('click', function () {
@@ -1653,7 +1698,7 @@
         applySide(next);
       });
     }
-    var UI_PREF_KEYS = ['i29_client_names', 'i29_ab_snaps', 'i29_lang', 'i29_side_collapsed'];
+    var UI_PREF_KEYS = ['i29_client_names', 'i29_ab_snaps', 'i29_lang', 'i29_side_collapsed', 'i29_ui_expert'];
     var expBtn = $('ui-prefs-export-btn'), impBtn = $('ui-prefs-import-btn'), impFile = $('ui-prefs-file');
     if (expBtn) {
       expBtn.addEventListener('click', function () {
@@ -1687,6 +1732,7 @@
           if (!n) throw new Error('empty');
           if (obj.prefs.i29_lang) syncLang(obj.prefs.i29_lang);
           applySide(obj.prefs.i29_side_collapsed === '1');
+          if (obj.prefs.i29_ui_expert != null) applyExpertMode(obj.prefs.i29_ui_expert === '1', true);
           if (state.lastData) renderClients(state.lastData);
           toast(t('ui_prefs_imported', { n: n }));
         }).catch(function () { toast(t('ui_prefs_bad'), true); });

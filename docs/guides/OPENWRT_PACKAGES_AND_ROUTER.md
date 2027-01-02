@@ -6,7 +6,7 @@ What is known for the lines F2, F7, F10, F12, W5, W6 and W12 of [the plan](../PL
 
 - **Signature:** the image trusts OpenWrt's official key only, `openwrt-25.12.pem` (T185, read on the i29, HWF §55). HWF = [hardware log](../reference/HW_FINDINGS_2026-12-20.md).
 - **What installs:** the programs of `mips_mips32`. The image points its list there by itself ([`98-i29-apk-feeds`](../../research/kernel-6.12/files/etc/uci-defaults/98-i29-apk-feeds)). **Not `mips_24kc`:** it is compiled with MIPS16, which this processor does not have, and its programs stop with `Bus error`.
-  `apk update`, then `apk add NAME`; `apk del NAME` takes it away. On the i29: the signature is good and `mini_snmpd` resolves, nothing has been installed yet (E123).
+  `apk update`, then `apk add NAME`; `apk del NAME` takes it away. On the i29 (HWF §69): `8,963` packages listed, signature verified, and `htop 3.5.3` installed and purged cleanly (`E123`). Only `kmod-tun` from a build with modules remains.
 - **Room:** 4.9 MB free in `/overlay` (HWF §63), for the packages and the settings together.
 
   Installed and started on a virtual machine (2027-01-01), the image `fa05d43` with its `/overlay` of 5.4 MB free, one after the other. They were still there after a restart:
