@@ -7,6 +7,8 @@
 #   copy_prepare=2   pref 30 on RX/TX copies (E78: 427.3 Mb/s with T199, rx_copy -49.8 %, 100 MB SHA-256 verified)
 #   right_auto       GSWIP-R hardware bridge offload with turns (E81: avg 931.1 Mb/s, 0 s < 800, UDP 600M 0.000 % loss)
 #   stats_period=2   periodic FW station stats for live RSSI (E79: updates every 2 s, 0 errors)
+#   dc_mcast_copies=60  cap per-second mcast->ucast copies/SSID (HWF §70: -38..-59 % too_old FW drops, 0 disconnects)
+#   address_first=Y  compare STA MAC before entry metadata in hot lookup (0076 / W22)
 #   umt_adaptive=Y   adaptive idle backoff on UMT SW polling (S17: -59.6 % CPU2 ticks, 0 drops)
 #   irq_47_affinity=2  pin grx500-ports IRQ 47 to CPU1 (MIPS GIC writable, offloads CPU0 from Wi-Fi IRQ 38)
 #   tmu_q35=2048     TMU CPU egress queue depth (HWF §64: eliminates drops, 461.3 Mb/s 1-stream)
@@ -28,6 +30,8 @@ apply() {
 	copy_prepare=2
 	right_auto="lan0 lan1"
 	stats_period=2
+	dc_mcast_copies=60
+	address_first=Y
 	umt_adaptive=Y
 	irq_47_affinity=2
 	tmu_q35=2048
@@ -43,6 +47,8 @@ apply() {
 				copy_prepare) copy_prepare=$v ;;
 				right_auto) right_auto=$v ;;
 				stats_period) stats_period=$v ;;
+				dc_mcast_copies) dc_mcast_copies=$v ;;
+				address_first) address_first=$v ;;
 				umt_adaptive) umt_adaptive=$v ;;
 				irq_47_affinity) irq_47_affinity=$v ;;
 				tmu_q35) tmu_q35=$v ;;
@@ -99,6 +105,18 @@ apply() {
 	if [ -w "$wp/stats_period" ]; then
 		case "$stats_period" in
 			0|1|2|5|10) echo "$stats_period" > "$wp/stats_period" && applied="$applied stats_period=$stats_period" ;;
+		esac
+	fi
+
+	if [ -w "$wp/dc_mcast_copies" ]; then
+		case "$dc_mcast_copies" in
+			[0-9]*) [ "$dc_mcast_copies" -le 1000 ] && echo "$dc_mcast_copies" > "$wp/dc_mcast_copies" && applied="$applied dc_mcast_copies=$dc_mcast_copies" ;;
+		esac
+	fi
+
+	if [ -w "$wp/address_first" ]; then
+		case "$address_first" in
+			Y|N|1|0) echo "$address_first" > "$wp/address_first" && applied="$applied address_first=$address_first" ;;
 		esac
 	fi
 

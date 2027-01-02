@@ -115,7 +115,9 @@ else
 	fi
 fi
 M=/sys/module/wave600_wifi/parameters
-for x in dc_mcast_to_ucast=Y interferer_detect=Y dc_mcast_fair=N dc_mcast_copies=0 stats_period=${want_sp:-0}; do
+want_mc=0
+[ -n "$TUNE" ] && want_mc=60
+for x in dc_mcast_to_ucast=Y interferer_detect=Y dc_mcast_fair=N dc_mcast_copies=$want_mc stats_period=${want_sp:-0}; do
 	if [ -e "$R$M/${x%=*}" ]; then is "${x%=*}" "$(val "$M/${x%=*}")" "${x#*=}"; else note "${x%=*}: not in this image"; fi
 done
 want_tf=0

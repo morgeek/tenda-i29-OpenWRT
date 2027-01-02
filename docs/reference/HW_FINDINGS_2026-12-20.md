@@ -2319,3 +2319,14 @@ Executed with the maintainer's approval on `2861973` (`T268`), zero `APP_FATAL|R
 | **`E102` (`beamforming=1`, `0077`)** | **PASS** (active) | Enabled alongside `uapsd=1` in the same reboot: `PARAM_BF=Y`, `SU_BEAMFORMER_PHY1=2` (Wi-Fi 5 & 6), `Radio 0 BF_MODE (0x046C): mode=4`, **`Radio 1 BF_MODE (0x046C): mode=0`** (explicit beamforming active on 5 GHz). `i29-confirm: boot confirmed` (`0 attempt(s)`), `MemAvailable 29.3 MB`, `wave600 73 °C`, `grx500 81 °C`, `13 + 2` clients, `APP_FATAL|RECOVERY=0` |
 
 Note: `uapsd=1` and `beamforming=1` were left enabled in `/etc/modules.d/60-wave600-wifi` for daily range/battery observation (backup kept at `/tmp/60-wave600-wifi.bak`). Remaining user/phone checks: far-away speed comparison for `beamforming=1` (`E102`), `E86` RTS throughput + `/pro/` UI, `E50` (`D19`), `E88` (`T257` with `J1`), and grouped `v6.0.0` kernel batch (`platform.sh` anti-duplicate `/overlay/upper/lib/firmware/`, `wave600/0059` `last_noise`, `0x445` `SET_AGG_RATE_LIMIT`, and AX50 `alpha-10` PAE MAC index `0`).
+
+## 71. 2027-01-02: `E66` DFS `HE160` (`ch 52`), `cbm_jumbo_pool` & `shortcut=1` on `2861973`
+
+Executed live on `2861973` (`T268`), zero `APP_FATAL|RECOVERY`, all outputs sanitized.
+
+| Check | Result | Exact measurements / notes |
+|---|---|---|
+| **`E66` (`ch 52`, `HE160`, `FR`)** | **PASS** (60 s CAC) | `DFS-CAC-START freq=5260 chan=52 sec_chan=1, width=2, seg0=50, seg1=0, cac_time=60s`; `Radio 1 start_radar_detection: ch 52 (low 36, idx 4, width 3, cac 60000 ms)`; `TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm)` (`20.0 dBm` legal cap); `DFS-CAC-COMPLETED success=1 freq=5260 ht_enabled=0 chan_offset=0 chan_width=5 cf1=5250 cf2=0 radar_detected=0`; `channel 52 (5260 MHz), width: 160 MHz, center1: 5250 MHz`; `AP-ENABLED`, `1` STA reconnected (`-82 dBm`, `288.2 MBit/s 80MHz HE-MCS 5 HE-NSS 1`), `APP_FATAL|RECOVERY=0`. Restored `radio1` cleanly to `ch 36` `HE80` |
+| **`cbm_jumbo_pool` (`0005`)** | **ALREADY DONE** | `research/kernel-6.12/grx500_tenda_i29.dts` already sets `0x00100000` (1 MiB, `T202`); live `free_jumbo=127` before and after burst (`0` frames used) |
+| **`shortcut=1` (`0022`)** | **OK** (toggle) | `mode=0 -> 1 (ways=20) -> 0 (ways=19)`, `APP_FATAL|RECOVERY=0`. Full cable-to-cable VLAN throughput trial (`E68`) requires two wired endpoints |
+| **Grouped `v6.0.0` batch (`feat/v6-kernel-batch`)** | **PREPARED** | Added `wave600-gen6b/0079-wave600-gen6b-keep-survey-noise.patch` (`W33`: `last_noise[2]` cache + preserve previous slot noise, zero lock contention); set `dc_mcast_copies=60` and `address_first=Y` in `i29-net-tune`, and `tx_frames=2048 tx_frames_late=2 uapsd=1 beamforming=1` in `modules.conf` |
