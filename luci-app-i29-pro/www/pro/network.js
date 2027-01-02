@@ -108,8 +108,7 @@
           $('lan-mask').value = (lan.netmask && lan.netmask !== '-') ? lan.netmask : '255.255.255.0';
           $('lan-gw').value = (lan.gateway && lan.gateway !== '-') ? lan.gateway : '';
           $('lan-dns').value = (lan.dns && lan.dns !== '-') ? lan.dns : '';
-          var isDhcp = ($('lan-proto').value === 'dhcp');
-          $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
+          syncLanFields();
         }
       }
       if (r.device_mode) hydrateDeviceModeForm(r.device_mode, false);
@@ -119,9 +118,7 @@
         $('ipv6-mode').value = v6.mode || 'slaac';
         $('ipv6-addr').value = v6.ip6addr || '';
         $('ipv6-gw').value = v6.ip6gw || '';
-        var isStaticV6 = ($('ipv6-mode').value === 'static');
-        $('ipv6-addr').disabled = !isStaticV6;
-        $('ipv6-gw').disabled = !isStaticV6;
+        syncIpv6Fields();
       }
 
       var htb = $('hosts-tbody'); clearEl(htb);
@@ -186,12 +183,35 @@
       return out;
     }
 
+    function syncLanFields() {
+      if (!$('lan-proto')) return;
+      var isDhcp = ($('lan-proto').value === 'dhcp');
+      [['lan-ip', 'lan-ip-wrap'], ['lan-mask', 'lan-mask-wrap'], ['lan-gw', 'lan-gw-wrap']].forEach(function (pair) {
+        if ($(pair[0])) $(pair[0]).disabled = isDhcp;
+        if ($(pair[1])) $(pair[1]).hidden = isDhcp;
+      });
+    }
+    function syncIpv6Fields() {
+      if (!$('ipv6-mode')) return;
+      var isStaticV6 = ($('ipv6-mode').value === 'static');
+      [['ipv6-addr', 'ipv6-addr-wrap'], ['ipv6-gw', 'ipv6-gw-wrap']].forEach(function (pair) {
+        if ($(pair[0])) $(pair[0]).disabled = !isStaticV6;
+        if ($(pair[1])) $(pair[1]).hidden = !isStaticV6;
+      });
+    }
+
     function syncDeviceModeFields() {
       if (!$('dm-mode')) return;
       var mode = $('dm-mode').value, isCl = mode === 'client', caps = (state.lastData && state.lastData.caps) || {};
+      var presentMode = (state.deviceMode && state.deviceMode.mode) || 'ap';
+      var inWizard = !!($('wizard-dialog') && $('wizard-dialog').contains($('mode-cfg-form')));
+      var alreadyAp = (mode === 'ap' && presentMode === 'ap' && !inWizard);
       if (mode !== 'ap') swapRouted(mode);
-      $('dm-ap-fields').hidden = mode !== 'ap';
+      if ($('dm-ap-here')) $('dm-ap-here').hidden = !alreadyAp;
+      $('dm-ap-fields').hidden = (mode !== 'ap') || alreadyAp;
       $('dm-router-fields').hidden = mode === 'ap';
+      if ($('dm-notes')) $('dm-notes').hidden = alreadyAp;
+      if ($('dm-save-btn')) $('dm-save-btn').hidden = alreadyAp;
       var opt = $('dm-mode').querySelector('option[value="client"]');
       opt.hidden = opt.disabled = (caps.client_mode === false);
       $('dm-cl-fields').hidden = !isCl;
@@ -391,6 +411,8 @@
       renderConntrack: renderConntrack,
       renderNetworkData: renderNetworkData,
       syncDeviceModeFields: syncDeviceModeFields,
+      syncLanFields: syncLanFields,
+      syncIpv6Fields: syncIpv6Fields,
       hydrateDeviceModeForm: hydrateDeviceModeForm,
       loadNetworkAndRoutes: loadNetworkAndRoutes,
       renderHardwareOverview: renderHardwareOverview,

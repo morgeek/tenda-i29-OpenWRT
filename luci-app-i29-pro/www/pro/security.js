@@ -162,6 +162,10 @@
           $('led-sched-en').checked = !!sec.led_schedule.enabled;
           $('led-off-h').value = String(sec.led_schedule.off_hour != null ? sec.led_schedule.off_hour : 23);
           $('led-on-h').value = String(sec.led_schedule.on_hour != null ? sec.led_schedule.on_hour : 7);
+          if ($('led-sched-adv') && !$('led-sched-adv').dataset.init) {
+            $('led-sched-adv').dataset.init = '1';
+            if (sec.led_schedule.enabled) $('led-sched-adv').open = true;
+          }
         }
       }
 

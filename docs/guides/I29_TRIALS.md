@@ -51,11 +51,11 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | Band steering over a night, with a signal that moves | 79 minutes without a needless move (HWF §41), with a signal that did not move | E79 |
 | Scan of the radio during a call | A scan with 15 devices connected, nobody lost (HWF §65) | E73 |
 | RTS threshold | `iw phy set rts 500 -> off` accepted on both bands (HWF §68); throughput and `/pro/` remain | E86 |
-| A change of channel that the devices follow (CSA) | Nothing. Without it they lose the Wi-Fi for some seconds | E99 |
-| Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
-| More than two networks on a band | Two on 2.4 GHz (HWF §65). `/pro/` offers no third one | E93 |
+| A change of channel that the devices follow (CSA) | **Passed on `2861973` (HWF §70):** 2.4 GHz `11→6→11` kept `14/14` clients, 5 GHz `36→44→36` kept `2/2` clients (`AP-CSA-FINISHED`); ready to open by default in `v6.0.0` | E99 |
+| Network mode, devices of 802.11b, WMM off | **`bgnax` and `bg` passed on `2861973` (HWF §70)** with `0` errors; `gnax` restored, WMM-off check remains | E91 |
+| More than two networks on a band | **`7/7` added and `7/7` removed on `2861973` (HWF §70):** `PEAK_SSID_COUNT=10`, `~1.7 MB` RAM, clients kept | E93 |
 | Speed limits of a network and of each device | The former one, for a whole band, was set and read back (HWF, E34); no speed measured under it | E94 |
-| More than 64 devices on a band | 18 devices in all (HWF §43). The choice of 127 is in `/pro/` | E92 |
+| More than 64 devices on a band | Sysfs `64→127→64` passed without cut on `2861973` (HWF §70); `/pro/` toggle & reboot persistence remain | E92 |
 | Radar channels (52 to 140) | The wait of a minute on channel 36 at 160 MHz (HWF §64). Channel 52: nothing. `/pro/` refuses them, and 160 MHz | E66 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15). Since image 15 the i29 no longer announces it (HWF §44) | E67 |
 | Printing | Passed (2026-12-24). A speaker or a television found by a phone, renewal of an address: nothing | E20, E36 |
@@ -75,19 +75,19 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | **`/pro/` and links** | | |
 | A new password | Nothing | E35 |
 | Read-only account, address of the i29 and its gateway, IPv6, a certificate of one's own, 802.11k neighbours typed by hand | Nothing | By hand (U1, U4) |
-| *Connection Watch* that acts | Off. It has warned on the i29 (HWF, E34), it has never had to act | E95 |
-| Automatic channel at night (hidden) | Off. Nothing: until T265 it could not work | E96 |
-| U-APSD (`uapsd` of the driver) | Off. It has never been announced on the i29 | E97 |
+| *Connection Watch* that acts | **Passed on `2861973` (HWF §69):** `wifi_off` + restore, single `reboot` with `i29-confirm: boot confirmed` | E95 |
+| Automatic channel at night (hidden) | `i29-auto-channel --dry-run` ran cleanly on `2861973` (HWF §68); nightly switch remains off | E96 |
+| U-APSD (`uapsd` of the driver) | **Active and verified on `2861973` (HWF §70):** `uapsd_advertisement_enabled=1` on all 3 APs; daily battery soak remains | E97 |
 | 802.11r, between two i29 | It is there, off. Nothing. On simulated radios a phone walks from one to the other without a pause that is heard | E103 |
-| Beam forming on 5 GHz (`beamforming` of the driver) | Nothing: the driver told the chip not to | E102 |
+| Beam forming on 5 GHz (`beamforming` of the driver) | **Active and verified on `2861973` (HWF §70):** `SU Beamformer=2`, `Radio 1 BF_MODE=0`; far-away throughput check remains | E102 |
 | A network for the smart devices, which reach two addresses of the home only | The filter on the guest network (HWF §65) | E104 |
 | The Wi-Fi of a device over seven days | Nothing: an image of T268 | E105 |
 | Home Assistant: disconnect a device, the guest network | The connection, the values, the LED and the copy of the settings passed (HWF §41, §52) | E30 |
 | Settings fetched by the NAS | The export alone (HWF §52). The logs sent to the NAS: nothing | E31 |
-| SNMP (hidden) | Nothing | E120 |
-| Several i29 on one page (hidden) | Nothing | E121: an i29 reads itself, then a second one |
+| SNMP (hidden) | **Passed locally on `2861973` (HWF §69):** `VmRSS 1,052 kB`, `snmpget`/`snmpwalk` OK, wrong community `noAccess`; guest-blocked check remains | E120 |
+| Several i29 on one page (hidden) | **Single-i29 passed on `2861973` (HWF §69):** truncated code refused, self-pair `online: true`, token rotation `token_refused`; 2nd i29 remains | E121 |
 | A certificate of Let's Encrypt (hidden) | Nothing | E122 |
-| A package of OpenWrt | The list, its signature (HWF §55) | E123 |
+| A package of OpenWrt | **Passed on `2861973` (HWF §69):** `8,963` packages, `htop 3.5.3` installed and purged cleanly; `kmod-tun` from a build with modules remains | E123 |
 
 Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
 
