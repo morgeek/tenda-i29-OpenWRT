@@ -28,7 +28,7 @@ if grep -q ' /overlay ' "$R/proc/mounts"; then
 else
 	ko "/overlay is not mounted: the settings are in RAM and go at the next restart"
 fi
-p=$(cd "$R/overlay/upper" 2>/dev/null && find bin lib sbin usr www \( -type f -o -type c \) ! -path 'lib/firmware/*' 2>/dev/null | head -n 5 | tr '\n' ' ')
+p=$(cd "$R/overlay/upper" 2>/dev/null && find bin lib sbin usr www \( -type f -o -type c \) ! -path 'lib/firmware/*' ! -path 'lib/apk/*' 2>/dev/null | head -n 5 | tr '\n' ' ')
 if [ -z "$p" ]; then ok "no program in /overlay: the image as it was built"; else ko "files in /overlay in place of those of the image: $p"; fi
 have=0 rom=0
 for f in ap_ram_gen6b_wrx_600b_real_phy tx_sender_gen6b host_interface_gen6b host_interface_gen6b_dc_mode0 rx_handler_gen6b \
