@@ -5,7 +5,6 @@ UMI_ATF_QUOTAS layout from Intel GPL mhi_umi.h (BUILD_BUG_ON guarded).
 Parameters: atf_mode (0: off, 1: dynamic, 2: static), atf_interval_ms
 (300..10000 ms, default 0: off), atf_free_time_ms (default 0).
 
-Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
 index 19b2cc6..9dc9cf7 100644

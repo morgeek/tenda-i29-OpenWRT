@@ -8,7 +8,6 @@ Usage:
 
 Off by default; no shaper is modified unless explicitly written.
 
-Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
 index dff3239..2f948b1 100644

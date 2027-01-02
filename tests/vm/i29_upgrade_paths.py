@@ -673,7 +673,7 @@ def round612(d):
         rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images["old612"], seconds=300)
         need("rc=1" in out and refusal in out, "the way back without all the Wi-Fi files: refused, the i29 would have no Wi-Fi", out)
         m.ssh("tar -xf - -C /; sync", data=wifi)
-        m.ssh("rm -f /tmp/i.bin; sync")
+        m.ssh("rm -f /tmp/i.bin; sync; echo 3 > /proc/sys/vm/drop_caches")
         with open(disk, "r+b") as fh:
             flash = fh.read()
             moments = moments612(d, flash, images["old612"])

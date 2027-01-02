@@ -5,7 +5,6 @@ UMI_ERPSet_t layout from Intel GPL mhi_umi.h (BUILD_BUG_ON guarded).
 Parameters: erp_enable (default 0: off), erp_sta_time_s (60),
 erp_off_ms (500), erp_on_ms (500), erp_sta_threshold (0).
 
-Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
 index 9dc9cf7..6b98601 100644

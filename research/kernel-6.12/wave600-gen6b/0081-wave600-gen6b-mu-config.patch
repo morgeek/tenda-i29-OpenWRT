@@ -7,7 +7,6 @@ A/B tested once SU-Beamforming (0077) is active.
 
 Default off so existing behavior is unchanged until explicitly enabled.
 
-Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
 index 5c57a35..19b2cc6 100644

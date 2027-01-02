@@ -5,7 +5,6 @@ and record the last VAP and timestamp instead of discarding them in dev_dbg.
 Expose read-only sysfs attribute interferers on the PCI device so /pro/ and
 CLI tools can monitor continuous interference with zero extra FW commands.
 
-Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
 index 41fb3ee..20fdb9b 100644

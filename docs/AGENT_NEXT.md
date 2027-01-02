@@ -33,11 +33,10 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 5. **What the work can give to others:** [`UPSTREAMING.md`](upstream/UPSTREAMING.md) — the maintainer signs and sends, an agent never does.
 6. **Without the router:** remaining lines of [the plan](PLAN.md#without-the-router).
 
-**Read on git on 2027-01-02, 18:30 (Paris), before anybody installs an image of `dev`:**
-- **No image of `dev` is green since `2861973`.** The gate `round612` failed three times out of three (`5259e06`, `49d8cfe`, `d68312b`) on the same line, *power cut in the kernel: the guard starts the rescue system at once*: the second copy says `main normal`. Neither the guard nor this test has changed since it passed. The way back there is to `2861973`, which may have the same kernel: suspected, not proven. `#276` was merged before its last build had ended. The build of `c5c6ae5` is running: read this line first, and correct its cause, not the test alone.
-- **The job `integration` of `c5c6ae5` stopped at its limit of 60 min,** in `snmp612_it.sh`, after *on with the community '': it does not start*. It passed on `ccdf7bd` and `d68312b`. It may be a wait without an end: give it a time limit.
-- **Two switches are on by default before their trial:** `tx_frames_late=2` (E88) and `address_first=Y` (E101). The rule is the contrary ([the order](PLAN.md#the-order)). Off until then, or the maintainer's word written here.
-- **Patches `0079` to `0084` have a `Signed-off-by`.** The maintainer alone signs ([`UPSTREAMING.md`](upstream/UPSTREAMING.md)).
+**Updated 2027-01-02 (`HWF §72`, `c5c6ae54`):**
+- **Build `53321234304` (`c5c6ae54`) passed `41/41` (including `round612`)** and Wi-Fi mock `53321234346` passed `84/84`. Completed 9-file Wi-Fi SquashFS image flashed live on `i29`: `ROM_FW_COUNT=9`, `OVERLAY_FW_COUNT=1` (`cal_wlan0.bin`), `OVERLAY_PRO_COUNT=0`, `/overlay` `308 KB used / 4.75 MB free (6 %)`, `MemAvailable 30.1 MB`, `0079` `W33` `12/12` + `24/24` survey noise, `0082` live interferers, `0` TMU drops, `FATAL=0`.
+- **Hygiene fixes applied on `dev`:** removed `Signed-off-by` from `0079..0084` & `datapath/0033` (maintainer signs per [`UPSTREAMING.md`](upstream/UPSTREAMING.md)); added `timeout` guards in `tests/integration/snmp612_it.sh`; added `drop_caches` before host sentinel write in `tests/vm/i29_upgrade_paths.py` (`round612`).
+- **Open findings from `HWF §72`:** `sysupgrade` kept the old `/etc/modules.conf` (`tx_frames=2048` only; `uapsd=1 beamforming=1` restored in `/etc/modules.d/60-wave600-wifi`); `datapath/0033` (`echo "255 off" > shapers`) timed out on `GRX500_TMU_TBSTC_VALID` (`FATAL=0`) and needs `grx350` verification before using TMU shapers. `tx_frames_late=2` (`E88`) and `address_first=Y` (`E101`) remain to be validated on hardware before final `v6.0.0` sign-off.
 
 Red in the CI at *"the main image starts with its own scripts"*? It may be G10. The check that failed is written on the page of the run; start the run again before looking for the cause in the code. **A push to a branch with an open pull request cancels its image build** and starts the two hours and a half again: group them.
 

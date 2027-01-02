@@ -37,7 +37,7 @@ LONG=180 up 'command -v mini-snmpd >/dev/null && command -v snmpget >/dev/null &
 running() { pidof mini-snmpd >/dev/null; }
 settled() { local a b; a=$(pidof mini-snmpd); sleep 2; b=$(pidof mini-snmpd); [ "$a" = "$b" ]; }
 set_() { uci set "mini_snmpd.default.$1=$2"; }
-apply() { uci commit mini_snmpd; /etc/init.d/mini_snmpd reload; sleep 2; }
+apply() { uci commit mini_snmpd; timeout 20 /etc/init.d/mini_snmpd reload; sleep 2; }
 
 echo "=== two other machines"
 # The socket of the container leaves the bridge: another container on the same network of Docker has 192.168.1.1 too, and would answer
@@ -80,7 +80,7 @@ for a in 192.168.9.1 192.168.1.1; do
 	r=$(snmp guest get house-word_1 $a $NAME); case $r in *"$(uname -n)"*) ko "a guest reads it at $a" ;; *) ok "a guest gets nothing at $a" ;; esac
 done
 # It listens on TCP too, which snmpget of OpenWrt cannot ask: the request for the name, byte by byte
-tcp() { { printf '\x30\x2c\x02\x01\x01\x04\x0chouse-word_1\xa0\x19\x02\x01\x01\x02\x01\x00\x02\x01\x00\x30\x0e\x30\x0c\x06\x08\x2b\x06\x01\x02\x01\x01\x05\x00\x05\x00'; sleep 2; } | ip netns exec "$1" nc "$2" 161 2>/dev/null | grep -q "$(uname -n)"; }
+tcp() { { printf '\x30\x2c\x02\x01\x01\x04\x0chouse-word_1\xa0\x19\x02\x01\x01\x02\x01\x00\x02\x01\x00\x30\x0e\x30\x0c\x06\x08\x2b\x06\x01\x02\x01\x01\x05\x00\x05\x00'; sleep 2; } | timeout 10 ip netns exec "$1" nc -w 3 "$2" 161 2>/dev/null | grep -q "$(uname -n)"; }
 tcp pc 192.168.1.1 && ok "the same over TCP" || ko "no answer over TCP"
 for a in 192.168.9.1 192.168.1.1; do tcp guest $a && ko "a guest reads it at $a, over TCP" || ok "a guest gets nothing at $a over TCP"; done
 r=$(sed -n 's/^Uid:[^0-9]*\([0-9]*\)[^0-9]*\([0-9]*\).*/\1 \2/p' "/proc/$(pidof mini-snmpd)/status"); [ "$r" = "1 1" ] && ok "it runs as daemon, without the rights of root" || ko "it runs as $r"

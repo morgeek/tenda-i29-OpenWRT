@@ -11,7 +11,6 @@ Cache last_noise[2] in struct wave600_stats on every successful 0x041B fetch
 survey entry, and preserve the slot's previous valid noise if no fresher reading
 is available. No extra firmware message is sent.
 
-Signed-off-by: morgeek <morgeek@users.noreply.github.com>
 
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
 index 597c12f..41fb3ee 100644
