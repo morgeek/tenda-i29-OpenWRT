@@ -209,6 +209,8 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     assert.equal(await page.inputValue('#ipv6-mode'), 'static');
+    assert(!(await page.isVisible('#dm-ap-fields')), 'AP fields should stay hidden when already in AP mode on Network page');
+    assert(await page.isVisible('#dm-ap-here'), 'AP hint should show when already in AP mode');
     await page.selectOption('#dm-mode', 'router');
     assert(await page.isVisible('#dm-router-fields') && !(await page.isVisible('#dm-ap-fields')), 'Router mode fields missing');
     assert.equal(await page.inputValue('#dm-wan-port'), 'lan0', 'the box stays on the socket where it is');
@@ -340,6 +342,7 @@ async function main() {
     // A network switched off and on again: a success looks like one
     const iot = page.locator('#ssid-tbody tr[data-section="radio0_1"]');
     assert.match(await iot.innerText(), /Guest \/ IoT 2\.4 GHz/, 'a network has a name, not only a section');
+    assert.match(await iot.innerText(), /Ch 1\b/, 'Wi-Fi networks table should show the channel in use');
     await iot.locator('[data-act="toggle"]').click();
     await page.locator('#toast-region .toast-ok', { hasText: '"IoT_Guest" disabled' }).waitFor({ state: 'visible', timeout: 5000 });
     await iot.locator('[data-act="toggle"]', { hasText: 'Enable' }).click();
@@ -350,7 +353,11 @@ async function main() {
       return [v('net-band').value, v('guest-ssid').value, v('guest-vlan').value, v('guest-block-lan').checked, v('guest-local-only').checked, v('guest-allow-hosts').value, v('guest-key').placeholder];
     });
     const netRow = (sec) => page.locator(`#ssid-tbody tr[data-section="${sec}"]`);
-    const editNet = (sec) => netRow(sec).locator('[data-act="edit"]').click();
+    const isNetOpen = (pg) => pg.locator('#net-card').evaluate((el) => el.open);
+    const editNet = async (sec) => {
+      if (await isNetOpen(page)) await page.click('#net-close-btn');
+      await netRow(sec).locator('[data-act="edit"]').click();
+    };
     const applyNet = async (btn) => {
       await page.click(btn);
       await page.waitForSelector('#confirm-dialog[open]');
@@ -367,7 +374,7 @@ async function main() {
     assert(!(await page.isVisible('#primary-ssid-form')) && !(await page.isVisible('#net-diff')), 'only what is about this network');
     assert.deepEqual(await guestForm(), ['24g', 'IoT_Guest', '10', true, false, '192.168.1.10', 'Keep existing']);
     await page.check('#guest-local-only');
-    await page.click('#page-title');
+    await page.click('#net-title');
     await page.waitForTimeout(3500);   // one refresh, at least, with the focus elsewhere
     assert.equal(await page.isChecked('#guest-local-only'), true, 'a refresh does not undo what has just been chosen');
     await page.click('#guest-qr-btn');
@@ -441,9 +448,10 @@ async function main() {
     await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor")').waitFor({ state: 'detached', timeout: 5000 });
     assert.deepEqual(await sent(), [['manageMultiPsk', 'radio0_0'], ['manageMultiPsk', 'radio0_0']]);
     await page.click('#net-close-btn');
-    assert(!(await page.isVisible('#net-card')), 'the card does not close');
+    assert.equal(await isNetOpen(page), false, 'the card does not close');
     // "Block" on a device opens the card of its network at the filter. On a list of the allowed ones, it takes the device off it
     const block = async () => {
+      if (await isNetOpen(page)) await page.click('#net-close-btn');
       await page.click('.nav-btn[data-tab="clients"]');
       await page.locator('#cli-tbody tr button:has-text("Details")').first().click();
       await page.waitForSelector('#client-dialog[open]');
@@ -460,6 +468,7 @@ async function main() {
     await page.click('#net-close-btn');
     // A RADIUS server has a form of its own. That of the network shows it, and does not put the former passphrase back when something else is saved
     await page.click('#wsub-tab-rf');
+    await page.click('#limits-details > summary');
     await page.selectOption('#rad-band', '24g');
     await page.fill('#rad-srv', '192.0.2.5');
     await page.fill('#rad-sec', 'radius-secret');
@@ -495,6 +504,7 @@ async function main() {
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.getAttribute('#wsub-tab-rf', 'aria-selected'), 'true', 'ArrowRight should activate #wsub-tab-rf');
     await page.waitForSelector('#wsub-panel-rf:not([hidden])');
+    await page.click('#wav600-adv-details > summary');
     await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#btn-rf-diag');
     await page.locator('#rf-diag-list .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
@@ -526,6 +536,11 @@ async function main() {
     await page.waitForSelector('#wsub-panel-access:not([hidden])');
     await page.waitForSelector('#qvlan-form');
     await page.waitForSelector('#wsched-form');
+    assert(await page.isVisible('#qvlan-fields'), 'QVLAN matrix should be visible while enabled');
+    await page.uncheck('#qvlan-en');
+    assert(!(await page.isVisible('#qvlan-fields')), 'QVLAN matrix should stay hidden while disabled');
+    await page.check('#qvlan-en');
+    await page.waitForSelector('#qvlan-fields:not([hidden])');
     await page.fill('#qvlan-list', '1 10 20');
     await page.fill('#qvlan-lan1-vid', '20');
     await page.click('#qvlan-save-btn');
@@ -629,11 +644,15 @@ async function main() {
 
     // 6. System view: plain-language daemon badges, hardware caps + remote syslog + CPUfreq profile + 3-sensor thermal
     await page.click('.nav-btn[data-tab="system"]');
+    await page.click('#expert-btn');
+    assert.equal(await page.getAttribute('#expert-btn', 'aria-pressed'), 'true', 'Expert mode toggle should activate');
     await page.waitForSelector('#daemon-badges');
     await page.locator('#daemon-badges', { hasText: 'Direct kernel' }).waitFor({ state: 'visible', timeout: 5000 });
     const dTxt = await page.textContent('#daemon-badges');
     assert(dTxt.includes('Direct kernel Wi-Fi polling') && dTxt.includes('EIP97'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
+    await page.click('#expert-btn');
+    assert.equal(await page.getAttribute('#expert-btn', 'aria-pressed'), 'false', 'Expert mode toggle should deactivate');
     await page.locator('#cpu-prof-badges', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#cpu-prof-sel', 'performance');
     await page.click('#cpu-prof-save');
@@ -702,8 +721,7 @@ async function main() {
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
 
     // 7b. Home Assistant (MQTT 5): status hero, 5 sub-tabs, 8 events and 8 controls with switches, test button, no inline style
-    await page.click('.nav-btn[data-tab="system"]');
-    await page.click('#tab-system .v5-subnav button[data-subtab="homeassistant"]');
+    await page.click('.nav-btn[data-tab="homeassistant"]');
     await page.locator('#ha-hero[data-state="connected"]').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#ha-subtabs [role="tab"]').count(), 5, 'Expected 5 Home Assistant sub-tabs');
     assert.equal(await page.inputValue('#ha-host'), '192.168.1.20');
@@ -780,7 +798,7 @@ async function main() {
     await mPage.locator('#sidebar.is-open').waitFor({ state: 'detached', timeout: 5000 });
     assert.equal(await mPage.locator('.main-col').evaluate((el) => el.inert), false, '.main-col inert should clear after Escape');
 
-    const mobileTabs = ['overview', 'clients', 'network', 'wifi', 'diagnostics', 'system', 'security'];
+    const mobileTabs = ['overview', 'clients', 'network', 'wifi', 'diagnostics', 'system', 'homeassistant', 'security'];
     for (const tab of mobileTabs) {
       await mPage.click('#menu-btn');
       await mPage.waitForSelector('#sidebar.is-open');
@@ -878,7 +896,7 @@ async function main() {
     assert.equal(await untried('h2[data-i18n="nr_title"]'), '"not tried on the i29 yet"');
     assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
-      const subParent = { firewall: 'network', routes: 'network', processes: 'diagnostics', homeassistant: 'system' };
+      const subParent = { firewall: 'network', routes: 'network', processes: 'diagnostics' };
       if (subParent[tab]) {
         await o.click(`.nav-btn[data-tab="${subParent[tab]}"]`);
         await o.click(`#tab-${subParent[tab]} .v5-subnav button[data-subtab="${tab}"]`);
@@ -888,7 +906,9 @@ async function main() {
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
       for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
     };
-    await shown('network', ['#port-spd-form', '#lan-cfg-form', '#mode-card'], ['#dhcp-pool-form', '#wan-mac-form', '#pf-form']);
+    await shown('network', ['#lan-cfg-form', '#mode-card'], ['#dhcp-pool-form', '#wan-mac-form', '#pf-form']);
+    await o.click('#port-spd-details > summary');
+    await o.locator('#port-spd-form').waitFor({ state: 'visible', timeout: 5000 });
     await o.selectOption('#port-spd-if', 'lan1');
     await o.selectOption('#port-spd-mode', '100f');
     await o.click('#port-spd-form button[type=submit]');
@@ -917,12 +937,15 @@ async function main() {
     await setRates(['20', '5', '0', '2.5']);
     await running('Main 2.4 GHz: running');
     assert(!/Speed limits/.test(await o.textContent('#net-diff')), '6.12: the same limits are said to differ');
+    await o.click('#net-close-btn');
     await o.click('#ssid-tbody tr[data-section="radio0_1"] [data-act="edit"]');
     assert.equal(await rates(), '0 0 0 0', '6.12: the limits of another network are shown');
     await setRates(['0', '0', '2', '0']);
     await running('Guest / IoT 2.4 GHz: starts with the network');
+    await o.click('#net-close-btn');
     await o.click('#ssid-tbody tr[data-section="radio0_0"] [data-act="edit"]');
     assert.equal(await rates(), '20 5 0 2.5');
+    await o.click('#net-close-btn');
     await o.click('.nav-btn[data-tab="network"]');
     await o.click('#tab-network .v5-subnav button[data-subtab="firewall"]');
     await o.click('#tab-firewall details.v5-expert > summary');
@@ -934,6 +957,7 @@ async function main() {
       await o.locator(`#ssid-tbody tr[data-section="${sec}"] [data-act="edit"]`).click();
       assert.equal(await untried('#net-title'), mark, `${sec}: tried on the i29 or not`);
       await seen(`the card of ${sec}`);
+      await o.click('#net-close-btn');
     }
     assert.equal(await o.getAttribute('#pssid-max', 'max'), '64', '6.12: not the number of devices that the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
@@ -972,6 +996,7 @@ async function main() {
     };
     assert(!(await asks('44')), 'the trial is closed: no promise that the devices follow');
     await o.click('.nav-btn[data-tab="system"]');
+    await o.click('#trials-details > summary');
     const trial = (n) => o.locator(`#trials-list button[data-trial="${n}"]`);
     assert.equal(await o.locator('#trials-list .trial-row').count(), 13, 'the trials that this image has');
     await trial('csa').click();
@@ -984,6 +1009,7 @@ async function main() {
     assert(!(await asks('36')) && !(await asks('44', 'VHT40')), 'the same channel, or another width too: nothing to follow');
     await o.selectOption('#rcfg-band', '24g');
     await o.click('#wsub-tab-rf');
+    await o.click('#wtune-details > summary');
     assert(await o.isVisible('#rf-24-btn') && !(await o.isVisible('#rf-autochannel-chk')), '6.12: the automatic channel at night is offered before its trial');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')) && !(await o.isVisible('#wtune-uapsd')), '6.12: ignored tuning options offered');
     // What is saved holds the fields that the page shows, and no value for a box that nobody sees
@@ -995,6 +1021,7 @@ async function main() {
     };
     const always = ['beacon_int', 'bss_transition', 'dtim_period', 'max_inactivity', 'short_preamble'];
     assert.deepEqual(await tuned(o), always, '6.12: a hidden tuning option is saved');
+    await o.click('#steer-adv > summary');
     assert(!(await o.isVisible('#steer-btm')) && await o.isVisible('#steer-en'), '6.12: steering without 802.11v offered, where it does nothing');
     assert(/either band|une ou l’autre bande/.test(await o.locator('#steer-form').innerText()), '6.12: the weak threshold is still said to be for 5 GHz only');
     // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
@@ -1017,6 +1044,7 @@ async function main() {
     await shown('system', ['#uplink-form', '#btn-mode-form', '#cpu-prof-form'], ['#snmp-form', '#cpu-prof-na']);
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
+    await o.click('#svc-details > summary');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
     await o.check('#up-en');
     await o.click('#uplink-form button[type=submit]');
@@ -1062,10 +1090,12 @@ async function main() {
     assert.deepEqual(await o.evaluate(() => ['fleet-card', 'btn-nbr-sync-fleet', 'acme-card'].filter((i) => !document.getElementById(i).classList.contains('cap-off'))), [], '6.12: F7 is open without its trial');
     // SNMP (F7b): nothing is proposed as a community, and a short one does not leave the page
     await opened.click('.nav-btn[data-tab="system"]');
+    await opened.click('#snmp-details > summary');
     await opened.locator('#snmp-form').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await opened.inputValue('#snmp-comm'), '', 'SNMP: a community is proposed');
     const snmpSent = () => opened.evaluate(() => window.lastSnmp || null);
     await opened.check('#snmp-en');
+    await opened.locator('#snmp-fields').waitFor({ state: 'visible', timeout: 5000 });
     await opened.fill('#snmp-comm', 'public');
     await opened.click('#snmp-form button[type=submit]');
     assert.equal(await snmpSent(), null, 'SNMP: a short community was sent');
@@ -1103,6 +1133,7 @@ async function main() {
     assert.deepEqual(await opened.evaluate(() => [window.asked.band, window.asked.mode, window.asked.htmode]), ['24g', 'bg', 'VHT20'], 'the request does not hold the mode');
     // The time between two keys of a network: 0 is never, not a missing value
     await opened.locator('#ssid-tbody tr[data-section="radio1_0"] [data-act="edit"]').click();
+    await opened.click('#pssid-adv > summary');
     assert.equal(await opened.inputValue('#pssid-rekey'), '86400', 'a network without its own value: a day');
     await opened.fill('#pssid-rekey', '0');
     await opened.evaluate(() => { window.asked = null; });
@@ -1113,6 +1144,7 @@ async function main() {
     // More than two networks on a band (T265, W31): "Add a network" goes on after the guest networks, up to 7 and 4 names
     const names = (pg) => pg.locator('#ssid-tbody tr').evaluateAll((e) => e.map((x) => x.dataset.section));
     const addNet = async (pg, ssid, band) => {
+      if (await pg.locator('#net-card').evaluate((el) => el.open)) await pg.click('#net-close-btn');
       await pg.click('#net-add-btn');
       if (band) await pg.selectOption('#net-band', band);
       const title = await pg.textContent('#net-title'), before = (await names(pg)).length;
@@ -1130,25 +1162,31 @@ async function main() {
     const row = (sec) => opened.locator(`#ssid-tbody tr[data-section="${sec}"]`);
     assert.match(await row('radio1_2').innerText(), /Network 3, 5 GHz[^]*Cameras/, 'an added network has no name of its own');
     assert.deepEqual([await row('radio0_1').locator('[data-act="remove"]').count(), await row('radio0_0').locator('[data-act="remove"]').count(), await row('radio0_2').locator('[data-act="remove"]').count()], [0, 0, 1], 'only an added network can be removed');
+    await opened.click('#net-close-btn');
     await row('radio0_2').locator('[data-act="edit"]').click();
     assert.equal(await opened.inputValue('#guest-ssid'), 'Cameras', 'the card shows another network');
+    if (!(await opened.isVisible('#guest-block-lan'))) await opened.click('#guest-adv > summary');
     await opened.check('#guest-block-lan');
     await opened.click('#guest-save-btn');
     await opened.click('#confirm-ok-btn');
     await opened.waitForTimeout(500);
+    await opened.click('#net-close-btn');
     await row('radio0_3').locator('[data-act="edit"]').click();
     assert.equal(await opened.isChecked('#guest-block-lan'), false, 'the isolation of one network is shown for another');
+    await opened.click('#net-close-btn');
     await row('radio0_2').locator('[data-act="edit"]').click();
     assert.equal(await opened.isChecked('#guest-block-lan'), true, 'the isolation of an added network is not shown');
+    await opened.click('#net-close-btn');
     await row('radio0_2').locator('[data-act="remove"]').click();
     assert.match(await opened.textContent('#confirm-dialog'), /"Cameras"/);
     await opened.click('#confirm-ok-btn');
     await row('radio0_2').waitFor({ state: 'detached', timeout: 5000 });
-    assert(!(await opened.isVisible('#net-card')), 'the card of a network that is gone stays open');
+    assert.equal(await opened.locator('#net-card').evaluate((el) => el.open), false, 'the card of a network that is gone stays open');
     assert.equal(await row('radio1_2').count(), 1, 'the other band lost its network too');
     // A device of an added network: "block" opens the filter of that network, not the one of the main or the guest network
     await opened.evaluate(() => fetch('/ubus', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: ['', 'i29pro', 'steerStation', { mac: '7c:9e:bd:65:43:21', target_ifname: 'wlan0.4' }] }) }));
     for (let i = 0; i < 20 && !/^Network 4, 2.4 GHz/.test(await opened.textContent('#net-title')); i++) {   // until the list is read again
+      if (await opened.locator('#net-card').evaluate((el) => el.open)) await opened.click('#net-close-btn');
       await opened.waitForTimeout(500);
       await opened.click('.nav-btn[data-tab="clients"]');
       await opened.locator('tr', { hasText: 'garden-cam' }).getByRole('button', { name: 'Details' }).click();
@@ -1159,8 +1197,10 @@ async function main() {
     assert.equal(await opened.textContent('#net-title'), 'Network 7, 2.4 GHz \u2022 NetD');
     assert.deepEqual(await opened.locator('#net-band option:not([disabled])').evaluateAll((e) => e.map((x) => x.value)), ['24g'], '5 GHz takes 4 names');
     assert.equal(await addNet(opened, 'NetE'), 'Network 4, 5 GHz', 'the last one is on 5 GHz');
+    if (await opened.locator('#net-card').evaluate((el) => el.open)) await opened.click('#net-close-btn');
     assert(!(await opened.isVisible('#net-add-btn')), 'a twelfth network is offered');
     await opened.click('#wsub-tab-rf');
+    await opened.click('#wtune-details > summary');
     assert(await opened.isVisible('#wtune-wmm') && await opened.isVisible('#wtune-rts') && await opened.isVisible('#wtune-uapsd'), 'WMM, U-APSD and the RTS threshold: still closed');
     assert.deepEqual(await tuned(opened), [...always, 'rts_threshold', 'uapsd', 'wmm'].sort(), 'an open tuning option is not saved');
     await opened.close();
@@ -1171,9 +1211,11 @@ async function main() {
     await crowd.click('.nav-btn[data-tab="wifi"]');
     await crowd.click('#wsub-tab-ssids');
     await addNet(crowd, 'Guests5');
+    if (await crowd.locator('#net-card').evaluate((el) => el.open)) await crowd.click('#net-close-btn');
     assert(!(await crowd.isVisible('#net-add-btn')), 'a third network is offered before its trial');
     await crowd.click('.nav-btn[data-tab="wifi"]');
     await crowd.click('#wsub-tab-rf');
+    await crowd.click('#limits-details > summary');
     assert.deepEqual([await crowd.inputValue('#maxsta-sel'), await crowd.isVisible('#maxsta-more')], ['64', false], '64 devices is not what the page starts with');
     await crowd.selectOption('#maxsta-sel', '127');
     assert.equal(await crowd.locator('#maxsta-more li:visible').count(), 4, 'what 127 devices cost is not shown');
@@ -1263,6 +1305,7 @@ async function main() {
     assert.equal(await o.isDisabled('#fw-check-btn'), false, 'No new try after an upgrade that stopped');
     await o.click('.nav-btn[data-tab="security"]');
     await o.click('#ssub-tab-posture');
+    await o.selectOption('#webto-preset', 'custom');
     await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
     await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
     await o.click('#webto-form button[type=submit]');

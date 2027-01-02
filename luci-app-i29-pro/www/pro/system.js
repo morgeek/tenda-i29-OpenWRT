@@ -162,6 +162,34 @@
       });
     }
 
+    var TZ_PRESETS = [
+      'CET-1CEST,M3.5.0,M10.5.0/3',
+      'GMT0BST,M3.5.0/1,M10.5.0',
+      'EET-2EEST,M3.5.0/3,M10.5.0/4',
+      'UTC0',
+      'EST5EDT,M3.2.0,M11.1.0',
+      'PST8PDT,M3.2.0,M11.1.0',
+      'JST-9'
+    ];
+    function syncTzPresetUi(fromSelect) {
+      var sel = $('sys-tz-preset'), wrap = $('sys-tz-wrap'), inp = $('sys-tz');
+      if (!sel || !wrap || !inp) return;
+      if (fromSelect) {
+        if (sel.value !== 'custom') {
+          inp.value = sel.value;
+          wrap.hidden = true;
+        } else {
+          wrap.hidden = false;
+          inp.focus();
+        }
+      } else {
+        var val = (inp.value || '').trim();
+        var hit = TZ_PRESETS.indexOf(val) !== -1;
+        sel.value = hit ? val : 'custom';
+        wrap.hidden = hit;
+      }
+    }
+
     function renderSystemData(r) {
       state.systemData = r;
       var sm = $('sys-meta'); clearEl(sm);
@@ -180,10 +208,11 @@
       });
 
       if (document.activeElement !== $('cron-edit')) $('cron-edit').value = (r.cron || []).join('\n');
-      if (document.activeElement !== $('sys-host') && document.activeElement !== $('sys-tz') && document.activeElement !== $('sys-logsz')) {
+      if (document.activeElement !== $('sys-host') && document.activeElement !== $('sys-tz') && document.activeElement !== $('sys-tz-preset') && document.activeElement !== $('sys-logsz')) {
         $('sys-host').value = r.hostname || 'i29';
         $('sys-tz').value = r.timezone || 'UTC';
         $('sys-logsz').value = String(r.log_size_kb || 128);
+        syncTzPresetUi(false);
       }
       if ($('sys-logip') && document.activeElement !== $('sys-logip')) $('sys-logip').value = r.log_ip || '';
       if ($('sys-logport') && document.activeElement !== $('sys-logport')) $('sys-logport').value = String(r.log_port || 514);
@@ -294,6 +323,7 @@
       computerTz: computerTz,
       renderClockHint: renderClockHint,
       renderSystemData: renderSystemData,
+      syncTzPresetUi: syncTzPresetUi,
       renderTrials: renderTrials,
       loadBackupCards: loadBackupCards,
       renderNasBackup: renderNasBackup,
