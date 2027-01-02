@@ -602,4 +602,20 @@ do
 	os.remove(cache_path .. ".tmp")
 end
 
+-- setUplinkWatchdog preserves /tmp/i29_uplink.seen when action changes on the same enabled targets
+do
+	local EM = dofile("luci-app-i29-pro/usr/libexec/i29pro/ext_methods.lua")
+	local files = { ["/etc/i29pro_uplink.conf"] = "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\naction=wifi_off\nfails_before_action=2\n", ["/tmp/i29_uplink.seen"] = "1", ["/tmp/i29_uplink.fails"] = "1" }
+	local ctx = {
+		O = { V = { valid_ipv4 = function(s) return s:match("^%d+%.%d+%.%d+%.%d+$") ~= nil end } },
+		fs = { readfile = function(p) return files[p] end, remove = function(p) files[p] = nil end },
+		writefile_atomic = function(p, s) files[p] = s; return true end,
+		exec_out = function() return "yes\n" end
+	}
+	assert(EM.setUplinkWatchdog({ enabled = true, ip1 = "192.0.2.1", ip2 = "", interval_s = 60, action = "reboot", fails_before_action = 2 }, ctx).ok)
+	assert(files["/tmp/i29_uplink.seen"] == "1" and files["/tmp/i29_uplink.fails"] == nil, "seen must stay when targets are unchanged")
+	assert(EM.setUplinkWatchdog({ enabled = true, ip1 = "192.0.2.2", ip2 = "", interval_s = 60, action = "reboot", fails_before_action = 2 }, ctx).ok)
+	assert(files["/tmp/i29_uplink.seen"] == nil, "seen must clear when targets change")
+end
+
 print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key, firmware and port-forward guards, scanRf self-BSSID filter, getRadioSurvey W33 noise cache).")

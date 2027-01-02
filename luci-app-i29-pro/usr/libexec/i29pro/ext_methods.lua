@@ -568,11 +568,16 @@ function M.setUplinkWatchdog(args, ctx)
 		end
 		if not some then return { ok = false, error = "No answer from these addresses now: nothing was changed" } end
 	end
+	local prev = fs.readfile("/etc/i29pro_uplink.conf") or ""
+	local prev_ip1 = prev:match("ip1=([^\r\n]*)") or ""
+	local prev_ip2 = prev:match("ip2=([^\r\n]*)") or ""
 	writefile_atomic("/etc/i29pro_uplink.conf",
 		string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\naction=%s\nfails_before_action=%d\n",
 			en and 1 or 0, ip1, ip2, iv, act, fa), 600)
 	-- Not "wifi_off": the health guard reads it within the minute, and switches on again the Wi-Fi that it holds off
-	for _, f in ipairs({ "state", "fails", "alert", "seen" }) do fs.remove("/tmp/i29_uplink." .. f) end
+	local same_targets = en and prev_ip1 == ip1 and prev_ip2 == ip2
+	for _, f in ipairs({ "state", "fails", "alert" }) do fs.remove("/tmp/i29_uplink." .. f) end
+	if not same_targets then fs.remove("/tmp/i29_uplink.seen") end
 	fs.remove("/etc/i29_uplink_reboots")
 	return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv, action = act, fails_before_action = fa }
 end
