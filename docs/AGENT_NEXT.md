@@ -33,6 +33,12 @@ Everything else: [`PLAN.md`](PLAN.md), [`STATUS.md`](STATUS.md), [`AGENTS.md`](.
 5. **What the work can give to others:** [`UPSTREAMING.md`](upstream/UPSTREAMING.md) — the maintainer signs and sends, an agent never does.
 6. **Without the router:** remaining lines of [the plan](PLAN.md#without-the-router).
 
+**Read on git on 2027-01-02, 18:30 (Paris), before anybody installs an image of `dev`:**
+- **No image of `dev` is green since `2861973`.** The gate `round612` failed three times out of three (`5259e06`, `49d8cfe`, `d68312b`) on the same line, *power cut in the kernel: the guard starts the rescue system at once*: the second copy says `main normal`. Neither the guard nor this test has changed since it passed. The way back there is to `2861973`, which may have the same kernel: suspected, not proven. `#276` was merged before its last build had ended. The build of `c5c6ae5` is running: read this line first, and correct its cause, not the test alone.
+- **The job `integration` of `c5c6ae5` stopped at its limit of 60 min,** in `snmp612_it.sh`, after *on with the community '': it does not start*. It passed on `ccdf7bd` and `d68312b`. It may be a wait without an end: give it a time limit.
+- **Two switches are on by default before their trial:** `tx_frames_late=2` (E88) and `address_first=Y` (E101). The rule is the contrary ([the order](PLAN.md#the-order)). Off until then, or the maintainer's word written here.
+- **Patches `0079` to `0084` have a `Signed-off-by`.** The maintainer alone signs ([`UPSTREAMING.md`](upstream/UPSTREAMING.md)).
+
 Red in the CI at *"the main image starts with its own scripts"*? It may be G10. The check that failed is written on the page of the run; start the run again before looking for the cause in the code. **A push to a branch with an open pull request cancels its image build** and starts the two hours and a half again: group them.
 
 **Do not touch `0010-wave600-dc-group-frames-flag.patch`:** the correction of group frames of AX50 Alpha 9 is in it already, with the bit of our chip (`BIT(13)`, not `BIT(14)`).
