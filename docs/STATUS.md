@@ -1,6 +1,6 @@
 # The state
 
-What runs on the i29, what is proven there, and the open defects. State: 2027-01-01. What to do about it: [`PLAN.md`](PLAN.md).
+What runs on the i29, what is proven there, and the open defects. State: 2027-01-02. What to do about it: [`PLAN.md`](PLAN.md).
 
 HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Every row is about one router, the maintainer's i29 V1.0. **Change a row only with a new result** that names its image, date, duration and log.
 
@@ -8,15 +8,15 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`026e9a6`** (Linux `6.12.122`), the image of `dev` of 2026-12-31, by `sysupgrade` over SSH, since 2027-01-01, 01:42 Paris time (HWF §66). One image again, without a page put in by hand. Before: `v6.2` (`3af49a5`) |
+| **On the i29** | **`2861973`** (`T268` / `v6.0.0` candidate, Linux `6.12.122`, CI run `53204379475`), by `sysupgrade` over SSH, since 2027-01-02, 01:12 Paris time ([HWF §67](reference/HW_FINDINGS_2026-12-20.md#67-2027-01-02-2861973-t268-the-image-of-dev-on-the-i29)). `E1` (`== 0 failure(s)` after T271) and `E89` (**D18 closed**) passed. Before: `026e9a6` (23 h 21 min clean, HWF §67) |
 | **On by default** | `right_auto`, `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive`, the switches of T199, the Eco hours (23:00 to 07:00), LEDs off. All are in the image |
 | **Read on `v6.2`** (2026-12-29, HWF §65) | Phone on 5 GHz `HE80`: 321.7 to 322.3 Mb/s down, 396.4 up, 20 ms. Mac: 293.1 and 372.3. On the 2.4 GHz guest network with `block_lan`: 93.3 and 132.8. No kernel error, no loss in the switch, `getHealth` without an alert |
-| **Its Wi-Fi files** | **With the settings only** since 2027-01-01: the image came from the CI as it is, and `sysupgrade` kept the nine files. So **no factory reset and no press of 5 s on the button**: the i29 would have no Wi-Fi. [A completed image](guides/I29_TRIALS.md#to-install-an-image) ends this |
+| **Its Wi-Fi files** | **With the settings only** since 2027-01-01 (kept across the `2861973` upgrade too): the image came from the CI as it is, and `sysupgrade` kept the nine files. So **no factory reset and no press of 5 s on the button**: the i29 would have no Wi-Fi. [A completed image](guides/I29_TRIALS.md#to-install-an-image) ends this |
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
 | **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
 | **On `main`** | `5001525` (`#264`: the files of `026e9a6`, those of the i29), then what `dev` holds: it follows as soon as the whole CI of `dev` is green on `2861973` (maintainer, 2027-01-01) |
-| **On `dev`** | `2861973` (`#266`): what Tenda's system does and ours did not (T265, `#265`), then all that `v6.0.0` still lacked (T267, T268): the update from `/pro/` corrected, the router and client modes, a change of channel that the devices follow, the Wi-Fi of a device over seven days, SNMP, the file for Tenda's own page. Simulated, and closed in `/pro/` where it waits for [its trial](PLAN.md#functions-that-wait-for-their-trial). **Nothing of it has run on the i29** |
-| **Next** | The image of `27555d8` ([run 53189239503](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/53189239503)) on the i29, completed with its Wi-Fi files: SHA-256 `8814ee466732d943a804de2aef083fdad8dd5e717242fa1957f6c2cd2aff9773`. **By SSH: `/pro/` of `026e9a6` cannot install it** (D19). Then [its trials](guides/I29_TRIALS.md#in-which-order), its long runs, then the release `v6.0.0` ([the order](PLAN.md#the-order)) |
+| **On `dev`** | `6f49deff` + T271 (`first_checks.sh` native `i29-thermal` fix, HWF §67, D18 closed): what Tenda's system does and ours did not (T265, `#265`), then all that `v6.0.0` still lacked (T267, T268). New T265/T268 capabilities confirmed present on `2861973` (HWF §67); trial features remain closed in `/pro/` where they wait for [their trial](PLAN.md#functions-that-wait-for-their-trial) |
+| **Next** | Remaining daytime trials on `2861973` (`E50` authenticated *Save the present system* download and `/pro/` update closing D19, `E45`, `E87`, `E82`), then *Functions on Trial*, a completed Wi-Fi image, `dev → main`, long runs, and the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
 
@@ -40,9 +40,9 @@ A release waits until every line is proven **on the i29**, or is written here as
 | R10 | Speed of the cables measured, losses explained | Under way | 929 to 941 Mb/s with `right_auto`, the default: the switch carries the frames by itself (§45, §55). Without it, 341 to 400: each frame goes through the processors (§29, §33, §45) | The full matrix on one image (E5) |
 | R11 | 12 h of TCP and UDP | Not started | — | E62 |
 | R12 | No kernel fault, no DMA error, no memory that grows | Under way | None on images 12 to 15; `24 h 01` on image 15: `0` warnings/OOM/DMA errors, `MemAvailable 18.9 MB`, `SUnreclaim 16.0 MB` steady (§51) | A long run with the trend of the memory |
-| R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13; `69.2 °C` SoC / `60.0 °C` Wi-Fi after `24 h 01` on image 15 (§51) | D18 corrected on the i29, 24 h, then an hour with everything loaded (E64) |
-| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `026e9a6` (`dev`, 2026-12-31), on `5001525` (`main`) at the second try, on `fa05d43` (T265, 2027-01-01) and on `27555d8` (T268) | Both with the release candidate |
-| R15 | The i29 runs one CI image, unchanged | Under way | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Since 2027-01-01 one image again, `026e9a6` (§66) | The same comparison, on the image of the release |
+| R13 | Safe temperatures | Under way | 83 °C at most over 7 h 50, both bands loaded (§22); 68 to 71 °C on image 13; `69.2 °C` SoC / `60.0 °C` Wi-Fi after `24 h 01` on image 15 (§51); D18 closed live on `2861973` (§67) | 24 h on `2861973`, then an hour with everything loaded (E64) |
+| R14 | CI green, build reproducible | Under way | The build of GitHub and one made on a PC, from nothing: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T190, commit `118c360`). Every check green on `c41415e` (`v6.60`). Red on `fa4872d`: a dead link, and one start of the image on the virtual machine that failed on `main`, on code that had passed the day before (G10). Every check green on `026e9a6` (`dev`, 2026-12-31), on `5001525` (`main`) at the second try, on `fa05d43` (T265, 2027-01-01), on `27555d8` (T268), and on `2861973` (CI run `53204379475`, 2027-01-02) | Both with the release candidate |
+| R15 | The i29 runs one CI image, unchanged | Under way | Kernel and system compared byte for byte on 2026-12-22 (§30.2). Unchanged CI image `026e9a6` (§66), then `2861973` (§67, `E1` `== 0 failure(s)` after T271) | The same comparison, on the image of the release |
 
 First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go) hold today. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
 
@@ -96,12 +96,11 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 ## Open defects
 
-Three are followed:
+Two are followed:
 
 | ID | What happens | What is known | Next |
 |---|---|---|---|
-| **D18** | **`i29prod` starts one helper program in its life, then no other.** The first is the copy of the settings, five minutes after the start. After it, the radios are no longer turned down nor off when they are too hot (`i29-thermal --once`), and a changed setting is copied outside `/overlay` at the next start only | Since T245 (`78a70c4`, images 18.1 to `v6.2`). Found by a test, and read in `libubox`: it reaps the ended program first, and `i29prod` waited for it for ever. **Not touched:** the processor is still slowed down when it is hot, and the alert at 95 °C still comes. The radios have never been seen over 83 °C (§22); they are turned down at 110 and off at 120 | Corrected by T262, on the i29 since 2027-01-01: a new copy seven minutes after the start, where the last one was three days old (HWF §66). That was the first copy of `i29prod`. Closed when a **second** one follows a change ten minutes later (E89) |
-| **D19** | **An update from `/pro/` does not install the image:** the i29 restarts on the system that it had, with its settings. Nothing is damaged | Since T262 (`5ee4cf9`): `026e9a6`, on the i29, and the image of T265 (`fa05d43`). When all goes well `sysupgrade` ends with an error, as `procd` never answers it; the page took it for a failure and erased the image, which is read a few seconds later. Found on the virtual machine: no test installed from the page. `sysupgrade` over SSH is not concerned | Corrected by T267. Both gates now install from the page. Until an image with it is on the i29: [by SSH](guides/I29_TRIALS.md#to-install-an-image) |
+| **D19** | **An update from `/pro/` does not install the image:** the i29 restarts on the system that it had, with its settings. Nothing is damaged | Since T262 (`5ee4cf9`): `026e9a6` and the image of T265 (`fa05d43`). When all goes well `sysupgrade` ends with an error, as `procd` never answers it; the page took it for a failure and erased the image, which is read a few seconds later. Found on the virtual machine: no test installed from the page. `sysupgrade` over SSH is not concerned | Corrected by T267, **now running on the i29 (`2861973`, HWF §67)**. Both CI gates install from the page. Closed after live `/pro/` update proof in E50 |
 | **T257** | Rare switch buffers left unreturned (`-71`) after a Wi-Fi chip recovery with `tx_frames=2048` (reclaimed on reboot) | Recovery itself is freeze-free (`4.1 s`, `0` freeze, HWF §63, §65). The count is in `/pro/`, and the health guard says each new one once | A cause that explains both losses, and its correction, off by default: simulator only (`datapath/0030`). Left: E88 on the i29 |
 
 ### If D7 comes back
@@ -128,3 +127,4 @@ Twice, 10 s apart. Compare in the two outputs:
 - **D12, D14 (Wired / external switch):** D12 is the external PoE switch dropping its port (not the i29, §35); D14 only occurred once at `short_path=3` (permanently off, `short_path=0`, 0 recurrence) — closed by maintainer decision (2026-12-29).
 - **D13 (Wi-Fi throughput):** resolved by default `tx_frames=2048` + `q35/q36=2048` + `IRQ47→CPU1` + `umt_adaptive=Y` (`515.9 / 319.0 Mbps` phone `HE80`, `461.3 Mb/s` wired → 5 GHz, HWF §63–§64) — closed by maintainer decision (2026-12-29).
 - **D16 (2nd 2.4 GHz SSID `phy0-ap1`):** fixed by `0062` (`ep_bit=1` / `0x0800`), verified live on `d29ba5c` (a phone, with the Internet + `block_lan=true`, `rx_unknown_sender=0`).
+- **D18 (`i29prod` helper reaper bug):** fixed by T262, verified live on `2861973` (E89, [HWF §67](reference/HW_FINDINGS_2026-12-20.md#67-2027-01-02-2861973-t268-the-image-of-dev-on-the-i29)): automatic `copy 48` at `00:19:25 UTC`, then automatic `copy 49` at `00:29:24 UTC` after a `webtimeout` change.

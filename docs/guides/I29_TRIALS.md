@@ -22,7 +22,7 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 
 | Step | Who | Which trials, in this order | What the house notices |
 |---|---|---|---|
-| **1. The day of the installation** | The agent | E1, E50, E89, E82 | The four minutes of the installation; the Wi-Fi, 5 s twice |
+| **1. The day of the installation** | The agent | E1, E50, E82 | The four minutes of the installation; the Wi-Fi, 5 s twice |
 | **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E85, E120, E123, E16 | Nothing; for E16, the guests of 2.4 GHz for a quarter of an hour |
 | **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E69, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
 | **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
@@ -100,7 +100,6 @@ In this order, on the maintainer's word for that commit. The result is one secti
 |---|---|---|---|
 | **E1** | Before the installation, ten minutes after it, and after the last line of this table, below | `== 0 failure(s)`. The commit is the one of the CI | R12, R15 |
 | **E50** | The installation, from `/pro/` (*System & Startup*, *Firmware Upgrade & Factory Reset*). By SSH: [below](#to-install-an-image), **the only way from `026e9a6` and from `fa05d43`** ([D19](../STATUS.md#open-defects)) | The settings, the networks and the links are as before. With T260 in the image, ten minutes later: `cat /tmp/i29_rescue.state` begins with `good`; and *Save the present system* gives a file with the SHA-256 of the image just installed. Note how long it takes: under 60 s | R15, T260 |
-| **E89** | D18: the copy of the settings outside `/overlay` follows a change, below | A new copy, ten minutes after a change | D18, U7 |
 | **E45** | Two phones, one on the guest network of each band, *Block Home LAN* on. Then the Wi-Fi restarted (*Apply* on the same form), and the same again | Both have the Internet. Neither reaches the other, nor a device of the house. `right_auto` says `on` all along: only a VLAN ID makes it wait | W5, W6 |
 | **E87** | `/pro/`, *Wi-Fi*, *Edit* on *Main 5 GHz*, *Band*: *Both bands*, *Max Clients* 60, *Apply*, then *Confirm* once. The way back: do not confirm, or 64 in the same card | The Wi-Fi goes away once, not twice. *Edit* shows 60 on each band, and the names and passphrases are as before | U1 |
 | **E82** | Two restarts of the Wi-Fi chip with the defaults of the image, below. The Wi-Fi is cut for 5 s each time. `J1` recorded | Both come back with the devices. The i29 does not stop. `lost=` counts what T257 loses | T257, R8 |
@@ -120,14 +119,6 @@ ssh root@ROUTER "cat /usr/share/i29-pro/commit; echo; sh /tmp/first_checks.sh"
 ```
 
 The last line of `first_checks.sh` must be `== 0 failure(s)`. It also says `TAKE CARE` as long as the Wi-Fi files are in `/overlay` only (C1).
-
-**E89.** Note the date of the newest copy, change something without effect in `/pro/` (the brightness of the LED), wait ten minutes, and read again. Do it twice: the first copy of `i29prod` was made even with D18, not the second.
-
-```sh
-ssh root@ROUTER 'i29-cfgbackup status; i29-state status'         # number, date and size of the newest copy; 0 attempt(s) not confirmed
-```
-
-At night, *System* shows the profile *Eco* from 23:00 to 07:00, and the usual one in the day.
 
 **E82.** The driver gives the buffers of the chip back to the switch at each restart. Twice, five minutes apart, nobody in a call:
 
