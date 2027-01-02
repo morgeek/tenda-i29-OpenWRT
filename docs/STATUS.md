@@ -8,14 +8,14 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 
 | | |
 |---|---|
-| **On the i29** | **`2861973`** (`T268` / `v6.0.0` candidate, Linux `6.12.122`, CI run `53204379475`), by `sysupgrade` over SSH, since 2027-01-02, 01:12 Paris time ([HWF §67](reference/HW_FINDINGS_2026-12-20.md#67-2027-01-02-2861973-t268-the-image-of-dev-on-the-i29)). `E1` (`== 0 failure(s)` after T271) and `E89` (**D18 closed**) passed. Before: `026e9a6` (23 h 21 min clean, HWF §67) |
+| **On the i29** | **`2861973`** (`T268` / `v6.0.0` candidate, Linux `6.12.122`, CI run `53204379475`), by `sysupgrade` over SSH, since 2027-01-02, 01:12 Paris time ([HWF §67](reference/HW_FINDINGS_2026-12-20.md#67-2027-01-02-2861973-t268-the-image-of-dev-on-the-i29)). `up 6 h 30 min`, `E1` (`== 0 failure(s)`), `E89` (**D18 closed**), `E85`, `E86` part 1, `W23`, `W33`, `F4` dry-run, and `F3` (`getStory`) passed ([HWF §68](reference/HW_FINDINGS_2026-12-20.md#68-2027-01-02-wi-fi-grey-area-trials-on-2861973-e85-e86-part-1-w23-w33-f3-f4-dry-run)). Before: `026e9a6` (23 h 21 min clean, HWF §67) |
 | **On by default** | `right_auto`, `tx_frames=2048`, `q35/q36=2048`, `IRQ47→CPU1`, `umt_adaptive`, the switches of T199, the Eco hours (23:00 to 07:00), LEDs off. All are in the image |
 | **Read on `v6.2`** (2026-12-29, HWF §65) | Phone on 5 GHz `HE80`: 321.7 to 322.3 Mb/s down, 396.4 up, 20 ms. Mac: 293.1 and 372.3. On the 2.4 GHz guest network with `block_lan`: 93.3 and 132.8. No kernel error, no loss in the switch, `getHealth` without an alert |
 | **Its Wi-Fi files** | **With the settings only** since 2027-01-01 (kept across the `2861973` upgrade too): the image came from the CI as it is, and `sysupgrade` kept the nine files. So **no factory reset and no press of 5 s on the button**: the i29 would have no Wi-Fi. [A completed image](guides/I29_TRIALS.md#to-install-an-image) ends this |
 | **Guest network** | Cutting the guests off from the LAN is an option of `/pro/`, for each band. The person who runs the i29 switches it on or off, and either is a normal state (maintainer, 2026-12-31) |
 | **Way back** | **No earlier image is kept** (maintainer, 2026-12-31), and the ones of the CI are erased after 30 days. After three failed starts the rescue system opens by itself (R3), and takes the image it is given. The newest: the last green run of [the image build](https://github.com/morgeek/tenda-i29-OpenWRT/actions/workflows/research-kernel-xrx500.yml), to download with a GitHub account. An older one is built again from its commit, in about two hours and a half |
 | **On `main`** | `5001525` (`#264`: the files of `026e9a6`, those of the i29), then what `dev` holds: it follows as soon as the whole CI of `dev` is green on `2861973` (maintainer, 2027-01-01) |
-| **On `dev`** | `6f49deff` + T271 (`first_checks.sh` native `i29-thermal` fix, HWF §67, D18 closed): what Tenda's system does and ours did not (T265, `#265`), then all that `v6.0.0` still lacked (T267, T268). New T265/T268 capabilities confirmed present on `2861973` (HWF §67); trial features remain closed in `/pro/` where they wait for [their trial](PLAN.md#functions-that-wait-for-their-trial) |
+| **On `dev`** | `2cf418f7` + T272 (HWF §68 Wi-Fi grey-area trials; `/pro/` `scanRf` own-BSSID filter, `getRadioSurvey` `W33` noise cache, `rf_tools.js` 2.4 GHz overlap & `HE40` advisor, `sw.js` `v4.2.18`): what Tenda's system does and ours did not (T265, `#265`), then all that `v6.0.0` still lacked (T267, T268). New T265/T268 capabilities confirmed present on `2861973` (HWF §67–§68); trial features remain closed in `/pro/` where they wait for [their trial](PLAN.md#functions-that-wait-for-their-trial) |
 | **Next** | Remaining daytime trials on `2861973` (`E50` authenticated *Save the present system* download and `/pro/` update closing D19, `E45`, `E87`, `E82`), then *Functions on Trial*, a completed Wi-Fi image, `dev → main`, long runs, and the release `v6.0.0` ([the order](PLAN.md#the-order)) |
 
 **Never install images 8 and 9 (patch `0015`), image 10 (`0019` without `0020`) nor `118c360`** (before `0056`: two phones that sleep restart the Wi-Fi chip)**.**
@@ -68,7 +68,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 
 | Function of Tenda's system | Ours | Line |
 |---|---|---|
-| Automatic channel | The load of the channel is read on the i29 (HWF §63) and `/pro/` advises a channel. The change at night is written, off, hidden: it has chosen on the simulated system, never on the i29 | F4, W24 |
+| Automatic channel | The load of the channel is read on the i29 (HWF §63, §68) and `/pro/` advises a channel (2.4 GHz overlap-weighted, own BSSIDs excluded since T272). The change at night is written, off, hidden: `i29-auto-channel --dry-run` ran cleanly on `2861973` (HWF §68), never switched on the i29 yet | F4, W24 |
 | Country, radar channels | Another country and the wait for radars at 160 MHz passed on the i29 (HWF §52, §64). The radar channels and 160 MHz are in `/pro/`, closed until channel 52 has passed | W7 |
 | Guest network with the Internet only | **On the i29**, on 2.4 GHz, one phone (HWF §65). The cables keep their speed | W5, W6 |
 | 127 clients per band (64 for each network at the start) | 64 at the start, 127 by a choice in `/pro/` (`0072`): on simulated radios only | W8 |
@@ -85,7 +85,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Client mode, router, DHCP server, port forwarding | Not on the i29: these pages are for other models, and `wpa_supplicant` is not in its system (read, T265). In ours, one of three modes that each keep their settings; the client mode is closed until its trial: F12, W12 | — |
 | WMM, U-APSD, WPA2 with a RADIUS server | WMM is closed in `/pro/` until the trial of the network mode. **U-APSD was a box without an effect:** the driver never said that the chip has it. It does since `0074`, closed until its trial. RADIUS is in `/pro/`, open: joined on simulated radios with the server of the image, never on the i29 | F9, W11 |
 | A VLAN for each network, tagged cables | The page is there and has never run on the i29. The table of the switch was written the wrong way: corrected on the simulated switch (`datapath/0031`) | W29 |
-| RTS threshold | In the driver and in `/pro/`, closed until its trial, which needs no other image | W25 |
+| RTS threshold | In the driver and in `/pro/`, closed until its trial. `iw phy set rts 500 -> off` accepted on both bands with `0` errors on `2861973` (HWF §68); throughput and `/pro/` UI remain | W25 |
 | Change of channel without a cut | The devices are told first and follow (`0075`, `0076`), closed until its trial. On simulated radios, both ways, without a disconnection | W28 |
 | WEP, TKIP | Dropped by the maintainer: broken for years | — |
 | Tenda's cloud, its controller | Forbidden by the maintainer | — |

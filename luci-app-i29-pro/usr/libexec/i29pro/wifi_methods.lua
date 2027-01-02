@@ -207,21 +207,29 @@ function M.scanRf(args, ctx)
 		return 0
 	end
 
+	local local_bssids = {}
+	for line in exec_out("iw dev 2>/dev/null"):gmatch("[^\r\n]+") do
+		local bm = line:match("^%s*addr%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+		if bm then local_bssids[bm:lower()] = true end
+	end
+
 	local aps = {}
 	local ch_map = {}
 	local cur = nil
+	local function push_cur(entry)
+		if not entry or local_bssids[entry.bssid] then return end
+		aps[#aps + 1] = entry
+		if entry.channel > 0 then
+			local c = ch_map[entry.channel] or { channel = entry.channel, count = 0, max_signal = -120 }
+			c.count = c.count + 1
+			if entry.signal and entry.signal > c.max_signal then c.max_signal = entry.signal end
+			ch_map[entry.channel] = c
+		end
+	end
 	for line in raw:gmatch("[^\r\n]+") do
 		local bss = line:match("^BSS%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
 		if bss then
-			if cur then
-				aps[#aps + 1] = cur
-				if cur.channel > 0 then
-					local c = ch_map[cur.channel] or { channel = cur.channel, count = 0, max_signal = -120 }
-					c.count = c.count + 1
-					if cur.signal and cur.signal > c.max_signal then c.max_signal = cur.signal end
-					ch_map[cur.channel] = c
-				end
-			end
+			push_cur(cur)
 			cur = { bssid = bss:lower(), ssid = "<hidden>", channel = 0, freq = 0, signal = -100 }
 		elseif cur then
 			local fr = line:match("^%s*freq:%s*(%d+)")
@@ -238,15 +246,7 @@ function M.scanRf(args, ctx)
 			end
 		end
 	end
-	if cur then
-		aps[#aps + 1] = cur
-		if cur.channel > 0 then
-			local c = ch_map[cur.channel] or { channel = cur.channel, count = 0, max_signal = -120 }
-			c.count = c.count + 1
-			if cur.signal and cur.signal > c.max_signal then c.max_signal = cur.signal end
-			ch_map[cur.channel] = c
-		end
-	end
+	push_cur(cur)
 
 	table.sort(aps, function(a, b) return a.signal > b.signal end)
 	if #aps > 60 then
@@ -258,11 +258,7 @@ function M.scanRf(args, ctx)
 	for _, v in pairs(ch_map) do channels[#channels + 1] = v end
 	table.sort(channels, function(a, b) return a.channel < b.channel end)
 
-	local local_bssids, local_ssids = {}, {}
-	for line in exec_out("iw dev 2>/dev/null"):gmatch("[^\r\n]+") do
-		local bm = line:match("^%s*addr%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
-		if bm then local_bssids[bm:lower()] = true end
-	end
+	local local_ssids = {}
 	for line in exec_out("uci show wireless 2>/dev/null"):gmatch("[^\r\n]+") do
 		local ss = line:match("%.ssid='([^']+)'") or line:match("%.ssid=([^'\r\n]+)")
 		if ss and ss ~= "" then local_ssids[ss] = true end

@@ -2220,3 +2220,73 @@ Installed `2861973` (`T268`) over SSH with the maintainer's explicit word, setti
 | **E89 (D18) — CLOSED** | First automatic copy: `copy 48` at `2027-01-02 00:19:25 UTC` (`11,499` bytes, slot 1). Changed `webtimeout` (`0 → 3600` via `ubus call i29pro setWebTimeout`) at `00:26:14 UTC`; **`copy 49` saved automatically by `i29prod` at `00:29:24 UTC` (`11,489` bytes, slot 0)**. Restored `webtimeout=0` immediately after verification. Proves `i29prod` runs a second helper cleanly after the first — **D18 is closed live on hardware** |
 
 Not run yet (left for daytime / maintainer): `E50` authenticated *Save the present system* download in `/pro/`, `E45`, `E87`, `E82` (`J1`), *Functions on Trial* (`E99`, `E93`, `E91`, `E86`, `E97`, `E102`), speedtests. Note: `block_24g=0` remained set in `/etc/i29pro_guest_iso.conf` (temporary maintainer setting).
+
+## 68. 2027-01-02: Wi-Fi grey-area trials on `2861973` (`E85`, `E86` part 1, `W23`, `W33`, `F3`, `F4` dry-run)
+
+Zero-cut live trials and read-only overnight telemetry on `2861973` (`T268`), all outputs anonymized on the router (no MACs, BSSIDs, SSIDs, or IPs read or kept). All runtime switches were restored; no file was written to `/overlay/upper/{bin,lib,sbin,usr,www}`.
+
+### Pre-/post-trial `E1` and overnight state (`up 6 h 30 min`)
+
+| | Pre-trial (`1 h 13 min`) | Post-trial (`6 h 30 min`) |
+|---|---|---|
+| `first_checks.sh` (`E1`) | **`== 0 failure(s)`** | **`== 0 failure(s)`** |
+| `APP_FATAL` / `RECOVERY` / warnings / faults | `0` / `0` / `0` / `0` | `0` / `0` / `0` / `0` |
+| `MemAvailable` / `Slab` / `SUnreclaim` | `25.6 MB` | `24.8–25.0 MB` / `21,940 kB` / `15,496 kB` |
+| Temperatures (`wave600` / `grx500`) | `74 °C` / `81 °C` (`normal`) | `74 °C` / `81–82.8 °C` (`normal`) |
+| `cfgbackup` / rescue | `copy 50` / `good 165` | `copy 50` (`2027-01-02 00:39`, `11,484` B, slot 1) / `good 165` |
+| `dc_diag` (`tx_frames` / `mgmt`) | `param=2048 told=2048` | `tx=7,046,449`, `dc_rx_read=0`, `held=15 free=9192 back=0 lost=0`, `mgmt waiting=27 most=28 full=0 lost=0 unknown=0` |
+| `grx500-datapath` | `right_auto=on` | `rx_csum mode=2 good=4,989,896 bad=0 missed=0 false_alarm=0`, `rx_bad_descriptor=0`, `q35`/`q36` `limit=2048 dropped=0,0,0,0`, `umt_sw` `total=7,047,827` `writes=4,432,765` |
+| Connected stations (`phy0-ap0` / `phy0-ap1` / `phy1-ap0`) | `13` / `2` / `3` | `14` / `2` / `3` (`0` disconnects) |
+
+### `E85` (`W24`): `scan_param_d4` `0 → 1 → 0` A/B/A (9×2 scans)
+
+| `scan_param_d4` | `phy0-ap0` (3 scans each, `4–5 s`) | `phy1-ap0` (3 scans each, `9–10 s`) |
+|---|---|---|
+| `0` (`N`) | `3/3`: `tot=2 self=0 ext=2 ext_probe=2 ext_beacon=0 freqs=2412:1,2442:1` | `3/3`: `tot=1 self=0 ext=1 ext_probe=0 ext_beacon=1 freqs=5500:1` |
+| `1` (`Y`) | `3/3`: `tot=2 self=0 ext=2 ext_probe=2 ext_beacon=0 freqs=2412:1,2442:1` | `3/3`: `tot=1 self=0 ext=1 ext_probe=0 ext_beacon=1 freqs=5500:1` |
+| `0` (`N`, restored) | `3/3`: `tot=2 self=0 ext=2 ext_probe=2 ext_beacon=0 freqs=2412:1,2442:1` | `3/3`: `tot=1 self=0 ext=1 ext_probe=0 ext_beacon=1 freqs=5500:1` |
+
+- **`scan_param_d4=1` changes nothing** across 18 live scans (`0` remains the default, `POST_SCAN_D4=N`, `APP_FATAL|RECOVERY=0`).
+- **Beacons do arrive on passive scans:** `phy1-ap0` consistently received a real beacon on DFS channel `100` (`5500 MHz`, `200 ms` passive dwell, `ext_beacon=1` on `9/9` scans), and `phy0-ap0` consistently received probe responses on `2412` and `2442 MHz` (`ext_probe=2` on `9/9` scans).
+- **`F4` (`i29-auto-channel --dry-run`, `I29_AC_SCANS=1 I29_AC_PAUSE=1`):**
+  - `radio0: stays on 11 (11: load 0 %, 0 other networks; 1: load 5 %, 0)`
+  - `radio1: stays on 36, there is no other block of channels`
+
+### `0059` populated `survey dump` and `W33` noise omission
+
+Right after `E85`, `iw survey dump` listed `12` channels on `phy0-ap0` (`2412–2467 MHz`) and `24` on `phy1-ap0` (`5180–5805 MHz`):
+
+| Band | Channels | `active_ms` | `busy_ms` | `noise` present | `noise` omitted (`W33`) | `noise` range |
+|---|---:|---|---|---:|---:|---|
+| `phy0-ap0` (2.4 GHz) | `12` | `100` (in use) / `110` | `0..19` (peak `19 ms` on `2442 MHz`) | `5/12` | **`7/12`** (`2417–2447 MHz`) | `-96` to `-73 dBm` |
+| `phy1-ap0` (5 GHz) | `24` | `100` (in use) / `110` / `200` (DFS) | `0..2` | `9/24` | **`15/24`** (`5520–5805 MHz`) | `-102` to `-92 dBm` |
+| Total | `36` | — | — | `14/36` | **`22/36` (`61 %`)** | — |
+
+In `10` consecutive `[in use]` polls (`1.2 s` apart): `phy0-ap0` (`2462 MHz`) returned `ok=9, miss=1` (`poll#1: MISS`, `-96` to `-62 dBm` with two instantaneous `-62 dBm` spikes, `busy_max=1 ms`); `phy1-ap0` (`5180 MHz`) returned `ok=10, miss=0` (`-100` to `-91 dBm`, `busy_max=0 ms`). Confirms `W33`: `0059`'s `mutex_trylock(&g6b_stats_lock)` drops `noise` under `stats_period=2` / `i29prod` contention. Mitigated in `/pro/` `getRadioSurvey` by caching last valid `freq=noise_dbm` (T272).
+
+### `E86` part 1 (`W25`): `SET_RTS_THRESHOLD` (`0x0478`)
+
+`iw phy phy1 set rts 500` → `RTS threshold: 500` → `off`; same on `phy0`. `RTS_NOT_SET_COUNT=0`, `APP_FATAL|RECOVERY=0`, zero disconnects. (Throughput comparison at 2 m / far away and `/pro/` UI part remain open in `E86`.)
+
+### `W23` (`0057`), `fw_drops` (`0035`), `fw_stats` (`0029`) after `6 h 25 min` (`ms 23073510`)
+
+- Radio rows: `radio0 ch 11 load=0% util=5% noise=-92 dBm` (`time_total=50875 = tx 16499 + self 34376`, `busy=90247`, `ext=0`); `radio1 ch 36 load=0% util=0% noise=-93 dBm` (`time_total=6387 = tx 5327 + self 1060`, `busy=7481`, `ext=0`). Note: `radio0` reports RSSI in slot 0 (`rssi[1]=-128`) and `radio1` reports RSSI in slot 1 (`rssi[0]=-128`).
+- Selected clients correlating `fw_stats` `lost`, `fw_drops` `too_old` / `discard`, and `iw station dump` `tx failed`:
+
+| Radio.vap `sid` | Mode / BW | RSSI (dBm) | `fw_stats lost` | `fw_drops too_old` | `fw_drops discard` | `iw tx failed` |
+|---|---|---:|---:|---:|---:|---:|
+| `0.0 sid 136` | `b` / 20 MHz (`ppdu=0`) | `-68` | `118,573` | `118,542` | `26` | **`58`** |
+| `0.0 sid 137` | `b` / 20 MHz (`ppdu=0`) | `-53` | `130,282` | `130,267` | `15` | **`70`** |
+| `0.0 sid 138` | `b` / 20 MHz (`ppdu=0`) | `-56` | `130,095` | `130,073` | `21` | **`76`** |
+| `0.0 sid 134` | `ht` / 20 MHz | `-68` | `51,331` | `51,599` | `0` | **`15`** |
+| `0.0 sid 135` | `vht` / 20 MHz | `-71` | `21,233` | `21,336` | `0` | **`28`** |
+| `0.0 sid 140` | `vht` / 20 MHz | `-73` | `29,450` | `29,437` | `136` | **`158`** |
+| `0.0 sid 143` | `ht` / 20 MHz (`inact=250.7 s`) | `-95` | `1,614` | `1,637` | `3` | **`1`** |
+| `1.0 sid 2` | `he` / 80 MHz | `-87` | `46,290` | `46,292` | `231` | **`245`** |
+| `0.0 sid 128/132/133/139`, `1.0 sid 1/4` | `ht`/`vht`/`he` | `-30` to `-70` | `0..24` | `0..25` | `0` | **`0`** |
+
+- **`0057` (`W23`) works on real hardware:** deeply sleeping 802.11b / IoT / weak clients accumulate up to `~130k` `too_old` drops in `6.4 h` (`~5.6` frames/s of LAN broadcast/mcast duplicated per station by `0012` `dc_mcast_to_ucast=Y` with `dc_mcast_copies=0` aging out while sleeping at `dtim_period=3`), yet `0057` keeps `iw station dump` `tx failed` at `0..245`, tracking real `discard` counts rather than aged-out queues.
+
+### `F3` (`i29prod getStory`)
+
+Verified live on `2861973` for an active 5 GHz client (`known: true`, `join` event on `5 GHz` at `-59 dBm`, 2 day buckets: `20270102` `23,290 s`, `signal_avg -62 dBm`, `signal_min -67 dBm`; `20270101` `5 s`, `joins: 1`, `drops: 0`).

@@ -23,7 +23,7 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | Step | Who | Which trials, in this order | What the house notices |
 |---|---|---|---|
 | **1. The day of the installation** | The agent | E1, E50, E82 | The four minutes of the installation; the Wi-Fi, 5 s twice |
-| **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E85, E120, E123, E16 | Nothing; for E16, the guests of 2.4 GHz for a quarter of an hour |
+| **2. The same day, in the background** | The agent, a computer on the cable | E5, E51, E68, E78, E101, E120, E123, E16 | Nothing; for E16, the guests of 2.4 GHz for a quarter of an hour |
 | **3. An hour with a phone, nothing to open** | The maintainer | E45, E22, E20, E36, E67, E73, E69, E37, E35, E23, E24, E87 | The Wi-Fi, some seconds at each change of a network |
 | **4. An hour with the card *Functions on Trial*** | The maintainer | In the order of the card: E99 first, then E93 with E94 and E104, E91, E86. Then U-APSD and beam forming opened together, **one restart**, E97, E102 | The band, some seconds at each change; one restart |
 | **5. Nights and days that go by** | Nobody | E2 first, a day with the defaults of the image and nothing else. Then E96, E79, E26, E92, E105, E19, E15; E49 in the last night | Nothing; for E49, a power cut at night |
@@ -50,8 +50,7 @@ After the installation (E50). The agent is the one beside the i29, on its networ
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
 | Band steering over a night, with a signal that moves | 79 minutes without a needless move (HWF §41), with a signal that did not move | E79 |
 | Scan of the radio during a call | A scan with 15 devices connected, nobody lost (HWF §65) | E73 |
-| Scan that finds the neighbours | One network only, before the longer wait of `0058` (W24) | E85 |
-| RTS threshold | Nothing. `/pro/` hides it | E86 |
+| RTS threshold | `iw phy set rts 500 -> off` accepted on both bands (HWF §68); throughput and `/pro/` remain | E86 |
 | A change of channel that the devices follow (CSA) | Nothing. Without it they lose the Wi-Fi for some seconds | E99 |
 | Network mode, devices of 802.11b, WMM off | Nothing. `/pro/` hides them | E91 |
 | More than two networks on a band | Two on 2.4 GHz (HWF §65). `/pro/` offers no third one | E93 |
@@ -148,7 +147,6 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 | **E73** | A scan during a call, below | W14 |
 | **E78** | A large file through `copy_prepare`, below | S15 |
 | **E79** | The signal of a phone that walks away while it downloads, and the failed frames of a device that does nothing, below | T163, W23 |
-| **E85** | A scan with the byte of Intel's driver, below | W24 |
 | **E120** | SNMP, below. An image with `mini_snmpd` | F7b |
 | **E121** | The other i29s, below. An image with `i29-acme`. One i29 is enough to begin | F7 |
 | **E122** | A certificate of Let's Encrypt, below. The same image, and a name of your own whose DNS is at Cloudflare | F7 |
@@ -255,17 +253,6 @@ dmesg | grep -c -E 'APP_FATAL|statistics: no answer'                            
 
 Walk to the other end of the house with a phone that downloads, wait there for half a minute, and come back. Its signal must follow at once, its average within some twenty seconds. A device that does nothing keeps 0 failed frames, or near it, after an hour (W23).
 Then a night: `logread -e usteer` counts the moves, and no device must go back and forth.
-
-**E85.** Three scans as today, three with the byte, three as today again. The number is what counts: how many networks each one finds.
-
-```sh
-P=/sys/module/wave600_wifi/parameters/scan_param_d4
-dmesg | grep -cE 'APP_FATAL|RECOVERY'                                                 # note the number
-for v in 0 1 0; do echo $v > $P; for i in 1 2 3; do for d in phy0-ap0 phy1-ap0; do echo "$v $d $(iw dev $d scan ap-force | grep -c ^BSS)"; sleep 5; done; done; done
-cat $P; dmesg | grep -cE 'APP_FATAL|RECOVERY'                                         # N, and the same number as at the start
-```
-
-Three networks or more with 1, one or none with 0: it is the answer, 1 becomes the default and F4 can start. The same with both: 0 stays, W24 looks elsewhere. If the number of `APP_FATAL` moves, stop there. The names of the neighbours are not written down.
 
 **E120.** From a Linux machine of the house with `snmpget` (`apt install snmp` on Debian, `apk add net-snmp-tools` on Alpine, in a container of the NAS too). `house-word_1` stands for a community of your choice, which is not a password of anything else: it travels in clear.
 
@@ -795,7 +782,7 @@ Nothing to do by hand for these: they are in the image, and only a rare event sh
 - **On the same machine, with a client:** the change of channel of E99 (`tests/vm/wifi612_vm.py --channel`).
 - **On the same machine, with its real `crond` and a real restart:** the commands of E95 (`tests/vm/schedule612_vm.py --watch`), and for E100 a power cut before the *Confirm* and after it (`--mode`).
 - **In QEMU, on the files of the real driver:** `net_bench.sh` and the commands of step 8 for E68; the move from the cable to the Wi-Fi through the real bridge.
-- **The real driver on the false firmware, in QEMU:** the commands of E79, E85 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the byte and the threshold are in the message. It finds no neighbour, and says nothing of what a real chip does with them.
+- **The real driver on the false firmware, in QEMU:** the commands of E79 and E86 and the line `tx_frames` of E82, as written here, with `iw` of Alpine. The false firmware shows that the threshold is in the message. It finds no neighbour, and says nothing of what a real chip does with it.
 - **The real driver on the false firmware, with the real packet path:** the commands of E88.
 - **The whole system of the image on the simulated chip** (`research/kernel-6.12/iwlwav/vm`): the commands of E91 to E94 and of E96, and those of E97 for U-APSD, its line written before the start. The speeds of E94 were measured in a container, through the same rules (`tests/integration/guests612_it.sh`).
 - **Between containers with OpenWrt 25.12 started by its own init:** the commands of E120 (`tests/integration/snmp612_it.sh`), steps 1 to 3 of E121 and the way back of E122 (`fleet612_it.sh`). For E122, the whole issue by a test server of Let's Encrypt with a DNS provider made up (`i29acme_tls_it.sh`, on Alpine); never with Cloudflare.

@@ -21,13 +21,28 @@
       var cands = (band === '5g') ? [36, 40, 44, 48] : [1, 6, 11];
       var bestCh = cands[0], bestScore = 1e9;
       cands.forEach(function (ch) {
-        var info = chMap[ch], sv = survMap[ch];
-        var sc = (info ? (info.count * 100 + (info.max_signal + 100)) : 0) + (sv && sv.busy_pct !== undefined ? Number(sv.busy_pct) * 3 : 0);
+        var sc = 0;
+        if (band === '24g') {
+          (r.channels || []).forEach(function (c) {
+            var d = Math.abs((c.channel || 0) - ch);
+            if (c.channel > 0 && d < 4) {
+              var w = (d === 0) ? 1.0 : (d <= 2 ? 0.75 : 0.35);
+              sc += w * ((c.count || 0) * 100 + Math.max(0, (c.max_signal || -100) + 100));
+            }
+          });
+        } else {
+          var info = chMap[ch];
+          if (info) sc += (info.count || 0) * 100 + Math.max(0, (info.max_signal || -100) + 100);
+        }
+        var sv = survMap[ch];
+        if (sv && sv.busy_pct !== undefined) sc += Number(sv.busy_pct) * 3;
         if (sc < bestScore) { bestScore = sc; bestCh = ch; }
       });
       chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
       var bestSv = survMap[bestCh], nbTotal = (r.channels || []).reduce(function (a, c) { return a + (c.count || 0); }, 0);
-      var recBw = (band === '5g') ? ((bestSv && Number(bestSv.busy_pct) <= 15 && nbTotal <= 2) ? 'HE80 / HE160' : 'HE80') : (nbTotal > 0 ? 'HE20' : 'HE40');
+      var recBw = (band === '5g')
+        ? ((bestSv && Number(bestSv.busy_pct) <= 15 && nbTotal <= 2) ? 'HE80 / HE160' : 'HE80')
+        : ((nbTotal === 0 && survBand && survBand.length >= 3 && bestSv && bestSv.busy_pct !== undefined && Number(bestSv.busy_pct) <= 10) ? 'HE40' : 'HE20');
       chWrap.appendChild(ce('span', 'badge', t('rf_rec_bw', { bw: recBw })));
       var survBox = $('rf-survey-bars');
       if (survBox) {
