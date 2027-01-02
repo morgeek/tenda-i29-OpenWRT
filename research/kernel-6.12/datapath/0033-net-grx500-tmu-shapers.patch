@@ -30,7 +30,7 @@ index dff3239..2f948b1 100644
  #define GRX500_TMU_TABLE_TIMEOUT_US	1000
  #define GRX500_TMU_QUEUES	48	/* 0..47: every queue this driver sets up */
  #define GRX500_TMU_COLOURS	4	/* none, green, yellow, red: descriptor DW1 bits 13:12 */
-@@ -4153,11 +4163,78 @@ static ssize_t rx_spread_store(struct device *dev, struct device_attribute *attr
+@@ -4153,11 +4163,79 @@ static ssize_t rx_spread_store(struct device *dev, struct device_attribute *attr
  }
  static DEVICE_ATTR_RW(rx_spread);
  
@@ -69,9 +69,10 @@ index dff3239..2f948b1 100644
 +	__raw_writel(cbs & GRX500_TMU_TBSTR3_MBS0_MASK, base + 0x510);
 +	__raw_writel(0, base + 0x514);
 +	__raw_writel(GRX500_TMU_TBSTC_WRITE | tbid, base + GRX500_TMU_TBSTC);
-+	ret = readl_poll_timeout_atomic(base + GRX500_TMU_TBSTC, status,
-+					status & GRX500_TMU_TBSTC_VALID, 1,
-+					GRX500_TMU_TABLE_TIMEOUT_US);
++	ret = read_poll_timeout_atomic(__raw_readl, status,
++				       status & GRX500_TMU_TBSTC_VALID, 1,
++				       GRX500_TMU_TABLE_TIMEOUT_US, false,
++				       base + GRX500_TMU_TBSTC);
 +	spin_unlock_irqrestore(&dp->tmu_lock, flags);
 +	return ret;
 +}
