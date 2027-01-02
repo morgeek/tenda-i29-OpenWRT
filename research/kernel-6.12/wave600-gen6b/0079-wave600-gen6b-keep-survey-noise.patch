@@ -1,0 +1,84 @@
+wifi: wave600: gen6b: keep last valid survey noise floor (W33)
+
+On gen6b, wave600_gen6b_stats_survey() read the cached 0x041B noise floor
+under mutex_trylock(&g6b_stats_lock) and then called memset(e, 0, sizeof(*e))
+on the survey slot. Whenever periodic stats_period=2 polling held the lock,
+noise was omitted (22/36 scanned channels and 1/10 [in use] polls on the i29,
+HWF §68) and any previous valid noise value for that slot was wiped.
+
+Cache last_noise[2] in struct wave600_stats on every successful 0x041B fetch
+(cleared on firmware restart), read it with READ_ONCE() when refreshing a
+survey entry, and preserve the slot's previous valid noise if no fresher reading
+is available. No extra firmware message is sent.
+
+Signed-off-by: morgeek <morgeek@users.noreply.github.com>
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 597c12f..41fb3ee 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -126,6 +126,7 @@ struct wave600_stats {
+ 	bool no_answer;			/* a request is still with the firmware */
+ 	unsigned long last_fetch;
+ 	unsigned long last_poll;
++	s8 last_noise[2];		/* last valid 0x041B noise floor per radio (W33) */
+ 
+ 	unsigned long last_telemetry_jiffies;
+ };
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+index 535a20a..617d8af 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+@@ -110,6 +110,8 @@ void wave600_gen6b_stats_reset(struct wave600_dev *wdev)
+ 	mutex_lock(&g6b_stats_lock);
+ 	wdev->stats.no_answer = false;
+ 	wdev->stats.last_fetch = 0;
++	WRITE_ONCE(wdev->stats.last_noise[0], 0);
++	WRITE_ONCE(wdev->stats.last_noise[1], 0);
+ 	mutex_unlock(&g6b_stats_lock);
+ }
+ 
+@@ -226,6 +228,16 @@ static int g6b_stats_get(struct wave600_dev *wdev)
+ 	}
+ 	dma_rmb();
+ 	stats->last_fetch = jiffies ?: 1;
++	{
++		int r;
++
++		for (r = 0; r < 2; r++) {
++			s8 n = g6b_strongest((const u8 *)stats->db + G6B_DEV_PHY(r));
++
++			if (n < 0 && n != -128)
++				WRITE_ONCE(stats->last_noise[r], n);
++		}
++	}
+ 	g6b_stats_signals(wdev);
+ 	return 0;
+ err:
+@@ -319,12 +331,10 @@ int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_
+ 	load_pct = min_t(u32, le32_to_cpu(cfm), 100);
+ 	window_ms = dwell_ms ?: 100;
+ 
+-	/* Reuse cached 0x041B noise floor when available; never trigger a fresh 0x041B here */
+-	if (mutex_trylock(&g6b_stats_lock)) {
+-		if (wdev->stats.db && wdev->stats.last_fetch)
+-			noise = g6b_strongest((const u8 *)wdev->stats.db + G6B_DEV_PHY(r));
+-		mutex_unlock(&g6b_stats_lock);
+-	}
++	/* Reuse cached 0x041B noise floor without contending on g6b_stats_lock (W33) */
++	noise = READ_ONCE(wdev->stats.last_noise[r]);
++	if (noise >= 0 || noise == -128)
++		noise = 0;
+ 
+ 	for (i = 0; i < radio->survey_cnt; i++) {
+ 		if (radio->survey[i].freq == freq) {
+@@ -347,6 +357,9 @@ int wave600_gen6b_stats_survey(struct wave600_radio *radio, u16 freq, u32 dwell_
+ 		}
+ 	}
+ 
++	if (!noise && (e->filled & SURVEY_INFO_NOISE_DBM) &&
++	    e->freq == freq && e->noise < 0 && e->noise != -128)
++		noise = e->noise;
+ 	memset(e, 0, sizeof(*e));
+ 	e->freq = freq;
+ 	e->load = (u8)load_pct;

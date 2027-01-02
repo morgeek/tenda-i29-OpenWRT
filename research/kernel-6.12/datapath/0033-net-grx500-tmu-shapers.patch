@@ -1,0 +1,112 @@
+net: grx500-datapath: expose TMU hardware token-bucket shapers in sysfs
+
+Add read/write sysfs file "shapers" beside "queues" using the exact TBSTR0..4
+masks, offsets, and TBU/SRM conversion from Intel GPL drv_tmu_ll.c/drv_tmu_reg.h.
+Usage:
+  echo "<tbid> <sbin> <kbps> <cbs>" > shapers
+  echo "<tbid> off" > shapers
+
+Off by default; no shaper is modified unless explicitly written.
+
+Signed-off-by: morgeek <morgeek@users.noreply.github.com>
+
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index dff3239..2f948b1 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -129,6 +129,16 @@
+ #define GRX500_TMU_TBSTC		0x550
+ #define GRX500_TMU_TBSTC_WRITE	0x00030000
+ #define GRX500_TMU_TBSTC_VALID	0x00040000
++#define GRX500_TMU_TBSTR0_MOD_MASK	0x30000000
++#define GRX500_TMU_TBSTR0_MOD_SHIFT	28
++#define GRX500_TMU_TBSTR0_SBIN_MASK	0x000003ff
++#define GRX500_TMU_TBSTR1_TBE0_EN	0x80000000
++#define GRX500_TMU_TBSTR1_TBU0_MASK	0x30000000
++#define GRX500_TMU_TBSTR1_TBU0_SHIFT	28
++#define GRX500_TMU_TBSTR1_SRM0_MASK	0x00003fff
++#define GRX500_TMU_TBSTR3_MBS0_MASK	0x00ffffff
++#define GRX500_TMU_TBS_COUNT		256
++#define GRX500_TMU_CORE_CLK_MHZ		300	/* GRX350/500 TMU core clock */
+ #define GRX500_TMU_TABLE_TIMEOUT_US	1000
+ #define GRX500_TMU_QUEUES	48	/* 0..47: every queue this driver sets up */
+ #define GRX500_TMU_COLOURS	4	/* none, green, yellow, red: descriptor DW1 bits 13:12 */
+@@ -4153,11 +4163,78 @@ static ssize_t rx_spread_store(struct device *dev, struct device_attribute *attr
+ }
+ static DEVICE_ATTR_RW(rx_spread);
+ 
++static int grx500_tmu_write_shaper(struct grx500_datapath *dp, u32 tbid,
++				   u32 sbin, u32 kbps, u32 cbs)
++{
++	void __iomem *base = dp->base[GRX500_TMU];
++	unsigned long flags;
++	u32 tbstr0 = 0, tbstr1 = 0, status;
++	int ret;
++
++	if (tbid >= GRX500_TMU_TBS_COUNT || sbin > GRX500_TMU_TBSTR0_SBIN_MASK)
++		return -EINVAL;
++	if (kbps) {
++		u32 tbu, exp, srm;
++
++		if (kbps <= 500) {
++			tbu = 0; exp = 1;
++		} else if (kbps <= 8000) {
++			tbu = 1; exp = 16;
++		} else if (kbps <= 128000) {
++			tbu = 2; exp = 256;
++		} else {
++			tbu = 3; exp = 1024;
++		}
++		srm = (1000U * GRX500_TMU_CORE_CLK_MHZ * exp) / (kbps << 1);
++		srm = clamp(srm, 1U, GRX500_TMU_TBSTR1_SRM0_MASK);
++		tbstr0 = sbin & GRX500_TMU_TBSTR0_SBIN_MASK;
++		tbstr1 = GRX500_TMU_TBSTR1_TBE0_EN | (tbu << GRX500_TMU_TBSTR1_TBU0_SHIFT) | srm;
++	}
++
++	spin_lock_irqsave(&dp->tmu_lock, flags);
++	__raw_writel(tbstr0, base + 0x500);
++	__raw_writel(tbstr1, base + 0x504);
++	__raw_writel(0, base + 0x508);
++	__raw_writel(cbs & GRX500_TMU_TBSTR3_MBS0_MASK, base + 0x510);
++	__raw_writel(0, base + 0x514);
++	__raw_writel(GRX500_TMU_TBSTC_WRITE | tbid, base + GRX500_TMU_TBSTC);
++	ret = readl_poll_timeout_atomic(base + GRX500_TMU_TBSTC, status,
++					status & GRX500_TMU_TBSTC_VALID, 1,
++					GRX500_TMU_TABLE_TIMEOUT_US);
++	spin_unlock_irqrestore(&dp->tmu_lock, flags);
++	return ret;
++}
++
++static ssize_t shapers_show(struct device *dev, struct device_attribute *attr,
++			    char *buf)
++{
++	return sysfs_emit(buf, "usage: \"<tbid> <sbin> <kbps> <cbs>\" or \"<tbid> off\"\n");
++}
++
++static ssize_t shapers_store(struct device *dev, struct device_attribute *attr,
++			     const char *buf, size_t count)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	u32 tbid, sbin, kbps, cbs;
++	int ret;
++
++	if (sscanf(buf, "%u off", &tbid) == 1) {
++		ret = grx500_tmu_write_shaper(dp, tbid, 0, 0, 0);
++		return ret ?: count;
++	}
++	if (sscanf(buf, "%u %u %u %u", &tbid, &sbin, &kbps, &cbs) != 4 || !kbps)
++		return -EINVAL;
++	ret = grx500_tmu_write_shaper(dp, tbid, sbin, kbps, cbs);
++	return ret ?: count;
++}
++static DEVICE_ATTR_RW(shapers);
++
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
+ 	&dev_attr_losses.attr,
+ 	&dev_attr_switches.attr,
+ 	&dev_attr_queues.attr,
++	&dev_attr_shapers.attr,
+ 	&dev_attr_rx_csum.attr,
+ 	&dev_attr_rx_spread.attr,
+ 	&dev_attr_short_path.attr,

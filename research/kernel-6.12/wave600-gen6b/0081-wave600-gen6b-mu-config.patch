@@ -1,0 +1,170 @@
+wifi: wave600: gen6b: add opt-in MU_OPERATION (0x044E) and MU_OFDMA_BF (0x047D)
+
+Add opt-in module parameters mu_operation (default 0: off, 5 GHz Wi-Fi 5
+MU-MIMO via already-mapped 0x044E), mu_ofdma_bf (default 0: off, 0x047D),
+and mu_ofdma_bf_period (default 0 ms) so multi-user beamforming can be
+A/B tested once SU-Beamforming (0077) is active.
+
+Default off so existing behavior is unchanged until explicitly enabled.
+
+Signed-off-by: morgeek <morgeek@users.noreply.github.com>
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 5c57a35..19b2cc6 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -145,6 +145,7 @@ int wave600_radio_setup(struct wave600_radio *radio)
+ 			       WAVE600_TXOP_MODE_INVALID);
+ 	wave600_send_fast_drop(radio);
+ 	wave600_send_agg_rate_limit(radio);
++	wave600_send_mu_config(radio);
+ 
+ 	ret = wave600_tune(radio, &radio->ap, W600_SWITCH_TYPE_NORMAL, 0);
+ 	if (ret)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index a8bbb89..f5f7678 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -89,6 +89,7 @@ static const struct {
+ 	{ 0x7e, 8 },	/* HDK_SET_ANT_CONFIG */
+ 	{ 0x8b, 4 },	/* SET_REG_DOMAIN_CONFIG */
+ 	{ 0x8d, 8 },	/* SET_AGG_RATE_LIMIT (gen6b 0x0445) */
++	{ 0x8e, 8 },	/* MU_OFDMA_BF_CONFIG (gen6b 0x047D) */
+ 	{ 0x8c, 8 },	/* SET_RTS_THRESHOLD (gen6b 0x0478) */
+ };
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index cafa855..5327db6 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -72,6 +72,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x8b] = 0x6e, /* MC_MAN_SET_REG_DOMAIN_CONFIG / UM_MAN_SET_REG_DOMAIN_CONFIG */
+ 	[0x8c] = 0x78, /* MC_MAN_SET_RTS_THRESHOLD / UM_MAN_SET_RTS_THRESHOLD */
+ 	[0x8d] = 0x45, /* MC_MAN_SET_AGG_RATE_LIMIT / UM_MAN_SET_AGG_RATE_LIMIT */
++	[0x8e] = 0x7d, /* MC_MAN_MU_OFDMA_BF_CONFIG / UM_MAN_MU_OFDMA_BF_CONFIG */
+ };
+ 
+ #endif
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index 14c0af7..e972e34 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -159,6 +159,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_UM_MAN_SET_TXOP_CONFIG_REQ      WAVE600_UMI_MSG_MAN_REQ(0x75) /* 0x0475 */
+ #define WAVE600_MC_MAN_SET_TXOP_CONFIG_CFM      WAVE600_UMI_MSG_MAN_CFM(0x75) /* 0x1475 */
+ #define WAVE600_UM_MAN_SET_AGG_RATE_LIMIT_REQ   WAVE600_UMI_MSG_MAN_REQ(0x8D) /* gen6b 0x0445 */
++#define WAVE600_UM_MAN_MU_OFDMA_BF_CONFIG_REQ   WAVE600_UMI_MSG_MAN_REQ(0x8E) /* gen6b 0x047D */
++#define WAVE600_MC_MAN_MU_OFDMA_BF_CONFIG_CFM   WAVE600_UMI_MSG_MAN_CFM(0x8E) /* gen6b 0x147D */
+ #define WAVE600_MC_MAN_SET_AGG_RATE_LIMIT_CFM   WAVE600_UMI_MSG_MAN_CFM(0x8D) /* gen6b 0x1445 */
+ #define WAVE600_UM_MAN_HE_MU_OPERATION_CONFIG_REQ WAVE600_UMI_MSG_MAN_REQ(0x7A) /* 0x047A */
+ #define WAVE600_MC_MAN_HE_MU_OPERATION_CONFIG_CFM WAVE600_UMI_MSG_MAN_CFM(0x7A) /* 0x147A */
+@@ -273,6 +275,15 @@ struct wave600_umi_agg_rate_limit {
+ 	u8 reserved[3];
+ } __packed;
+ 
++/* UMI_MU_OFDMA_BF_CONFIG (gen6b 0x047D, 8 bytes) */
++struct wave600_umi_mu_ofdma_bf_config {
++	__le32 period;
++	u8 get_set_operation;
++	u8 mode;
++	u8 status;
++	u8 reserved;
++} __packed;
++
+ /* UMI_MU_OPERATION_CONFIG / UMI_HE_MU_OPERATION_CONFIG (vendor mhi_umi.h:2534) */
+ struct wave600_umi_mu_operation_config {
+ 	u8 get_set_operation;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 00734e5..356d03d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -33,6 +33,22 @@ MODULE_PARM_DESC(interferer_detect, "Ask the firmware for continuous-interferer
+  * SET_AGG_RATE_LIMIT (gen6b 0x0445): mode 1 caps transmissions below rate
+  * (100 kbps units) to 1 ms (2.6 ms < 12 Mbps) instead of 5.4 ms. Off by default.
+  */
++/*
++ * Optional multi-user toggles (default off):
++ *   mu_operation=1      Wi-Fi 5 MU-MIMO on 5 GHz (gen6b 0x044E, needs beamforming=1)
++ *   mu_ofdma_bf=1       Wi-Fi 6 MU-OFDMA beamforming (gen6b 0x047D)
++ *   mu_ofdma_bf_period  period in ms for 0x047D (default 0)
++ */
++static bool mu_operation;
++module_param(mu_operation, bool, 0644);
++MODULE_PARM_DESC(mu_operation, "Enable Wi-Fi 5 MU-MIMO on 5 GHz (0x044E, default 0)");
++static unsigned int mu_ofdma_bf;
++module_param(mu_ofdma_bf, uint, 0644);
++MODULE_PARM_DESC(mu_ofdma_bf, "Enable Wi-Fi 6 MU-OFDMA beamforming mode (0x047D, default 0)");
++static unsigned int mu_ofdma_bf_period;
++module_param(mu_ofdma_bf_period, uint, 0644);
++MODULE_PARM_DESC(mu_ofdma_bf_period, "MU-OFDMA beamforming period in ms (0x047D, default 0)");
++
+ static unsigned int agg_rate_limit_mode;
+ module_param(agg_rate_limit_mode, uint, 0644);
+ MODULE_PARM_DESC(agg_rate_limit_mode, "TX aggregation rate limit mode (0: off, 1: on, default 0)");
+@@ -737,6 +753,54 @@ int wave600_send_he_mu_operation(struct wave600_radio *radio, u8 enable_he_mu)
+ 	return 0;
+ }
+ 
++int wave600_send_mu_config(struct wave600_radio *radio)
++{
++	struct wave600_dev *wdev = radio->wdev;
++	unsigned int ofdma_mode = READ_ONCE(mu_ofdma_bf);
++	int ret = 0;
++
++	if (!wdev->gen6b)
++		return 0;
++
++	if (READ_ONCE(mu_operation) && radio->radio_idx == 1) {
++		struct wave600_umi_mu_operation_config m = {
++			.get_set_operation = 1,
++			.enable_mu_operation = 1,
++		};
++		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++					    WAVE600_UM_MAN_MU_OPERATION_CONFIG_REQ,
++					    WAVE600_MC_MAN_MU_OPERATION_CONFIG_CFM,
++					    &m, sizeof(m), &m, sizeof(m), 5000,
++					    WAVE600_RADIO_VAP);
++		if (ret)
++			dev_warn(wdev->dev, "Radio %u MU_OPERATION (0x044E) failed: %d\n",
++				 radio->radio_idx, ret);
++		else
++			dev_info(wdev->dev, "Radio %u MU_OPERATION (0x044E): enabled\n",
++				 radio->radio_idx);
++	}
++
++	if (ofdma_mode) {
++		struct wave600_umi_mu_ofdma_bf_config b = {
++			.period = cpu_to_le32(READ_ONCE(mu_ofdma_bf_period)),
++			.get_set_operation = 1,
++			.mode = (u8)min(ofdma_mode, 0xffU),
++		};
++		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++					    WAVE600_UM_MAN_MU_OFDMA_BF_CONFIG_REQ,
++					    WAVE600_MC_MAN_MU_OFDMA_BF_CONFIG_CFM,
++					    &b, sizeof(b), &b, sizeof(b), 5000,
++					    WAVE600_RADIO_VAP);
++		if (ret || b.status)
++			dev_warn(wdev->dev, "Radio %u MU_OFDMA_BF (0x047D) mode=%u failed: %d (status=%u)\n",
++				 radio->radio_idx, b.mode, ret, b.status);
++		else
++			dev_info(wdev->dev, "Radio %u MU_OFDMA_BF (0x047D): mode=%u period=%u\n",
++				 radio->radio_idx, b.mode, le32_to_cpu(b.period));
++	}
++	return ret;
++}
++
+ int wave600_send_agg_rate_limit(struct wave600_radio *radio)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 3ff9063..c0ccec4 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -86,6 +86,7 @@ void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work);
+ int wave600_send_cca_threshold(struct wave600_radio *radio);
+ int wave600_send_bf_mode(struct wave600_radio *radio, u8 bf_mode);
+ int wave600_send_he_mu_operation(struct wave600_radio *radio, u8 enable_he_mu);
++int wave600_send_mu_config(struct wave600_radio *radio);
+ int wave600_send_agg_rate_limit(struct wave600_radio *radio);
+ int wave600_send_fast_drop(struct wave600_radio *radio);
+ int wave600_send_txop_mode(struct wave600_radio *radio, u32 sid, u8 mode);

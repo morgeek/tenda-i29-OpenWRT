@@ -1,0 +1,156 @@
+wifi: wave600: gen6b: add opt-in ERP_SET (0x046B, 16 B)
+
+Add strictly opt-in idle radio power saving using the exact 16-byte
+UMI_ERPSet_t layout from Intel GPL mhi_umi.h (BUILD_BUG_ON guarded).
+Parameters: erp_enable (default 0: off), erp_sta_time_s (60),
+erp_off_ms (500), erp_on_ms (500), erp_sta_threshold (0).
+
+Signed-off-by: morgeek <morgeek@users.noreply.github.com>
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 9dc9cf7..6b98601 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -147,6 +147,7 @@ int wave600_radio_setup(struct wave600_radio *radio)
+ 	wave600_send_agg_rate_limit(radio);
+ 	wave600_send_mu_config(radio);
+ 	wave600_send_atf_quotas(radio);
++	wave600_send_erp_set(radio);
+ 
+ 	ret = wave600_tune(radio, &radio->ap, W600_SWITCH_TYPE_NORMAL, 0);
+ 	if (ret)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index 956ca18..63bdab5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -91,6 +91,7 @@ static const struct {
+ 	{ 0x8d, 8 },	/* SET_AGG_RATE_LIMIT (gen6b 0x0445) */
+ 	{ 0x8e, 8 },	/* MU_OFDMA_BF_CONFIG (gen6b 0x047D) */
+ 	{ 0x8f, 564 },	/* ATF_QUOTAS (gen6b 0x045F) */
++	{ 0x90, 16 },	/* ERP_SET (gen6b 0x046B) */
+ 	{ 0x8c, 8 },	/* SET_RTS_THRESHOLD (gen6b 0x0478) */
+ };
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index b1cb0ab..e1b01be 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -74,6 +74,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x8d] = 0x45, /* MC_MAN_SET_AGG_RATE_LIMIT / UM_MAN_SET_AGG_RATE_LIMIT */
+ 	[0x8e] = 0x7d, /* MC_MAN_MU_OFDMA_BF_CONFIG / UM_MAN_MU_OFDMA_BF_CONFIG */
+ 	[0x8f] = 0x5f, /* MC_MAN_ATF_QUOTAS / UM_MAN_ATF_QUOTAS */
++	[0x90] = 0x6b, /* MC_MAN_ERP_SET / UM_MAN_ERP_SET */
+ };
+ 
+ #endif
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index 8ff8866..0071cf3 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -163,6 +163,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_MC_MAN_MU_OFDMA_BF_CONFIG_CFM   WAVE600_UMI_MSG_MAN_CFM(0x8E) /* gen6b 0x147D */
+ #define WAVE600_UM_MAN_ATF_QUOTAS_REQ           WAVE600_UMI_MSG_MAN_REQ(0x8F) /* gen6b 0x045F */
+ #define WAVE600_MC_MAN_ATF_QUOTAS_CFM           WAVE600_UMI_MSG_MAN_CFM(0x8F) /* gen6b 0x145F */
++#define WAVE600_UM_MAN_ERP_SET_REQ              WAVE600_UMI_MSG_MAN_REQ(0x90) /* gen6b 0x046B */
++#define WAVE600_MC_MAN_ERP_SET_CFM              WAVE600_UMI_MSG_MAN_CFM(0x90) /* gen6b 0x146B */
+ #define WAVE600_MC_MAN_SET_AGG_RATE_LIMIT_CFM   WAVE600_UMI_MSG_MAN_CFM(0x8D) /* gen6b 0x1445 */
+ #define WAVE600_UM_MAN_HE_MU_OPERATION_CONFIG_REQ WAVE600_UMI_MSG_MAN_REQ(0x7A) /* 0x047A */
+ #define WAVE600_MC_MAN_HE_MU_OPERATION_CONFIG_CFM WAVE600_UMI_MSG_MAN_CFM(0x7A) /* 0x147A */
+@@ -277,6 +279,16 @@ struct wave600_umi_agg_rate_limit {
+ 	u8 reserved[3];
+ } __packed;
+ 
++/* UMI_ERPSet_t (gen6b 0x046B, 16 bytes: paldier/iwlwav-dev mhi_umi.h) */
++struct wave600_umi_erp_set {
++	__le32 sta_connection_time_s;
++	__le32 radio_off_time_ms;
++	__le32 radio_on_time_ms;
++	__le16 number_of_station_threshold;
++	u8 is_erp_enable;
++	u8 status;
++} __packed;
++
+ /* UMI_ATF_QUOTAS (gen6b 0x045F, 564 bytes: paldier/iwlwav-dev mhi_umi.h) */
+ struct wave600_umi_atf_quotas {
+ 	__le32 interval_ms;			/* 300..10000 ms */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index b5a6a26..fa45ab4 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -45,6 +45,26 @@ MODULE_PARM_DESC(interferer_detect, "Ask the firmware for continuous-interferer
+  *   atf_interval_ms  300..10000 ms (0: off)
+  *   atf_free_time_ms optional free airtime per interval in ms
+  */
++/*
++ * Optional idle radio power saving (UMI_ERPSet_t, gen6b 0x046B, 16 B).
++ * Not sent by stock Tenda driver; strictly opt-in (default off).
++ */
++static bool erp_enable;
++module_param(erp_enable, bool, 0644);
++MODULE_PARM_DESC(erp_enable, "Enable idle radio ERP power saving (0x046B, default 0: off)");
++static unsigned int erp_sta_time_s = 60;
++module_param(erp_sta_time_s, uint, 0644);
++MODULE_PARM_DESC(erp_sta_time_s, "ERP idle station timeout in seconds (default 60)");
++static unsigned int erp_off_ms = 500;
++module_param(erp_off_ms, uint, 0644);
++MODULE_PARM_DESC(erp_off_ms, "ERP radio off time in ms (default 500)");
++static unsigned int erp_on_ms = 500;
++module_param(erp_on_ms, uint, 0644);
++MODULE_PARM_DESC(erp_on_ms, "ERP radio on time in ms (default 500)");
++static unsigned int erp_sta_threshold;
++module_param(erp_sta_threshold, uint, 0644);
++MODULE_PARM_DESC(erp_sta_threshold, "ERP station threshold (default 0)");
++
+ static unsigned int atf_mode;
+ module_param(atf_mode, uint, 0644);
+ MODULE_PARM_DESC(atf_mode, "ATF distribution mode (0: off, 1: dynamic, 2: static, default 0)");
+@@ -769,6 +789,37 @@ int wave600_send_he_mu_operation(struct wave600_radio *radio, u8 enable_he_mu)
+ 	return 0;
+ }
+ 
++int wave600_send_erp_set(struct wave600_radio *radio)
++{
++	struct wave600_dev *wdev = radio->wdev;
++	struct wave600_umi_erp_set p;
++	int ret;
++
++	if (!wdev->gen6b || !READ_ONCE(erp_enable))
++		return 0;
++	BUILD_BUG_ON(sizeof(p) != 16);
++	memset(&p, 0, sizeof(p));
++	p.sta_connection_time_s = cpu_to_le32(READ_ONCE(erp_sta_time_s));
++	p.radio_off_time_ms = cpu_to_le32(READ_ONCE(erp_off_ms));
++	p.radio_on_time_ms = cpu_to_le32(READ_ONCE(erp_on_ms));
++	p.number_of_station_threshold = cpu_to_le16((u16)min(READ_ONCE(erp_sta_threshold), 0xffffU));
++	p.is_erp_enable = 1;
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_ERP_SET_REQ,
++				    WAVE600_MC_MAN_ERP_SET_CFM,
++				    &p, sizeof(p), &p, sizeof(p), 5000,
++				    WAVE600_RADIO_VAP);
++	if (ret || p.status) {
++		dev_warn(wdev->dev, "Radio %u ERP_SET (0x046B) failed: %d (status=%u)\n",
++			 radio->radio_idx, ret, p.status);
++		return ret ?: -EIO;
++	}
++	dev_info(wdev->dev, "Radio %u ERP_SET (0x046B): off=%u ms on=%u ms thr=%u\n",
++		 radio->radio_idx, READ_ONCE(erp_off_ms), READ_ONCE(erp_on_ms),
++		 READ_ONCE(erp_sta_threshold));
++	return 0;
++}
++
+ int wave600_send_atf_quotas(struct wave600_radio *radio)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 3cbedb0..c87c3c6 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -86,6 +86,7 @@ void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work);
+ int wave600_send_cca_threshold(struct wave600_radio *radio);
+ int wave600_send_bf_mode(struct wave600_radio *radio, u8 bf_mode);
+ int wave600_send_he_mu_operation(struct wave600_radio *radio, u8 enable_he_mu);
++int wave600_send_erp_set(struct wave600_radio *radio);
+ int wave600_send_atf_quotas(struct wave600_radio *radio);
+ int wave600_send_mu_config(struct wave600_radio *radio);
+ int wave600_send_agg_rate_limit(struct wave600_radio *radio);

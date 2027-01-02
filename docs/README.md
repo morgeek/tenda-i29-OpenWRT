@@ -42,6 +42,7 @@ Where a new fact goes: a measurement in the [hardware log](reference/HW_FINDINGS
 | [The driver](../research/kernel-6.12/wave600-gen6b/README.md) | Each patch, where it is proven, the known limits |
 | [`WIFI_APP_FATAL_ANALYSIS.md`](reference/WIFI_APP_FATAL_ANALYSIS.md) | The crashes of the Wi-Fi firmware, their causes, [the rules for a VAP](reference/WIFI_APP_FATAL_ANALYSIS.md#the-rules-for-a-vap) |
 | [`TENDA_WIFI_COMMANDS.md`](reference/TENDA_WIFI_COMMANDS.md) | The commands of the firmware: what Tenda sends, what we send; what each access point announces. **Read a line there before you send a new one** |
+| [`V6_HARDWARE_SPECS.md`](reference/V6_HARDWARE_SPECS.md) | Exact Intel/Lantiq GPL structs and register bitfields for `v6.0.0` (`ATF_QUOTAS` 0x45F, `ERP_SET` 0x46B, TMU `TBSTR0..4`) |
 | [`WAV600_GEN6B_STUDY.md`](reference/WAV600_GEN6B_STUDY.md) | The chip and its firmware interface |
 | [`STEERING_6.12.md`](reference/STEERING_6.12.md) | Band steering |
 | **`/pro/` and Home Assistant** | |
